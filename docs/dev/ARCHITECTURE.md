@@ -378,6 +378,17 @@ stream-json / app-server 都没有这个口（Claude Code 的 `!` 是 TUI 输入
   （Claude Code 自己记 `!` 的格式），一条命令一块。「还没带的」= 最后一条用户消息之后跑完的，从日志推，不另存：撤回 / 回退掉那条消息，命令自动算回没带。
   日志里的用户消息记的是带上之后的原样 —— agent 记录里就是这样，CatchUp 比对、重新载入才对得上；块末尾的换行不能省（claude 记录里几块文字直接拼，hub 按换行拼）。
   界面、标题、撤回放回输入框都认 `<bash-input>` 开头跳过这几块；重新载入后没有 shell 事件，靠解析这几块画回卡片。
+
+## A live call's lines in the chat (hub/voice.go)
+
+The live-voice add-on posts each line of a call as it is said (`POST /api/sessions/{id}/voice-turns`, `g.sessions.voiceTurn`):
+a `voice_turn` event (role user / assistant, text, turn = the line's id, call), drawn as a bubble (chat/VoiceLine), no
+turn of its own. Same model as `!` output: the lines after the last user message ride in front of the next message,
+whoever sends it, as one `<gerdr-voice>` block (header line, then `User: ` / `Voice: ` lines, ending in a newline for
+the same CatchUp reason). The same turn again appends a new event with the new text; readers take the last one (a line
+corrected after it was carried goes again). Said while the agent works, a bubble is parked at the bottom like a `!`
+card and lands at the end of the turn or before the next message. Replayed from the agent's transcript (no events),
+the block is parsed back into bubbles. Titles, `ctx.sessions.read`'s user text and "put back in the composer" skip it.
 - Sending it right away (setting `autoSendShell`, on by default; the UI passes `send` to `POST …/shell`): once the
   command finishes, the hub does the empty send itself (`Session.sendShellOutput`), so the output starts a turn (or
   steers into the running one) instead of waiting. A command the agent asked for is one it is waiting on, and people

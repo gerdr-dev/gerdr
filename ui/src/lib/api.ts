@@ -170,11 +170,25 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  */
 // now：agent 在跑时立即插话（截断当前这次生成）；默认排到下一个空档（当前这步做完）再塞进去，和 Claude Code 的输入框一样。
 // signal: the person called it off (cancelSend); no more tries.
-async function sendWithRetry(id: string, content: ContentBlock[], onRetry?: (attempt: number) => void, now?: boolean, msgId = uuid(), signal?: AbortSignal) {
+// fold: the chat draws the message folded to this line (chatlog.Event.Fold), e.g. a request a voice call passes on
+async function sendWithRetry(
+  id: string,
+  content: ContentBlock[],
+  onRetry?: (attempt: number) => void,
+  now?: boolean,
+  msgId = uuid(),
+  signal?: AbortSignal,
+  fold?: string,
+) {
   const waits = [500, 1000, 2000, 4000, 8000, 15000, 30000];
   for (let i = 0; ; i++) {
     try {
-      return await req<{ messageId: string; steered: boolean }>("POST", `/api/sessions/${id}/send`, { content, id: msgId, now: now || undefined }, signal);
+      return await req<{ messageId: string; steered: boolean }>(
+        "POST",
+        `/api/sessions/${id}/send`,
+        { content, id: msgId, now: now || undefined, fold: fold || undefined },
+        signal,
+      );
     } catch (e) {
       if (signal?.aborted || !isNetworkError(e) || i >= waits.length) throw e;
       onRetry?.(i + 1);
@@ -490,6 +504,9 @@ export const api = {
   escape: (id: string) => req<{ content: ContentBlock[]; rolledBack?: boolean; withdrawn?: number }>("POST", `/api/sessions/${id}/escape`, {}),
   answer: (id: string, reqId: string, response: unknown) => req("POST", `/api/sessions/${id}/answer`, { reqId, response }),
   /** The agent's reply to the last user message as text; final: its last stretch (internal/server/sessionapi.go) */
+  /** One line of a live voice call (backend hub/voice.go): a bubble in the chat, goes to the agent with the next message */
+  voiceTurn: (id: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }) =>
+    req<{}>("POST", `/api/sessions/${id}/voice-turns`, turn),
   sessionReply: (id: string) => req<{ text: string; final: string; stopReason: string }>("GET", `/api/sessions/${id}/reply`),
   sessionSummary: (id: string) => req<SessionSummary>("GET", `/api/sessions/${encodeURIComponent(id)}`),
   /** g.sessions.pending / answer: only for an add-on whose addon.json says "pending": true (internal/server/addonpending.go) */

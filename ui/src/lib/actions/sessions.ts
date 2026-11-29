@@ -217,9 +217,9 @@ export async function closeSession(id: string) {
   api.shutdown(id).catch(() => {});
 }
 
-export async function send(sessionId: string, content: ContentBlock[] | string) {
+export async function send(sessionId: string, content: ContentBlock[] | string, opts?: { fold?: string }) {
   const blocks: ContentBlock[] = typeof content === "string" ? [{ type: "text", text: content }] : content;
-  return api.send(sessionId, blocks);
+  return api.send(sessionId, blocks, undefined, undefined, undefined, undefined, opts?.fold);
 }
 
 export function stopFocused() {

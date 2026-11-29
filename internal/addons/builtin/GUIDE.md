@@ -232,6 +232,9 @@ Rules that keep it looking like Gerdr:
 #When sending a user message, `g.actions.send(sessionId, text, { markSource: true })` records the add-on ID as
 message metadata. `g.sessions.voiceReplies?.(sessionId, receive)` streams transient progress, waiting, and turn-end
 events, alongside explicit `voice_reply` tool updates. Subscribe while a call is attached and dispose on hangup.
+`g.sessions.voiceTurn?.(sessionId, { role, text, turn, call })` puts each line of the call into the conversation as
+it is said (a bubble, no turn of its own); the lines go to the agent with the next message. When the call passes a
+request on, send it with `{ fold: "…" }` so it shows as one line: its words are already in the bubbles above.
 
 ## Drawing code blocks
 

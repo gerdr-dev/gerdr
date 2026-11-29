@@ -72,6 +72,11 @@ export type GData = {
     startedAt?: number;
     endedAt?: number;
   };
+  /**
+   * One line of a live voice call (hub/voice.go): a bubble, the person's on the right, the voice assistant's on the left.
+   * turn: the line's id (a later event with it replaces the text); replayed = parsed back from the agent's transcript.
+   */
+  voice: { turn: string; role: "user" | "assistant"; text: string; call?: string; replayed?: boolean };
 };
 
 export type GMessage = UIMessage<GMeta, GData>;
@@ -241,9 +246,22 @@ export const isImageLabel = (text: string) => /^\[Image #\d+\]$/.test(text);
 const HANDOFF = /^<gerdr-handoff from="([^"]*)">/;
 export const isHandoffContext = (text: string) => HANDOFF.test(text);
 
+/*
+ * A live call's lines carried to the agent with the next message (hub/voice.go pendingVoiceLocked): the voice_turn
+ * events already drew them as bubbles, so the block isn't drawn; replayed from the agent's transcript (no voice_turn
+ * events then) it becomes the bubbles again. "User: " / "Voice: " lines after a header line.
+ */
+const VOICE_CTX = /^<gerdr-voice>\n[^\n]*\n([\s\S]*?)<\/gerdr-voice>\s*$/;
+export const isVoiceContext = (text: string) => VOICE_CTX.test(text);
+const voiceLines = (text: string) =>
+  (VOICE_CTX.exec(text)?.[1] ?? "").split("\n").flatMap((l) => {
+    const m = /^(User|Voice): (.*)$/.exec(l);
+    return m ? [{ role: (m[1] === "Voice" ? "assistant" : "user") as "user" | "assistant", text: m[2] }] : [];
+  });
+
 /** 消息内容里去掉 `!命令` 带的那几块和换 agent 时带上的之前的对话（撤回、回退放回输入框时用：命令还在对话里，下一条照样会带上） */
 export const dropShellContext = (blocks: ContentBlock[]) =>
-  blocks.filter((c) => !(c.type === "text" && (isShellContext(c.text) || isHandoffContext(c.text) || isRidingNotice(c.text))));
+  blocks.filter((c) => !(c.type === "text" && (isShellContext(c.text) || isHandoffContext(c.text) || isRidingNotice(c.text) || isVoiceContext(c.text))));
 
 /**
  * Whether a row's text is the command itself rather than a description of it. Only command text is drawn
@@ -311,7 +329,7 @@ export class Transcript {
     if (content.length === 1 && content[0].type === "text" && machineBlock(content[0].text)?.notice) return;
     const parts: GPart[] = [];
     for (const c of content) {
-      if (c.type === "text" && (isImageLabel(c.text) || isScreenContext(c.text) || isNote(c.text))) continue;
+      if (c.type === "text" && (isImageLabel(c.text) || isScreenContext(c.text) || isNote(c.text) || isVoiceContext(c.text))) continue;
       if (c.type === "text") parts.push({ type: "text", text: c.text });
       else if (c.type === "image") parts.push({ type: "file", mediaType: c.mimeType, url: imageURL(c) });
       else if (c.type === "resource_link") parts.push(linkPart(c, this.sessionId));
@@ -335,6 +353,7 @@ export class Transcript {
   private requests = new Map<string, Loc>();
   private lateAsks = new Set<string>(); // reqIds of data-ask parts with late set
   private shells = new Map<string, Loc>(); // `!命令` 的 id → 卡片
+  private voices = new Map<string, Loc>(); // a voice line's turn → its bubble
   private planLoc: Loc | null = null;
   private curSeq = 0;
   private idBase = "";
@@ -351,6 +370,7 @@ export class Transcript {
     this.requests.clear();
     this.lateAsks.clear();
     this.shells.clear();
+    this.voices.clear();
     this.planLoc = null;
     this.retryLoc = null;
     this.lastChunkKey = "";
@@ -379,15 +399,17 @@ export class Transcript {
     this.planLoc = null;
   }
 
-  /** The parked `!` cards go to the end of the text, each where an idle-time one would have gone. */
+  /** The parked `!` cards and call lines go to the end of the text, each where an idle-time one would have gone. */
   private landParked() {
     if (!this.parked.length) return;
     const ps = this.parked;
     this.parked = [];
     this.messages = [...this.messages];
     for (const m of ps) {
-      const p = m.parts[0] as any;
-      this.shells.set(p.data.id, this.pushPart(this.assistant(m.metadata!.ts), p));
+      const p = m.parts[0] as GPart;
+      const loc = this.pushPart(this.assistant(m.metadata!.ts), p);
+      if (p.type === "data-shell") this.shells.set(p.data.id, loc);
+      else if (p.type === "data-voice") this.voices.set(p.data.turn, loc);
     }
     this.lastChunkKey = "";
   }
@@ -396,7 +418,7 @@ export class Transcript {
   private removeMessage(i: number) {
     this.messages.splice(i, 1);
     const fix = (l: Loc | null) => (l && l.msg > i ? { msg: l.msg - 1, part: l.part } : l);
-    for (const m of [this.tools, this.chunks, this.requests, this.shells]) for (const [k, l] of m) m.set(k, fix(l)!);
+    for (const m of [this.tools, this.chunks, this.requests, this.shells, this.voices]) for (const [k, l] of m) m.set(k, fix(l)!);
     this.planLoc = fix(this.planLoc);
     this.retryLoc = fix(this.retryLoc);
   }
@@ -409,7 +431,7 @@ export class Transcript {
     const m = this.touch(at.msg);
     m.parts.splice(at.part, 1);
     const fix = (l: Loc | null) => (l && l.msg === at.msg && l.part > at.part ? { msg: l.msg, part: l.part - 1 } : l);
-    for (const map of [this.tools, this.chunks, this.requests, this.shells]) for (const [k, l] of map) map.set(k, fix(l)!);
+    for (const map of [this.tools, this.chunks, this.requests, this.shells, this.voices]) for (const [k, l] of map) map.set(k, fix(l)!);
     this.planLoc = fix(this.planLoc);
     this.retryLoc = fix(this.retryLoc);
     if (!m.parts.length) this.removeMessage(at.msg);
@@ -484,7 +506,9 @@ export class Transcript {
       case "user": {
         // `!` output / handoff / changed-skills blocks ride in front of whatever is sent next, "allow and retry"
         // included: look past them
-        const own = (e.content ?? []).filter((c) => !(c.type === "text" && (isShellContext(c.text) || isHandoffContext(c.text) || isRidingNotice(c.text))));
+        const own = (e.content ?? []).filter(
+          (c) => !(c.type === "text" && (isShellContext(c.text) || isHandoffContext(c.text) || isRidingNotice(c.text) || isVoiceContext(c.text))),
+        );
         const only = own.length === 1 && own[0].type === "text" ? own[0].text : undefined;
         const mb = only !== undefined ? machineBlock(only) : undefined;
         // Before the notice branch: it breaks early, and a sending bubble left behind stays on screen for good
@@ -536,6 +560,7 @@ export class Transcript {
         for (const c of e.content ?? []) {
           if (c.type === "text" && isShellContext(c.text)) continue; // `!命令` 带过去的输出：上面已经有那张命令卡片了
           if (c.type === "text" && isHandoffContext(c.text)) continue; // the earlier conversation: it's on screen above
+          if (c.type === "text" && isVoiceContext(c.text)) continue; // a call's lines: the bubbles above show them
           if (c.type === "text" && isRidingNotice(c.text)) continue; // drawn as the notice above
           if (c.type === "text" && isImageLabel(c.text)) continue;
           if (c.type === "text") parts.push({ type: "text", text: mb?.text ?? c.text });
@@ -720,13 +745,43 @@ export class Transcript {
         this.lastChunkKey = "";
         break;
       }
+      case "voice_turn": {
+        // A line said on a live call: a bubble of its own (not a message: it started no turn). Said while the agent
+        // works, it waits at the bottom like a `!` card and lands when the turn ends or the next message goes, which is
+        // also when the agent gets it. The same turn again only changes the text.
+        const turn = e.turn || `v${e.seq}`;
+        const text = e.text ?? "";
+        const k = this.parked.findIndex((m) => m.parts[0].type === "data-voice" && m.parts[0].data.turn === turn);
+        if (k >= 0) {
+          const m = this.parked[k];
+          const p = m.parts[0] as Extract<GPart, { type: "data-voice" }>;
+          this.parked = this.parked.map((x, j) => (j === k ? { ...m, parts: [{ ...p, data: { ...p.data, text } }] } : x));
+          break;
+        }
+        const loc = this.voices.get(turn);
+        const old = loc && this.messages[loc.msg]?.parts[loc.part];
+        if (old?.type === "data-voice") {
+          this.messages = [...this.messages];
+          this.setPart(loc!, { ...old, data: { ...old.data, text } });
+          break;
+        }
+        const part: GPart = { type: "data-voice", data: { turn, role: e.role === "assistant" ? "assistant" : "user", text, call: e.call } };
+        if (this.running) {
+          this.parked = [...this.parked, { id: this.uid(), role: "assistant", parts: [part], metadata: { ts: e.ts, parked: true } }];
+          break;
+        }
+        this.messages = [...this.messages];
+        this.voices.set(turn, this.pushPart(this.assistant(e.ts), part));
+        this.lastChunkKey = "";
+        break;
+      }
       case "shell_out":
       case "shell_done": {
         const edit = (p: any) =>
           e.kind === "shell_out"
             ? { ...p.data, output: p.data.output + (e.text ?? "") }
             : { ...p.data, running: false, exit: e.exit, end: e.level, error: e.error, path: e.text || undefined, endedAt: e.ts };
-        const k = this.parked.findIndex((m) => (m.parts[0] as any).data.id === e.messageId);
+        const k = this.parked.findIndex((m) => m.parts[0].type === "data-shell" && m.parts[0].data.id === e.messageId);
         if (k >= 0) {
           const m = this.parked[k];
           const p = m.parts[0] as any;
@@ -844,6 +899,16 @@ export class Transcript {
           const i = this.assistant(ts);
           const id = `r${this.curSeq}-${this.messages[i].parts.length}`; // 一条消息里可能带了好几条命令
           this.pushPart(i, { type: "data-shell", data: { id, command: sh[1], output: sh[2], running: false, error: sh[3] || undefined, replayed: true } });
+          break;
+        }
+        if (u.content?.type === "text" && isVoiceContext(u.content.text ?? "")) {
+          // A call's lines carried with a message (the log's voice_turn events are gone after a reload): bubbles again
+          const i = this.assistant(ts);
+          for (const l of voiceLines(u.content.text)) {
+            const turn = `r${this.curSeq}-${this.messages[i].parts.length}`;
+            this.pushPart(i, { type: "data-voice", data: { turn, ...l, replayed: true } });
+          }
+          this.lastChunkKey = "";
           break;
         }
         const ho = u.content?.type === "text" ? HANDOFF.exec(u.content.text ?? "") : null;

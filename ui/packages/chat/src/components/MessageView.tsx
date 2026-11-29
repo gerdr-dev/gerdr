@@ -19,6 +19,7 @@ import { PlayBadge } from "./PlayBadge";
 import { VideoThumb } from "./VideoThumb";
 import { elapsed, TaskDoneCard, useTick, WakeRow } from "./TasksBar";
 import { ShellCard } from "./ShellCard";
+import { VoiceLine } from "./VoiceLine";
 import { fmtElapsed, fmtTokens } from "./StatusLine";
 
 const STOP_TEXT: Record<string, MessageKey> = {
@@ -371,6 +372,9 @@ export type PartCtx = {
   turnBlocks?: () => string[];
   /** The finished turn this part belongs to, as MessageInfo.id (buildRows) */
   turnId?: string;
+  /** A call line (data-voice): the same speaker's line right above / below (buildRows' voice) */
+  stackPrev?: boolean;
+  stackNext?: boolean;
 };
 
 /** Extract the last non-empty line of a reasoning block, stripped of basic Markdown markers for one-line preview. */
@@ -654,6 +658,8 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
       return <WakeRow key={i} w={p.data.wake} keep={ctx.keep || `${ctx.sessionId}:wake:${ctx.msgId}:${i}`} />;
     case "data-shell":
       return <ShellCard key={p.data.id} sessionId={ctx.sessionId} data={p.data} />;
+    case "data-voice":
+      return <VoiceLine key={p.data.turn} data={p.data} stackPrev={ctx.stackPrev} stackNext={ctx.stackNext} />;
     case "data-notice":
       if (p.data.done) return null; // 重试成功后收起的「N 秒后重试」（transcript.clearRetry）
       if (p.data.level === "clear")

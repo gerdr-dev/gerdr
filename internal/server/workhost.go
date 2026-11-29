@@ -191,6 +191,7 @@ func conversationAll(evs []*hub.Event, last int) []map[string]any {
 	var cur *strings.Builder
 	var at int64
 	gap := false
+	voiceAt := map[string]int{}
 	flush := func() {
 		if cur != nil {
 			if t := strings.TrimSpace(cur.String()); t != "" {
@@ -251,6 +252,20 @@ func conversationAll(evs []*hub.Event, last int) []map[string]any {
 			case "tool_call":
 				gap = cur != nil
 			}
+		case hub.EvVoiceTurn:
+			// A live call's line (hub/voice.go): the person's as user, the voice assistant's as agent, both marked voice.
+			// The same turn again replaces its text in place.
+			flush()
+			role := "user"
+			if e.Role == "assistant" {
+				role = "agent"
+			}
+			if i, ok := voiceAt[e.Turn]; ok {
+				out[i]["text"] = e.Text
+				continue
+			}
+			voiceAt[e.Turn] = len(out)
+			out = append(out, map[string]any{"role": role, "text": e.Text, "at": e.TS, "voice": true})
 		case hub.EvTurnEnd:
 			flush()
 		}

@@ -31,6 +31,19 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/sessions/{id}/send/{msg}/cancel", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
 		return map[string]any{"cancelled": sess.CancelSend(r.PathValue("msg"))}, nil
 	}))
+	// One line of a live voice call (hub/voice.go): drawn as a bubble, goes to the agent with the next message
+	mux.HandleFunc("POST /api/sessions/{id}/voice-turns", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
+		var b struct {
+			Role string `json:"role"` // user / assistant
+			Text string `json:"text"`
+			Turn string `json:"turn"` // the line's id: the same id again replaces its text
+			Call string `json:"call"`
+		}
+		if err := decode(r, &b); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, sess.VoiceTurn(b.Role, b.Text, b.Turn, b.Call)
+	}))
 	mux.HandleFunc("POST /api/sessions/{id}/meta", s.sessionOp(s.meta))
 	// 输入框里的 `!命令`：gerdr 在会话目录里直接跑，不经过 agent（hub/shell.go）
 	mux.HandleFunc("POST /api/sessions/{id}/shell", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {

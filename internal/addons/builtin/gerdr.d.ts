@@ -490,6 +490,14 @@ declare global {
       /** Receive ephemeral activity for a conversation linked to this device's call. Dispose when it ends. */
       voiceReplies?(sessionId: string, receive: (reply: { text?: string; final?: boolean; kind?: "progress" | "waiting" | "done" }) => void): Dispose;
       /**
+       * Record one line said on a live voice call: drawn in the conversation as a bubble right away (user on the right,
+       * assistant on the left), without starting a turn. The lines since the last message go to the agent in front of
+       * the next message the conversation gets, whoever sends it. turn: the line's id; the same id again replaces its
+       * text (send a corrected transcript with it), the same text again is ignored. call: the call's id. Optional: an
+       * older Gerdr lacks it, so check before calling.
+       */
+      voiceTurn?(sessionId: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }): Promise<void>;
+      /**
        * The agent's reply to the last message sent to it, as text (tool calls, thinking and subagents left out). text:
        * all of it, its stretches between tool calls joined by blank lines; final: the last stretch, what it said once
        * the work was done (or how the turn ended when it didn't end normally). Read it on g.on("turnEnd").
@@ -557,8 +565,12 @@ declare global {
       renameWorkspace(workspaceId: string, name: string): void;
       focusPane(paneId: string): void;
       split(direction: "right" | "down"): Promise<void>;
-      /** 给某个会话发一句话（它在跑就插进去）。 */
-      send(sessionId: string, text: string, opts?: { markSource?: boolean }): Promise<void>;
+      /**
+       * Send a conversation a message (cut in when it's running). markSource: record this add-on as its source.
+       * fold: the chat shows the message folded to this one line (it opens to the whole), e.g. a request a voice call
+       * passes on whose words are already on screen as call bubbles.
+       */
+      send(sessionId: string, text: string, opts?: { markSource?: boolean; fold?: string }): Promise<void>;
       runCommand(id: string): Promise<void>;
       /** Put text into a session's composer at its caret (what is typed there, not sent). */
       insertText(sessionId: string, text: string): void;

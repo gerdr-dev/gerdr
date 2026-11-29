@@ -64,6 +64,8 @@ export type HubEvent = {
     | "shell"
     | "shell_out"
     | "shell_done"
+    /** Gerdr only: one line said on a live voice call (role, text, turn, call); a later one with the same turn replaces its text */
+    | "voice_turn"
     /** Gerdr only: user message messageId was taken back (already gone from the log), remove it in place */
     | "withdrawn";
   task?: AgentTask;
@@ -92,6 +94,12 @@ export type HubEvent = {
   text?: string;
   until?: number; // notice retry: when the retry fires (unix ms)
   exit?: number; // shell_done：退出码
+  /** voice_turn: who said it */
+  role?: "user" | "assistant";
+  /** voice_turn: the line's id (the same id again replaces its text) */
+  turn?: string;
+  /** voice_turn: the call's id */
+  call?: string;
   /** usage: one model call's usage object as the provider sent it; turn_end in old logs: the turn's added up */
   providerUsage?: Record<string, unknown>;
   /** usage: who made the call — absent = the main agent, else the sub-agent's tool call id */

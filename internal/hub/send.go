@@ -69,7 +69,7 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 	// the user hands the agent a command's result without having to say something
 	if len(content) == 0 {
 		s.mu.Lock()
-		n := len(s.pendingShellLocked())
+		n := len(s.pendingShellLocked()) + len(s.pendingVoiceLocked())
 		s.mu.Unlock()
 		if n == 0 {
 			return SendResult{}, errors.New("empty message")
@@ -205,6 +205,9 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 	if isCmd, _ := s.agentCommand(content); !isCmd {
 		s.mu.Lock()
 		content = withShell(s.pendingShellLocked(), content)
+		// What was said on a live voice call since the last message (voice.go): one block, before the `!` output
+		// and the message itself, in the order things happened
+		content = withShell(s.pendingVoiceLocked(), content)
 		s.mu.Unlock()
 		// Notes code left for the next message (note.go): in front of whatever is said now, the person's words included
 		var nb []acp.ContentBlock

@@ -14,7 +14,8 @@ import { childTools, MessageView, partVisible, renderPart } from "./MessageView"
 
 export type Row =
   // prev / next：前后紧挨着也是用户消息（连发几句、中途插话）—— 气泡叠成一摞，相邻的角收小
-  | { key: string; kind: "user"; msg: GMessage; first: true; prev?: boolean; next?: boolean }
+  // near: right after a live call's line (see voice below): closer, the call reads as one exchange
+  | { key: string; kind: "user"; msg: GMessage; first: true; prev?: boolean; next?: boolean; near?: boolean }
   // peek：收着的组底下露出来的最新那一块，值是组的 key（见 buildRows）
   | {
       key: string;
@@ -34,6 +35,12 @@ export type Row =
       turnBlocks?: () => string[];
       /** The MessageInfo id of the finished turn this part belongs to (its text is marked with it: data-message) */
       turnId?: string;
+      /**
+       * A live call's line (data-voice): the rows around it. prev / next: the same speaker's line right above / below
+       * (bubbles stack, the touching corners smaller); after: any call line or message right above (a small gap
+       * instead of a new turn's).
+       */
+      voice?: { prev: boolean; next: boolean; after: boolean };
     }
   /** idle: a blank stand-in of the same height, held under a user message nothing has answered yet (see buildRows) */
   | { key: string; kind: "working"; empty: boolean; first: boolean; idle?: boolean }
@@ -253,7 +260,8 @@ export function buildRows(
       parts.push({
         // A `!` card keys on its command: run mid-turn it moves from the bottom into the turn when the turn ends, and
         // must not remount there (it would lose its open / closed state)
-        key: p.type === "data-shell" ? `shell:${(p as any).data.id}` : `${m.id}:${tp ? tp.toolCallId : i}`,
+        // A call line likewise (parked while the agent works, it lands in the turn): it keys on its turn
+        key: p.type === "data-shell" ? `shell:${p.data.id}` : p.type === "data-voice" ? `voice:${p.data.turn}` : `${m.id}:${tp ? tp.toolCallId : i}`,
         kind: "part",
         part: p,
         i,
@@ -324,6 +332,20 @@ export function buildRows(
     const r = rows[i];
     if ((r.kind === "part" || r.kind === "group") && !r.first) rows[i] = { ...r, tight: toolish(r) && toolish(rows[i - 1]) };
   }
+  // A live call's lines read like a phone assistant's voice mode: the bubbles close together, a speaker's run stacked,
+  // the request the call passes on (a folded message) in among them without a new turn's gap
+  const said = (r?: Row) => (r?.kind === "part" && r.part.type === "data-voice" ? r.part.data.role : undefined);
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    const who = said(r);
+    if (who) {
+      const up = rows[i - 1];
+      rows[i] = {
+        ...(r as Extract<Row, { kind: "part" }>),
+        voice: { prev: said(up) === who, next: said(rows[i + 1]) === who, after: !!said(up) || up?.kind === "user" },
+      };
+    } else if (r.kind === "user" && said(rows[i - 1])) rows[i] = { ...r, near: true };
+  }
   return rows;
 }
 
@@ -357,11 +379,11 @@ function GroupHeader({ row, onToggle }: { row: Extract<Row, { kind: "group" }>; 
   );
 }
 
-function Frame({ first, tight, stack, children }: { first: boolean; tight?: boolean; stack?: boolean; children: ReactNode }) {
+function Frame({ first, tight, stack, gap, children }: { first: boolean; tight?: boolean; stack?: boolean; gap?: string; children: ReactNode }) {
   // 消息之间的间距在一条消息的第一行上（first），同一条消息里各块之间 pt-4；
   // 工具调用 / 思考接着工具调用 / 思考时挨紧（tight，见 buildRows 最后那段）。
   // 宽 800 去掉两边 px-4 = 正文 768（照 Codex：一行字少一点读着不累）。轮与轮之间（first）留 32、轮里面各块挨着：层次靠间距拉开
-  return <div className={cn("mx-auto w-full max-w-[800px] px-4", stack ? "pt-1" : first ? "pt-8" : tight ? "pt-0.5" : "pt-4")}>{children}</div>;
+  return <div className={cn("mx-auto w-full max-w-[800px] px-4", gap ?? (stack ? "pt-1" : first ? "pt-8" : tight ? "pt-0.5" : "pt-4"))}>{children}</div>;
 }
 
 const sameKids = (a?: ToolPart[], b?: ToolPart[]) => a === b || (!!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]));
@@ -374,7 +396,7 @@ export const RowView = memo(
   function RowView({ row, env }: { row: Row; env: RowEnv }) {
     if (row.kind === "user") {
       return (
-        <Frame first stack={row.prev}>
+        <Frame first stack={row.prev} gap={row.near && !row.prev ? "pt-3" : undefined}>
           <MessageView
             msg={row.msg}
             sessionId={env.sessionId}
@@ -404,8 +426,9 @@ export const RowView = memo(
     }
     const children = new Map<string, ToolPart[]>();
     if (row.kids && row.part.type === "dynamic-tool") children.set((row.part as ToolPart).toolCallId, row.kids);
+    const v = row.voice;
     return (
-      <Frame first={row.first} tight={row.tight}>
+      <Frame first={row.first} tight={row.tight} gap={v?.after ? (v.prev ? "pt-1" : "pt-3") : undefined}>
         <div className="flex w-full min-w-0 max-w-full flex-col text-[1em] text-foreground">
           {renderPart(row.part, row.i, {
             sessionId: env.sessionId,
@@ -419,6 +442,8 @@ export const RowView = memo(
             latest: row.latest,
             turnBlocks: row.turnBlocks,
             turnId: row.turnId,
+            stackPrev: v?.prev,
+            stackNext: v?.next,
           })}
         </div>
       </Frame>
@@ -435,7 +460,7 @@ export const RowView = memo(
     const x = a.row,
       y = b.row;
     if (x.kind !== y.kind || x.first !== y.first) return false;
-    if (x.kind === "user" && y.kind === "user") return x.msg === y.msg && x.prev === y.prev && x.next === y.next;
+    if (x.kind === "user" && y.kind === "user") return x.msg === y.msg && x.prev === y.prev && x.next === y.next && x.near === y.near;
     if (x.kind === "working" && y.kind === "working") return x.empty === y.empty && x.idle === y.idle;
     if (x.kind === "group" && y.kind === "group")
       return (
@@ -454,6 +479,9 @@ export const RowView = memo(
         x.tight === y.tight &&
         x.peek === y.peek &&
         x.latest === y.latest &&
+        x.voice?.prev === y.voice?.prev &&
+        x.voice?.next === y.voice?.next &&
+        x.voice?.after === y.voice?.after &&
         sameKids(x.kids, y.kids)
       );
     return false;

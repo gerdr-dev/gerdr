@@ -246,6 +246,17 @@ func TestConversationTail(t *testing.T) {
 	}
 }
 
+// A live call's lines read as the person's and the agent's, marked voice; a corrected line replaces its text in place.
+func TestConversationVoice(t *testing.T) {
+	v := func(role, text, turn string) *hub.Event {
+		return &hub.Event{Kind: hub.EvVoiceTurn, Role: role, Text: text, Turn: turn}
+	}
+	got := conversationAll([]*hub.Event{v("user", "hi", "a"), v("assistant", "hello", "b"), v("user", "hi there", "a")}, 0)
+	if len(got) != 2 || got[0]["role"] != "user" || got[0]["text"] != "hi there" || got[1]["role"] != "agent" || got[1]["voice"] != true {
+		t.Fatalf("got %v", got)
+	}
+}
+
 func quote(s string) string { b, _ := json.Marshal(s); return string(b) }
 
 // "work" in send / reportTo is the project's Work agent conversation: a local function has no id for it.

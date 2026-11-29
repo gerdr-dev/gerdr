@@ -70,6 +70,12 @@ type Event struct {
 
 	// shell_done：命令的退出码（0 也要记，所以是指针）
 	Exit *int `json:"exit,omitempty"`
+
+	// voice_turn: one line of a live voice call. Role is "user" / "assistant", Text what was said, Turn the line's id
+	// (a later voice_turn with the same Turn replaces its text), Call the call's id when the caller gave one.
+	Role string `json:"role,omitempty"`
+	Turn string `json:"turn,omitempty"`
+	Call string `json:"call,omitempty"`
 }
 
 const (
@@ -90,6 +96,9 @@ const (
 	EvShell     = "shell"      // MessageID = 这次运行的 id，Text = 命令
 	EvShellOut  = "shell_out"  // Text = 一段输出（stdout、stderr 混在一起，按出现的先后）
 	EvShellDone = "shell_done" // Exit = 退出码；Level = stopped（人点了停止）/ lost（gerdr 重启时还在跑）
+	// gerdr only: one line said on a live voice call (Role, Text, Turn, Call). Drawn as a bubble, starts no turn; the
+	// lines since the last user message go to the agent with the next one (internal/hub/voice.go).
+	EvVoiceTurn = "voice_turn"
 	// gerdr only: user message MessageID was withdrawn (already dropped from the log); the UI removes it in place
 	// instead of being handed the whole log again.
 	EvWithdrawn = "withdrawn"

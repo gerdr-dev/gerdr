@@ -35,6 +35,8 @@ Normal progress, review requests, and the final reply go to the call automatical
 immediately, use the `gerdr_voice` server’s optional `voice_reply` tool. The equivalent CLI
 is `gerdr voice reply "I found the cause and am running the tests."` in this conversation. Use `final: true`
 (`--final` on the CLI) only to speak the completed result instead of having the call read your normal final reply aloud.
+A `<gerdr-voice>` block in front of a message is what was said on the call since your last message (User = the
+person, Voice = the voice assistant talking with them); the message after it is usually the request the call passed on.
 
 ## 看看都有谁
 
