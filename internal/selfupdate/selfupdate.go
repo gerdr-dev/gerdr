@@ -221,18 +221,51 @@ func (u *Updater) Place(c Choice) string {
 		log.Printf("update: move %s to %s: %v", c.Path, u.fixed(), err)
 		return c.Path
 	}
-	_ = os.Remove(filepath.Dir(c.Path)) // now empty
+	if d := filepath.Dir(c.Path); !isOwnDir(d) {
+		_ = os.Remove(d) // now empty
+	}
 	return u.fixed()
 }
 
-// cleanup: drop downloaded backends other than the one in use. (Windows can't delete a running exe: that one stays
+// ownExe: this process's executable as it was started. A var so a test can play the core that was handed over to a
+// download directory.
+var ownExe = func() string { p, _ := os.Executable(); return p }
+
+// isOwnDir: whether dir holds this process's executable. That directory must stay while the process runs: macOS's
+// Security framework fails SecPolicyCreateSSL (NULL, "tls: failed to verify certificate: SecPolicyCreateSSL error: 0")
+// in a process whose executable's directory is gone, so every HTTPS request it makes afterwards fails (golang/go#68557;
+// the file itself may be moved away, only the directory counts, measured). The App's core is that process: relaunched
+// for an update, it is handed over to <data>/backend/<version>/gerdr, then Place moved that file to the fixed path and
+// removed the directory, and every update check failed until the App was quit (a user report). Left empty, the
+// directory goes at the next start's cleanup, when the core runs from the fixed path.
+func isOwnDir(dir string) bool {
+	exe := ownExe()
+	if exe == "" {
+		return false
+	}
+	a, err1 := filepath.EvalSymlinks(dir)
+	b, err2 := filepath.EvalSymlinks(filepath.Dir(exe))
+	if err1 != nil || err2 != nil {
+		return filepath.Clean(dir) == filepath.Dir(exe)
+	}
+	return a == b
+}
+
+// cleanup: drop downloaded backends other than the one in use, and never the directory this process runs from
+// (isOwnDir). (Windows can't delete a running exe: that one stays
 // until the next start.)
 func (u *Updater) cleanup() {
 	keep := u.Backend().Version
 	names, _ := os.ReadDir(u.root())
 	for _, n := range names {
-		if ParseVer(n.Name()) != nil && n.Name() != keep {
-			_ = os.RemoveAll(filepath.Join(u.root(), n.Name()))
+		d := filepath.Join(u.root(), n.Name())
+		if ParseVer(n.Name()) == nil || isOwnDir(d) {
+			continue
+		}
+		if n.Name() != keep {
+			_ = os.RemoveAll(d)
+		} else {
+			_ = os.Remove(d) // only if empty: the one in use, left behind by Place once moved to the fixed path
 		}
 	}
 }

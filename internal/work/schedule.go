@@ -63,6 +63,9 @@ type Schedule struct {
 	Every  string `json:"every,omitempty"`
 	At     string `json:"at,omitempty"`
 	Input  any    `json:"input,omitempty"`
+	// Off until the person resumes it (`"paused": true`): something a panel ships that not everyone wants, offered
+	// rather than imposed. Their pause / resume on this machine wins over it (scheduleState.Paused).
+	PausedByDefault bool `json:"paused,omitempty"`
 
 	every time.Duration
 	ats   []int // minutes into the day, ascending
@@ -79,9 +82,17 @@ type ScheduleRun struct {
 }
 
 type scheduleState struct {
-	Paused bool         `json:"paused,omitempty"`
+	Paused *bool        `json:"paused,omitempty"` // nil: never paused / resumed here, the file's default holds
 	Last   *ScheduleRun `json:"last,omitempty"`
 	Fails  int          `json:"fails,omitempty"` // failures in a row
+}
+
+// paused: whether s is off on this machine, its state (st, may be nil) over the file's default.
+func (s Schedule) paused(st *scheduleState) bool {
+	if st != nil && st.Paused != nil {
+		return *st.Paused
+	}
+	return s.PausedByDefault
 }
 
 // ScheduleInfo is a schedule with how it's doing, for `gerdr panel schedules` and pages.
@@ -348,7 +359,7 @@ func (r *Runner) tickSchedules(now time.Time) {
 		p := r.sched(project)
 		for _, s := range p.defs {
 			st := p.state[s.ID]
-			if p.running[s.ID] || st != nil && st.Paused {
+			if p.running[s.ID] || s.paused(st) {
 				continue
 			}
 			var last time.Time
@@ -456,8 +467,9 @@ func (r *Runner) Schedules(project string) ([]ScheduleInfo, error) {
 	for _, s := range p.defs {
 		info := ScheduleInfo{Schedule: s, Running: p.running[s.ID]}
 		var last time.Time
+		info.Paused = s.paused(p.state[s.ID])
 		if st := p.state[s.ID]; st != nil {
-			info.Paused, info.Last, info.Fails = st.Paused, st.Last, st.Fails
+			info.Last, info.Fails = st.Last, st.Fails
 			if st.Last != nil {
 				last = st.Last.StartedAt
 			}
@@ -496,7 +508,7 @@ func (r *Runner) PauseSchedule(project, id string, paused bool) error {
 	r.sched_.mu.Lock()
 	defer r.sched_.mu.Unlock()
 	p := r.sched(project)
-	p.st(id).Paused = paused
+	p.st(id).Paused = &paused
 	p.save()
 	return nil
 }

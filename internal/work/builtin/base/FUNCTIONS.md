@@ -163,6 +163,8 @@ backend runs them while it's up: with the background service on, the App needn't
 - A broken file stops the whole folder (the error is in `gerdr panel schedules`): fix it rather than delete others.
 - `gerdr panel schedules` lists them with the last run (result, error, run id) and the next time;
   `gerdr panel schedule run|pause|resume <id>`. Paused / last run are this machine's, not in this directory.
+- `"paused": true` ships one off: it runs only once the person resumes it (the 定时任务 / Schedules page, or
+  `gerdr panel schedule resume`). For what not everyone wants (a daily digest): offered, not imposed.
 - A function on a schedule keeps its own memory in `user/data/` (what it has already handled), so the same comment or
   failure isn't handed over twice.
 

@@ -139,3 +139,30 @@ func TestScheduleRuns(t *testing.T) {
 		}
 	}
 }
+
+// A schedule shipped `"paused": true` is off until resumed here, and resuming it sticks across a new Runner.
+func TestSchedulePausedByDefault(t *testing.T) {
+	r, dir := newProject(t, map[string]string{"w.ts": `export async function tick() { return 1 }`})
+	writeSchedule(t, dir, "brief", `{"fn":"w.tick","at":"00:00","paused":true}`)
+	info := func(r *Runner) ScheduleInfo {
+		t.Helper()
+		l, err := r.Schedules("")
+		if err != nil || len(l) != 1 {
+			t.Fatalf("schedules: %v %+v", err, l)
+		}
+		return l[0]
+	}
+	if s := info(r); !s.Paused || s.Next != nil {
+		t.Fatalf("shipped paused: %+v", s)
+	}
+	r.tickSchedules(time.Now())
+	if s := info(r); s.Running || s.Last != nil {
+		t.Fatalf("a paused-by-default schedule ran: %+v", s)
+	}
+	if err := r.PauseSchedule("", "brief", false); err != nil {
+		t.Fatal(err)
+	}
+	if s := info(New(r.Root, nil)); s.Paused || s.Next == nil {
+		t.Fatalf("resumed, after a restart: %+v", s)
+	}
+}

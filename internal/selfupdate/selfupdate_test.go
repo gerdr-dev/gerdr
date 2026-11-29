@@ -354,3 +354,37 @@ func TestDownloadsRunFromOneFixedPath(t *testing.T) {
 		t.Fatalf("newer bundle: %+v", c)
 	}
 }
+
+// The App's core, relaunched for an update, runs from the download directory until the next start (it was handed over
+// before the backend was placed): placing must leave that directory, or macOS fails every HTTPS request the core
+// makes from then on (isOwnDir).
+func TestPlaceKeepsTheCoresDirectory(t *testing.T) {
+	old, oldExe := fixedPath, ownExe
+	fixedPath = true
+	t.Cleanup(func() { fixedPath, ownExe = old, oldExe })
+	dir := t.TempDir()
+	bundled := filepath.Join(dir, "bundle", "gerdr")
+	fakeGerdr(t, bundled, "0.2.20")
+	data := filepath.Join(dir, "data")
+	srv := feedServer(t, "0.2.21", []byte("#!/bin/sh\necho 0.2.21\n"), false)
+	t.Setenv("GERDR_UPDATE_FEED", srv.URL+"/update.json")
+	u := New(data, bundled, "0.2.20", "", true)
+	if msg := u.Check(); !strings.Contains(msg, "0.2.21") {
+		t.Fatalf("check: %q", msg)
+	}
+	c := u.Backend()
+	ownExe = func() string { return c.Path } // the core was handed over to the download
+	u.Place(c)
+	if _, err := os.Stat(filepath.Dir(c.Path)); err != nil {
+		t.Fatalf("the core's directory was removed: %v", err)
+	}
+	u.cleanup()
+	if _, err := os.Stat(filepath.Dir(c.Path)); err != nil {
+		t.Fatalf("cleanup removed the core's directory: %v", err)
+	}
+	ownExe = func() string { return filepath.Join(data, "backend", "gerdr") } // the next start runs from the fixed path
+	u.cleanup()
+	if _, err := os.Stat(filepath.Dir(c.Path)); !os.IsNotExist(err) {
+		t.Fatalf("leftover directory not cleaned up at the next start: %v", err)
+	}
+}

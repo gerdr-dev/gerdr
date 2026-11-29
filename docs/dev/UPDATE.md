@@ -124,6 +124,12 @@ the path, every backend-only update was a new program to macOS and the person wa
 - Which version sits there is asked from the file (`gerdr version`, cached by mtime + size), no marker file to fall
   out of step. The service's plist then names the fixed path, so later updates are a plain restart, not a move.
 - Windows keeps running from the download directory: no such grants, and a running exe can't be replaced.
+- The download directory of the App's own process stays (empty) until the next start (`isOwnDir`). An App relaunched
+  for an update hands its core over to `<data>/backend/<v>/gerdr` (the fixed file is still the old version), and the
+  move then emptied and removed that directory. macOS's Security framework fails `SecPolicyCreateSSL` in a process
+  whose executable's directory is gone (golang/go#68557), so every update check the core made after that said
+  "tls: failed to verify certificate: SecPolicyCreateSSL error: 0"; restarting the backend didn't help, quitting the
+  App did. Moving the file away is fine, only the directory counts (measured).
 
 Not done: keeping turns alive across a restart. That needs agent processes and PTYs owned by a small long-lived holder
 (like a tmux server / containerd-shim) that Gerdr reconnects to, plus replaying in-flight protocol state.
