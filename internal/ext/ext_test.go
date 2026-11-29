@@ -360,3 +360,38 @@ func TestSplitSkillNames(t *testing.T) {
 		}
 	}
 }
+
+// An enabled add-on's skills come with the built-in ones, whatever the skill source; a built-in name stays gerdr's,
+// and switching one off in Settings works as for a built-in skill.
+func TestAddonSkillsComeWithBuiltin(t *testing.T) {
+	m := New(t.TempDir())
+	addon := t.TempDir()
+	for _, name := range []string{"voice-calls", "gerdr"} {
+		_ = os.MkdirAll(filepath.Join(addon, name), 0o755)
+		_ = os.WriteFile(filepath.Join(addon, name, "SKILL.md"), []byte("---\nname: "+name+"\ndescription: from the add-on\n---\n"), 0o644)
+	}
+	m.SetAddonSkills(func() []Skill { return ScanSkills(addon, OriginAddon+"live-voice") })
+	find := func() *Skill {
+		for _, sk := range m.Builtin() {
+			if sk.Name == "voice-calls" {
+				return &sk
+			}
+		}
+		return nil
+	}
+	sk := find()
+	if sk == nil || sk.Origin != "addon:live-voice" || !sk.Enabled {
+		t.Fatalf("add-on skill: %+v", sk)
+	}
+	for _, sk := range m.Builtin() {
+		if sk.Name == "gerdr" && sk.Origin != "builtin" {
+			t.Fatalf("an add-on took over a built-in name: %+v", sk)
+		}
+	}
+	if err := m.Save(Settings{SkillSource: SourceAgent, MCPSource: SourceAgent, DisabledSkills: []string{"voice-calls"}}); err != nil {
+		t.Fatal(err)
+	}
+	if sk := find(); sk == nil || sk.Enabled {
+		t.Fatalf("switched off: %+v", sk)
+	}
+}

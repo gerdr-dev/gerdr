@@ -170,6 +170,18 @@ sees: `internal/addons/builtin/gerdr.d.ts`, copied into `~/.gerdr/addons` on eve
 - The sidebar's quota meter used to be built in (UsageMeter); it is the `usage-meter` add-on now, and "today" (tasks
   done, cost) is the `today` add-on. Without them the sidebar has neither — install from the store.
 
+## Skills an add-on brings
+
+`skills/<name>/SKILL.md` in an add-on's folder goes to every agent while the add-on is on (`ext.SetAddonSkills`,
+wired in cmd/gerdr/main.go from `addons.Describe`; origin `addon:<id>`), listed and switched off with the built-in
+ones (Settings → Skill, tagged with the add-on). Why: the live voice add-on sends the conversation a call transcript
+and has a call briefing an agent must keep (the voice model can't recall anything, so the caller's name has to be in
+it). Those rules lived in one person's panel skills, so on anyone else's computer the agent never wrote the name into
+the briefing and, after a /clear, the voice model didn't know who was calling (2026-11-29). The rules belong to the
+add-on: whoever turns it on gets them, with no panel or setup step. Given whatever the skill source, as built-ins
+are, because the add-on doesn't work without them; a built-in name can't be taken over, and a session's own skill of
+the same name (a panel's, a project's) still wins.
+
 ## Answering for the person (services with "pending": true)
 
 - Asked for (2026-11): get what agents wait on to a chat (Feishu, Slack), answer it there, and have the agent go on.

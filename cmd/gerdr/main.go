@@ -353,6 +353,16 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 		log.Warn("migrate plugins to addons", "err", err)
 	}
 	am := addons.New(env.Dir, log)
+	// Each enabled add-on's skills/ folder goes to agents with the built-in skills (ext.SetAddonSkills)
+	em.SetAddonSkills(func() []ext.Skill {
+		var out []ext.Skill
+		for _, a := range am.Describe() {
+			if !a.Disabled && a.Dir != "" {
+				out = append(out, ext.ScanSkills(filepath.Join(a.Dir, "skills"), ext.OriginAddon+a.ID)...)
+			}
+		}
+		return out
+	})
 	if err := am.Install(); err != nil {
 		log.Warn("install addon declarations", "err", err)
 	}

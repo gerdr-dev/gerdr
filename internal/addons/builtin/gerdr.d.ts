@@ -26,6 +26,10 @@
 //                A misspelled field or type loads without a word: run `gerdr addon check <id>` after editing addon.json.
 //   index.ts     the UI half (or what "main" names): export default defineAddon({...}). It may import other files of
 //                the folder; images, sounds and other files it ships are reached with g.asset("icon.png").
+//   skills/      optional: skills/<name>/SKILL.md, given to every agent (Claude Code, Codex, Gerdr Agent) while the
+//                add-on is on, like Gerdr's built-in skills: how agents work with what your add-on brings them (what
+//                its messages mean, which of its settings to keep with `gerdr addon config`). Listed in Settings →
+//                Skill under 内置 with the add-on's name, switched off there one by one. A built-in skill's name wins.
 //
 // Saving takes effect at once, no restart. A folder whose name starts with _ isn't loaded; Settings → Add-ons
 // switches one off without renaming it. Add-ons from a store (Settings → Add-ons → Store) are folders like any other;

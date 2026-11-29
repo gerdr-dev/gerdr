@@ -240,6 +240,8 @@ export function SkillSettings({ open }: { open: boolean }) {
             const ours = r.group === "builtin" || r.group === "gerdr";
             const off = ours && !sk.enabled;
             const plugin = sk.origin.startsWith("claude-plugin:") ? sk.origin.slice("claude-plugin:".length) : "";
+            // A skill an enabled add-on brings (its skills/ folder): listed with the built-in ones, named by its add-on
+            const addon = sk.origin.startsWith("addon:") ? sk.origin.slice("addon:".length) : "";
             const taken = mine.has(sk.name.split(":").pop()!);
             return (
               <div key={r.key} className="flex items-center gap-2.5 px-3 py-2">
@@ -248,6 +250,7 @@ export function SkillSettings({ open }: { open: boolean }) {
                   <div className="flex items-center gap-1.5 text-[13px]">
                     <span className="truncate">{sk.name}</span>
                     {plugin && <Tag>{t("extSettings.plugin", { name: plugin })}</Tag>}
+                    {addon && <Tag>{t("extSettings.addon", { name: addon })}</Tag>}
                     {r.also.map((x) => (
                       <Tag key={x}>{t("extSettings.alsoIn", { name: x })}</Tag>
                     ))}

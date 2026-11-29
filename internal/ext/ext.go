@@ -103,6 +103,9 @@ type core struct {
 	// projectOff: what a project switches off (config.json projects.<id>.disabledSkills / disabledMcp), looked up
 	// on every use so a change applies before the session's next turn. nil = projects switch nothing off. See ForProject.
 	projectOff func(project string) Only
+	// addonSkills: the skills the enabled add-ons bring (their skills/ folders; main wires it to internal/addons).
+	// nil = none, as in the CLI, which lists what is installed without the backend's add-ons. See SetAddonSkills.
+	addonSkills func() []Skill
 }
 
 func New(dir string) *Manager { return &Manager{core: &core{dir: dir}} }
@@ -128,6 +131,15 @@ func (m *Manager) Scoped(o Only) *Manager {
 // SetProjectOff installs where a project's switched-off skills / MCP servers come from (main: config.json projects).
 // Set once at start-up, before any agent starts.
 func (m *Manager) SetProjectOff(f func(project string) Only) { m.core.projectOff = f }
+
+// SetAddonSkills installs where the add-ons' skills come from (main: every enabled add-on's skills/ folder). They are
+// given like the built-in ones, whatever the skill source: an add-on's skill is how its agent side works (what the
+// live voice add-on's transcripts are and how to keep its call briefing), so a person who turned the add-on on needs
+// no other step for its agents to know. Switched off one by one in Settings like the built-in ones.
+func (m *Manager) SetAddonSkills(f func() []Skill) { m.core.addonSkills = f }
+
+// OriginAddon is the origin prefix of an add-on's skill: "addon:<id>".
+const OriginAddon = "addon:"
 
 // ForProject is m (the global settings or a role's) without what the project switched off. A list of what to drop,
 // not of what to give: a project only needs to lose what doesn't belong there (the company's tools in a personal
@@ -581,7 +593,8 @@ func (m *Manager) installBuiltin() {
 	})
 }
 
-// Builtin：gerdr 内置的 skill（多会话协作、改界面）。不管来源选的是什么都给 agent，除非在设置里关掉。
+// Builtin: gerdr's built-in skills (sessions working together, changing the UI) and the enabled add-ons' (SetAddonSkills).
+// Given to every agent whatever the skill source, unless switched off in Settings.
 func (m *Manager) Builtin() []Skill {
 	m.installBuiltin()
 	return m.InstalledBuiltin()
@@ -596,6 +609,19 @@ func (m *Manager) InstalledBuiltin() []Skill {
 		dis[n] = true
 	}
 	out := scanSkills(m.BuiltinDir(), "builtin")
+	// The enabled add-ons' own: after gerdr's, so a built-in name is never taken over by an add-on
+	if m.core.addonSkills != nil {
+		have := map[string]bool{}
+		for _, sk := range out {
+			have[sk.Name] = true
+		}
+		for _, sk := range m.core.addonSkills() {
+			if !have[sk.Name] {
+				have[sk.Name] = true
+				out = append(out, sk)
+			}
+		}
+	}
 	for i := range out {
 		out[i].Enabled = !dis[out[i].Name]
 	}

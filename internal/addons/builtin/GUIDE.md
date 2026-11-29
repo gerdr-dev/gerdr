@@ -649,6 +649,15 @@ cut long texts, keep the newest of long lists. Keep the fields' meaning stable. 
 need to find the thing in the key itself (the GitLab add-on's keys start with the host), not in a setting: then one
 add-on serves every GitLab and never needs to know who waits.
 
+## Skills for agents
+
+An add-on that sends agents something (a call transcript, an event they act on) or has settings they should keep
+(`gerdr addon config <id> key=value`) ships the how-to as a skill: `skills/<name>/SKILL.md` in its folder, with the
+usual `name` / `description` frontmatter. While the add-on is on, every agent gets it like Gerdr's built-in skills,
+whatever the person's skill source; turning the add-on off takes it away. Write it for any agent and any person: no
+one's name or private notes (those belong in memory, or in a setting the agent keeps). A session's own skill of the
+same name (a panel's, a project's) wins, so a person can still keep their own version.
+
 ## Debugging
 
 - `gerdr addon check <id>`: what's wrong in its `addon.json` (unknown fields, wrong types and defaults, a select
