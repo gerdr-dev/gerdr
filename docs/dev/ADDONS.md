@@ -182,6 +182,18 @@ add-on: whoever turns it on gets them, with no panel or setup step. Given whatev
 are, because the add-on doesn't work without them; a built-in name can't be taken over, and a session's own skill of
 the same name (a panel's, a project's) still wins.
 
+## Per-project settings
+
+A setting declared `"scope": "project"` stores one value per project (`addons-state.json` projectSettings: add-on →
+project → key), read through `SettingsFor(id, project)`. Why: the live voice add-on's memory of the caller (2026-11-29).
+The person keeps a work project and a personal one, and what the voice model should remember differs between them;
+one global value mixed English practice into work calls. Not per repository: a call isn't work in a directory (the
+secretary's chats run in the panel's folder), so a conversation's project is what counts, worked out by the server as
+for every caller (`Server.callerProject`: its pane, its Work directory, the panel that started it). The page reads
+and saves the project on screen; an add-on asks for a conversation's project with `g.settings.forSession`; the CLI
+writes the calling agent's project. A value from before the scope was added stays as the shared fallback, so nothing
+set is lost, and services, which have no project, get only shared values.
+
 ## Answering for the person (services with "pending": true)
 
 - Asked for (2026-11): get what agents wait on to a chat (Feishu, Slack), answer it there, and have the agent go on.

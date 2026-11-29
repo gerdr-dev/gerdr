@@ -52,20 +52,38 @@ func (s *Server) addonRoutes(mux *http.ServeMux) {
 		s.addonsChanged()
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	// project: whose value a per-project setting gets (the page sends its current project); else the caller's
+	// project (`gerdr addon config` from an agent: the project it works in, as for every gerdr command).
 	mux.HandleFunc("PUT /api/addons/{id}/settings", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Values map[string]any `json:"values"`
+			Values  map[string]any `json:"values"`
+			Project string         `json:"project"`
+			Caller  *Caller        `json:"caller"`
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
 			return
 		}
-		if err := s.Addons.SetSettings(r.PathValue("id"), b.Values); err != nil {
+		if b.Project == "" && b.Caller != nil {
+			b.Project = s.callerProject(*b.Caller)
+		}
+		if err := s.Addons.SetSettings(r.PathValue("id"), b.Project, b.Values); err != nil {
 			httpError(w, 400, err.Error())
 			return
 		}
 		s.Hub.Broadcast("addons", nil) // right away, not at the watcher's next tick
 		writeJSON(w, map[string]any{"ok": true})
+	})
+	// An add-on's settings as one project sees them (per-project ones: that project's values): the project given, else
+	// the one a session belongs to (?session: the live voice add-on reads the long-term memory of the project of the
+	// conversation it calls), else the caller's (?from / ?term: `gerdr addon config` printing what it would change).
+	mux.HandleFunc("GET /api/addons/{id}/settings", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		p := q.Get("project")
+		if p == "" {
+			p = s.callerProject(Caller{Session: q.Get("session"), Term: q.Get("term")})
+		}
+		writeJSON(w, map[string]any{"project": p, "values": s.Addons.SettingsFor(r.PathValue("id"), p)})
 	})
 	mux.HandleFunc("DELETE /api/addons/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if err := s.Addons.Uninstall(r.PathValue("id")); err != nil {

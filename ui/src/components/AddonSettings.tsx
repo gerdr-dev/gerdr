@@ -11,14 +11,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { addonStatus, assetURL, settingActions, slots, type AddonStatus } from "@/lib/addons";
+import { addonStatus, assetURL, hereProject, settingActions, settingValue, slots, type AddonStatus } from "@/lib/addons";
 import { AddonGuard } from "@/components/AddonSlot";
 import { AddonIcon as StoredAddonIcon, IconPicker } from "@/components/IconPicker";
 import { unlockAudio, watchSignal } from "@/lib/audio";
 import { api, ApiError } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { isNative, nativeOpenPath } from "@/lib/native";
-import { useStore } from "@/lib/store";
+import { codeLayout, useStore } from "@/lib/store";
+import { spaceList } from "@/lib/layout";
 import type { AddonService, AddonSetting, AddonStore, StoreAddon } from "@/lib/types";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -282,9 +283,11 @@ function SettingsForm({ a }: { a: AddonStatus }) {
   const fallback = <GeneratedForm a={a} />;
   if (!reg || a.disabled) return fallback;
   const C = reg.Component;
-  const values = Object.fromEntries(a.settings!.map((s) => [s.key, a.settingValues?.[s.key] !== undefined ? a.settingValues[s.key] : s.default]));
+  // Per-project settings as the project on screen has them, and saved for it
+  const project = hereProject();
+  const values = Object.fromEntries(a.settings!.map((s) => [s.key, settingValue(a, s.key, project)]));
   const save = (key: string | Record<string, unknown>, value?: unknown) =>
-    api.setAddonSettings(a.id, typeof key === "string" ? { [key]: value } : key).catch((e) => toast.error((e as Error).message));
+    api.setAddonSettings(a.id, typeof key === "string" ? { [key]: value } : key, project).catch((e) => toast.error((e as Error).message));
   return (
     <AddonForm.Provider value={a}>
       <AddonGuard addon={a.id} fallback={fallback}>
@@ -308,7 +311,10 @@ function Field({ name }: { name: string }) {
 function SettingEntry({ a, spec }: { a: AddonStatus; spec: AddonSetting }) {
   if (spec.type === "action") return <ActionSetting id={a.id} spec={spec} />;
   if (spec.type === "link") return <LinkSetting spec={spec} url={(a.service?.state === "running" ? a.service.links?.[spec.key] : undefined) || spec.url} />;
-  return <SettingField id={a.id} spec={spec} value={a.settingValues?.[spec.key]} />;
+  if (spec.scope !== "project") return <SettingField id={a.id} spec={spec} value={a.settingValues?.[spec.key]} />;
+  const project = hereProject();
+  const own = a.projectValues?.[project]?.[spec.key];
+  return <SettingField id={a.id} spec={spec} value={own !== undefined ? own : a.settingValues?.[spec.key]} project={project} />;
 }
 
 // A "link" setting: its title and a button opening the page. The address comes from addon.json, or from the running
@@ -396,12 +402,13 @@ function ActionSetting({ id, spec }: { id: string; spec: AddonSetting }) {
 // Don't add a type here for one add-on's need: add-ons draw their own fields in g.slot("settings") (SettingsSlot,
 // <Field> plus whatever they like). Tried once (a "string with options" pick-or-type field for the voice add-on's
 // Azure voice) and reverted: that add-on now has a select with a "custom" option and a string shown while it's picked.
-function SettingField({ id, spec, value }: { id: string; spec: AddonSetting; value: unknown }) {
+/** project: a per-project setting (scope "project"), shown and saved for that project. */
+function SettingField({ id, spec, value, project }: { id: string; spec: AddonSetting; value: unknown; project?: string }) {
   const shown = value !== undefined ? value : spec.default;
   const [draft, setDraft] = useState(String(shown ?? ""));
   useEffect(() => setDraft(String(shown ?? "")), [shown]);
   const [reveal, setReveal] = useState(false); // a "secret" shown in the clear
-  const save = (v: unknown) => api.setAddonSettings(id, { [spec.key]: v }).catch((e) => toast.error((e as Error).message));
+  const save = (v: unknown) => api.setAddonSettings(id, { [spec.key]: v }, project).catch((e) => toast.error((e as Error).message));
   const commitNumber = () => {
     const n = Number(draft);
     if (draft.trim() === "" || Number.isNaN(n)) return setDraft(String(shown ?? ""));
@@ -420,7 +427,14 @@ function SettingField({ id, spec, value }: { id: string; spec: AddonSetting; val
           below ? "flex-col items-stretch gap-1" : stacked ? "max-md:flex-col max-md:items-stretch max-md:gap-1 md:items-center" : "items-center",
         )}
       >
-        <span className={cn("min-w-0", stacked ? "md:flex-1" : "flex-1")}>{spec.title || spec.key}</span>
+        <span className={cn("min-w-0", stacked ? "md:flex-1" : "flex-1")}>
+          {spec.title || spec.key}
+          {project && (
+            <span className="ml-1.5 text-[11px] text-muted-foreground">
+              {t("addonSettings.perProject", { project: spaceList(codeLayout()).find((x) => x.id === project)?.name || project })}
+            </span>
+          )}
+        </span>
         {spec.type === "text" ? (
           <Textarea
             className="max-h-48 min-h-20 overflow-y-auto font-mono text-[12px]"

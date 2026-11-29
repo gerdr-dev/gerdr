@@ -255,27 +255,27 @@ func TestSettings(t *testing.T) {
 	d := filepath.Join(m.Dir(), "clock")
 	write(t, filepath.Join(d, "addon.json"), `{"settings":[{"key":"ttl","type":"number","default":60,"min":1,"max":1440},{"key":"preview","type":"action","default":"x"}]}`)
 	write(t, filepath.Join(d, "index.ts"), `export default defineAddon({ setup() {} });`)
-	if err := m.SetSettings("clock", map[string]any{"ttl": 30.0}); err != nil {
+	if err := m.SetSettings("clock", "", map[string]any{"ttl": 30.0}); err != nil {
 		t.Fatal(err)
 	}
 	a := m.List()[0]
 	if len(a.Settings) != 2 || a.SettingValues["ttl"] != 30.0 {
 		t.Fatalf("addon = %+v", a)
 	}
-	if err := m.SetSettings("clock", map[string]any{"ttl": 0.0}); err == nil {
+	if err := m.SetSettings("clock", "", map[string]any{"ttl": 0.0}); err == nil {
 		t.Fatal("out of range accepted")
 	}
-	if err := m.SetSettings("clock", map[string]any{"nope": 1.0}); err == nil {
+	if err := m.SetSettings("clock", "", map[string]any{"nope": 1.0}); err == nil {
 		t.Fatal("unknown key accepted")
 	}
 	// An "action" is a button: no value to set, and its default never reaches the add-on's values
-	if err := m.SetSettings("clock", map[string]any{"preview": "y"}); err == nil {
+	if err := m.SetSettings("clock", "", map[string]any{"preview": "y"}); err == nil {
 		t.Fatal("value for an action accepted")
 	}
 	if v, ok := m.SettingsOf("clock")["preview"]; ok {
 		t.Fatalf("action has a value: %v", v)
 	}
-	if err := m.SetSettings("clock", map[string]any{"ttl": nil}); err != nil || m.List()[0].SettingValues != nil {
+	if err := m.SetSettings("clock", "", map[string]any{"ttl": nil}); err != nil || m.List()[0].SettingValues != nil {
 		t.Fatal("reset to default failed", err)
 	}
 }
@@ -310,10 +310,10 @@ func TestSettingsOptionsFrom(t *testing.T) {
 	if labels["slack"] != "Slack" || labels["feishu"] != "飞书" {
 		t.Fatalf("labels %v", labels)
 	}
-	if err := m.SetSettings("ask", map[string]any{"chat": "gitlab"}); err == nil {
+	if err := m.SetSettings("ask", "", map[string]any{"chat": "gitlab"}); err == nil {
 		t.Fatal("a value that isn't an option accepted")
 	}
-	if err := m.SetSettings("ask", map[string]any{"chat": "feishu"}); err != nil {
+	if err := m.SetSettings("ask", "", map[string]any{"chat": "feishu"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, v := opts(); v != "feishu" {
@@ -386,5 +386,41 @@ func TestOffers(t *testing.T) {
 	}
 	if Offers(in, "0.5.0", "old") || Offers(&Addon{Version: "0.1"}, "0.5.0", "new") {
 		t.Error("offered what was already installed, or an add-on not from a store")
+	}
+}
+
+// A per-project setting keeps one value per project; a value from before it was per project is every project's
+// until one sets its own; it can't be set without a project.
+func TestProjectSettings(t *testing.T) {
+	root := t.TempDir()
+	m := New(root, slog.Default())
+	d := filepath.Join(m.Dir(), "voice")
+	write(t, filepath.Join(d, "addon.json"), `{"settings":[{"key":"memory","type":"text"},{"key":"model","type":"string","default":"m1"}]}`)
+	write(t, filepath.Join(d, "index.ts"), `export default defineAddon({ setup() {} });`)
+	if err := m.SetSettings("voice", "", map[string]any{"memory": "old"}); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(d, "addon.json"), `{"settings":[{"key":"memory","type":"text","scope":"project"},{"key":"model","type":"string","default":"m1"}]}`)
+	if err := m.SetSettings("voice", "", map[string]any{"memory": "x"}); err == nil {
+		t.Fatal("a per-project setting set without a project")
+	}
+	if err := m.SetSettings("voice", "a", map[string]any{"memory": "A", "model": "m2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.SettingsFor("voice", "a"); got["memory"] != "A" || got["model"] != "m2" {
+		t.Fatalf("a: %v", got)
+	}
+	if got := m.SettingsFor("voice", "b"); got["memory"] != "old" || got["model"] != "m2" {
+		t.Fatalf("b (the old value, the shared one): %v", got)
+	}
+	a := m.List()[0]
+	if a.ProjectValues["a"]["memory"] != "A" || a.SettingValues["memory"] != "old" {
+		t.Fatalf("listing: %v %v", a.ProjectValues, a.SettingValues)
+	}
+	if err := m.SetSettings("voice", "a", map[string]any{"memory": nil}); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.SettingsFor("voice", "a"); got["memory"] != "old" {
+		t.Fatalf("a after unset: %v", got)
 	}
 }

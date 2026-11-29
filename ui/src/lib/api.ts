@@ -328,7 +328,14 @@ export const api = {
     ),
   setAddonEnabled: (id: string, enabled: boolean) => req("PUT", `/api/addons/${encodeURIComponent(id)}/enabled`, { enabled }),
   /** null = back to the default */
-  setAddonSettings: (id: string, values: Record<string, unknown>) => req("PUT", `/api/addons/${encodeURIComponent(id)}/settings`, { values }),
+  setAddonSettings: (id: string, values: Record<string, unknown>, project?: string) =>
+    req("PUT", `/api/addons/${encodeURIComponent(id)}/settings`, { values, project }),
+  /** An add-on's settings as a project sees them: the given one, else the project of `session`. */
+  addonSettingsFor: (id: string, q: { project?: string; session?: string }) =>
+    req<{ project: string; values: Record<string, unknown> }>(
+      "GET",
+      `/api/addons/${encodeURIComponent(id)}/settings?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][])}`,
+    ),
   uninstallAddon: (id: string) => req("DELETE", `/api/addons/${encodeURIComponent(id)}`),
   addonStores: () => req<AddonStore[]>("GET", "/api/addon-stores").then((l) => l.map((st) => ({ ...st, addons: st.addons.map(localizeAddon) }))),
   addAddonStore: (source: string) => req<{ source: string }>("POST", "/api/addon-stores", { source }),

@@ -393,6 +393,14 @@ would.
 
 Use `g.settings.open?.()` from a button to open Settings → Add-ons with this add-on's form expanded.
 
+A setting with `"scope": "project"` has one value per Gerdr project instead of one for all, for what belongs to a
+project's context (the live voice add-on keeps its memory of the caller this way: a work project and a personal one
+each remember their own). The form shows and saves the value of the project on screen, marked with its name;
+`g.settings.get` reads that project's too, `g.settings.forSession?.(sessionId)` the project of a conversation (the one
+a call goes to), and `gerdr addon config <id> key=value` writes the project the agent works in (`--project` to pick
+one). A value set before the setting was per project stays every project's until one sets its own. Services get only
+the shared values.
+
 A `text` is a string of several lines, edited in a box under its title (a list, a table you parse yourself).
 
 A `secret` is a string the form keeps masked (an eye button shows it) — for API tokens and keys. Only the display

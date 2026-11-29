@@ -316,7 +316,11 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 }
 
 // browserProject: the project a browser page opens in: the caller's, else the default one.
-func (s *Server) browserProject(c Caller) string {
+func (s *Server) browserProject(c Caller) string { return s.callerProject(c) }
+
+// callerProject: the project a caller is in — the pane showing its session, the Work directory it runs in, the panel
+// that started it (a panel's own conversation is in no pane) — else the default one.
+func (s *Server) callerProject(c Caller) string {
 	if c.Session != "" && c.SessionCwd == "" && s.Hub != nil {
 		if self, err := s.Hub.Session(c.Session); err == nil {
 			c.SessionCwd = self.Summary().Cwd

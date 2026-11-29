@@ -17,8 +17,8 @@ import { beginCall, haptic } from "./android";
 import { cn } from "./utils";
 import { AddonIcon } from "@/components/IconPicker";
 import { locale, t } from "./i18n";
-import { activeTab, activeWs, leaves, type Layout, type PaneLeaf, type Tab, type Workspace } from "./layout";
-import { get, set, useStore, visibleSessions } from "./store";
+import { activeTab, activeWs, currentSpace, leaves, type Layout, type PaneLeaf, type Tab, type Workspace } from "./layout";
+import { codeLayout, get, set, useStore, visibleSessions } from "./store";
 import { insertComposerText } from "./composerText";
 import { addonFetch, addonSocket } from "./appnet";
 import type { AddonBuild, AddonService, SessionSummary } from "./types";
@@ -28,6 +28,22 @@ type TabLabelFn = (tab: any, ctx: any) => string | void;
 type PaneTitleFn = (pane: any, ctx: any) => string | void;
 type WsLabelFn = (ws: any, ctx: any) => string | void;
 type SessionTitleFn = (session: any, ctx: any) => string | void | Promise<string | void>;
+
+/** The project on screen: whose value a per-project add-on setting (scope "project") reads and saves here. */
+export const hereProject = () => currentSpace(codeLayout(get()));
+
+/**
+ * One setting's value as a project sees it: its own value of a per-project setting, else the one shared value (set
+ * before the setting was per project, or a setting for all), else the default.
+ */
+export function settingValue(a: AddonBuild | undefined, key: string, project: string): unknown {
+  const spec = a?.settings?.find((s) => s.key === key);
+  const own = spec?.scope === "project" ? a?.projectValues?.[project]?.[key] : undefined;
+  if (own !== undefined) return own;
+  const v = a?.settingValues?.[key];
+  return v !== undefined ? v : spec?.default;
+}
+
 // release: a held command (lib/commands.ts): run on the key's press, release on its keyup
 export type AddonCommand = {
   id: string;
@@ -677,15 +693,14 @@ function makeApi(id: string, hash: string) {
     // Read on every call: a value changed in Settings → Add-ons reaches the add-on without reloading it
     settings: {
       open: () => set({ dialog: { kind: "settings", tab: "addons", addon: id } }),
-      get: (key: string) => {
-        const a = latestBuild.get(id);
-        const v = a?.settingValues?.[key];
-        return v !== undefined ? v : a?.settings?.find((s) => s.key === key)?.default;
-      },
-      // Saved like a change in the form (stored by gerdr, every window and device); null goes back to the default
+      get: (key: string, opts?: { project?: string }) => settingValue(latestBuild.get(id), key, opts?.project ?? hereProject()),
+      // Saved like a change in the form (stored by gerdr, every window and device); null goes back to the default.
+      // A per-project setting is saved for the project on screen
       set: async (key: string | Record<string, unknown>, value?: unknown) => {
-        await api.setAddonSettings(id, typeof key === "string" ? { [key]: value } : key);
+        await api.setAddonSettings(id, typeof key === "string" ? { [key]: value } : key, hereProject());
       },
+      // Every setting as the project of a conversation sees it (the conversation a call goes to, not the one on screen)
+      forSession: async (sessionId: string) => (await api.addonSettingsFor(id, { session: sessionId })).values,
       onAction: (key: string, run: SettingAction["run"]) => {
         const r = { addon: id, key, run };
         settingActions.push(r);

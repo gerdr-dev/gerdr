@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -29,6 +30,26 @@ import (
 
 func openAddons() *addons.Manager { return addons.New(config.FromEnv().Dir, nil) }
 
+// addonProject: `gerdr addon config --project`.
+var addonProject string
+
+// callerAddonProject: the project this command runs in, as the running Gerdr sees it (its pane, its Work directory,
+// the panel that started it); "" when Gerdr isn't running.
+func callerAddonProject(id string) string {
+	c, err := newAPIClient()
+	if err != nil {
+		return ""
+	}
+	q := url.Values{"session": {c.selfID()}, "term": {os.Getenv("GERDR_TERM")}}
+	var out struct {
+		Project string `json:"project"`
+	}
+	if c.do("GET", "/api/addons/"+url.PathEscape(id)+"/settings?"+q.Encode(), nil, &out) != nil {
+		return ""
+	}
+	return out.Project
+}
+
 // ---- views (what is printed) ----
 
 type addonSettingView struct {
@@ -38,17 +59,24 @@ type addonSettingView struct {
 	Description string `json:"description,omitempty"`
 	Default     any    `json:"default,omitempty"`
 	Value       any    `json:"value,omitempty"` // only when changed from the default
-	Min         any    `json:"min,omitempty"`
-	Max         any    `json:"max,omitempty"`
-	Unit        string `json:"unit,omitempty"`
-	Options     []any  `json:"options,omitempty"`
+	// Scope "project": Value is the project's that is printed beside the settings (one value per project)
+	Scope   string `json:"scope,omitempty"`
+	Min     any    `json:"min,omitempty"`
+	Max     any    `json:"max,omitempty"`
+	Unit    string `json:"unit,omitempty"`
+	Options []any  `json:"options,omitempty"`
 }
 
 // viewSettings: secret values print as <hidden>, like MCP tokens: whatever is printed lands in the transcript.
-func viewSettings(a *addons.Addon) []addonSettingView {
+// project: whose values the per-project settings show ("" = only one set before they were per project).
+func viewSettings(a *addons.Addon, project ...string) []addonSettingView {
 	out := []addonSettingView{}
+	p := ""
+	if len(project) > 0 {
+		p = project[0]
+	}
 	for _, s := range a.Settings {
-		v := addonSettingView{Key: s.Key, Type: s.Type, Title: s.Title, Description: s.Description, Default: s.Default, Unit: s.Unit}
+		v := addonSettingView{Key: s.Key, Type: s.Type, Title: s.Title, Description: s.Description, Default: s.Default, Unit: s.Unit, Scope: s.Scope}
 		if s.Min != nil {
 			v.Min = *s.Min
 		}
@@ -62,7 +90,11 @@ func viewSettings(a *addons.Addon) []addonSettingView {
 				v.Options = append(v.Options, o.Value)
 			}
 		}
-		if val, ok := a.SettingValues[s.Key]; ok {
+		val, ok := a.SettingValues[s.Key]
+		if pv, has := a.ProjectValues[p][s.Key]; s.PerProject() && p != "" && has {
+			val, ok = pv, true
+		}
+		if ok {
 			v.Value = val
 			if s.Type == "secret" {
 				v.Value = "<hidden>"
@@ -519,8 +551,25 @@ Running add-ons read the new values right away.
 			if err != nil {
 				return err
 			}
+			// Per-project settings: whose. --project, else the project this agent / terminal is in (asked of the
+			// running Gerdr, as every gerdr command finds it). Without a running Gerdr only --project tells
+			project := addonProject
+			perProject := slices.ContainsFunc(ad.Settings, func(s addons.SettingSpec) bool { return s.PerProject() })
+			if perProject && project == "" {
+				project = callerAddonProject(ad.ID)
+			}
+			view := func(ad *addons.Addon, extra map[string]any) {
+				out := map[string]any{"id": ad.ID, "settings": viewSettings(ad, project)}
+				if perProject {
+					out["project"] = project
+				}
+				for k, v := range extra {
+					out[k] = v
+				}
+				printJSON(out)
+			}
 			if len(a) == 1 && len(unset) == 0 {
-				printJSON(map[string]any{"id": ad.ID, "settings": viewSettings(ad)})
+				view(ad, nil)
 				return nil
 			}
 			if len(ad.Settings) == 0 {
@@ -556,15 +605,16 @@ Running add-ons read the new values right away.
 				}
 				values[k] = nil
 			}
-			if err := m.SetSettings(ad.ID, values); err != nil {
+			if err := m.SetSettings(ad.ID, project, values); err != nil {
 				return err
 			}
 			ad, _ = findAddon(m, ad.ID)
-			printJSON(map[string]any{"ok": true, "id": ad.ID, "settings": viewSettings(ad)})
+			view(ad, map[string]any{"ok": true})
 			return nil
 		},
 	}
 	conf.Flags().StringArrayVar(&unset, "unset", nil, "a key to put back to its default (repeatable)")
+	conf.Flags().StringVar(&addonProject, "project", "", "for settings an add-on keeps per project (\"scope\": \"project\"): which project (default: the one this agent / terminal is in)")
 	cmd.AddCommand(conf)
 
 	cmd.AddCommand(checkCmd())

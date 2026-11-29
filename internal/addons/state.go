@@ -36,6 +36,8 @@ type state struct {
 	// Settings: add-on id → key → value, what was set in Settings → Add-ons. Kept here, not in the browser, so every
 	// window and device reads the same; and not in the add-on's folder, which an update replaces.
 	Settings map[string]map[string]any `json:"settings,omitempty"`
+	// ProjectSettings: add-on id → project → key → value, for the settings declared "scope": "project".
+	ProjectSettings map[string]map[string]map[string]any `json:"projectSettings,omitempty"`
 }
 
 func (s *state) disabled(id string) bool { return slices.Contains(s.Disabled, id) }
@@ -122,7 +124,15 @@ type SettingSpec struct {
 	// Required: a select that is never empty. No empty choice; until one is picked, or when the one picked is gone
 	// (its add-on removed), the value is the first option — what the UI shows and the add-on reads alike.
 	Required bool `json:"required,omitempty"`
+	// Scope "project": one value per Gerdr project instead of one for all (SetSettings with a project, g.settings
+	// read for the current project or a session's). For what belongs to a project's context and should stay out of
+	// the others: the live voice add-on's long-term memory of the caller (a work project and a personal one each
+	// remember their own). A value set before the setting became per-project is every project's until it sets its own.
+	Scope string `json:"scope,omitempty"`
 }
+
+// PerProject: the setting has one value per project (Scope "project").
+func (s SettingSpec) PerProject() bool { return s.Scope == "project" }
 
 // Valueless: a "link" or an "action" is a button in the form, with nothing stored.
 func (s SettingSpec) Valueless() bool { return s.Type == "link" || s.Type == "action" }
@@ -147,8 +157,9 @@ type OptionsFrom struct {
 }
 
 // SetSettings stores an add-on's settings (keys it declares only); a null value goes back to the default. The state
-// file's change reaches every window through the watcher, and g.settings reads the new values.
-func (m *Manager) SetSettings(id string, values map[string]any) error {
+// file's change reaches every window through the watcher, and g.settings reads the new values. project: whose value a
+// per-project setting (Scope "project") gets; required for those, ignored for the rest.
+func (m *Manager) SetSettings(id, project string, values map[string]any) error {
 	if !validID(id) {
 		return errors.New("bad add-on id")
 	}
@@ -178,20 +189,42 @@ func (m *Manager) SetSettings(id string, values map[string]any) error {
 		if n, ok := v.(float64); ok && s.Type == "number" && (s.Min != nil && n < *s.Min || s.Max != nil && n > *s.Max) {
 			return fmt.Errorf("%s: %v is out of range", k, n)
 		}
+		if s.PerProject() && project == "" {
+			return fmt.Errorf("%s: %q is per project: say which project (--project)", id, k)
+		}
+	}
+	put := func(cur map[string]any, k string, v any) map[string]any {
+		if cur == nil {
+			cur = map[string]any{}
+		}
+		if v == nil {
+			delete(cur, k)
+		} else {
+			cur[k] = v
+		}
+		return cur
 	}
 	return m.updateState(func(st *state) error {
 		if st.Settings == nil {
 			st.Settings = map[string]map[string]any{}
 		}
-		cur := st.Settings[id]
-		if cur == nil {
-			cur = map[string]any{}
+		if st.ProjectSettings == nil {
+			st.ProjectSettings = map[string]map[string]map[string]any{}
 		}
+		cur := st.Settings[id]
+		byProject := st.ProjectSettings[id]
 		for k, v := range values {
-			if v == nil {
-				delete(cur, k)
+			if !known[k].PerProject() {
+				cur = put(cur, k, v)
+				continue
+			}
+			if byProject == nil {
+				byProject = map[string]map[string]any{}
+			}
+			if p := put(byProject[project], k, v); len(p) > 0 {
+				byProject[project] = p
 			} else {
-				cur[k] = v
+				delete(byProject, project)
 			}
 		}
 		if len(cur) == 0 {
@@ -199,8 +232,24 @@ func (m *Manager) SetSettings(id string, values map[string]any) error {
 		} else {
 			st.Settings[id] = cur
 		}
+		if len(byProject) == 0 {
+			delete(st.ProjectSettings, id)
+		} else {
+			st.ProjectSettings[id] = byProject
+		}
 		return nil
 	})
+}
+
+// SettingsFor: SettingsOf as a project sees it, its own values of the per-project settings over the rest.
+func (m *Manager) SettingsFor(id, project string) map[string]any {
+	out := m.SettingsOf(id)
+	if project != "" && validID(id) {
+		for k, v := range m.readState().ProjectSettings[id][project] {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func (m *Manager) recordInstall(id string, rec Installed) error {

@@ -193,6 +193,10 @@ func checkSetting(s SettingSpec, at string, add func(path, format string, a ...a
 	only(s.Unit != "" && !isNumber, "unit", "number")
 	only(s.URL != "" && s.Type != "link", "url", "link")
 	only(s.Label != "" && !s.Valueless(), "label", "link / action")
+	if s.Scope != "" && s.Scope != "project" {
+		add(at+".scope", "%q is not a scope (project, or leave it out)", s.Scope)
+	}
+	only(s.Scope != "" && s.Valueless(), "scope", "setting with a value")
 
 	if s.Valueless() {
 		if s.Default != nil {

@@ -217,6 +217,8 @@ type Addon struct {
 	// Settings the add-on declares, and what was set (only keys that were changed from the default)
 	Settings      []SettingSpec  `json:"settings,omitempty"`
 	SettingValues map[string]any `json:"settingValues,omitempty"`
+	// ProjectValues: project → key → value of the per-project settings (SettingSpec.Scope), only what each set
+	ProjectValues map[string]map[string]any `json:"projectValues,omitempty"`
 	// I18n: addon.json's texts in other languages (Manifest.I18n)
 	I18n     map[string]ManifestText `json:"i18n,omitempty"`
 	Disabled bool                    `json:"disabled,omitempty"`
@@ -379,6 +381,7 @@ func (m *Manager) describe(id string, st *state) *Addon {
 		a.Version, a.Description, a.Icon, a.HasService = mf.Version, mf.Description, mf.Icon, mf.Service != nil
 		a.Pending = mf.Pending || (mf.Service != nil && mf.Service.Pending)
 		a.Settings, a.SettingValues = m.resolve(mf.Settings, st.Settings[id])
+		a.ProjectValues = st.ProjectSettings[id]
 		a.I18n = mf.I18n
 	}
 	return a

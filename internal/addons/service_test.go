@@ -112,7 +112,7 @@ func TestService(t *testing.T) {
 		return len(evs) == 1 && evs[0] == `band:{"kind":"ping","key":"k"}`
 	})
 	// A changed setting reaches the running service on the next Sync (the state file is watched)
-	if err := m.SetSettings("band", map[string]any{"token": "t1"}); err != nil {
+	if err := m.SetSettings("band", "", map[string]any{"token": "t1"}); err != nil {
 		t.Fatal(err)
 	}
 	s.Sync()

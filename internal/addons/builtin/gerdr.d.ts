@@ -23,6 +23,9 @@
 //                g.slot("settings") from these: fields shown only once a provider is picked, a line of help, and "pick
 //                one or type your own" = a select with a "custom" option plus a string drawn only while it's picked
 //                (<Field> for both; the voice add-on's Azure voice). Don't wait for gerdr to grow a new type.
+//                "scope": "project" on a setting: one value per Gerdr project instead of one for all (what belongs to a
+//                project's context: the live voice add-on's memory of the caller). g.settings.get reads the project on
+//                screen's, forSession(id) a conversation's project's; `gerdr addon config` writes the agent's project's.
 //                A misspelled field or type loads without a word: run `gerdr addon check <id>` after editing addon.json.
 //   index.ts     the UI half (or what "main" names): export default defineAddon({...}). It may import other files of
 //                the folder; images, sounds and other files it ships are reached with g.asset("icon.png").
@@ -605,8 +608,15 @@ declare global {
     settings: {
       /** Open and expand this add-on's own settings. Absent on older Gerdr versions. */
       open?(): void;
-      get<T = unknown>(key: string): T;
-      /** Save a setting (or several: set({ a: 1, b: 2 })) as the form would; null goes back to the default. */
+      /** A setting with "scope": "project" reads the value of the project on screen, or of opts.project. */
+      get<T = unknown>(key: string, opts?: { project?: string }): T;
+      /**
+       * Every setting as the project of a conversation has them (its per-project values over the rest): for work on
+       * a conversation that isn't the one on screen, e.g. a call to it. Absent on older Gerdr versions.
+       */
+      forSession?(sessionId: string): Promise<Record<string, unknown>>;
+      /** Save a setting (or several: set({ a: 1, b: 2 })) as the form would; null goes back to the default. A
+       *  per-project setting is saved for the project on screen. */
       set(key: string, value: unknown): Promise<void>;
       set(values: Record<string, unknown>): Promise<void>;
       /**

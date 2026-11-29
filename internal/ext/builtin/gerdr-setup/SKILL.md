@@ -223,6 +223,8 @@ gerdr addon store add owner/repo        # or an absolute folder; store rm / stor
 - A `conflict` from install / update means the folder didn't come from a store or the user edited it. Ask before
   `--force`: it throws their changes away.
 - Secret settings print as `<hidden>`; set one only with a value the user gives you.
+- A setting printed with `"scope": "project"` has one value per Gerdr project: `addon config` reads and writes the
+  project you work in (printed as `project`); `--project <id>` for another.
 - Done when `gerdr addon list` shows it with the expected `enabled`, no `error` and no `problems`. A non-empty `error`
   is an addon.json that doesn't parse or code that doesn't build; a service add-on's stderr is in its `log`.
 - Writing or changing an add-on: read `~/.gerdr/addons/GUIDE.md` first, and run `gerdr addon check <id>` (or

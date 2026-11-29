@@ -131,6 +131,8 @@ export type AddonBuild = {
   /** addon.json "settings", and the values set (only those changed from the default). */
   settings?: AddonSetting[];
   settingValues?: Record<string, unknown>;
+  /** The per-project settings' values (scope "project"): project → key → value, only what each project set. */
+  projectValues?: Record<string, Record<string, unknown>>;
   /** addon.json "i18n": its texts in other languages, by locale. Already applied by api.ts (lib/i18n.ts localizeAddon). */
   i18n?: Record<string, AddonText>;
   disabled?: boolean;
@@ -159,6 +161,8 @@ export type AddonSetting = {
   min?: number;
   max?: number;
   unit?: string;
+  /** "project": one value per Gerdr project (settingValue). */
+  scope?: "project";
   /** select: its choices. With optionsFrom the backend works them out from what is installed (internal/addons resolve). */
   options?: { value: unknown; label?: string }[];
   optionsFrom?: { events?: string; reply?: boolean };
