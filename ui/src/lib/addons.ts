@@ -675,6 +675,7 @@ function makeApi(id: string, hash: string) {
     },
     // Read on every call: a value changed in Settings → Add-ons reaches the add-on without reloading it
     settings: {
+      open: () => set({ dialog: { kind: "settings", tab: "addons", addon: id } }),
       get: (key: string) => {
         const a = latestBuild.get(id);
         const v = a?.settingValues?.[key];

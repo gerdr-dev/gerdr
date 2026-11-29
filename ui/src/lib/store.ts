@@ -22,7 +22,7 @@ type Dialog =
   | { kind: "help" }
   /** host: another computer's screen (docs/dev/MULTIHOST.md); unset = this one */
   | { kind: "screen"; host?: string }
-  | { kind: "settings"; tab?: string }
+  | { kind: "settings"; tab?: string; addon?: string }
   | { kind: "sessions" }
   | { kind: "workspaces" }
   // space = a herdr-style session (layout.ts Space); newSpace reuses the rename dialog to name a new one (id unused)

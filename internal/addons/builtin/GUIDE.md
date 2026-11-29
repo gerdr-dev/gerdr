@@ -367,6 +367,8 @@ Read with `g.settings.get<number>("ttlMinutes")` (the default until changed), at
 once in `setup`: a change applies at once, without reloading the add-on. `g.settings.set(key, value)` saves one from code, as the form
 would.
 
+Use `g.settings.open?.()` from a button to open Settings → Add-ons with this add-on's form expanded.
+
 A `text` is a string of several lines, edited in a box under its title (a list, a table you parse yourself).
 
 A `secret` is a string the form keeps masked (an eye button shows it) — for API tokens and keys. Only the display

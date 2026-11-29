@@ -568,6 +568,8 @@ declare global {
      * Settings shows up here without reloading the add-on.
      */
     settings: {
+      /** Open and expand this add-on's own settings. Absent on older Gerdr versions. */
+      open?(): void;
       get<T = unknown>(key: string): T;
       /** Save a setting (or several: set({ a: 1, b: 2 })) as the form would; null goes back to the default. */
       set(key: string, value: unknown): Promise<void>;

@@ -1,7 +1,7 @@
 import { Markdown } from "@gerdr/chat";
 import { openLightbox } from "@/components/Lightbox";
 import { Check, ChevronRight, CircleAlert, ExternalLink, Eye, EyeOff, FolderOpen, Loader2, Play, Puzzle, RefreshCw, Square, Trash2, X } from "lucide-react";
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -31,10 +31,14 @@ export function AddonSettings({ open }: { open: boolean }) {
   // n changes on every press, so pressing it again for the same add-on scrolls back to it.
   const [focus, setFocus] = useState<{ id: string; n: number }>();
   const stores = useStores(open);
-  const showSettings = (id: string) => {
+  const target = useStore((s) => (s.dialog?.kind === "settings" ? s.dialog.addon : undefined));
+  const showSettings = useCallback((id: string) => {
     setFocus((f) => ({ id, n: (f?.n ?? 0) + 1 }));
     setTab("installed");
-  };
+  }, []);
+  useEffect(() => {
+    if (open && target) showSettings(target);
+  }, [open, target, showSettings]);
   return (
     <ShowSettings.Provider value={{ focus, show: showSettings }}>
       <Tabs value={tab} onValueChange={setTab} className="gap-3">
