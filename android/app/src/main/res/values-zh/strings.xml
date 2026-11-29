@@ -11,4 +11,8 @@
     <string name="servers_require_https">请使用 HTTPS 地址。</string>
     <string name="servers_invalid_qr">这不是 Gerdr 的配对二维码。</string>
     <string name="servers_scan_other_window">要配对另一台服务器，请打开「换服务器」后扫码。</string>
+    <string name="call_title">Gerdr 通话中</string>
+    <string name="call_text">点一下回到通话</string>
+    <string name="call_hangup">挂断</string>
+    <string name="call_channel">通话</string>
 </resources>

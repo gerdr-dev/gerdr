@@ -24,6 +24,7 @@ import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
@@ -361,6 +362,7 @@ open class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed.incrementAndGet()
+        front = true
         web?.onResume()
         // 回前台：人可能已经从公司回到家了，重新探一次局域网
         LanRoute.reprobe()
@@ -390,9 +392,10 @@ open class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         resumed.decrementAndGet()
+        front = false
         // 页面那边会收到 visibilitychange（hidden），终端的「回前台发探针、僵了就重连」照常工作
-        // Labs "stay connected in the background": the page keeps running instead (setKeepConnected)
-        if (!keepConnected) web?.onPause()
+        // Labs "stay connected in the background", or a call going on (setCall): the page keeps running instead
+        if (!keepConnected && !inCall) web?.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
     }
@@ -415,7 +418,44 @@ open class MainActivity : ComponentActivity() {
         getSharedPreferences("app", MODE_PRIVATE).edit().putBoolean("keepConnected", on).apply()
     }
 
+    /** This window is resumed (`resumed` counts all of them) */
+    private var front = false
+
+    /** The page has a live voice call going on (bridge `call`) */
+    private var inCall = false
+
+    /**
+     * A live voice call started or ended in the page (an add-on's g.call, bridge `call`). While it lasts the call goes
+     * on with the App in the background or the phone locked: the WebView isn't paused (onPause), CallService holds a
+     * microphone foreground service with its "in a call" notification, and the screen stays on while the App shows.
+     * Ending it puts both back, pausing the WebView now when the window is already in the background.
+     */
+    fun setCall(on: Boolean, title: String = "") {
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            CallService.start(this, title)
+        } else {
+            if (!inCall) return
+            window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            CallService.stop(this)
+            if (!front && !keepConnected) web?.onPause()
+        }
+        inCall = on
+    }
+
+    /**
+     * The notification's hang-up button (CallService): the page ends the call and then says so (`call` off). A page
+     * that doesn't answer in 5s (frozen, or gone) loses the service anyway, so the button always ends the notification.
+     */
+    fun hangUpCall() {
+        val b = bridge
+        if (b == null || !b.ready) return setCall(false)
+        b.callHangUp()
+        main.postDelayed({ if (inCall) setCall(false) }, 5000)
+    }
+
     override fun onDestroy() {
+        setCall(false)
         AppUpdate.listeners.remove(onUpdate)
         LanRoute.listeners.remove(onRoute)
         serverPicker?.dismiss()

@@ -22,6 +22,11 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- A live voice call going on with the screen locked (CallService): the microphone / playback service types and
+         a partial wake lock so the page keeps running with the screen off -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Self-update (AppUpdate.kt): hand a downloaded APK to the system installer. The person still allows
          "install unknown apps" once and confirms -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -102,5 +107,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Long-poll the user's self-hosted Gerdr server for agent notices" />
         </service>
+        <!-- "Gerdr call in progress" while a page runs a live voice call (CallService): Android lets an App in the
+             background record only from a microphone-type foreground service -->
+        <service
+            android:name=".CallService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback" />
     </application>
 </manifest>

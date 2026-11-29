@@ -192,7 +192,22 @@ WebView records in communication mode but holds no focus, so with a Bluetooth he
 ~2s into a press and the rest of the recording was silent.
 VIBRATE (normal) is there for `navigator.vibrate`, which WebView silently ignores without it; a buzz felt on a long
 press without it is the system's own long-press feedback, which goes away once the page cancels the touch's defaults. The WebView pauses
-the page in the background, so recording and playback only work with the App in front.
+the page in the background, so recording and playback only work with the App in front — except during a call.
+
+A live voice call (the live-voice add-on, WebRTC in the page) used to go silent for the other side the moment the
+phone locked: the page was paused, and Android lets an app in the background record only from a foreground service of
+type microphone. So the page says when a call is on (an add-on's `g.call.begin`, android.ts `beginCall`, bridge
+`call`) and `MainActivity.setCall` then: starts `CallService` (types microphone + mediaPlayback, a "Gerdr call in
+progress" notification that opens the App and has a hang-up button, a partial wake lock capped at 4h); skips
+`web.onPause` in onPause; sets FLAG_KEEP_SCREEN_ON on the window (the person chose "the screen stays on during a call",
+2026-11-29). The call ending undoes all three, pausing the WebView right then if the window is in the background. The
+hang-up button asks the page (`call` with `op: hangup`, the add-on's `onHangUp`); a page that doesn't send `call` off
+within 5s loses the service anyway. A new page (Bridge.reset) ends it too. Android 14+ starts a microphone-type service
+only with the App in front: the add-on begins the call once it connects, which is right after the person dialled in
+the App; a start refused later is swallowed and the call then only lasts while the App is in front, as before.
+The notification's tap opens the main window (MainActivity), also for a call in another window: those windows are
+`documentLaunchMode=always`, so an intent can't bring a particular one back. Phones that kill background apps on their
+own (Xiaomi / HyperOS "battery saver") may still need the App's battery setting at "No restrictions".
 
 ## Self-update
 
@@ -301,6 +316,7 @@ below (hello, theme, open, setup, login, copyImage, lan, route, ws, http); keep 
 | `ime` | 页 → 壳 → 页 | The soft keyboard as it slides ("Soft keyboard" above). The page's hello says `ime: true` (it follows the keyboard itself); then on every frame of a slide the shell sends `h` (the keyboard's height now) and `pad` (how much of it the WebView's padding holds), CSS px, nav bar taken out. Without it (an older page, Android < 11) the WebView resizes in one step as before |
 | `focus` | 壳 → 页 | 点通知进来：切到那个会话 |
 | `keepConnected` | 页 → 壳 | Labs "stay connected in the background" (config `keepConnected`, per device): `on`. Sent after each hello reply and on every change, only when the hello reply says `keepConnected: true`; the shell keeps it for the next start ("Staying connected in the background" above) |
+| `call` | 页 ↔ 壳 | A live voice call in the page (`beginCall`, add-ons' `g.call`). Page → shell: `on`, `title` (the notification's) at the start, `on: false` at the end. Shell → page: `op: hangup` from the notification's button. Sent only when the hello reply says `call: true` |
 | `newWindow` | 页 → 壳 | "Open in new window" on a project (SpaceSwitcher): `space` = project id. Shown only when the hello reply says `windows: true` (`canNewWindow` in native.ts) |
 | `space` | 页 → 壳 | The project this window shows (`id`, `name`): the window's name in the recents list. Sent on every switch, also before hello |
 | `open` / `setup` / `fullscreen` | 页 → 壳 | 外部链接交给系统浏览器 / 回到填地址那屏 / 藏系统栏 |

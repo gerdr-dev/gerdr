@@ -65,6 +65,7 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
         mediaPlaying = false
         arrows = null
         imeLift = false
+        act.setCall(false) // the page that held a call is gone
         backCb?.invoke(false)
         backCb = null
     }
@@ -93,7 +94,9 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
                         // net: add-ons' g.socket / g.fetch go from the phone straight to the service (NativeNet)
                         .put("net", true)
                         // keepConnected: Labs "stay connected in the background" (MainActivity.setKeepConnected)
-                        .put("keepConnected", true),
+                        .put("keepConnected", true)
+                        // call: a live voice call keeps going in the background / locked (CallService, MainActivity.setCall)
+                        .put("call", true),
                 )
                 keyboard(act.hardKeyboard()) // whether menus show their shortcut keys (ui lib/hwKeyboard.ts)
                 route() // 顶栏那个「直连 / 中继」标签的初值
@@ -152,6 +155,8 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
             // a buzz of a set length, which a phone's linear motor barely shows at 10ms and doesn't feel native
             "haptic" -> act.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             "arrows" -> arrows = m.optBoolean("on")
+            // A live voice call started / ended in the page (android.ts beginCall): `on`, `title` for the notification
+            "call" -> act.setCall(m.optBoolean("on"), m.optString("title"))
             "volkeys" -> {
                 if (m.optString("op") == "set") act.setVolumeKeys(m.optBoolean("on"))
                 send(JSONObject().put("t", "volkeys").put("on", act.volumeKeys()))
@@ -197,6 +202,9 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
      * The page lifts by `h - pad`, taking a new `pad` only at its next resize so the switch lands in one frame.
      */
     fun ime(h: Float, pad: Float) = send(JSONObject().put("t", "ime").put("h", h).put("pad", pad))
+
+    /** The call notification's hang-up button (CallService): the page hangs up, then sends `call` off */
+    fun callHangUp() = send(JSONObject().put("t", "call").put("op", "hangup"))
 
     /** Self-update state (AppUpdate.state), on every change */
     fun update(m: JSONObject) = send(m)

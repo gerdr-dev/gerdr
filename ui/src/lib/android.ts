@@ -134,6 +134,38 @@ export async function androidCopyImage(blob: Blob) {
   });
 }
 
+type Call = { title: string; onHangUp?: () => void };
+const calls = new Set<Call>();
+let callSent = false;
+
+/** Tell the shell whether any call is going on (the latest begun one names the notification). */
+function syncCall() {
+  const now = [...calls].pop();
+  if (!now && !callSent) return;
+  callSent = !!now;
+  postAndroid(now ? { t: "call", on: true, title: now.title } : { t: "call", on: false });
+}
+
+/**
+ * A live voice call going on in the page (an add-on's g.call.begin). In the Android App the call then keeps going with
+ * the App in the background or the phone locked: the shell holds an "in a call" foreground service (CallService) with
+ * a hang-up button, doesn't pause the WebView, and keeps the screen on. The button calls onHangUp, which should hang
+ * up and end the call. Returns the function that ends it (safe to call twice). Elsewhere (a browser, the iOS App, an
+ * Android App older than the `call` message) it does nothing.
+ */
+export function beginCall(opts: { title?: string; onHangUp?: () => void } = {}): () => void {
+  if (!isAndroid() || !androidCan("call")) return () => {};
+  const c: Call = { title: opts.title ?? "", onHangUp: opts.onHangUp };
+  calls.add(c);
+  syncCall();
+  return () => {
+    if (calls.delete(c)) syncCall();
+  };
+}
+
+// The notification's hang-up button: every call in the page hangs up (there is one in practice)
+onAndroid("call", (m) => m.op === "hangup" && [...calls].forEach((c) => c.onHangUp?.()), false);
+
 /** Wait (up to 3 s) for the shell's hello reply, which says what it can do (androidCan). */
 export async function shellReady(): Promise<boolean> {
   if (!port) return false;

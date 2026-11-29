@@ -349,6 +349,23 @@ behind the computer's VPN), still go through the computer by themselves. Nothing
 | `g.sessions.reply(id)` | What the agent answered to the last message sent to it, as text: `text` all of it, `final` its last stretch (what it said once the work was done). Read it on `g.on("turnEnd")`: speak it, forward it. |
 | `g.asset(path)` | A URL for a file of the add-on's folder: `<img src={g.asset("logo.png")} />`, `new Audio(g.asset("done.wav"))`. |
 
+#### Calls
+
+A live call (voice over WebRTC or a realtime socket) stops the moment the phone locks unless the App is told about it:
+Android pauses a page in the background and lets an app record there only from a "call in progress" service. Tell it
+with `g.call.begin` once the call connects, and end it however the call ends:
+
+```tsx
+const end = g.call.begin({ title: "Voice call", onHangUp: () => hangUp() }); // when connected
+// …on hang-up, a dropped line, a failure:
+end(); // safe to call twice
+```
+
+In the Android App the call then goes on in the background and with the screen locked, a notification shows it
+(tapping it opens the App; its hang-up button calls `onHangUp`, which should hang up the way your own button does),
+and the screen stays on while the App shows. Begin while the person is in the App (they just dialled): Android 14+
+won't start it from the background. Everywhere else it does nothing, so call it unconditionally.
+
 ### Settings
 
 Declare them and Gerdr draws the form (Settings → Add-ons → your add-on → 设置) and stores the values, the same on

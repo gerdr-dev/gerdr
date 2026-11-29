@@ -461,6 +461,17 @@ declare global {
      */
     haptic(): void;
     /**
+     * A live call your add-on runs (voice over WebRTC / a realtime socket). In the Android App the call then goes on
+     * with the App in the background or the phone locked: a "call in progress" notification stays up (title, default
+     * "Gerdr call in progress"; tapping it opens the App) with a hang-up button that calls onHangUp, the page isn't
+     * paused in the background, and the screen stays on while the App shows. Call begin() once the call connects (the
+     * App must be in front then) and the returned function when it ends, however it ends (hung up, dropped, failed);
+     * calling it twice is fine. onHangUp should hang up the way your own button does. Elsewhere it does nothing.
+     */
+    call: {
+      begin(opts?: { title?: string; onHangUp?: () => void }): () => void;
+    };
+    /**
      * Run your own g.messageAction on a conversation's latest reply on screen, as a tap on its button would: the
      * button shows it running, ctx.highlight / onPick work on the message (reading aloud marks the paragraph). Calling
      * it while that run goes on stops it. Resolves true when the run ends; false at once when that reply isn't on

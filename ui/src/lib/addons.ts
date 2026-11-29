@@ -13,7 +13,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { api } from "./api";
 import { playAudio, stopAudio, unlockAudio, type Clips } from "./audio";
-import { haptic } from "./android";
+import { beginCall, haptic } from "./android";
 import { cn } from "./utils";
 import { AddonIcon } from "@/components/IconPicker";
 import { locale, t } from "./i18n";
@@ -734,6 +734,7 @@ function makeApi(id: string, hash: string) {
     // speech-to-text lagged behind the voice
     socket: (url: string, init?: { headers?: Record<string, string>; protocols?: string[] }) => addonSocket(id, url, init),
     haptic: () => haptic(),
+    call: { begin: (o?: { title?: string; onHangUp?: () => void }) => beginCall(o) },
     // Its own message action on a conversation's latest reply on screen, as a tap would (lib/messageActions.ts)
     // (imported late: messageActions.ts imports this module)
     runMessageAction: async (actionId: string, sessionId: string) => (await import("./messageActions")).runOnLatestReply(id, actionId, sessionId),
