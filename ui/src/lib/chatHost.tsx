@@ -1,5 +1,5 @@
 import { useWaitGroups } from "./waits";
-import { Phone } from "lucide-react";
+import { AudioLines } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { feedOf, isFeed, subscribeFeed, type FeedFile } from "./feedChat";
 import { ToolCard, cardOf } from "@/components/chat/ToolCard";
@@ -431,7 +431,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
           if (!content?.some((block) => block.type === "text" && block._meta?.gerdr?.source === "live-voice") && !legacyPrefix.test(text)) return;
           return {
             text: text.replace(legacyPrefix, ""),
-            leading: <Phone role="img" aria-label={t("chatHost.voiceMessage")} className="mt-[0.23em] size-[1em] shrink-0 opacity-80" />,
+            leading: <AudioLines role="img" aria-label={t("chatHost.voiceMessage")} className="mt-[0.23em] size-[1em] shrink-0 opacity-80" />,
           };
         },
         composer: {
