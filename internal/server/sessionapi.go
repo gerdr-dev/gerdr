@@ -165,6 +165,14 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 		}
 		return out, nil
 	}))
+	// What was said, oldest first: the person's messages and the agent's text (no tool calls, no subagents), the last
+	// `last` of them (0 = all), as a panel's ctx.sessions.read gives it. For an add-on that hands a conversation to
+	// another model (g.sessions.read): the live voice add-on starts a call with where the conversation left off.
+	// Only what follows the last /clear: /clear moves what came before into a conversation of its own.
+	mux.HandleFunc("GET /api/sessions/{id}/conversation", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
+		last, _ := strconv.Atoi(r.URL.Query().Get("last"))
+		return conversation(sess.Events(), last), nil
+	}))
 	mux.HandleFunc("GET /api/sessions/{id}/events", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
 		return sess.Events(), nil
 	}))

@@ -754,6 +754,7 @@ function makeApi(id: string, hash: string) {
     },
     sessions: {
       reply: (sid: string) => api.sessionReply(sid),
+      read: (sid: string, o?: { last?: number }) => api.sessionConversation(sid, o?.last ?? 0),
       voiceTurn: async (sid: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }) => {
         await api.voiceTurn(sid, turn);
       },

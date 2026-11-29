@@ -519,6 +519,12 @@ declare global {
        */
       reply(sessionId: string): Promise<{ text: string; final: string; stopReason: string }>;
       /**
+       * What was said in a conversation, oldest first: the person's messages and the agent's text (no tool calls, no
+       * subagents), the last `last` of them (default all). Only since its last /clear. For handing a conversation to
+       * another model, e.g. a voice call that starts where the typing left off.
+       */
+      read?(sessionId: string, opts?: { last?: number }): Promise<{ role: "user" | "agent"; text: string; at: number }[]>;
+      /**
        * What agents wait on you for (every session, or one): an approval (kind "permission": tool, options) or
        * questions (kind "ask"). Only for an add-on whose addon.json says "pending": true — it is the person's power
        * to approve commands, so declare it only when the person answers through your add-on (reading a question out

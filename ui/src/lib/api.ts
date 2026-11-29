@@ -508,6 +508,8 @@ export const api = {
   voiceTurn: (id: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }) =>
     req<{}>("POST", `/api/sessions/${id}/voice-turns`, turn),
   sessionReply: (id: string) => req<{ text: string; final: string; stopReason: string }>("GET", `/api/sessions/${id}/reply`),
+  sessionConversation: (id: string, last = 0) =>
+    req<{ role: "user" | "agent"; text: string; at: number }[]>("GET", `/api/sessions/${id}/conversation?last=${last}`),
   sessionSummary: (id: string) => req<SessionSummary>("GET", `/api/sessions/${encodeURIComponent(id)}`),
   /** g.sessions.pending / answer: only for an add-on whose addon.json says "pending": true (internal/server/addonpending.go) */
   addonPending: (id: string, session?: string) =>
