@@ -717,6 +717,19 @@ export const ChatList = forwardRef<
       finger.current = e.touches.length > 0;
       if (!finger.current && touch.current) waitSettle();
     };
+    // A finger landing on an <audio> / <video> player's built-in controls: Chromium's media controls take the touch, the
+    // page gets no touchstart / touchmove / touchend for it, only a pointercancel as the pan starts (before its first
+    // scroll), then the scroll events. Without this every step was taken as not the user's and put back on the end: a
+    // drag starting on a player couldn't leave the bottom (phone screen recording; audiotouch.mjs). With no touchend to
+    // come, the touch ends as a lifted one does: SETTLE after its last scroll (onScroll keeps it going).
+    const pcancel = (e: PointerEvent) => {
+      if (e.pointerType !== "touch" || finger.current) return;
+      const t = e.target as Node | null;
+      if (!(t && s.contains(t))) return;
+      stopAnim();
+      touch.current = true;
+      waitSettle();
+    };
     const key = (e: KeyboardEvent) => {
       if (["ArrowUp", "PageUp", "Home"].includes(e.key)) up();
       else if (["ArrowDown", "PageDown", "End", " "].includes(e.key)) down();
@@ -732,6 +745,7 @@ export const ChatList = forwardRef<
     window.addEventListener("touchstart", tstart, { capture: true, passive: true });
     window.addEventListener("touchend", tend, { passive: true });
     window.addEventListener("touchcancel", tend, { passive: true });
+    window.addEventListener("pointercancel", pcancel, { capture: true, passive: true });
     s.addEventListener("keydown", key);
     s.addEventListener("pointerdown", press, { passive: true });
     window.addEventListener("pointerup", release);
@@ -742,6 +756,7 @@ export const ChatList = forwardRef<
       clearTimeout(settleTouch.current);
       window.removeEventListener("touchend", tend);
       window.removeEventListener("touchcancel", tend);
+      window.removeEventListener("pointercancel", pcancel, { capture: true });
       s.removeEventListener("keydown", key);
       s.removeEventListener("pointerdown", press);
       window.removeEventListener("pointerup", release);

@@ -37,6 +37,8 @@ export async function launch({ width = 1150, height = 900, dpr = 2, scrollbars =
   });
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, ...(mobile ? { isMobile: true, hasTouch: true } : {}), ...(video ? { recordVideo: { dir: video, size: { width, height } } } : {}) });
   const page = await ctx.newPage();
+  // useStore / tab find modules by their resource entries: the default buffer keeps 250, fewer than the UI's modules
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(10000));
   await page.addInitScript(installFrameLogger);
   if (logFromLoad) await page.addInitScript(() => window.__startFrameLog());
   page.on("pageerror", (e) => console.log("页面报错:", e.message));
