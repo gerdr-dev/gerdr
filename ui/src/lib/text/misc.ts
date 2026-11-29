@@ -119,6 +119,7 @@ export const zh = {
   // chat/HeldDialog
 
   // chatHost
+  "chatHost.voiceMessage": "来自实时语音通话",
   "chatHost.resume": "换到这个目录下之前的一段对话",
   "chatHost.fork": "带着现在的对话另开一个，可以换 agent",
   "chatHost.usage": "看账号的用量额度（不发给 Agent）",
@@ -311,6 +312,7 @@ export const en: Record<keyof typeof zh, string> = {
   // chat/HeldDialog
 
   // chatHost
+  "chatHost.voiceMessage": "From a live voice call",
   "chatHost.resume": "Switch to an earlier conversation in this folder",
   "chatHost.fork": "Fork this conversation into a new one, optionally with another agent",
   "chatHost.usage": "Show your account's usage limits (not sent to the agent)",

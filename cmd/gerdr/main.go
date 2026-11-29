@@ -114,7 +114,7 @@ func main() {
 		Short: i18n.S("打印版本", "Print the version"),
 		Run:   func(cmd *cobra.Command, args []string) { fmt.Println(version.Version) },
 	})
-	root.AddCommand(addProjectFlag(sessionCmd()), folderCmd(), hostCmd(), artifactsCmd(), memoryCmd(), uiCmd(), workCmd(), panelCmd(), remoteCmd(), configCmd(), agentCmd(), mcpCmd(), skillCmd(), addonCmd(), eventCmd(), waitCmd(), imageCmd(), browserCmd(), projectCmd(), addProjectFlag(workspaceCmd()), addProjectFlag(tabCmd()), addProjectFlag(paneCmd()))
+	root.AddCommand(addProjectFlag(sessionCmd()), folderCmd(), hostCmd(), artifactsCmd(), memoryCmd(), uiCmd(), workCmd(), panelCmd(), remoteCmd(), configCmd(), agentCmd(), mcpCmd(), skillCmd(), addonCmd(), eventCmd(), waitCmd(), imageCmd(), voiceCmd(), browserCmd(), projectCmd(), addProjectFlag(workspaceCmd()), addProjectFlag(tabCmd()), addProjectFlag(paneCmd()))
 	if err := root.Execute(); err != nil {
 		if errors.Is(err, errHandover) {
 			os.Exit(exitHandover)
@@ -361,7 +361,7 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	asvc := addons.NewServices(am, log)
 	asvc.Env = func() []string { return sysenv.ChildEnv() }
 	artsOf := server.SessionArtifacts(arts, sessionProject(env.Dir, layout))
-	h, err := hub.New(hub.Options{Routes: asvc, Dir: env.Dir, ClaudeIdle: env.ClaudeIdle, ExtraAgents: cfgAgents(), AgentOrder: cfgAgentOrder(), LLM: cfgLLM, Defaults: cfgDefaults, Log: log, Ext: em, SkillDirs: sessionSkills(env.Dir, layout, em), MCP: workMCP(env.Dir), Project: sessionProject(env.Dir, layout),
+	h, err := hub.New(hub.Options{Routes: asvc, Dir: env.Dir, ClaudeIdle: env.ClaudeIdle, ExtraAgents: cfgAgents(), AgentOrder: cfgAgentOrder(), LLM: cfgLLM, Defaults: cfgDefaults, Log: log, Ext: em, SkillDirs: sessionSkills(env.Dir, layout, em), MCP: sessionMCP(env.Dir, am), Project: sessionProject(env.Dir, layout),
 		Artifacts: func(rec hub.Record) string { d, _, _ := artsOf(rec); return d },
 		// config.json skillUpdates: tell sessions their skill files changed (hub skillnote.go); left out = on
 		SkillUpdates: func() bool {

@@ -25,6 +25,8 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 		return nil, s.Hub.Delete(r.Context(), sess.ID())
 	}))
 	mux.HandleFunc("POST /api/sessions/{id}/send", s.sessionOp(s.send))
+	mux.HandleFunc("GET /api/sessions/{id}/voice-replies", s.listenVoiceReplies)
+	mux.HandleFunc("POST /api/sessions/{id}/voice-replies", s.sessionOp(s.sendVoiceReply))
 	// The composer's stop button while a message still shows "Sending…" (hub/cancelsend.go)
 	mux.HandleFunc("POST /api/sessions/{id}/send/{msg}/cancel", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
 		return map[string]any{"cancelled": sess.CancelSend(r.PathValue("msg"))}, nil

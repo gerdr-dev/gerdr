@@ -188,6 +188,8 @@ export interface ChatHost {
    * do with a message (read it aloud, translate it, send it elsewhere) needs no package release. Gerdr: reading aloud.
    */
   messageActions?(msg: MessageInfo): ReactNode;
+  /** Optionally decorate a user bubble and transform its displayed text. */
+  presentUserMessage?(text: string, content?: ContentBlock[]): { text: string; leading?: ReactNode } | undefined;
 
   // ---- settings ----
 

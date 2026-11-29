@@ -76,6 +76,15 @@ func (m *Manager) updateState(f func(st *state) error) error {
 	return os.Rename(tmp, m.statePath())
 }
 
+// Enabled reports whether an installed add-on is switched on, without building it.
+func (m *Manager) Enabled(id string) bool {
+	if !validID(id) || m.readState().disabled(id) {
+		return false
+	}
+	mf, err := readManifest(filepath.Join(m.dir, id))
+	return err == nil && mf != nil
+}
+
 // SetEnabled switches an add-on on or off: off unloads its UI half in every window and stops its service.
 func (m *Manager) SetEnabled(id string, on bool) error {
 	return m.updateState(func(st *state) error {

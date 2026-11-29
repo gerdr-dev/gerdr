@@ -529,8 +529,9 @@ function makeApi(id: string, hash: string) {
       renameWorkspace: (wid: string, name: string) => import("./actions").then((a) => a.renameWorkspace(wid, name)),
       focusPane: (pid: string) => import("./actions").then((a) => a.focusPane(pid)),
       split: async (dir: "right" | "down") => (await import("./actions")).splitFocused(dir),
-      send: async (sid: string, text: string) => {
-        await (await import("./actions")).send(sid, text);
+      send: async (sid: string, text: string, opts?: { markSource?: boolean }) => {
+        const content = opts?.markSource ? ([{ type: "text", text, _meta: { gerdr: { source: id } } }] as const) : undefined;
+        await (await import("./actions")).send(sid, content ? [...content] : text);
       },
       runCommand: async (cid: string) => runCommand(cid),
       // Drafts are per pane: write into the pane showing this session (the focused one first, usually the only one), at its caret
@@ -752,6 +753,18 @@ function makeApi(id: string, hash: string) {
     },
     sessions: {
       reply: (sid: string) => api.sessionReply(sid),
+      voiceReplies: (sid: string, receive: (reply: { text: string; final?: boolean }) => void) => {
+        const source = new EventSource(`/api/sessions/${encodeURIComponent(sid)}/voice-replies`);
+        source.onmessage = (event) => {
+          try {
+            const reply = JSON.parse(event.data);
+            if (typeof reply.text === "string") receive(reply);
+          } catch (err) {
+            fail(id, err);
+          }
+        };
+        return () => source.close();
+      },
       pending: (sid?: string) => api.addonPending(id, sid),
       answer: async (a: unknown) => {
         await api.addonAnswer(id, a);

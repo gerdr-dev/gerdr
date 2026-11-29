@@ -206,7 +206,9 @@ export const MessageView = memo(function MessageView({
 }: Props) {
   const host = useChatHost();
   if (msg.role === "user") {
-    const text = msg.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+    const rawText = msg.parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+    const presentation = host.presentUserMessage?.(rawText, msg.metadata?.content);
+    const text = presentation?.text ?? rawText;
     // The host's buttons (ChatHost.messageActions) sit with rewind, floating left of the bubble
     // (only for a message that says something: an image alone has nothing to act on as text)
     const actions = text.trim()
@@ -271,8 +273,11 @@ export const MessageView = memo(function MessageView({
             {/* Markdown like a reply (asked for: Slack / Meegle text the panels pass on has **bold**, lists, code), each
                 line break kept as written (userMd): a person types line by line, as in any chat box */}
             {text.trim() && (
-              <div className="gerdr-md" data-message={msg.metadata?.messageId ?? msg.id}>
-                <Markdown>{userMd(text)}</Markdown>
+              <div className={cn(presentation?.leading && "flex items-start gap-2")}>
+                {presentation?.leading}
+                <div className="gerdr-md min-w-0" data-message={msg.metadata?.messageId ?? msg.id}>
+                  <Markdown>{userMd(text)}</Markdown>
+                </div>
               </div>
             )}
           </MessageContent>

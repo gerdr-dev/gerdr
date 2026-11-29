@@ -487,6 +487,8 @@ declare global {
     };
     /** Conversations: what an agent said, and what it waits on you for. */
     sessions: {
+      /** Receive ephemeral voice_reply tool updates for a conversation linked to this device's call. Dispose when it ends. */
+      voiceReplies?(sessionId: string, receive: (reply: { text: string; final?: boolean }) => void): Dispose;
       /**
        * The agent's reply to the last message sent to it, as text (tool calls, thinking and subagents left out). text:
        * all of it, its stretches between tool calls joined by blank lines; final: the last stretch, what it said once
@@ -556,7 +558,7 @@ declare global {
       focusPane(paneId: string): void;
       split(direction: "right" | "down"): Promise<void>;
       /** 给某个会话发一句话（它在跑就插进去）。 */
-      send(sessionId: string, text: string): Promise<void>;
+      send(sessionId: string, text: string, opts?: { markSource?: boolean }): Promise<void>;
       runCommand(id: string): Promise<void>;
       /** Put text into a session's composer at its caret (what is typed there, not sent). */
       insertText(sessionId: string, text: string): void;

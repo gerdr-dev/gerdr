@@ -124,6 +124,19 @@ func (s *Server) hostRoute(r *http.Request) (host, path string, query url.Values
 	return "", "", nil
 }
 
+type flushingResponse struct {
+	http.ResponseWriter
+	control *http.ResponseController
+}
+
+func (w flushingResponse) Write(b []byte) (int, error) {
+	n, err := w.ResponseWriter.Write(b)
+	if err == nil {
+		err = w.control.Flush()
+	}
+	return n, err
+}
+
 // hostProxy sends the request on to the host and passes the answer back, ids and URLs rewritten.
 func (s *Server) hostProxy(w http.ResponseWriter, r *http.Request, host, path string, query url.Values) {
 	h, ok := s.Peers.Host(host)
@@ -160,6 +173,14 @@ func (s *Server) hostProxy(w http.ResponseWriter, r *http.Request, host, path st
 		if v := resp.Header.Get(k); v != "" {
 			w.Header().Set(k, v)
 		}
+	}
+	if strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream") {
+		w.WriteHeader(resp.StatusCode)
+		control := http.NewResponseController(w)
+		if control.Flush() == nil {
+			_, _ = io.Copy(flushingResponse{w, control}, resp.Body)
+		}
+		return
 	}
 	if isFile || !strings.HasPrefix(resp.Header.Get("Content-Type"), "application/json") {
 		w.WriteHeader(resp.StatusCode)

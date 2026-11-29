@@ -61,6 +61,7 @@ type Server struct {
 	// Unread: sessions that finished unseen, shared by every device (unread.go). nil = off (tests).
 	Unread *config.Store
 	Addons *addons.Manager
+	voice  voiceListeners
 	// AddonSvc runs the add-ons' services (addon.json); RunAddonServices starts it.
 	AddonSvc *addons.Services
 	Ext      *ext.Manager

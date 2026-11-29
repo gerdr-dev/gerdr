@@ -229,7 +229,11 @@ Rules that keep it looking like Gerdr:
 - `g.turnStat`'s `fn` runs on every render of the line and every 30s: keep it cheap. `info.latest` marks the newest
   turn, `info.now` is the time to compare against.
 
-### Drawing code blocks
+#When sending a user message, `g.actions.send(sessionId, text, { markSource: true })` records the add-on ID as
+message metadata. `g.sessions.voiceReplies?.(sessionId, receive)` subscribes to short, transient voice updates
+from Gerdr's `voice_reply` tool. Only subscribe while a call is attached to that conversation, and dispose on hangup.
+
+## Drawing code blocks
 
 `g.codeBlock("dot", Component)` (or a list of languages) draws every ```dot block in replies and in `.md` files the
 viewer opens with your component, which gets `{ code, lang }`. Gerdr draws ```mermaid diagrams and `$$…$$` math itself;

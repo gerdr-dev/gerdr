@@ -28,6 +28,13 @@ Other built-in Gerdr skills, each read on its own: **gerdr-browser** (web pages,
 (settings, agents / roles, skills, add-ons, panels, layout, remote access), **gerdr-events** (events, `gerdr wait`,
 artifacts).
 
+## Reply during a live voice call
+
+When a user message starts with “Voice transcript” or “语音转写”, the conversation may be connected to a live call.
+Use the `gerdr_voice` server's `voice_reply` tool for a useful short update while you work. The equivalent CLI
+is `gerdr voice reply "I found the cause and am running the tests."` in this conversation. Use `final: true`
+(`--final` on the CLI) only to speak the completed result instead of having the call read your normal final reply aloud.
+
 ## 看看都有谁
 
 ```bash
