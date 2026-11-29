@@ -681,6 +681,8 @@ func replyParts(evs []*hub.Event) []string {
 			case "tool_call":
 				flush() // text before and after a tool call are separate paragraphs
 			}
+		case hub.EvAsk, hub.EvPermission:
+			flush() // Interactions may come from hidden tools, with no separate tool_call event.
 		case hub.EvTurnEnd:
 			flush()
 			if e.Error != "" {

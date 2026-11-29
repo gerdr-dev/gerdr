@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/hub"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
@@ -16,8 +17,9 @@ import (
 // A voice connection lives in the browser. Keep its replies off the session log
 // and deliver them only to the device actually on the call.
 type voiceReply struct {
-	Text  string `json:"text"`
+	Text  string `json:"text,omitempty"`
 	Final bool   `json:"final,omitempty"`
+	Kind  string `json:"kind,omitempty"`
 }
 
 type voiceDelivery struct {
@@ -54,6 +56,8 @@ func (s *Server) listenVoiceReplies(w http.ResponseWriter, r *http.Request) {
 	}
 	s.voice.bySession[session] = listener
 	s.voice.mu.Unlock()
+	sub := s.Hub.SubscribeLive(session)
+	defer s.Hub.Unsubscribe(sub)
 	defer func() {
 		s.voice.mu.Lock()
 		defer s.voice.mu.Unlock()
@@ -77,16 +81,35 @@ func (s *Server) listenVoiceReplies(w http.ResponseWriter, r *http.Request) {
 		}
 		return control.Flush()
 	}
+	send := func(reply voiceReply) error {
+		b, _ := json.Marshal(reply)
+		return write("data: " + string(b) + "\n\n")
+	}
+	var observations voiceObservations
 	for {
 		select {
 		case delivery := <-listener.replies:
-			b, _ := json.Marshal(delivery.voiceReply)
-			err := write("data: " + string(b) + "\n\n")
+			err := send(delivery.voiceReply)
 			delivery.written <- err
 			if err != nil {
 				return
 			}
+		case message, ok := <-sub.C():
+			if !ok {
+				return
+			}
+			if message.ID != session || message.Reset {
+				continue
+			}
+			if err := observations.receive(message, send); err != nil {
+				return
+			}
 		case <-heartbeat.C:
+			if auth.FromRemote(r) && s.Remote != nil {
+				if device := s.Remote.Auth.Authenticate(r); device == nil || s.reauthNeeded(device) {
+					return
+				}
+			}
 			if write(": ping\n\n") != nil {
 				return
 			}
@@ -102,6 +125,7 @@ func (s *Server) sendVoiceReply(r *http.Request, sess *hub.Session) (any, error)
 		return nil, err
 	}
 	reply.Text = strings.TrimSpace(reply.Text)
+	reply.Kind = "" // Tool callers can speak explicitly; only the session observer emits lifecycle updates.
 	if len(reply.Text) == 0 || len(reply.Text) > 3000 {
 		return nil, fmt.Errorf("%s", i18n.S("请提供一条简短的播报", "Provide a short voice update"))
 	}

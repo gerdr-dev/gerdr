@@ -753,12 +753,12 @@ function makeApi(id: string, hash: string) {
     },
     sessions: {
       reply: (sid: string) => api.sessionReply(sid),
-      voiceReplies: (sid: string, receive: (reply: { text: string; final?: boolean }) => void) => {
+      voiceReplies: (sid: string, receive: (reply: { text?: string; final?: boolean; kind?: "progress" | "waiting" | "done" }) => void) => {
         const source = new EventSource(`/api/sessions/${encodeURIComponent(sid)}/voice-replies`);
         source.onmessage = (event) => {
           try {
             const reply = JSON.parse(event.data);
-            if (typeof reply.text === "string") receive(reply);
+            if (typeof reply.text === "string" || reply.kind === "waiting" || reply.kind === "done") receive(reply);
           } catch (err) {
             fail(id, err);
           }

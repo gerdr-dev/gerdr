@@ -32,7 +32,16 @@ type Sub struct {
 }
 
 func (h *Hub) Subscribe() *Sub {
-	s := &Sub{ids: map[string]bool{}, logged: map[string]bool{}, out: make(chan Msg, 4096)}
+	return h.subscribe(map[string]bool{})
+}
+
+// SubscribeLive watches new events in one session without replaying its log.
+func (h *Hub) SubscribeLive(id string) *Sub {
+	return h.subscribe(map[string]bool{id: true})
+}
+
+func (h *Hub) subscribe(ids map[string]bool) *Sub {
+	s := &Sub{ids: ids, logged: map[string]bool{}, out: make(chan Msg, 4096)}
 	h.mu.Lock()
 	h.subs[s] = struct{}{}
 	h.mu.Unlock()

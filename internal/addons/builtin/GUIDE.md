@@ -230,8 +230,8 @@ Rules that keep it looking like Gerdr:
   turn, `info.now` is the time to compare against.
 
 #When sending a user message, `g.actions.send(sessionId, text, { markSource: true })` records the add-on ID as
-message metadata. `g.sessions.voiceReplies?.(sessionId, receive)` subscribes to short, transient voice updates
-from Gerdr's `voice_reply` tool. Only subscribe while a call is attached to that conversation, and dispose on hangup.
+message metadata. `g.sessions.voiceReplies?.(sessionId, receive)` streams transient progress, waiting, and turn-end
+events, alongside explicit `voice_reply` tool updates. Subscribe while a call is attached and dispose on hangup.
 
 ## Drawing code blocks
 

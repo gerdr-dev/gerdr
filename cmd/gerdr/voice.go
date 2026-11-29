@@ -72,7 +72,7 @@ func voiceCmd() *cobra.Command {
 	return voice
 }
 
-const voiceToolDescription = "Speak one concise update in this conversation's active live voice call. Use for material progress, blockers or questions during a voice task. The chat still gets your normal final reply. Only set final=true when this is the finished result and you want it spoken now."
+const voiceToolDescription = "Speak one concise message in this conversation’s active live call when it needs to be said immediately. Gerdr already forwards normal progress, approval prompts and final replies automatically. Only set final=true when this is the finished result and you want it spoken now."
 
 func serveVoiceMCP(api *apiClient, session string) error {
 	in, out := bufio.NewScanner(os.Stdin), json.NewEncoder(os.Stdout)
@@ -94,7 +94,7 @@ func serveVoiceMCP(api *apiClient, session string) error {
 			response["result"] = map[string]any{
 				"protocolVersion": p.ProtocolVersion, "capabilities": map[string]any{"tools": map[string]any{}},
 				"serverInfo":   map[string]string{"name": "gerdr-voice", "version": "1"},
-				"instructions": "For a request marked Voice transcript or 语音转写, use voice_reply for important updates while you work. Only use it during the call.",
+				"instructions": "Gerdr forwards progress and final results to an attached call automatically. voice_reply is optional for something that needs to be said aloud immediately.",
 			}
 		case "ping":
 			response["result"] = map[string]any{}
