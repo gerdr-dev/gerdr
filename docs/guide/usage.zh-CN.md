@@ -36,6 +36,11 @@ Gerdr Agent 和 Codex 用 Gerdr 给的 `enter_worktree`，在 `<仓库>/.gerdr/w
 （Codex 只有从这个版本起新开的对话才有）。无论哪种，会话都会整个搬过去：pane 顶上显示它的分支，旁边开的终端在那里，
 恢复会话也回到那里。worktree 里没有 git 不管的文件（`.env`、`node_modules`），agent 会被提醒从原仓库补过来。
 
+不在的时候不想让一个项目花 token：在左边栏右键它 →「暂停运行」（`gerdr project pause <项目>`）。恢复之前，不会有东西自己唤起
+这个项目里的 agent：面板的定时任务和触发器（秘书收到的外来消息、wait_for 到点、自动压缩对话）、给协调者的汇报、`gerdr event watch`
+和 `gerdr wait`。它们先攒着不丢，恢复时再送出（中途重启会丢掉攒着的）。你自己发的消息照常发，已经在跑的那一轮照常跑完。
+暂停的项目图标右下角有个暂停标记。
+
 ## 快捷键
 
 和 herdr / tmux 一样：先按前缀 `ctrl+b`，松开，再按：

@@ -96,6 +96,13 @@ export const zh = {
   "spaceSwitcher.renameNamed": "重命名「{name}」…",
   "spaceSwitcher.closeNamed": "关闭「{name}」",
   "spaceSwitcher.deleteNamed": "删除「{name}」…",
+  "spaceSwitcher.pause": "暂停运行",
+  "spaceSwitcher.resume": "继续运行",
+  "spaceSwitcher.paused": "已暂停：不会自己唤起这里的 AI",
+  "spaceSwitcher.pausedToast": "已暂停「{name}」",
+  "spaceSwitcher.pausedToastDesc":
+    "面板的定时任务、触发器、wait_for 到点、自动压缩、汇报都先攒着，不再唤起 AI；你自己发的消息照常发。已经在跑的这一轮不受影响。",
+  "spaceSwitcher.resumedToast": "「{name}」继续运行：暂停期间攒下的现在送出",
 
   "rail.showSessionList": "显示会话列表",
   "rail.newProjectHint": "新项目（每个项目有自己的工作空间、Agent 和面板，互相看不见；右键项目可重命名、删除，拖动排序）",
@@ -337,6 +344,13 @@ export const en: Record<keyof typeof zh, string> = {
   "spaceSwitcher.renameNamed": "Rename “{name}”…",
   "spaceSwitcher.closeNamed": "Close “{name}”",
   "spaceSwitcher.deleteNamed": "Delete “{name}”…",
+  "spaceSwitcher.pause": "Pause",
+  "spaceSwitcher.resume": "Resume",
+  "spaceSwitcher.paused": "Paused: nothing wakes the AI here by itself",
+  "spaceSwitcher.pausedToast": "Paused “{name}”",
+  "spaceSwitcher.pausedToastDesc":
+    "Its panels' schedules and triggers, wait_for timeouts, auto-compaction and reports are held and wake no AI; what you send still goes. A turn already running carries on.",
+  "spaceSwitcher.resumedToast": "“{name}” resumed: what was held while paused goes now",
 
   "rail.showSessionList": "Show session list",
   "rail.newProjectHint":

@@ -19,7 +19,7 @@ import { InboxButton } from "./Inbox";
 import { PanelButtons, panelList } from "./PanelButtons";
 import { useBadges } from "@/lib/badges";
 import { SpaceDropLine, startSpaceDrag } from "./SpaceDrag";
-import { newSpaceDialog, SpaceMenuItems, spaceStatus } from "./SpaceSwitcher";
+import { newSpaceDialog, PausedMark, SpaceMenuItems, spaceStatus } from "./SpaceSwitcher";
 import { t } from "@/lib/i18n";
 
 /*
@@ -101,10 +101,14 @@ function RailProjects() {
                   <span className="max-w-full truncate px-0.5">{initials}</span>
                 )}
                 {st && <StatusDot status={st.status} unread={st.unread} className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />}
+                {sp.paused && <PausedMark className="absolute -right-1 -bottom-1 ring-2 ring-sidebar" />}
               </button>
             </ContextMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="right">{sp.name}</TooltipContent>
+          <TooltipContent side="right">
+            {sp.name}
+            {sp.paused && <div className="text-[11px] opacity-80">{t("spaceSwitcher.paused")}</div>}
+          </TooltipContent>
         </Tooltip>
         <ContextMenuContent>
           <SpaceMenuItems sp={sp} axis="y" />

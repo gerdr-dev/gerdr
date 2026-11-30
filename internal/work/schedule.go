@@ -356,6 +356,9 @@ func (r *Runner) tickSchedules(now time.Time) {
 	var due []job
 	r.sched_.mu.Lock()
 	for _, project := range r.workProjects() {
+		if r.paused(project) {
+			continue // nothing comes due; on resume what's overdue runs once (pause.go)
+		}
 		p := r.sched(project)
 		for _, s := range p.defs {
 			st := p.state[s.ID]

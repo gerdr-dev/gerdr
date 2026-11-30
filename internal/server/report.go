@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coder/acp-go-sdk"
-
 	"github.com/gerdr-dev/gerdr/internal/hub"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
@@ -100,19 +98,17 @@ func newReporter(s *Server) *reporter {
 		return "", false
 	}
 	rp.deliver = func(target, text, from string) error {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		defer cancel()
-		sess, err := s.Hub.Session(target)
-		if err != nil {
+		if _, err := s.Hub.Session(target); err != nil {
 			if s.Peers != nil {
 				if _, ok := s.Peers.Known(target); ok {
+					ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+					defer cancel()
 					return s.Peers.Send(ctx, target, text, from)
 				}
 			}
 			return err
 		}
-		_, err = sess.SendFrom(ctx, []acp.ContentBlock{acp.TextBlock(text)}, "", from, false)
-		return err
+		return s.sendAuto(target, text, from) // held while the target's project is paused (pause.go)
 	}
 	rp.source = func(id string) (hub.Summary, []*hub.Event, error) {
 		if sess, err := s.Hub.Session(id); err == nil {

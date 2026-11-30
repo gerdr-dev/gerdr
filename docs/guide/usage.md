@@ -48,6 +48,12 @@ started from this version on). Either way the session moves there: the pane head
 beside it starts there, and it resumes there. Files git doesn't track (`.env`, `node_modules`) aren't in a worktree;
 the agent is told to bring over what it needs.
 
+To keep a project from spending tokens while you're away, right-click it on the rail → **Pause** (`gerdr project pause
+<project>`): nothing wakes its agents by itself until you resume it — its panels' schedules and triggers (a board's
+secretary handed incoming messages, wait_for timing out, conversations compacted), reports to a coordinator, `gerdr
+event watch` and `gerdr wait`. They are held, not dropped, and go when you resume (a restart in between drops what was
+held). What you send still goes, and a turn already running carries on. Its square shows a small pause mark.
+
 ## keys
 
 Like herdr / tmux: press the prefix `ctrl+b`, release, then:

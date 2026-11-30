@@ -241,6 +241,9 @@ func (r *Runner) DispatchSession(panel string, e ev.Event) {
 // since the event was queued; removed = the event is dropped).
 func (r *Runner) drainTrigger(project, id string, q chan ev.Event) {
 	for e := range q {
+		// A paused project's events wait here, in order (pause.go); a conversation's changes keep folding meanwhile,
+		// since held is cleared only below
+		r.holdWhilePaused(context.Background(), project)
 		r.trig_.mu.Lock()
 		p := r.trig(project)
 		if IsSessionEvent(e) {

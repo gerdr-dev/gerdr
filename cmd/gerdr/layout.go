@@ -112,6 +112,24 @@ sky indigo violet pink slate) or #rrggbb.`,
 	icon.Flags().StringVar(&iconText, "text", "", "a text icon: up to 3 characters")
 	icon.Flags().StringVar(&iconImage, "image", "", "a picture file (PNG, JPEG, GIF, WebP) as the icon")
 	cmd.AddCommand(icon)
+	for _, pause := range []bool{true, false} {
+		method, use, short := "project.pause", "pause <project>", "Pause a project: nothing wakes its agents by itself until it's resumed (saves tokens while you're away)"
+		long := `Pause a project, as its right-click menu's Pause does: nothing that would wake an agent there without a
+person runs until it's resumed — its panels' schedules, triggers and streams (a board's secretary handed incoming
+messages, wait_for timing out, compacting conversations), reports to a coordinator, gerdr event watch and gerdr wait
+firing. They are held, not dropped, and go on resume (schedules catch up once). What a person sends still goes, and a
+turn already running runs on. <project> is its id or name (gerdr project list shows "paused").`
+		if !pause {
+			method, use, short = "project.resume", "resume <project>", "Resume a paused project: what was held while paused goes now, schedules catch up once"
+			long = ""
+		}
+		cmd.AddCommand(&cobra.Command{
+			Use: use, Short: short, Long: long, Args: cobra.ExactArgs(1),
+			RunE: func(_ *cobra.Command, a []string) error {
+				return layoutCall(method, server.LayoutParams{ID: a[0]})
+			},
+		})
+	}
 	return cmd
 }
 

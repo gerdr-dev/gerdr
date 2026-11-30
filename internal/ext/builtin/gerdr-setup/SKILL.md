@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); Gerdr projects (`gerdr project list / new / icon`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -157,6 +157,8 @@ gerdr project new lb [--cwd ~/dev/lb]
 gerdr project icon lb rocket --color teal          # its square on the rail: a glyph / line icon key,
 gerdr project icon lb --text LB --color "#2563eb"  # up to 3 characters on a tile of the colour,
 gerdr project icon lb --image ~/logo.png           # or a picture (cut square, shrunk); no icon = its initials
+gerdr project pause lb    # nothing wakes its agents by itself (panels' schedules / triggers, wait_for, compaction,
+gerdr project resume lb   # reports, event watches, waits): held, sent on resume; what a person sends still goes
 ```
 
 - **Skills**: when a skill is meant for one project (its deploy routine, its team's tools), put it there, not in

@@ -68,7 +68,9 @@ type Runner struct {
 	Changed func(key, path string)
 	Inbox   Inbox  // ctx.inbox (inbox.go); nil = not available
 	Badges  Badges // ctx.badge (badge.go); nil = not available
-	Log     *slog.Logger
+	// Paused: is this project (a space id) paused? Its schedules, triggers and streams then wait (pause.go); nil = never
+	Paused func(project string) bool
+	Log    *slog.Logger
 
 	mu        sync.Mutex
 	installed map[string]bool

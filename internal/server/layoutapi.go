@@ -107,6 +107,8 @@ func (c *layoutCall) run(method string, p LayoutParams) (any, error) {
 		return c.projectNew(p)
 	case "project.icon":
 		return c.projectIcon(p)
+	case "project.pause", "project.resume":
+		return c.projectPause(p.ID, method == "project.pause")
 	case "workspace.list":
 		out := []node{}
 		for i, w := range c.visibleWs() {

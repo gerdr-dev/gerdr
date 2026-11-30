@@ -109,7 +109,8 @@ export type Workspace = {
  */
 /** renamed: the name was changed after creation; the id (address, directory) stays, and nameSpaceIds leaves it alone. */
 /** icon / color: its face on the rail, the same values a panel's icon takes (IconPicker); none = its initials. */
-export type Space = { id: string; name: string; active?: string; renamed?: true; icon?: string; color?: string };
+/** paused: nothing wakes its agents by itself until resumed (internal/server/pause.go reads it). */
+export type Space = { id: string; name: string; active?: string; renamed?: true; icon?: string; color?: string; paused?: true };
 export type Layout = { version: 1; workspaces: Workspace[]; active: string; lastActive?: string; spaces?: Space[] };
 
 export const DEFAULT_SPACE = "default";

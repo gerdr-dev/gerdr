@@ -1,4 +1,21 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Blocks, Palette, Check, ChevronsUpDown, Download, Pencil, Plus, SquarePlus, Trash2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ArrowUp,
+  Blocks,
+  Palette,
+  Check,
+  ChevronsUpDown,
+  Download,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  SquarePlus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import {
@@ -11,7 +28,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
-import { closeSpaceUndoable, deleteSpace, moveSpace, switchSpace } from "@/lib/actions";
+import { closeSpaceUndoable, deleteSpace, moveSpace, setSpacePaused, switchSpace } from "@/lib/actions";
 import { currentSpace, DEFAULT_SPACE, spaceList, spaceWorkspaces, type Layout, type Space } from "@/lib/layout";
 import { codeLayout, set, useStore } from "@/lib/store";
 import { usePhone } from "@/lib/phone";
@@ -111,6 +128,23 @@ export async function askDeleteSpace(sp: Space) {
   }
 }
 
+/** Pause / resume a project (actions/spaces.ts setSpacePaused), saying what that means. */
+export function toggleSpacePaused(sp: Space) {
+  const pause = !sp.paused;
+  setSpacePaused(sp.id, pause);
+  if (pause) toast.success(t("spaceSwitcher.pausedToast", { name: sp.name }), { description: t("spaceSwitcher.pausedToastDesc"), duration: 8000 });
+  else toast.success(t("spaceSwitcher.resumedToast", { name: sp.name }));
+}
+
+/** The paused mark on a project chip, at its bottom-right corner. */
+export function PausedMark({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex size-3.5 items-center justify-center rounded-full bg-warn text-background", className)}>
+      <Pause className="size-2 fill-current" strokeWidth={0} />
+    </span>
+  );
+}
+
 export const newSpaceDialog = () => set({ dialog: { kind: "rename", target: "newSpace", id: "", value: "" } });
 export const renameSpaceDialog = (sp: Space) => set({ dialog: { kind: "rename", target: "space", id: sp.id, value: sp.name } });
 export const projectIconDialog = (sp: Space, back?: "settings") =>
@@ -136,6 +170,9 @@ export function SpaceMenuItems({ sp, axis }: { sp: Space; axis: "x" | "y" }) {
       </ContextMenuItem>
       <ContextMenuItem onClick={() => projectExtDialog(sp)}>
         <Blocks /> {t("spaceSwitcher.extEllipsis")}
+      </ContextMenuItem>
+      <ContextMenuItem onClick={() => toggleSpacePaused(sp)}>
+        {sp.paused ? <Play /> : <Pause />} {sp.paused ? t("spaceSwitcher.resume") : t("spaceSwitcher.pause")}
       </ContextMenuItem>
       {i > 0 && (
         <ContextMenuItem onClick={() => moveSpace(sp.id, i - 1)}>
@@ -225,6 +262,7 @@ export function SpaceSwitcher() {
       >
         {hasProjectIcon(sp) && <ProjectIcon name={sp.name} icon={sp.icon} color={sp.color} className="size-3.5" />}
         <span className="min-w-0 truncate">{sp.name}</span>
+        {sp.paused && <Pause className="size-3 shrink-0 fill-current text-warn" strokeWidth={0} aria-label={t("spaceSwitcher.paused")} />}
         {st && <StatusDot status={st.status} unread={st.unread} />}
       </button>
     );
@@ -319,6 +357,7 @@ function SpaceMenu() {
             <DropdownMenuItem key={sp.id} onClick={() => switchSpace(sp.id)}>
               <Check className={cn("size-3.5", sp.id !== here && "invisible")} />
               <span className="min-w-0 flex-1 truncate">{sp.name}</span>
+              {sp.paused && <Pause className="size-3 shrink-0 fill-current text-warn" strokeWidth={0} aria-label={t("spaceSwitcher.paused")} />}
               <span className="text-[11px] text-muted-foreground tabular-nums">{spaceWorkspaces(layout, sp.id).length}</span>
               <StatusDot status={st?.status} unread={!!st?.unread} />
             </DropdownMenuItem>
@@ -336,6 +375,9 @@ function SpaceMenu() {
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => projectExtDialog(cur)}>
           <Blocks className="size-3.5" /> {t("spaceSwitcher.extNamed", { name: cur.name })}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => toggleSpacePaused(cur)}>
+          {cur.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />} {cur.paused ? t("spaceSwitcher.resume") : t("spaceSwitcher.pause")}
         </DropdownMenuItem>
         {spaces.length > 1 && (
           <DropdownMenuItem onClick={() => askCloseSpace(cur)}>

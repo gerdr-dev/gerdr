@@ -83,9 +83,11 @@ type Server struct {
 	posting_ map[string]bool
 	broken   map[string]error
 	wakeFn   func(waits.Wait, waits.State) // tests: instead of messaging the session
-	UI       *uisite.Renderer
-	ESM      *uisite.ESM
-	Log      *slog.Logger
+	// held: messages for sessions of a paused project, kept until it's resumed (pause.go)
+	held heldMsgs
+	UI   *uisite.Renderer
+	ESM  *uisite.ESM
+	Log  *slog.Logger
 	// OnConfig：界面上存了 config.json 之后（agents 那一节要热换）
 	OnConfig func()
 	// Remote：远程访问（设备表、passkey、中继）。nil = 这个进程不管远程（测试里）。
@@ -131,7 +133,8 @@ func (s *Server) cookieName() string {
 
 func (s *Server) Handler() http.Handler {
 	if s.Work != nil {
-		s.Work.Host = workHost{s} // ctx.sessions / ctx.workspaces in local functions (workhost.go)
+		s.Work.Host = workHost{s}     // ctx.sessions / ctx.workspaces in local functions (workhost.go)
+		s.Work.Paused = s.spacePaused // a paused project's schedules / triggers / streams wait (pause.go)
 		if s.Hub != nil {
 			go s.watchPanelSessions() // their conversations' status → their "gerdr/session.*" triggers (panelsessions.go)
 			go s.checkPanelUpdates()  // whether an installed panel's repository has moved on (panelupdates.go)
@@ -153,6 +156,9 @@ func (s *Server) Handler() http.Handler {
 			}
 			return s.reportNext(id)
 		}
+	}
+	if s.Hub != nil {
+		go s.releaseHeld() // messages held for a paused project go once it's resumed (pause.go)
 	}
 	s.ports = s.portProxy()
 	mux := http.NewServeMux()

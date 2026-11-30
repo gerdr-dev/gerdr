@@ -11,8 +11,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/coder/acp-go-sdk"
-
 	"github.com/gerdr-dev/gerdr/internal/addons"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/waits"
@@ -399,16 +397,13 @@ func (s *Server) tellBroken(w waits.Wait, err error) {
 		s.wakeFn(w, waits.State{Detail: "broken: " + err.Error()})
 		return
 	}
-	sess, e := s.Hub.Session(w.Session)
-	if e != nil {
+	if _, e := s.Hub.Session(w.Session); e != nil {
 		return
 	}
 	text := fmt.Sprintf(i18n.S("[等待取消了 %s %s] 条件在它的状态上算不出来，等不到：%s\n\n条件：%s\n\n改好条件再等一次：gerdr wait sources 看有哪些字段，gerdr wait state %s '%s' 看现在的值。",
 		"[Wait dropped %s %s] the condition can't be evaluated on its state, so it would never wake: %s\n\nCondition: %s\n\nFix it and wait again: gerdr wait sources lists the fields, gerdr wait state %s '%s' shows the values now."),
 		w.Source, w.Key, s.condHelp(w.Source, err), w.Until, w.Source, w.Key)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	_, _ = sess.SendFrom(ctx, []acp.ContentBlock{acp.TextBlock(text)}, "", "", false)
+	_ = s.sendAuto(w.Session, text, "") // held while its project is paused (pause.go)
 }
 
 // checkPanelWaits runs the panels' waits whose thing has a known state already (a trigger just written on
@@ -432,14 +427,12 @@ func (s *Server) checkPanelWaits() {
 
 // wake sends a session the state its wait was for. A session that's gone takes its waits with it.
 func (s *Server) wake(w waits.Wait, st waits.State) {
-	sess, err := s.Hub.Session(w.Session)
-	if err != nil {
+	if _, err := s.Hub.Session(w.Session); err != nil {
 		s.Waits.DropSession(w.Session)
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-	defer cancel()
-	if _, err := sess.SendFrom(ctx, []acp.ContentBlock{acp.TextBlock(wakeText(w, st))}, "", "", false); err != nil {
+	// held while its project is paused (pause.go)
+	if err := s.sendAuto(w.Session, wakeText(w, st), ""); err != nil {
 		s.Log.Warn("wait: send failed", "session", w.Session, "wait", w.ID, "err", err)
 	}
 }

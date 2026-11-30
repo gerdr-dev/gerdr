@@ -1,15 +1,11 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
-
-	"github.com/coder/acp-go-sdk"
 
 	"github.com/gerdr-dev/gerdr/internal/events"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -55,16 +51,12 @@ func (s *Server) RunEvents() {
 // deliverWatches sends the event to each session watching it. A session that's gone takes its watches with it.
 func (s *Server) deliverWatches(e events.Event) {
 	for _, w := range s.Events.Matching(e) {
-		sess, err := s.Hub.Session(w.Session)
-		if err != nil {
+		if _, err := s.Hub.Session(w.Session); err != nil {
 			s.Events.DropSession(w.Session)
 			continue
 		}
-		text := watchText(e, w)
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		_, err = sess.SendFrom(ctx, []acp.ContentBlock{acp.TextBlock(text)}, "", "", false)
-		cancel()
-		if err != nil {
+		// held while its project is paused (pause.go)
+		if err := s.sendAuto(w.Session, watchText(e, w), ""); err != nil {
 			s.Log.Warn("event watch: send failed", "session", w.Session, "watch", w.ID, "err", err)
 		}
 	}

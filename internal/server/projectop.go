@@ -98,6 +98,9 @@ func (c *layoutCall) projectView(s node) node {
 	if c.space != "" && id == c.space {
 		v["current"] = true
 	}
+	if b, _ := s["paused"].(bool); b {
+		v["paused"] = true
+	}
 	return v
 }
 
@@ -171,6 +174,26 @@ func (c *layoutCall) projectIcon(p LayoutParams) (any, error) {
 		return node{"project": c.projectView(s)}, nil
 	}
 	return nil, fmt.Errorf(i18n.S("没有项目 %q（gerdr project list 看有哪些）", "no project %q (gerdr project list shows them)"), p.ID)
+}
+
+// projectPause pauses or resumes a project (ui/src/lib/actions/spaces.ts setSpacePaused; what it holds: pause.go).
+// id is its id or name.
+func (c *layoutCall) projectPause(id string, paused bool) (any, error) {
+	list := c.spaceList()
+	for _, s := range list {
+		if str(s, "id") != id && !strings.EqualFold(spaceName(s), id) {
+			continue
+		}
+		if paused {
+			s["paused"] = true
+		} else {
+			delete(s, "paused")
+		}
+		c.l["spaces"] = anys(list)
+		c.changed = true
+		return node{"project": c.projectView(s)}, nil
+	}
+	return nil, fmt.Errorf(i18n.S("没有项目 %q（gerdr project list 看有哪些）", "no project %q (gerdr project list shows them)"), id)
 }
 
 func (c *layoutCall) wsByID(id string) node {

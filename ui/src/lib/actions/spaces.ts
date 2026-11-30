@@ -131,6 +131,15 @@ export function setSpaceIcon(id: string, icon: string, color: string) {
   setLayoutOf("", (l) => ({ ...l, spaces: spaceList(l).map((s) => (s.id === id ? { ...s, icon: icon || undefined, color: color || undefined } : s)) }));
 }
 
+/**
+ * Pause or resume project `id`: while paused, nothing that would wake an agent there without the person runs (its panels'
+ * schedules / triggers / streams, reports, event watches, waits); they're held and go on resume. The backend reads the
+ * flag (internal/server/pause.go); `gerdr project pause` sets the same (server/projectop.go projectPause).
+ */
+export function setSpacePaused(id: string, paused: boolean) {
+  setLayoutOf("", (l) => ({ ...l, spaces: spaceList(l).map((s) => (s.id === id ? { ...s, paused: paused || undefined } : s)) }));
+}
+
 /** Put project `id` at position `to` of the list (counted without it). */
 export function moveSpace(id: string, to: number) {
   setLayoutOf("", (l) => {

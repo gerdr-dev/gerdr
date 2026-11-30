@@ -289,6 +289,10 @@ func (r *Runner) streamRunner(ctx context.Context, project string, c *streamConn
 		case <-ctx.Done():
 			return
 		}
+		// Paused (pause.go): what comes meanwhile updates latest, and resuming runs once with it
+		if !r.holdWhilePaused(ctx, project) {
+			return
+		}
 		mu.Lock()
 		msg := *latest
 		mu.Unlock()
