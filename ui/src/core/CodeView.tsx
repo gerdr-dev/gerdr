@@ -6,7 +6,7 @@ import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
 import { activeTab, currentSpace, locateSession, sideRows, type Layout } from "@/lib/layout";
-import { ownerHost, showOwner } from "@/lib/hostView";
+import { ownerHost, showOwner, showSideOf } from "@/lib/hostView";
 import { type CodeCloseFn, type CodeMenuFn, type CodePaneTagFn, setCodeCloseFallback, setCodeJump, setCodeMenu, setCodePaneTag } from "@/lib/codeMenu";
 import { toggleOverview } from "@/lib/overview";
 import { syncWatch } from "@/lib/sync";
@@ -135,11 +135,8 @@ export function newCodeTab(opts?: { cwd?: string }) {
  * (onShowSession): here "showing it" is a pane like any other.
  */
 export function showInCodeView(id: string, replace?: string) {
-  // In its own side's panes: this panel's own for its conversations (lib/hostView.ts), on screen first. One not known
-  // here yet (just started by the panel: its id came back before the session's own news) stays on the side on screen:
-  // read as Code's, it switched to Code mode, now and then, on a panel's + (the person, 2026-11-30)
-  const st = get();
-  showOwner(st.sessions[id] ? ownerHost(id) : (st.layoutOwner ?? ""));
+  // In its own side's panes: this panel's own for its conversations (lib/hostView.ts), on screen first
+  showOwner(showSideOf(id));
   if (replace && replace !== id) return replaceSessionInPane(replace, id);
   toggleOverview(false);
   const loc = locateSession(get().layout, id);

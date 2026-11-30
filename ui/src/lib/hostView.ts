@@ -25,6 +25,16 @@ export function ownerHost(session: string, s: Pick<State, "sessions" | "codeHost
   return k && ownPanes(s, k) ? k : "";
 }
 
+/**
+ * Where to show a conversation: its owner (ownerHost), or, for one not known here yet, the side on screen. A panel
+ * that starts a conversation and shows it at once has its id before the session's own news: with no tags it read as
+ * Code's, and the screen switched to Code mode now and then (Superagent's +, the person, 2026-11-30)
+ */
+export function showSideOf(session: string): string {
+  const s = get();
+  return s.sessions[session] ? ownerHost(session, s) : (s.layoutOwner ?? "");
+}
+
 /** The layout the screen shows: "" = Code's (Code mode, or a panel adding to Code's list), a panel key; null = a panel page that isn't Code. */
 function shownOwner(s: State): string | null {
   if (s.mode !== "work") return "";

@@ -24,7 +24,7 @@ import { onlyBlank, remember } from "./reopen";
 import { createInPane } from "./sessions";
 import { inheritDraft, inSpace, killTerms, removeTab, selectTabIn, shutdownGone } from "./shared";
 import { showCode } from "./views";
-import { ownerHost, showOwner } from "../hostView";
+import { showOwner, showSideOf } from "../hostView";
 
 // ---- tab ----
 
@@ -64,7 +64,7 @@ export function addTabForSession(sessionId: string) {
   const cwd = (s?.cwd ?? "").replace(/\/+$/, "");
   // In its own side's layout (lib/hostView.ts): a panel's conversation in that panel's own panes, the rest in Code's.
   // The screen goes there first, so what follows acts on that layout
-  showOwner(ownerHost(sessionId));
+  showOwner(showSideOf(sessionId));
   if (!cwd) return addTab({ sessionId });
   setLayout((l) => {
     const space = currentSpace(l);
