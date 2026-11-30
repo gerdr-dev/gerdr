@@ -6,7 +6,7 @@ import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
 import { activeTab, currentSpace, locateSession, sideRows, type Layout } from "@/lib/layout";
-import { ownerHost, showOwner, showSideOf } from "@/lib/hostView";
+import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
 import { type CodeCloseFn, type CodeMenuFn, type CodePaneTagFn, setCodeCloseFallback, setCodeJump, setCodeMenu, setCodePaneTag } from "@/lib/codeMenu";
 import { toggleOverview } from "@/lib/overview";
 import { syncWatch } from "@/lib/sync";
@@ -135,8 +135,11 @@ export function newCodeTab(opts?: { cwd?: string }) {
  * (onShowSession): here "showing it" is a pane like any other.
  */
 export function showInCodeView(id: string, replace?: string) {
+  whenKnown(id, () => showKnown(id, replace));
+}
+function showKnown(id: string, replace?: string) {
   // In its own side's panes: this panel's own for its conversations (lib/hostView.ts), on screen first
-  showOwner(showSideOf(id));
+  showOwner(ownerHost(id));
   if (replace && replace !== id) return replaceSessionInPane(replace, id);
   toggleOverview(false);
   const loc = locateSession(get().layout, id);

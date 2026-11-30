@@ -24,7 +24,7 @@ import { onlyBlank, remember } from "./reopen";
 import { createInPane } from "./sessions";
 import { inheritDraft, inSpace, killTerms, removeTab, selectTabIn, shutdownGone } from "./shared";
 import { showCode } from "./views";
-import { showOwner, showSideOf } from "../hostView";
+import { ownerHost, showOwner, whenKnown } from "../hostView";
 
 // ---- tab ----
 
@@ -60,11 +60,14 @@ export function addTab(opts?: { workspaceId?: string; cwd?: string; agent?: stri
  * a board's worker in another repository ended up in whatever workspace the user happened to be looking at.
  */
 export function addTabForSession(sessionId: string) {
+  whenKnown(sessionId, () => addKnownTab(sessionId));
+}
+function addKnownTab(sessionId: string) {
   const s = get().sessions[sessionId];
   const cwd = (s?.cwd ?? "").replace(/\/+$/, "");
   // In its own side's layout (lib/hostView.ts): a panel's conversation in that panel's own panes, the rest in Code's.
   // The screen goes there first, so what follows acts on that layout
-  showOwner(showSideOf(sessionId));
+  showOwner(ownerHost(sessionId));
   if (!cwd) return addTab({ sessionId });
   setLayout((l) => {
     const space = currentSpace(l);

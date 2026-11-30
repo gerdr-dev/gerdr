@@ -12,7 +12,7 @@ import { focusedLeaf, shutdownGone } from "./shared";
 import { switchSpace } from "./spaces";
 import { addTab, addTabForSession } from "./tabs";
 import { ownerOf, showInPanel } from "../panelRoute";
-import { ownerHost, showOwner } from "../hostView";
+import { ownerHost, showOwner, whenKnown } from "../hostView";
 import { t } from "../i18n";
 import { defaultsOf, MODE } from "../defaults";
 
@@ -148,6 +148,9 @@ export function openInWork(sessionId: string): boolean {
 }
 
 export function focusSession(sessionId: string) {
+  whenKnown(sessionId, () => focusKnown(sessionId));
+}
+function focusKnown(sessionId: string) {
   // Already a tile in the overview on screen: go to that tile, closing the overview would only lose the user's place
   const st = get();
   if (overviewShown() && overviewIds(st).includes(sessionId)) {

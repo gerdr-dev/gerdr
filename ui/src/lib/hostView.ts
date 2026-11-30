@@ -1,5 +1,6 @@
 import { currentSpace } from "./layout";
-import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, setMode, setWorkPanel, showLayout, useStore } from "./store";
+import { api } from "./api";
+import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, setMode, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
 import { panelOfKey, spaceOfKey } from "./work";
 
 // Code mode and each panel drawing its own Code list (core CodeView list="replace") have panes of their own, stored and
@@ -26,13 +27,17 @@ export function ownerHost(session: string, s: Pick<State, "sessions" | "codeHost
 }
 
 /**
- * Where to show a conversation: its owner (ownerHost), or, for one not known here yet, the side on screen. A panel
- * that starts a conversation and shows it at once has its id before the session's own news: with no tags it read as
- * Code's, and the screen switched to Code mode now and then (Superagent's +, the person, 2026-11-30)
+ * Runs `fn` once conversation `session` is known here: at once when it is, else after fetching its summary. Whose a
+ * conversation is (ownerHost) comes from its tags, so it can't be told before. A panel that starts one and shows it
+ * at once has the id before the session's own news, and that was taken for Code's: the screen switched to Code mode
+ * now and then (Superagent's +, the person, 2026-11-30). Every way of opening a conversation goes through this.
  */
-export function showSideOf(session: string): string {
-  const s = get();
-  return s.sessions[session] ? ownerHost(session, s) : (s.layoutOwner ?? "");
+export function whenKnown(session: string, fn: () => void) {
+  if (get().sessions[session]) return fn();
+  api.sessionSummary(session).then(
+    (x) => (get().sessions[session] || upsertSession(x), fn()),
+    () => fn(),
+  );
 }
 
 /** The layout the screen shows: "" = Code's (Code mode, or a panel adding to Code's list), a panel key; null = a panel page that isn't Code. */
