@@ -683,9 +683,16 @@ func finalReply(evs []*hub.Event) string {
 // replyParts: lastReply's paragraphs, one per stretch of text between tool calls. The last is what the agent said
 // once its work was done (or how the turn ended), what a reader that wants only the conclusion takes.
 func replyParts(evs []*hub.Event) []string {
+	return replyPartsAfter(evs, 0)
+}
+
+// replyPartsAfter: replyParts, leaving out events up to seq too (what a reader was already given). A report needs it:
+// turns a background task wakes start with no user message, so "after the last user message" would hand the
+// coordinator the earlier turn's text again each time, and the new turn's lines never (t255).
+func replyPartsAfter(evs []*hub.Event, seq int64) []string {
 	from := 0
 	for i, e := range evs {
-		if e.Kind == hub.EvUser {
+		if e.Kind == hub.EvUser || (seq > 0 && e.Seq <= seq) {
 			from = i + 1
 		}
 	}

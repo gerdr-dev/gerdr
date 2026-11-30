@@ -285,3 +285,36 @@ func TestHelpersEndWithTheirSession(t *testing.T) {
 		t.Errorf("closed a session that isn't boss's helper: %v", ended)
 	}
 }
+
+// A second report on the same worker carries only what it said since the first: a turn a background task wakes starts
+// with no user message, and "since the last user message" made every later report repeat the first one's text (t255).
+// A long reply keeps its end, where the conclusion is.
+func TestReportsCarryOnlyNewText(t *testing.T) {
+	h := reportHub(t)
+	rp := newReporter(&Server{Hub: h})
+	rp.state = func(string) (string, bool) { return hub.StIdle, true }
+	say := func(seq int64, text string) *hub.Event {
+		u, _ := json.Marshal(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]string{"type": "text", "text": text}})
+		return &hub.Event{Seq: seq, Kind: hub.EvUpdate, Update: u}
+	}
+	long := strings.Repeat("notes ", 400) + "CONCLUSION: waiting for review"
+	evs := []*hub.Event{
+		{Seq: 1, Kind: hub.EvUser, MessageID: "m1"},
+		say(2, long),
+		{Seq: 3, Kind: hub.EvTurnEnd, StopReason: "end_turn"},
+	}
+	rp.source = func(string) (hub.Summary, []*hub.Event, error) { return hub.Summary{}, evs, nil }
+	first, _ := rp.compose([]report{{from: "w1", kind: "done"}})
+	if !strings.Contains(first, "CONCLUSION: waiting for review") {
+		t.Errorf("long reply lost its end:\n%s", first)
+	}
+	evs = append(evs,
+		&hub.Event{Seq: 4, Kind: hub.EvTurnStart, Auto: true},
+		say(5, "the local server was stopped"),
+		&hub.Event{Seq: 6, Kind: hub.EvTurnEnd, StopReason: "end_turn"},
+	)
+	second, _ := rp.compose([]report{{from: "w1", kind: "done"}})
+	if !strings.Contains(second, "the local server was stopped") || strings.Contains(second, "CONCLUSION") {
+		t.Errorf("second report should carry only the new turn:\n%s", second)
+	}
+}

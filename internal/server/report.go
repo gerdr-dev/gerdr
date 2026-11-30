@@ -30,6 +30,7 @@ import (
 const reportDelay = 2 * time.Second
 
 // reportReplyMax bounds how much of a worker's reply goes into a report: the coordinator reads the rest if it needs to.
+// What is kept is the end, where the agent says what it concluded; the notes before its tool calls go first.
 const reportReplyMax = 1500
 
 type report struct {
@@ -48,6 +49,7 @@ type reporter struct {
 	delay  time.Duration
 	mu     sync.Mutex
 	last   map[string]string   // session → last status seen
+	told   map[string]int64    // session → seq of its last event a report already carried
 	queue  map[string][]report // target → reports not delivered yet
 	timers map[string]*time.Timer
 }
@@ -86,7 +88,7 @@ func (s *Server) RunReports(ctx context.Context) {
 }
 
 func newReporter(s *Server) *reporter {
-	rp := &reporter{s: s, delay: reportDelay, last: map[string]string{}, queue: map[string][]report{}, timers: map[string]*time.Timer{}}
+	rp := &reporter{s: s, delay: reportDelay, last: map[string]string{}, told: map[string]int64{}, queue: map[string][]report{}, timers: map[string]*time.Timer{}}
 	// A target or a worker can be a session on another computer (docs/dev/MULTIHOST.md): those go through s.Peers
 	rp.state = func(id string) (string, bool) {
 		if sess, err := s.Hub.Session(id); err == nil {
@@ -163,6 +165,7 @@ func (rp *reporter) loop(ctx context.Context) {
 					case "session_removed":
 						rp.mu.Lock()
 						delete(rp.last, m.ID)
+						delete(rp.told, m.ID)
 						rp.mu.Unlock()
 					}
 				}
@@ -276,7 +279,15 @@ func (rp *reporter) compose(reps []report) (text, from string) {
 			from = r.from
 		}
 		n++
-		writeReport(&b, sum, r.kind, lastReply(evs))
+		// Only what it said since the last report: a later turn (a background task waking it) would otherwise
+		// repeat the earlier one's text and look to the coordinator like the same report sent again
+		rp.mu.Lock()
+		told := rp.told[r.from]
+		if k := len(evs); k > 0 {
+			rp.told[r.from] = evs[k-1].Seq
+		}
+		rp.mu.Unlock()
+		writeReport(&b, sum, r.kind, strings.Join(replyPartsAfter(evs, told), "\n\n"))
 	}
 	if n == 0 {
 		return "", ""
@@ -329,7 +340,7 @@ func writeReport(b *strings.Builder, sum hub.Summary, kind, reply string) {
 	}
 	if reply = strings.TrimSpace(reply); reply != "" {
 		if r := []rune(reply); len(r) > reportReplyMax {
-			reply = string(r[:reportReplyMax]) + i18n.S("…（后面省略了）", "… (cut)")
+			reply = i18n.S("（前面省略了）…", "(cut) …") + string(r[len(r)-reportReplyMax:])
 		}
 		b.WriteString(reply)
 		b.WriteString("\n")
