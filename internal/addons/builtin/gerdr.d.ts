@@ -626,6 +626,14 @@ declare global {
        * error toast. Sound plays from here: the tap allows it.
        */
       onAction(key: string, run: (ctx: { signal: AbortSignal }) => void | Promise<unknown>): Dispose;
+      /**
+       * Called when what get() returns may have changed: a value changed (in Settings → Add-ons, `gerdr addon config`,
+       * set() here, another window or the phone), or the project on screen changed and you have "scope": "project"
+       * settings. For what follows a setting without being read on demand: a slot shown only while a switch is on, a
+       * timer's interval. Read the values again inside; it isn't told which one changed. Absent on older Gerdr
+       * versions: g.settings.onChange?.(fn), and fall back to reading on a timer.
+       */
+      onChange?(fn: () => void): Dispose;
     };
 
     /** The add-on's own small storage (kept in this browser / App). */

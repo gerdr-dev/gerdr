@@ -67,6 +67,10 @@ sees: `internal/addons/builtin/gerdr.d.ts`, copied into `~/.gerdr/addons` on eve
   Add-ons; values live in addons-state.json (`settings[id][key]`, only keys changed from the default), not in the
   browser's localStorage like `g.storage`, so every window and the phone agree. `g.settings.get` reads the latest
   `/api/addons` build each call, so a change applies without reloading the add-on (its hash doesn't include values).
+  `g.settings.onChange` (`settingWatchers`): at the end of `doReload` the add-ons kept (same hash) whose
+  `settingValues` / `projectValues` differ from the previous build are told; a store subscription (made on the first
+  registration) tells the ones with per-project settings when `hereProject()` changes. Reloaded add-ons aren't told:
+  their `setup` just read the new values.
 - addon.json is read leniently (unknown fields dropped, an unknown setting type drawn as a text box), so a typo fails
   silently. `gerdr addon check` (internal/addons/check.go) is the strict reading, for authors — mostly agents, who
   run it after each edit: unknown fields found by walking the JSON against the Manifest structs' json tags (nothing

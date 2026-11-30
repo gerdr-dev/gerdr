@@ -149,6 +149,34 @@ export const messageActions: MessageAction[] = [];
 /** g.settings.onAction: what an "action" setting's button runs (Settings → Add-ons), by add-on and key. */
 export type SettingAction = { addon: string; key: string; run: (ctx: { signal: AbortSignal }) => unknown };
 export const settingActions: SettingAction[] = [];
+// g.settings.onChange: told when what g.settings.get returns may differ — the stored values changed (a reload of the
+// add-on list that keeps the code: values aren't in the hash), or the project on screen did and the add-on has
+// per-project settings
+const settingWatchers: Reg<() => void>[] = [];
+const valuesKey = (b: AddonBuild | undefined) => JSON.stringify([b?.settingValues ?? {}, b?.projectValues ?? {}]);
+const fireSettings = (ids: Set<string>) => {
+  for (const r of [...settingWatchers]) {
+    if (!ids.has(r.addon)) continue;
+    try {
+      r.fn();
+    } catch (e) {
+      console.error(`[gerdr addon ${r.addon}]`, e);
+    }
+  }
+};
+let watchingProject: (() => void) | null = null;
+function watchProject() {
+  if (watchingProject) return;
+  let last = hereProject();
+  watchingProject = useStore.subscribe(() => {
+    const now = hereProject();
+    if (now === last) return;
+    last = now;
+    const ids = new Set<string>();
+    for (const r of settingWatchers) if (latestBuild.get(r.addon)?.settings?.some((x) => x.scope === "project")) ids.add(r.addon);
+    if (ids.size) fireSettings(ids);
+  });
+}
 type TurnStatFn = (info: any) => { className?: string; title?: string; after?: React.ReactNode } | void;
 const turnStats: Reg<TurnStatFn>[] = [];
 
@@ -701,6 +729,15 @@ function makeApi(id: string, hash: string) {
       },
       // Every setting as the project of a conversation sees it (the conversation a call goes to, not the one on screen)
       forSession: async (sessionId: string) => (await api.addonSettingsFor(id, { session: sessionId })).values,
+      onChange: (fn: () => void) => {
+        const r = { addon: id, fn };
+        settingWatchers.push(r);
+        watchProject();
+        return () => {
+          const i = settingWatchers.indexOf(r);
+          if (i >= 0) settingWatchers.splice(i, 1);
+        };
+      },
       onAction: (key: string, run: SettingAction["run"]) => {
         const r = { addon: id, key, run };
         settingActions.push(r);
@@ -865,6 +902,7 @@ function unload(id: string) {
   remove(menuItems, id);
   remove(messageActions, id);
   remove(settingActions, id);
+  remove(settingWatchers, id);
   if (themes.some((r) => r.addon === id)) {
     remove(themes, id);
     applyThemes();
@@ -954,11 +992,14 @@ async function doReload() {
   serviceStates.clear();
   for (const b of builds) if (b.service) serviceStates.set(b.id, b.service);
   // Before any setup runs: g.settings.get in setup must already see this build's values
+  const before = latestBuild;
   latestBuild = new Map(builds.map((b) => [b.id, b]));
+  const kept = new Set<string>(); // add-ons not loaded again whose values changed: told through onChange below
   for (const b of builds) {
     seen.add(b.id);
     const { code: _code, ...meta } = b;
     if (loadedHashes.get(b.id) === b.hash) {
+      if (valuesKey(before.get(b.id)) !== valuesKey(b)) kept.add(b.id);
       const prev = addonStatus.find((p) => p.id === b.id);
       status.push({ ...meta, loaded: prev?.loaded ?? true, error: prev?.error ?? b.error });
       continue;
@@ -993,6 +1034,7 @@ async function doReload() {
   addonStatus = status;
   // Settings may have changed without any add-on reloading (values aren't in the hash): re-read function themes
   if (themes.length) applyThemes();
+  if (kept.size) fireSettings(kept);
   bump();
 }
 

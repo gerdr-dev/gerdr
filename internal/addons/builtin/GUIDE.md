@@ -393,6 +393,21 @@ would.
 
 Use `g.settings.open?.()` from a button to open Settings → Add-ons with this add-on's form expanded.
 
+What has to follow a setting rather than read it when needed (a rail button only while a switch is on, a timer's
+interval) re-runs on `g.settings.onChange(fn)`: called whenever a value changes, wherever it was changed, and when the
+project on screen changes for per-project settings. It isn't told which one: read them again.
+
+```tsx
+let off: (() => void) | null = null;
+const sync = () => {
+  const on = g.settings.get<boolean>("rail");
+  if (on && !off) off = g.slot("panel", Block, { title: "…" });
+  else if (!on && off) { off(); off = null; }
+};
+sync();
+return g.settings.onChange?.(sync);      // older Gerdr has no onChange: poll there if it matters
+```
+
 A setting with `"scope": "project"` has one value per Gerdr project instead of one for all, for what belongs to a
 project's context (the live voice add-on keeps its memory of the caller this way: a work project and a personal one
 each remember their own). The form shows and saves the value of the project on screen, marked with its name;
