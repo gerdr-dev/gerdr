@@ -797,7 +797,7 @@ function Group({
             className={cn(
               "group/ws flex cursor-default items-center gap-1 rounded-md pr-1 pl-1.5 text-[12px] select-none hover:bg-accent/60",
               roomy ? "h-9" : "h-7",
-              "data-[state=open]:ring-1 data-[state=open]:ring-brand/60",
+              "data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset",
             )}
             onClick={onFold}
             title={ws.cwd ? ws.cwd : undefined}
@@ -1043,7 +1043,7 @@ const Row = memo(function Row({
             !below && ROW_LAYOUT,
             !below && (roomy ? "min-h-11 py-1.5" : "h-7"),
             current ? "bg-accent" : visible ? "bg-accent/40" : "hover:bg-accent/60",
-            "data-[state=open]:ring-1 data-[state=open]:ring-brand/60",
+            "data-[state=open]:ring-1 data-[state=open]:ring-brand/60 data-[state=open]:ring-inset",
           )}
         >
           {loading && <BorderFlow />}
