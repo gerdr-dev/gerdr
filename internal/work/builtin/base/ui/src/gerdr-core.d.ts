@@ -346,7 +346,8 @@ declare module "@gerdr/core" {
   export function useCodeRows(of?: "here" | "code"): CodeRowInfo[];
   /** With CodeView: Code's own row for a pane (icon, status, unread, its menu, dragging). `where`: shown at its end instead of the folder. */
   /** `below`: a line of yours under it, part of the row (hovered, clicked, right-clicked and dragged with it). */
-  export function CodeRow(props: { pane: string; where?: ReactNode; below?: ReactNode }): ReactNode;
+  /** untitled: what the row reads while its conversation has no title yet, instead of its folder's name */
+  export function CodeRow(props: { pane: string; where?: ReactNode; below?: ReactNode; untitled?: string }): ReactNode;
   /**
    * With CodeView: Code's default list ("active" and the project's workspaces), the very part Code mode itself puts
    * beside its panes. Under list="replace", `<><Mine /><CodeList /></>` is what list="add" does.

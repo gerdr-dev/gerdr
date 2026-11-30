@@ -281,7 +281,11 @@ function useNow(on: boolean) {
  * the menu, dragging it onto a pane — minus what belongs to a workspace group (pinning, its place in the group).
  * `where`: shown at its end instead of the folder.
  */
-export function PaneRow({ pane: id, where, below }: { pane: string; where?: React.ReactNode; below?: React.ReactNode }) {
+/**
+ * untitled: what the row reads while its conversation has no title yet (a hosting panel's: 新的聊天), instead of the
+ * folder's name — every new conversation a panel starts in its own folder read the same
+ */
+export function PaneRow({ pane: id, where, below, untitled }: { pane: string; where?: React.ReactNode; below?: React.ReactNode; untitled?: string }) {
   const layout = useStore((s) => s.layout);
   const loc = allLeaves(layout).find((x) => x.pane.id === id);
   const sid = loc?.pane.sessionId;
@@ -320,6 +324,7 @@ export function PaneRow({ pane: id, where, below }: { pane: string; where?: Reac
       inActiveTab={loc.tab.id === cur.activeTab}
       where={where}
       below={below}
+      untitled={untitled}
       num={nth >= 0 && nth < 9 ? nth + 1 : undefined}
     />
   );
@@ -933,6 +938,7 @@ const Row = memo(function Row({
   groupDir,
   groupId,
   pinned,
+  untitled,
 }: {
   tab: Tab;
   pane: PaneLeaf;
@@ -960,13 +966,15 @@ const Row = memo(function Row({
   groupId?: string;
   /** Kept at the top of its group (layout.sideRows pins) instead of sorting by activity. */
   pinned?: boolean;
+  /** The title while its conversation has none (PaneRow). */
+  untitled?: string;
 }) {
   // "Active" is a section of Code's own list. Where a panel draws the whole list (CodeView list="replace") there is
   // no such section to join or leave, and the panel's own groups may well be called the same: a task's menu read
   // 移出进行中 (ours) right above 移到进行中 (the panel's status)
   const noActive = useStore((st) => codeHost(st)?.list === "replace");
   const label = paneLabel(pane, s);
-  const { title } = label;
+  const title = s && !s.title && untitled ? untitled : label.title;
   const sub = label.sub === groupDir ? "" : label.sub;
   // A row is named by what is in its pane, the conversation's title. Tabs had names of their own too, shown before
   // the title and renamed from this row (double click, 重命名 Tab right above 重命名会话): two names for one row, and
@@ -994,7 +1002,8 @@ const Row = memo(function Row({
   const oneLine = !!roomy && !place && !s?.host;
   const time = roomy && (
     <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={s ? new Date(s.updatedAt).toLocaleString() : ""}>
-      {s?.status === "running" && s.turn ? <Elapsed since={s.turn.startedAt} /> : ago(s?.updatedAt, roomy.now)}
+      {/* Nothing said in it yet: no time. It hasn't moved, and one a panel made ahead of use read its age (3h) */}
+      {s?.status === "running" && s.turn ? <Elapsed since={s.turn.startedAt} /> : s?.lastSeq ? ago(s.updatedAt, roomy.now) : ""}
     </span>
   );
   const pick = () => {
