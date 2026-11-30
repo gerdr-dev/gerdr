@@ -1039,7 +1039,6 @@ export function BrowserScreen({
       >
         {busy && <div className="page-loading pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden" />}
         {lead}
-        {!compact && <Globe className="mr-1 size-4 shrink-0 text-muted-foreground @max-[20rem]/bar:hidden" />}
         <Button
           variant="ghost"
           size="icon"
