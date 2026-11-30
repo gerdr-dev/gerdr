@@ -136,11 +136,16 @@ export function toggleSpacePaused(sp: Space) {
   else toast.success(t("spaceSwitcher.resumedToast", { name: sp.name }));
 }
 
-/** The paused mark on a project chip, at its bottom-right corner. */
-export function PausedMark({ className }: { className?: string }) {
+/**
+ * The paused mark on a project chip, at its bottom-right corner. Like the chip itself it has two looks: bright on the
+ * project you're in, muted on the others (a pause isn't something that needs you, so it mustn't outshout their dots).
+ */
+export function PausedMark({ on, className }: { on: boolean; className?: string }) {
   return (
-    <span className={cn("flex size-3.5 items-center justify-center rounded-full bg-warn text-background", className)}>
-      <Pause className="size-2 fill-current" strokeWidth={0} />
+    <span
+      className={cn("flex size-2.5 items-center justify-center rounded-full", on ? "bg-warn text-background" : "bg-muted text-muted-foreground", className)}
+    >
+      <Pause className="size-1.5 fill-current" strokeWidth={0} />
     </span>
   );
 }

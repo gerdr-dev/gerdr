@@ -101,7 +101,7 @@ function RailProjects() {
                   <span className="max-w-full truncate px-0.5">{initials}</span>
                 )}
                 {st && <StatusDot status={st.status} unread={st.unread} className="absolute -top-0.5 -right-0.5 ring-2 ring-sidebar" />}
-                {sp.paused && <PausedMark className="absolute -right-1 -bottom-1 ring-2 ring-sidebar" />}
+                {sp.paused && <PausedMark on={on} className="absolute -right-0.5 -bottom-0.5 ring-2 ring-sidebar" />}
               </button>
             </ContextMenuTrigger>
           </TooltipTrigger>
