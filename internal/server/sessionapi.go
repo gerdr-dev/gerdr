@@ -448,8 +448,8 @@ func (s *Server) panelCaller(o *createOpen) (panel, caller string) {
 
 func errPanelSessionNew(panel string) error {
 	return fmt.Errorf(i18n.S(
-		"你是面板「%s」开的对话，gerdr session new 只能开回报给你的帮手：加上 --report-to self（在另一台电脑上开再加 --host <电脑>）。它每次停下都会回报给你，由你管它：回答它、让它接着做；它会随你的任务一起关掉。要另开一件独立的事，照这个面板给你的说明来。",
-		"You are a conversation the panel %q started: gerdr session new can only start a helper that reports back to you. Add --report-to self (and --host <computer> to start it on another computer). It reports to you each time it stops and you look after it: answer it, tell it more; it is closed with your task. For a separate piece of work, do it the panel's way, as its instructions say."),
+		"你是面板「%s」开的对话，gerdr session new 只能开回报给你的 subagent：加上 --report-to self（在另一台电脑上开再加 --host <电脑>）。它每次停下都会回报给你，由你管它：回答它、让它接着做；它会随你的任务一起关掉。要另开一件独立的事，照这个面板给你的说明来。",
+		"You are a conversation the panel %q started: gerdr session new can only start a subagent that reports back to you. Add --report-to self (and --host <computer> to start it on another computer). It reports to you each time it stops and you look after it: answer it, tell it more; it is closed with your task. For a separate piece of work, do it the panel's way, as its instructions say."),
 		panel)
 }
 
