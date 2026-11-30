@@ -1,4 +1,4 @@
-import { usePanelUpdates } from "@/lib/panels";
+import { dismissPanelUpdates, usePanelUpdates } from "@/lib/panels";
 import { Code2, Command, Plus, Settings } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -242,7 +242,12 @@ export function Rail() {
             <button
               aria-label={t("nav.settings")}
               className={cn(railBtn, "relative")}
-              onClick={() => set({ dialog: { kind: "settings", tab: doctorBad ? "labs" : !updateWaits && panelUpdates ? "panels" : undefined } })}
+              onClick={() => {
+                // A panel update's dot goes with this click: the next one opens settings' first page as usual
+                const panels = !doctorBad && !updateWaits && panelUpdates > 0;
+                if (panelUpdates > 0) dismissPanelUpdates();
+                set({ dialog: { kind: "settings", tab: doctorBad ? "labs" : panels ? "panels" : undefined } });
+              }}
             >
               <Settings className="size-4" />
               {(doctorBad || updateWaits || panelUpdates > 0) && (

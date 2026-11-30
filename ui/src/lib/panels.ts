@@ -42,14 +42,43 @@ export const panelsChanged = () => {
  * Panels, of every project, whose repository has commits they don't have (server panelupdates.go checks every few
  * hours; Settings → Panels checks its project on opening). Only told: the rail's settings button gets a dot, the
  * panel's row says so; updating stays the person's click.
+ *
+ * The dot only counts updates not seen yet: one click on the settings button (dismissPanelUpdates) clears it, so a
+ * panel the person chooses not to update doesn't keep a dot up forever. Seen is "key@behind" per device (localStorage),
+ * so another panel's update, or more commits on the same one, lights it again.
  */
+let latest: string[] = [];
+const SEEN = "gerdr.panelUpdatesSeen";
+const seen = (): Set<string> => {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(SEEN) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+};
+const unseen = () => {
+  const s = seen();
+  return latest.filter((k) => !s.has(k)).length;
+};
+
 export async function refreshPanelUpdates() {
   try {
     const r = await api.panelUpdates();
-    useStore.setState({ panelUpdates: r.panels.length });
+    latest = r.panels.map((p) => `${p.key}@${p.behind}`);
+    useStore.setState({ panelUpdates: unseen() });
   } catch {
     // an older backend, or offline: no dot
   }
+}
+
+/** The person saw the dot (clicked settings while it showed): mark the current updates seen, the dot goes. */
+export function dismissPanelUpdates() {
+  try {
+    localStorage.setItem(SEEN, JSON.stringify(latest));
+  } catch {
+    // private mode: the dot goes for this page only
+  }
+  useStore.setState({ panelUpdates: 0 });
 }
 
 type Cached = { panels: Panel[]; codeAt: number; ownRemoved: boolean };
