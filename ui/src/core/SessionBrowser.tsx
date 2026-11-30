@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { create } from "zustand";
 import { Check, Globe, Minus, Monitor, PanelRight, PictureInPicture2, Smartphone, SquareArrowOutUpRight, Tablet, Undo2, X } from "lucide-react";
 import { BrowserScreen } from "@/components/browser/BrowserScreen";
@@ -12,6 +12,7 @@ import type { BrowserTab } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { FLOAT_FITS, FLOAT_OPERABLE, type FloatEdge, type FloatFit } from "@/lib/layout";
 import { isNative, nativeBrowserWindowTab, nativeFitWindow } from "@/lib/native";
+import { MORPH, MORPH_MS } from "@/lib/morph";
 import { cn } from "@/lib/utils";
 import { spaceOfKey } from "@/lib/work";
 
@@ -278,6 +279,8 @@ export function PanelBrowser({
   const { st, save, last, tab, project, has, shown } = usePanelColumn(panel, sessions);
   const inWindow = useBrowserWindows((w) => !!tab && w.tabs.includes(tab));
   const cur = useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab));
+  // when its minimized chip was last clicked (PanelFloat grow)
+  const restoredAt = useRef(0);
   // A page moved out folds the column (asked for: the card in its place took the room for nothing); its window
   // closing (⌘W, put back) brings the column back on it
   const outIn = useBrowserWindows((w) => !!st.out && w.tabs.includes(st.out));
@@ -386,10 +389,23 @@ export function PanelBrowser({
         })}
       </>
     );
-    if (st.min) return <MinChip tab={tab} news={!!st.news} onRestore={() => save({ ...st, min: false, news: false })} />;
+    if (st.min)
+      return (
+        <MinChip
+          tab={tab}
+          news={!!st.news}
+          onRestore={() => {
+            restoredAt.current = Date.now();
+            save({ ...st, min: false, news: false });
+          }}
+        />
+      );
     return (
       <PanelFloat
         fit={fit}
+        tab={tab}
+        // back from its chip by a click: the box grows out of the chip (as it shrank into it)
+        grow={Date.now() - restoredAt.current < 500}
         spot={st.box}
         onSpot={(b) => save({ ...useColumns.getState()[panel], box: b })}
         onMin={() => save({ ...useColumns.getState()[panel], min: true })}
@@ -447,12 +463,18 @@ const floatH = (w: number, f: FloatFit) => ((w - 2) * FLOAT_FITS[f].h) / FLOAT_F
  */
 function PanelFloat({
   fit: want,
+  tab,
+  grow,
   spot,
   onSpot,
   onMin,
   children,
 }: {
   fit: FloatFit;
+  /** the page, for the chip it shrinks into */
+  tab?: number;
+  /** mounted by a click on its chip: it grows out of the chip */
+  grow?: boolean;
   spot?: FloatSpot;
   onSpot: (s: FloatSpot) => void;
   /** pulled smaller than its smallest size and let go: minimized, as a floating Browser pane in Code (Panes.tsx FloatPane) */
@@ -479,8 +501,22 @@ function PanelFloat({
   const { w: PW, h: PH } = FLOAT_FITS[fit];
   // edge: resizing from that edge / corner at the page's shape (a side's move is the width's, a top / bottom's turns
   // into the width giving that height), the edges across from it staying put; none: a move
-  // Shrunk past its smallest size and still pulled in: a hint over the box, and letting go minimizes it
+  // Shrunk past its smallest size and still pulled in: the box already turns into its chip (pulled back out, it turns
+  // back), and letting go minimizes it. A text hint over the box read as one more step (asked for: show what happens)
   const [toMin, setToMin] = useState(false);
+  const minSince = useRef(0);
+  // grow: drawn as the chip first, then let go to the box on the next frames, so it transitions out of it
+  const [entering, setEntering] = useState(!!grow);
+  const chip = useRef<HTMLDivElement>(null);
+  const [, remeasure] = useState(0);
+  useLayoutEffect(() => {
+    if (!entering) return;
+    // the refs are set now: draw the chip shape with them, then the box (two frames: the first style must be painted)
+    remeasure((n) => n + 1);
+    let id = requestAnimationFrame(() => (id = requestAnimationFrame(() => setEntering(false))));
+    return () => cancelAnimationFrame(id);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const asChip = toMin || entering;
   const gesture = (e: React.PointerEvent<HTMLElement>, edge?: FloatEdge, cursor = "grabbing") => {
     if (e.button !== 0) return;
     // the title bar's own buttons and address bar keep their clicks
@@ -510,7 +546,10 @@ function PanelFloat({
       const maxW = edge.r ? s.w + right : s.w + left;
       const maxH = edge.t ? h0 + top : h0 + bottom;
       const over = s.w + dw < FLOAT_W.min - SHRINK_TO_MIN;
-      if (over !== min) setToMin((min = over));
+      if (over !== min) {
+        setToMin((min = over));
+        minSince.current = performance.now();
+      }
       const w = Math.max(FLOAT_W.min, Math.min(s.w + dw, FLOAT_W.max, maxW, ((maxH - FLOAT_HEAD) * PW) / PH + 2));
       const h = floatH(w, fit);
       onSpot({ w, r: edge.r ? s.r - (w - s.w) : s.r, t: edge.t ? s.t - (h - h0) : s.t });
@@ -521,8 +560,9 @@ function PanelFloat({
       window.removeEventListener("pointercancel", up);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      setToMin(false);
-      if (min) onMin();
+      // let go mid-way: the chip finishes taking its place first, then the real one replaces it where it stands
+      if (min) setTimeout(onMin, Math.max(0, MORPH_MS - (performance.now() - minSince.current)));
+      else setToMin(false);
     };
     document.body.style.cursor = cursor;
     document.body.style.userSelect = "none";
@@ -532,22 +572,76 @@ function PanelFloat({
   };
   // shrunk below FLOAT_OPERABLE of the size's largest page: only looked at, a press anywhere moves it (as Code's)
   const viewOnly = (s.w - 2) / FLOAT_FITS[fit].pw[2] < FLOAT_OPERABLE;
+  // The box and its chip, each moved onto the other's place (scaled from their top left): as a chip the box goes to
+  // the chip's place and fades out while the chip fades in from the box's, and the other way back. Only transform and
+  // opacity change, so the page's picture is not laid out again on every frame. Offsets, not client rects: those
+  // include the transform being animated.
+  const room = ref.current?.offsetParent as HTMLElement | null | undefined;
+  const c = chip.current;
+  let boxToChip: string | undefined, chipToBox: string | undefined;
+  if (room && c && c.offsetWidth) {
+    const bh = floatH(s.w, fit),
+      bx = room.clientWidth - s.r - s.w;
+    const { offsetLeft: cx, offsetTop: cy, offsetWidth: cw, offsetHeight: ch } = c;
+    boxToChip = `translate(${cx - bx}px, ${cy - s.t}px) scale(${cw / s.w}, ${ch / bh})`;
+    chipToBox = `translate(${bx - cx}px, ${s.t - cy}px) scale(${s.w / cw}, ${bh / ch})`;
+  }
   return (
-    <div
-      ref={ref}
-      className={cn("absolute z-30 flex max-w-full flex-col overflow-hidden rounded-md border bg-background shadow-2xl", viewOnly && "border-dashed")}
-      style={{ right: s.r, top: s.t, width: s.w, height: floatH(s.w, fit) }}
-    >
-      {children((e) => gesture(e), onFitDrawn, viewOnly)}
-      {toMin && (
-        <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-1.5 bg-background/95 text-sm font-medium">
-          <Minus className="size-5 text-brand" />
-          {t("panes.releaseToMin")}
-        </div>
-      )}
-      <FloatEdges onDown={gesture} />
-    </div>
+    <>
+      <div
+        ref={ref}
+        className={cn(
+          "absolute z-30 flex max-w-full origin-top-left flex-col overflow-hidden rounded-md border bg-background shadow-2xl",
+          viewOnly && "border-dashed",
+          asChip && "pointer-events-none",
+        )}
+        style={{
+          right: s.r,
+          top: s.t,
+          width: s.w,
+          height: floatH(s.w, fit),
+          transform: asChip ? boxToChip : undefined,
+          opacity: asChip ? 0 : 1,
+          transition: entering ? "none" : MORPH,
+        }}
+      >
+        {children((e) => gesture(e), onFitDrawn, viewOnly)}
+        <FloatEdges onDown={gesture} />
+      </div>
+      {/* the chip it turns into, where MinChip draws it: invisible until then */}
+      <div
+        ref={chip}
+        aria-hidden
+        className={cn(CHIP, "pointer-events-none origin-top-left")}
+        style={{ transform: asChip ? undefined : chipToBox, opacity: asChip ? 1 : 0, transition: entering ? "none" : MORPH }}
+      >
+        <ChipFace tab={tab} />
+      </div>
+    </>
   );
+}
+
+// A minimized floating browser's chip: at the panel's top right (MinChip, and the one PanelFloat turns into)
+const CHIP = "absolute top-3 right-3 z-30 flex h-8 max-w-56 items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg";
+
+/** The chip's icon and the page's host. */
+function ChipFace({ tab }: { tab?: number }) {
+  const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab)?.url);
+  return (
+    <>
+      <Globe className="size-3.5 shrink-0 text-brand" />
+      <span className="truncate">{hostName(url)}</span>
+    </>
+  );
+}
+
+function hostName(url?: string) {
+  if (!url) return t("browser.tag");
+  try {
+    return new URL(url).host || url;
+  } catch {
+    return url;
+  }
 }
 
 // How far (px) past its smallest width the box has to be pulled before letting go minimizes it (Panes.tsx's too)
@@ -555,22 +649,10 @@ const SHRINK_TO_MIN = 40;
 
 /** A minimized floating browser: a chip at the panel's top right with the page's host; a click puts the box back. */
 function MinChip({ tab, news, onRestore }: { tab?: number; news: boolean; onRestore: () => void }) {
-  const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab)?.url);
-  let name = t("browser.tag");
-  try {
-    if (url) name = new URL(url).host || url;
-  } catch {
-    name = url!;
-  }
+  const name = hostName(useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab)?.url));
   return (
-    <button
-      type="button"
-      title={t("panes.restoreMin", { name })}
-      onClick={onRestore}
-      className="absolute top-3 right-3 z-30 flex h-8 max-w-56 items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg hover:bg-accent"
-    >
-      <Globe className="size-3.5 shrink-0 text-brand" />
-      <span className="truncate">{name}</span>
+    <button type="button" title={t("panes.restoreMin", { name })} onClick={onRestore} className={cn(CHIP, "hover:bg-accent")}>
+      <ChipFace tab={tab} />
       {news && <NewsDot />}
     </button>
   );

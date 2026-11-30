@@ -120,6 +120,7 @@ import { PixelLoader } from "./chat/PixelLoader";
 import { startPaneDrag, useDrag, type TabGhost } from "./TabDrag";
 import { TerminalView } from "./Terminal";
 import { BOX_TRANSITION, useZoomAnim } from "@/lib/zoomAnim";
+import { bareRect, glide, growFrom, MORPH_MS, onto, play } from "@/lib/morph";
 import { t } from "@/lib/i18n";
 import type { AgentInfo, SessionSummary } from "@/lib/types";
 import { workProjectOf } from "@/lib/work";
@@ -166,7 +167,9 @@ export function TabView({ tab }: { tab: Tab }) {
   const floats = docked ? floating(tab) : [];
   // minimized ones are chips in the tab's corner (MinChips), their box not drawn: the stream closes with it
   const open = floats.filter((p) => !tab.float![p.id].min);
-  const mins = floats.filter((p) => tab.float![p.id].min);
+  // morph: the floating pane being pulled into its chip (FloatPane): its chip is already in the row, where it will be
+  const [morph, setMorph] = useState<string>();
+  const mins = floats.filter((p) => tab.float![p.id].min || p.id === morph);
   const root = phone ? phoneRoot(tab) : (docked ?? tab.root);
   const panes: { pane: PaneLeaf; box: Box }[] = [];
   const seams: { split: PaneSplit; box: Box }[] = [];
@@ -287,9 +290,9 @@ export function TabView({ tab }: { tab: Tab }) {
             );
           })}
         {open.map((pane) => (
-          <FloatPane key={pane.id} pane={pane} tab={tab} box={tab.float![pane.id]} area={box} />
+          <FloatPane key={pane.id} pane={pane} tab={tab} box={tab.float![pane.id]} area={box} onMorph={setMorph} />
         ))}
-        {mins.length > 0 && <MinChips panes={mins} />}
+        {mins.length > 0 && <MinChips panes={mins} ghost={morph && !tab.float![morph]?.min ? morph : undefined} />}
       </div>
     </div>
   );
@@ -299,17 +302,18 @@ export function TabView({ tab }: { tab: Tab }) {
  * Minimized Browser panes (layout.minimizeFloat): a chip each at the tab's top right, just under the panes' title bars
  * (at the bottom it covered the composer's send button); a click puts it back where it was (layout.restoreFloat).
  */
-function MinChips({ panes }: { panes: PaneLeaf[] }) {
+function MinChips({ panes, ghost }: { panes: PaneLeaf[]; ghost?: string }) {
   return (
-    <div className="absolute top-12 right-3 z-30 flex max-w-[60%] flex-wrap justify-end gap-1.5">
+    <div className="pointer-events-none absolute top-12 right-3 z-30 flex max-w-[60%] flex-wrap justify-end gap-1.5">
       {panes.map((p) => (
-        <MinChip key={p.id} pane={p} />
+        <MinChip key={p.id} pane={p} ghost={p.id === ghost} />
       ))}
     </div>
   );
 }
 
-function MinChip({ pane }: { pane: PaneLeaf }) {
+/** ghost: the chip a floating pane is turning into (FloatPane), not clickable yet; FloatPane animates it. */
+function MinChip({ pane, ghost }: { pane: PaneLeaf; ghost?: boolean }) {
   const b = pane.browser!;
   const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === b.tab)?.url) ?? b.url;
   // its page opened or went elsewhere since the user last looked (lib/actions/browser.ts useBrowserNews)
@@ -324,8 +328,18 @@ function MinChip({ pane }: { pane: PaneLeaf }) {
     <button
       type="button"
       title={t("panes.restoreMin", { name })}
-      onClick={() => minimizePane(pane.id, false)}
-      className="relative flex h-8 max-w-56 items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg hover:bg-accent"
+      data-chip={pane.id}
+      aria-hidden={ghost || undefined}
+      tabIndex={ghost ? -1 : undefined}
+      onClick={(e) => {
+        // the box grows back out of the chip (FloatPane)
+        growFrom.set(pane.id, e.currentTarget.getBoundingClientRect());
+        minimizePane(pane.id, false);
+      }}
+      className={cn(
+        "relative flex h-8 max-w-56 items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg hover:bg-accent",
+        ghost ? "pointer-events-none" : "pointer-events-auto",
+      )}
     >
       <Globe className="size-3.5 shrink-0 text-brand" />
       <span className="truncate">{name}</span>
@@ -346,7 +360,20 @@ const FloatMove = createContext<((e: React.PointerEvent<HTMLElement>) => void) |
  * A pane floating over the split of its tab (picture-in-picture): dragged by its title bar, resized from its edges,
  * kept inside the tab. Its box is stored as fractions of the tab (Tab.float), so it follows the window's size.
  */
-function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box: FloatBox; area: React.RefObject<HTMLDivElement | null> }) {
+function FloatPane({
+  pane,
+  tab,
+  box: fb,
+  area,
+  onMorph,
+}: {
+  pane: PaneLeaf;
+  tab: Tab;
+  box: FloatBox;
+  area: React.RefObject<HTMLDivElement | null>;
+  /** being pulled into its chip (its id) or not any more (undefined): TabView puts the chip in the row meanwhile */
+  onMorph: (id: string | undefined) => void;
+}) {
   const focused = tab.focus === pane.id;
   // The tab's size in pixels: the box keeps its page's shape (layout.FLOAT_FITS), so its height comes from its width.
   // Measured on a layer of its own over the tab, not on `area`: mounted with its tab (a tab switched back to after it
@@ -436,14 +463,53 @@ function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box
   };
   // Any edge resizes the box at its shape: a side's move is the width's, a top / bottom's turns into the width that
   // gives that height. The edges across from the one held stay put.
-  // Shrunk past its smallest size and still pulled in: a hint over the box, and letting go minimizes it (asked for)
+  // Shrunk past its smallest size and still pulled in: the box already turns into its chip, pulled back out it turns
+  // back, and letting go minimizes it (asked for: a "release to minimize" hint over the box, then a jump to the chip,
+  // read as two steps; this shows what letting go does)
   const [toMin, setToMin] = useState(false);
+  const minSince = useRef(0);
+  const wrap = useRef<HTMLDivElement>(null);
+  const morphed = useRef<{ chipFrom: string } | null>(null);
+  const leave = useRef(0);
+  useLayoutEffect(() => {
+    const w = wrap.current,
+      c = area.current?.querySelector<HTMLElement>(`[data-chip="${pane.id}"]`);
+    if (toMin) {
+      clearTimeout(leave.current);
+      if (!w || !c) return;
+      const b = bareRect(w),
+        r = bareRect(c);
+      morphed.current = { chipFrom: onto(r, b) };
+      glide(w, { transform: onto(b, r), opacity: "0" });
+      play(c, { transform: c.style.opacity === "" ? onto(r, b) : c.style.transform, opacity: c.style.opacity || "0" }, { transform: "", opacity: "1" });
+      w.style.pointerEvents = "none";
+      return;
+    }
+    if (!morphed.current) return;
+    // pulled back out: the box comes back and the chip goes back into it, then leaves the row
+    if (w) (glide(w, { transform: "", opacity: "" }), (w.style.pointerEvents = ""));
+    if (c) glide(c, { transform: morphed.current.chipFrom, opacity: "0" });
+    morphed.current = null;
+    leave.current = window.setTimeout(() => onMorph(undefined), MORPH_MS);
+  }, [toMin]); // eslint-disable-line react-hooks/exhaustive-deps
+  // gone (minimized): its chip stays in the row as the real one, nothing is turning any more
+  useEffect(() => () => (clearTimeout(leave.current), onMorph(undefined)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  // back from its chip by a click: grows out of it
+  const hasGeom = !!geom;
+  useLayoutEffect(() => {
+    const from = growFrom.get(pane.id),
+      w = wrap.current;
+    if (!hasGeom || !from || !w) return;
+    growFrom.delete(pane.id);
+    play(w, { transform: onto(bareRect(w), from), opacity: "0" }, { transform: "", opacity: "" });
+  }, [hasGeom]); // eslint-disable-line react-hooks/exhaustive-deps
   const onResize = (e: React.PointerEvent, g: Edge, cursor: string) => {
     if (!size || !geom) return;
     let min = false;
     const end = () => {
-      setToMin(false);
-      if (min) minimizePane(pane.id);
+      // let go mid-way: the chip finishes taking its place first, then the box goes and the chip stays as the real one
+      if (min) setTimeout(() => minimizePane(pane.id), Math.max(0, MORPH_MS - (performance.now() - minSince.current)));
+      else setToMin(false);
     };
     gesture(
       e,
@@ -459,7 +525,11 @@ function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box
         const roomH = g.t ? bottom - size.top : size.h - geom.top;
         const next = floatGeom(0, 0, geom.w + dw, ratio, { w: roomW, h: roomH }, span);
         const over = geom.w + dw < span.min - SHRINK_TO_MIN;
-        if (over !== min) setToMin((min = over));
+        if (over !== min) {
+          if (over) onMorph(pane.id);
+          setToMin((min = over));
+          minSince.current = performance.now();
+        }
         const left = g.l ? right - next.w : geom.left;
         const top = g.t ? bottom - next.h : geom.top;
         return { ...fb, x: left / size.w, y: top / size.h, w: next.w / size.w, h: next.h / size.h, pw: next.w - FLOAT_CHROME_W };
@@ -473,6 +543,7 @@ function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box
     <>
       {meterEl}
       <div
+        ref={wrap}
         style={{ left: geom.left, top: geom.top, width: geom.w, height: geom.h }}
         className={cn("absolute min-h-0 min-w-0 p-[3px]", focused ? "z-40" : "z-30")}
       >
@@ -485,12 +556,6 @@ function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box
             </FloatFitDrawn.Provider>
           </FloatMove.Provider>
         </div>
-        {toMin && (
-          <div className="pointer-events-none absolute inset-[3px] z-10 flex flex-col items-center justify-center gap-1.5 rounded-md bg-background/95 text-sm font-medium">
-            <Minus className="size-5 text-brand" />
-            {t("panes.releaseToMin")}
-          </div>
-        )}
         <FloatEdges onDown={onResize} />
       </div>
     </>
