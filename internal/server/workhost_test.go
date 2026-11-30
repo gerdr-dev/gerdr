@@ -154,6 +154,13 @@ func TestLastReply(t *testing.T) {
 	if got := lastReply(evs); got != want {
 		t.Errorf("lastReply = %q, want %q", got, want)
 	}
+	// The conclusion alone: the last stretch, with the abnormal ending after it
+	if got, want := finalReply(evs), "Done.\n\n这一轮结束：max_tokens"; got != want {
+		t.Errorf("finalReply = %q, want %q", got, want)
+	}
+	if got, want := finalReply(evs[:len(evs)-1]), "Done."; got != want {
+		t.Errorf("finalReply mid-turn = %q, want %q", got, want)
+	}
 	if got := lastStop(evs); got != "max_tokens" {
 		t.Errorf("lastStop = %q, want max_tokens", got)
 	}

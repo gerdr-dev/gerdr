@@ -216,8 +216,12 @@ interface Ctx {
      * own requests or another's. Answer only on a person's word: a click on the page, what they sent through a stream.
      */
     answer(id: string, reqId: string, answer: { optionId: string } | { answers: Record<string, string[]> } | { skip: true }): void;
-    /** With `reply`: what the agent said since the last message sent to it. null when there's no such conversation. */
-    get(id: string): (Session & { reply: string }) | null;
+    /**
+     * With `reply`: what the agent said since the last message sent to it (its text around every tool call), and
+     * `finalReply`: only its last stretch, after the last tool call — what it said once the work was done, for passing
+     * a turn's result on without its running notes. null when there's no such conversation.
+     */
+    get(id: string): (Session & { reply: string; finalReply: string }) | null;
     /**
      * What was said in a conversation on this computer, oldest first: the person's messages and the agent's text (no
      * tool calls, no subagents), the last `last` of them (default all). `from`: the session that sent a message, when an

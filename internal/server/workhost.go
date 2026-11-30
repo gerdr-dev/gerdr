@@ -623,7 +623,10 @@ func (h workHost) view(x hub.Summary, evs []*hub.Event) map[string]any {
 		v["tasks"] = ts
 	}
 	if evs != nil {
+		// finalReply: its last stretch, what it said once the work was done — a reader passing a turn's result on (a
+		// board telling the secretary how a followed task stands) wants that, not the running notes before each tool call
 		v["reply"] = lastReply(evs)
+		v["finalReply"] = finalReply(evs)
 		if r := lastStop(evs); r != "" {
 			v["stopReason"] = r
 		}
@@ -650,6 +653,31 @@ func lastStop(evs []*hub.Event) string {
 // same as `gerdr session wait` prints (cmd/gerdr/session.go replySince). Subagents' text isn't the agent's answer.
 func lastReply(evs []*hub.Event) string {
 	return strings.Join(replyParts(evs), "\n\n")
+}
+
+// finalReply: lastReply's last stretch of text (after its last tool call), with how the turn ended after it when that
+// wasn't normally — the conclusion alone, without the notes the agent wrote before each tool call.
+func finalReply(evs []*hub.Event) string {
+	parts := replyParts(evs)
+	n := len(parts)
+	if n == 0 {
+		return ""
+	}
+	// replyParts ends with a line of its own for an error or an abnormal stop: keep the text it follows too
+	from := len(evs)
+	for i := len(evs) - 1; i >= 0 && evs[i].Kind != hub.EvUser; i-- {
+		from = i
+	}
+	ended := false
+	for _, e := range evs[from:] {
+		if e.Kind == hub.EvTurnEnd {
+			ended = e.Error != "" || (e.StopReason != "" && e.StopReason != "end_turn")
+		}
+	}
+	if ended && n > 1 {
+		return parts[n-2] + "\n\n" + parts[n-1]
+	}
+	return parts[n-1]
 }
 
 // replyParts: lastReply's paragraphs, one per stretch of text between tool calls. The last is what the agent said
