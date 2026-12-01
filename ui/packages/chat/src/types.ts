@@ -100,6 +100,8 @@ export type HubEvent = {
   turn?: string;
   /** voice_turn: the call's id */
   call?: string;
+  /** voice_turn: the line is still being said (text so far); a later voice_turn with the same turn finishes it */
+  partial?: boolean;
   /** usage: one model call's usage object as the provider sent it; turn_end in old logs: the turn's added up */
   providerUsage?: Record<string, unknown>;
   /** usage: who made the call — absent = the main agent, else the sub-agent's tool call id */

@@ -74,9 +74,10 @@ export type GData = {
   };
   /**
    * One line of a live voice call (hub/voice.go): a bubble, the person's on the right, the voice assistant's on the left.
-   * turn: the line's id (a later event with it replaces the text); replayed = parsed back from the agent's transcript.
+   * turn: the line's id (a later event with it replaces the text); replayed = parsed back from the agent's transcript;
+   * partial = still being said, the text so far.
    */
-  voice: { turn: string; role: "user" | "assistant"; text: string; call?: string; replayed?: boolean };
+  voice: { turn: string; role: "user" | "assistant"; text: string; call?: string; replayed?: boolean; partial?: boolean };
 };
 
 export type GMessage = UIMessage<GMeta, GData>;
@@ -399,7 +400,7 @@ export class Transcript {
     this.planLoc = null;
   }
 
-  /** The parked `!` cards and call lines go to the end of the text, each where an idle-time one would have gone. */
+  /** The parked `!` cards go to the end of the text, each where an idle-time one would have gone. */
   private landParked() {
     if (!this.parked.length) return;
     const ps = this.parked;
@@ -409,7 +410,6 @@ export class Transcript {
       const p = m.parts[0] as GPart;
       const loc = this.pushPart(this.assistant(m.metadata!.ts), p);
       if (p.type === "data-shell") this.shells.set(p.data.id, loc);
-      else if (p.type === "data-voice") this.voices.set(p.data.turn, loc);
     }
     this.lastChunkKey = "";
   }
@@ -746,32 +746,29 @@ export class Transcript {
         break;
       }
       case "voice_turn": {
-        // A line said on a live call: a bubble of its own (not a message: it started no turn). Said while the agent
-        // works, it waits at the bottom like a `!` card and lands when the turn ends or the next message goes, which is
-        // also when the agent gets it. The same turn again only changes the text.
+        // A line said on a live call: a bubble of its own (not a message: it started no turn), where it began in the
+        // conversation's time. While the agent works that splits its reply around the bubble: the person wanted the
+        // call, the requests it passed on and the agent's replies in the order they happened, and parking the bubble at
+        // the bottom until the turn ended put what they said under the answer to it. (A `!` card still parks: its
+        // output is what the agent gets next, not something said.) The same turn again only changes the text; partial =
+        // still being said, its text so far (live captions).
         const turn = e.turn || `v${e.seq}`;
         const text = e.text ?? "";
-        const k = this.parked.findIndex((m) => m.parts[0].type === "data-voice" && m.parts[0].data.turn === turn);
-        if (k >= 0) {
-          const m = this.parked[k];
-          const p = m.parts[0] as Extract<GPart, { type: "data-voice" }>;
-          this.parked = this.parked.map((x, j) => (j === k ? { ...m, parts: [{ ...p, data: { ...p.data, text } }] } : x));
-          break;
-        }
+        const partial = !!e.partial || undefined;
         const loc = this.voices.get(turn);
         const old = loc && this.messages[loc.msg]?.parts[loc.part];
         if (old?.type === "data-voice") {
+          // a late partial (a finished line's text is final)
+          if (partial && !old.data.partial) break;
           this.messages = [...this.messages];
-          this.setPart(loc!, { ...old, data: { ...old.data, text } });
+          this.setPart(loc!, { ...old, data: { ...old.data, text, partial } });
           break;
         }
-        const part: GPart = { type: "data-voice", data: { turn, role: e.role === "assistant" ? "assistant" : "user", text, call: e.call } };
-        if (this.running) {
-          this.parked = [...this.parked, { id: this.uid(), role: "assistant", parts: [part], metadata: { ts: e.ts, parked: true } }];
-          break;
-        }
+        const part: GPart = { type: "data-voice", data: { turn, role: e.role === "assistant" ? "assistant" : "user", text, call: e.call, partial } };
         this.messages = [...this.messages];
         this.voices.set(turn, this.pushPart(this.assistant(e.ts), part));
+        // What the agent writes next goes below the bubble, in a part of its own
+        this.chunks.clear();
         this.lastChunkKey = "";
         break;
       }

@@ -514,8 +514,8 @@ export const api = {
   answer: (id: string, reqId: string, response: unknown) => req("POST", `/api/sessions/${id}/answer`, { reqId, response }),
   /** The agent's reply to the last user message as text; final: its last stretch (internal/server/sessionapi.go) */
   /** One line of a live voice call (backend hub/voice.go): a bubble in the chat, goes to the agent with the next message */
-  voiceTurn: (id: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }) =>
-    req<{}>("POST", `/api/sessions/${id}/voice-turns`, turn),
+  voiceTurn: (id: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string; partial?: boolean }) =>
+    req<{ partial?: boolean }>("POST", `/api/sessions/${id}/voice-turns`, turn),
   sessionReply: (id: string) => req<{ text: string; final: string; stopReason: string }>("GET", `/api/sessions/${id}/reply`),
   sessionConversation: (id: string, last = 0) =>
     req<{ role: "user" | "agent"; text: string; at: number }[]>("GET", `/api/sessions/${id}/conversation?last=${last}`),

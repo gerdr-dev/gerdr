@@ -76,6 +76,9 @@ type Event struct {
 	Role string `json:"role,omitempty"`
 	Turn string `json:"turn,omitempty"`
 	Call string `json:"call,omitempty"`
+	// Partial: the line is still being said (Text so far); a later voice_turn with the same Turn finishes it. Never
+	// handed to the agent (hub/voice.go).
+	Partial bool `json:"partial,omitempty"`
 }
 
 const (

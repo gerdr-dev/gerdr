@@ -513,8 +513,16 @@ declare global {
        * the next message the conversation gets, whoever sends it. turn: the line's id; the same id again replaces its
        * text (send a corrected transcript with it), the same text again is ignored. call: the call's id. Optional: an
        * older Gerdr lacks it, so check before calling.
+       *
+       * partial: the line is still being said and text is what's recognised so far: the bubble shows it live, like
+       * captions (send every few hundred ms, not on every word), then send the finished line with partial false. Only
+       * finished lines go to the agent. The answer's partial is true when this Gerdr takes partial lines; when it isn't
+       * (an older Gerdr logs each as a finished line), send finished lines only.
        */
-      voiceTurn?(sessionId: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }): Promise<void>;
+      voiceTurn?(
+        sessionId: string,
+        turn: { role: "user" | "assistant"; text: string; turn: string; call?: string; partial?: boolean },
+      ): Promise<{ partial?: boolean } | void>;
       /**
        * The agent's reply to the last message sent to it, as text (tool calls, thinking and subagents left out). text:
        * all of it, its stretches between tool calls joined by blank lines; final: the last stretch, what it said once

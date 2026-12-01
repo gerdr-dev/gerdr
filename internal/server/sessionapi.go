@@ -38,11 +38,15 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 			Text string `json:"text"`
 			Turn string `json:"turn"` // the line's id: the same id again replaces its text
 			Call string `json:"call"`
+			// still being said: shown live, not logged on every update, not given to the agent (hub/voice.go)
+			Partial bool `json:"partial"`
 		}
 		if err := decode(r, &b); err != nil {
 			return nil, err
 		}
-		return map[string]any{}, sess.VoiceTurn(b.Role, b.Text, b.Turn, b.Call)
+		// partial in the answer tells the add-on this backend knows partial lines; an older one would log every update
+		// as a finished line, so the add-on stops sending them
+		return map[string]any{"partial": true}, sess.VoiceTurn(b.Role, b.Text, b.Turn, b.Call, b.Partial)
 	}))
 	mux.HandleFunc("POST /api/sessions/{id}/meta", s.sessionOp(s.meta))
 	// 输入框里的 `!命令`：gerdr 在会话目录里直接跑，不经过 agent（hub/shell.go）

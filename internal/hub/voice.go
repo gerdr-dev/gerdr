@@ -2,6 +2,7 @@ package hub
 
 import (
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/coder/acp-go-sdk"
@@ -32,7 +33,19 @@ const voicePrefix = "<gerdr-voice>"
 
 // VoiceTurn records one line of a call. turn is the line's id: the same id again replaces its text (a transcript the
 // recogniser corrected, or a resend); the same text again is a no-op. Empty turn gets a fresh id.
-func (s *Session) VoiceTurn(role, text, turn, call string) error {
+//
+// partial: the line is still being said, text is what's been recognised so far. The person wanted to read their
+// words while saying them, like a call page's live captions; a bubble that only showed up once the sentence was
+// over felt broken (t203 follow-up). The add-on sends one every ~300 ms, so they mustn't each be a log write:
+//   - the first partial of a line is logged (no forced flush), so the bubble keeps its place in the log's order
+//     — where it began, before the agent's reply or the request the call passed on — after a reload too;
+//   - later partials only go out to the open chats (an event with a seq but not in the log): a chat that missed one
+//     just shows less of the line until the next;
+//   - the finished line (partial false) is logged and flushed, as before, and is the only text the agent gets
+//     (pendingVoiceLocked skips a line still partial): half a sentence would read as the whole request.
+//
+// A partial for a line already finished is dropped (a throttled update that lost the race with the end).
+func (s *Session) VoiceTurn(role, text, turn, call string, partial bool) error {
 	role, text, turn, call = strings.TrimSpace(role), strings.TrimSpace(text), strings.TrimSpace(turn), strings.TrimSpace(call)
 	if role != "user" && role != "assistant" {
 		return errors.New(i18n.S("role 只能是 user 或 assistant", "role must be user or assistant"))
@@ -45,18 +58,28 @@ func (s *Session) VoiceTurn(role, text, turn, call string) error {
 	}
 	s.mu.Lock()
 	s.loadLocked()
+	var last *Event
 	for i := len(s.events) - 1; i >= 0; i-- {
 		if e := s.events[i]; e.Kind == EvVoiceTurn && e.Turn == turn {
-			if e.Text == text && e.Role == role {
-				s.mu.Unlock()
-				return nil
-			}
+			last = e
 			break
 		}
 	}
 	s.mu.Unlock()
-	s.emit(&Event{Kind: EvVoiceTurn, Role: role, Text: text, Turn: turn, Call: call})
-	s.flush(true) // a call's lines are what the person reads back later; don't leave them only in memory
+	switch {
+	case last != nil && last.Text == text && last.Role == role && last.Partial == partial:
+		return nil
+	case partial && last != nil && !last.Partial:
+		return nil
+	case partial && last != nil:
+		e := &Event{Seq: s.h.nextSeq(), TS: now(), Kind: EvVoiceTurn, Role: role, Text: text, Turn: turn, Call: call, Partial: true}
+		s.h.broadcastEvents(s.rec.ID, []*Event{e}, false)
+		return nil
+	}
+	s.emit(&Event{Kind: EvVoiceTurn, Role: role, Text: text, Turn: turn, Call: call, Partial: partial})
+	if !partial {
+		s.flush(true) // a call's lines are what the person reads back later; don't leave them only in memory
+	}
 	return nil
 }
 
@@ -71,7 +94,10 @@ func (s *Session) pendingVoiceLocked() []acp.ContentBlock {
 			break
 		}
 	}
-	type line struct{ role, text string }
+	type line struct {
+		role, text string
+		partial    bool
+	}
 	var order []string
 	lines := map[string]*line{}
 	for i := last + 1; i < len(s.events); i++ {
@@ -80,12 +106,14 @@ func (s *Session) pendingVoiceLocked() []acp.ContentBlock {
 			continue
 		}
 		if l := lines[e.Turn]; l != nil {
-			l.role, l.text = e.Role, e.Text
+			l.role, l.text, l.partial = e.Role, e.Text, e.Partial
 			continue
 		}
 		order = append(order, e.Turn)
-		lines[e.Turn] = &line{e.Role, e.Text}
+		lines[e.Turn] = &line{e.Role, e.Text, e.Partial}
 	}
+	// A line still being said waits for its end: it goes with the message after that
+	order = slices.DeleteFunc(order, func(t string) bool { return lines[t].partial })
 	if len(order) == 0 {
 		return nil
 	}

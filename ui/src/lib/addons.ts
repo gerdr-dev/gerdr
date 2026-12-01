@@ -807,8 +807,10 @@ function makeApi(id: string, hash: string) {
     sessions: {
       reply: (sid: string) => api.sessionReply(sid),
       read: (sid: string, o?: { last?: number }) => api.sessionConversation(sid, o?.last ?? 0),
-      voiceTurn: async (sid: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string }) => {
-        await api.voiceTurn(sid, turn);
+      // partial in the answer: the backend takes partial lines (an older one answers without it)
+      voiceTurn: async (sid: string, turn: { role: "user" | "assistant"; text: string; turn: string; call?: string; partial?: boolean }) => {
+        const r = await api.voiceTurn(sid, turn);
+        return { partial: !!r?.partial };
       },
       voiceReplies: (sid: string, receive: (reply: { text?: string; final?: boolean; kind?: "progress" | "waiting" | "done" }) => void) => {
         const source = new EventSource(`/api/sessions/${encodeURIComponent(sid)}/voice-replies`);

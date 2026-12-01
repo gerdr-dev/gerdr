@@ -260,7 +260,7 @@ export function buildRows(
       parts.push({
         // A `!` card keys on its command: run mid-turn it moves from the bottom into the turn when the turn ends, and
         // must not remount there (it would lose its open / closed state)
-        // A call line likewise (parked while the agent works, it lands in the turn): it keys on its turn
+        // A call line keys on its turn (it updates in place as it is said)
         key: p.type === "data-shell" ? `shell:${p.data.id}` : p.type === "data-voice" ? `voice:${p.data.turn}` : `${m.id}:${tp ? tp.toolCallId : i}`,
         kind: "part",
         part: p,

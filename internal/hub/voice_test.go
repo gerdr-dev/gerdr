@@ -16,7 +16,7 @@ func TestVoiceTurnsRideAlong(t *testing.T) {
 	close(f.release)
 	must := func(role, text, turn string) {
 		t.Helper()
-		if err := s.VoiceTurn(role, text, turn, "c1"); err != nil {
+		if err := s.VoiceTurn(role, text, turn, "c1", false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -112,11 +112,11 @@ func TestVoiceTurnInput(t *testing.T) {
 	}
 	s := newSession(h, Record{ID: "s1", Cwd: t.TempDir()})
 	for _, c := range []struct{ role, text string }{{"agent", "hi"}, {"user", "  "}} {
-		if err := s.VoiceTurn(c.role, c.text, "t", ""); err == nil {
+		if err := s.VoiceTurn(c.role, c.text, "t", "", false); err == nil {
 			t.Errorf("accepted role %q text %q", c.role, c.text)
 		}
 	}
-	if err := s.VoiceTurn("user", "hi", "", ""); err != nil {
+	if err := s.VoiceTurn("user", "hi", "", "", false); err != nil {
 		t.Fatal(err)
 	}
 	evs := s.Events()
@@ -125,5 +125,61 @@ func TestVoiceTurnInput(t *testing.T) {
 	}
 	if _, err := s.Send(t.Context(), nil, ""); err != nil && err.Error() == "empty message" {
 		t.Fatal("empty send refused although call lines are pending")
+	}
+}
+
+// A line being said shows as it grows: its first partial is logged (it holds the line's place), later ones only go out
+// to the open chats, and only the finished line goes to the agent. A partial after the end is dropped.
+func TestVoiceTurnPartial(t *testing.T) {
+	h, err := New(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newSession(h, Record{ID: "s1", Cwd: t.TempDir()})
+	must := func(text, turn string, partial bool) {
+		t.Helper()
+		if err := s.VoiceTurn("user", text, turn, "c1", partial); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pending := func() string {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		p := s.pendingVoiceLocked()
+		if len(p) == 0 {
+			return ""
+		}
+		return p[0].Text.Text
+	}
+	voice := func() (out []*Event) {
+		for _, e := range s.Events() {
+			if e.Kind == EvVoiceTurn {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	must("帮我", "t1", true)
+	must("帮我查一下", "t1", true)
+	must("帮我查一下明天", "t1", true)
+	if v := voice(); len(v) != 1 || !v[0].Partial || v[0].Text != "帮我" {
+		t.Fatalf("want only the first partial logged, got %+v", v)
+	}
+	if p := pending(); p != "" {
+		t.Fatalf("a line still being said went to the agent: %q", p)
+	}
+	must("早上好", "t0", false) // another line finished meanwhile still goes
+	if p := pending(); !strings.Contains(p, "User: 早上好") || strings.Contains(p, "帮我") {
+		t.Fatalf("pending: %q", p)
+	}
+	must("帮我查一下明天的天气", "t1", false)
+	must("帮我查一下明天", "t1", true) // a late partial
+	v := voice()
+	if len(v) != 3 || v[2].Partial || v[2].Text != "帮我查一下明天的天气" {
+		t.Fatalf("want the finished line logged and the late partial dropped, got %d events, last %+v", len(v), v[len(v)-1])
+	}
+	// In the order the lines began: t1 started before t0 was said
+	if p := pending(); !strings.Contains(p, "User: 帮我查一下明天的天气\nUser: 早上好") {
+		t.Fatalf("pending: %q", p)
 	}
 }

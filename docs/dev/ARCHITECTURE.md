@@ -386,8 +386,11 @@ a `voice_turn` event (role user / assistant, text, turn = the line's id, call), 
 turn of its own. Same model as `!` output: the lines after the last user message ride in front of the next message,
 whoever sends it, as one `<gerdr-voice>` block (header line, then `User: ` / `Voice: ` lines, ending in a newline for
 the same CatchUp reason). The same turn again appends a new event with the new text; readers take the last one (a line
-corrected after it was carried goes again). Said while the agent works, a bubble is parked at the bottom like a `!`
-card and lands at the end of the turn or before the next message. Replayed from the agent's transcript (no events),
+corrected after it was carried goes again). A line still being said comes as `partial` updates (live captions, ~3 a
+second): only its first is logged, to hold its place; the rest go out to open chats without touching the log, and
+the agent only ever gets finished lines. The bubble sits where the line began, also while the agent works (its reply
+is split around it): the call, the requests it passed on and the replies read in the order they happened. Parking it
+at the bottom like a `!` card, as at first, put what the person said under the answer to it. Replayed from the agent's transcript (no events),
 the block is parsed back into bubbles. Titles, `ctx.sessions.read`'s user text and "put back in the composer" skip it.
 - Sending it right away (setting `autoSendShell`, on by default; the UI passes `send` to `POST …/shell`): once the
   command finishes, the hub does the empty send itself (`Session.sendShellOutput`), so the output starts a turn (or
