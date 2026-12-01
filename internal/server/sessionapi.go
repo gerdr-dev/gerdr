@@ -519,6 +519,8 @@ func (s *Server) send(r *http.Request, sess *hub.Session) (any, error) {
 		From    string             `json:"from"` // 别的会话经 gerdr session send 发来的：发送方会话 id
 		Now     bool               `json:"now"`  // 在跑时立即插话（截断当前这次生成），默认排到下一个空档
 		Fold    string             `json:"fold"` // the chat draws it folded to this line (chatlog.Event.Fold)
+		// sent mid-turn: drawn where it was sent, not queued at the bottom (chatlog.Event.InPlace)
+		InPlace bool `json:"inPlace"`
 	}
 	if err := decode(r, &b); err != nil {
 		return nil, err
@@ -529,7 +531,7 @@ func (s *Server) send(r *http.Request, sess *hub.Session) (any, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	return sess.SendWith(ctx, b.Content, hub.SendOpts{ClientID: b.ID, From: b.From, Urgent: b.Now, Fold: b.Fold})
+	return sess.SendWith(ctx, b.Content, hub.SendOpts{ClientID: b.ID, From: b.From, Urgent: b.Now, Fold: b.Fold, InPlace: b.InPlace})
 }
 
 func (s *Server) sessionOp(fn func(*http.Request, *hub.Session) (any, error)) http.HandlerFunc {

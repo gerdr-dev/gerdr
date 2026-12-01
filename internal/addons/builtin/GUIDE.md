@@ -236,7 +236,8 @@ events, alongside explicit `voice_reply` tool updates. Subscribe while a call is
 it is said (a bubble, no turn of its own); the lines go to the agent with the next message. Add `partial: true`
 while a line is still being said (throttled, a few times a second) for live captions, then send it finished; only use
 partial lines when the answer says `partial: true` (an older Gerdr doesn't know them). When the call passes a
-request on, send it with `{ fold: "…" }` so it shows as one line: its words are already in the bubbles above.
+request on, send it with `{ fold: "…", inPlace: true }` so it shows as one line right under the bubbles that hold its
+words (inPlace: not queued at the bottom while the agent works).
 
 ## Drawing code blocks
 

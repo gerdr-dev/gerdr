@@ -171,6 +171,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // now：agent 在跑时立即插话（截断当前这次生成）；默认排到下一个空档（当前这步做完）再塞进去，和 Claude Code 的输入框一样。
 // signal: the person called it off (cancelSend); no more tries.
 // fold: the chat draws the message folded to this line (chatlog.Event.Fold), e.g. a request a voice call passes on
+// inPlace: sent mid-turn, drawn where it was sent rather than queued at the bottom (chatlog.Event.InPlace)
 async function sendWithRetry(
   id: string,
   content: ContentBlock[],
@@ -179,6 +180,7 @@ async function sendWithRetry(
   msgId = uuid(),
   signal?: AbortSignal,
   fold?: string,
+  inPlace?: boolean,
 ) {
   const waits = [500, 1000, 2000, 4000, 8000, 15000, 30000];
   for (let i = 0; ; i++) {
@@ -186,7 +188,7 @@ async function sendWithRetry(
       return await req<{ messageId: string; steered: boolean }>(
         "POST",
         `/api/sessions/${id}/send`,
-        { content, id: msgId, now: now || undefined, fold: fold || undefined },
+        { content, id: msgId, now: now || undefined, fold: fold || undefined, inPlace: inPlace || undefined },
         signal,
       );
     } catch (e) {

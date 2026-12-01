@@ -82,6 +82,8 @@ export type HubEvent = {
   from?: string;
   /** user: the sender's one-line summary (chatlog.Event.Fold): drawn folded to it */
   fold?: string;
+  /** user (steer): drawn where it was sent, not queued at the bottom until the agent reads it (chatlog.Event.InPlace) */
+  inPlace?: boolean;
   durationMs?: number;
   outputTokens?: number;
   update?: any;

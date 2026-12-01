@@ -183,3 +183,30 @@ func TestVoiceTurnPartial(t *testing.T) {
 		t.Fatalf("pending: %q", p)
 	}
 }
+
+// A request a live call passes on mid-turn is marked in place (the chat draws it where it was sent); a typed steer isn't.
+func TestSteerInPlace(t *testing.T) {
+	s, f := startFake(t, true)
+	send(t, s, "work")
+	r, err := s.SendWith(t.Context(), []acp.ContentBlock{acp.TextBlock("查后天")}, SendOpts{Fold: "转给你：查后天", InPlace: true})
+	if err != nil || !r.Steered {
+		t.Fatalf("send: %v %+v", err, r)
+	}
+	typed := send(t, s, "typed")
+	close(f.release)
+	for _, e := range s.Events() {
+		if e.Kind != EvUser {
+			continue
+		}
+		switch e.MessageID {
+		case r.MessageID:
+			if !e.Steer || !e.InPlace {
+				t.Fatalf("passed-on request: steer %v inPlace %v", e.Steer, e.InPlace)
+			}
+		case typed.MessageID:
+			if e.InPlace {
+				t.Fatal("a typed steer is marked in place")
+			}
+		}
+	}
+}

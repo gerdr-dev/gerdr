@@ -388,9 +388,13 @@ whoever sends it, as one `<gerdr-voice>` block (header line, then `User: ` / `Vo
 the same CatchUp reason). The same turn again appends a new event with the new text; readers take the last one (a line
 corrected after it was carried goes again). A line still being said comes as `partial` updates (live captions, ~3 a
 second): only its first is logged, to hold its place; the rest go out to open chats without touching the log, and
-the agent only ever gets finished lines. The bubble sits where the line began, also while the agent works (its reply
-is split around it): the call, the requests it passed on and the replies read in the order they happened. Parking it
-at the bottom like a `!` card, as at first, put what the person said under the answer to it. Replayed from the agent's transcript (no events),
+the agent only ever gets finished lines. The bubble sits where the line began, also while the agent works: the call,
+the requests it passed on and the replies read in the order they happened. Parking it at the bottom like a `!` card,
+as at first, put what the person said under the answer to it. Said while the agent writes a stretch of text, it waits
+right under it and lands when the next thing starts (another stretch, a tool call, a message, the turn's end), so a
+Markdown list or code block isn't cut in two (Transcript.held). The request the call passes on is sent `inPlace`
+(Event.InPlace): drawn where it was sent, right under its bubble, its "queued" state shown there, instead of waiting at
+the bottom until the agent reads it like a typed steer. Replayed from the agent's transcript (no events),
 the block is parsed back into bubbles. Titles, `ctx.sessions.read`'s user text and "put back in the composer" skip it.
 - Sending it right away (setting `autoSendShell`, on by default; the UI passes `send` to `POST …/shell`): once the
   command finishes, the hub does the empty send itself (`Session.sendShellOutput`), so the output starts a turn (or

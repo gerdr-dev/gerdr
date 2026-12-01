@@ -28,6 +28,10 @@ type Event struct {
 	// Fold: the sender's one-line summary; the chat draws the message folded to it (GMeta.fold in @gerdr/chat).
 	// Display only: the agent gets the whole message.
 	Fold string `json:"fold,omitempty"`
+	// InPlace: a steer drawn where it was sent, not queued at the bottom until the agent reads it (GMeta.inPlace in
+	// @gerdr/chat): a request a live call passes on goes right under the line it came from. The agent still reads it
+	// when it reads it; only where it shows changes.
+	InPlace bool `json:"inPlace,omitempty"`
 
 	// update：原样的 ACP SessionUpdate
 	Update json.RawMessage `json:"update,omitempty"`

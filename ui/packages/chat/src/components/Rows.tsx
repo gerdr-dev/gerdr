@@ -204,9 +204,11 @@ export function buildRows(
   const rows: Row[] = [];
   const young = youngTest(now, out);
   const lastIdx = msgs.length - 1;
-  // 排着队的插话、发送中的、运行中跑的 `!` 命令挂在最底下（见 Transcript.queued / sending / parked），还在跑的那条是它们前面那条
+  // 排着队的插话、发送中的、运行中跑的 `!` 命令、等这段文字写完的通话挂在最底下（见 Transcript.queued / sending / parked / held），
+  // 还在跑的那条是它们前面那条
   let liveIdx = lastIdx;
-  while (liveIdx >= 0 && (msgs[liveIdx].metadata?.queued || msgs[liveIdx].metadata?.sending || msgs[liveIdx].metadata?.parked)) liveIdx--;
+  while (liveIdx >= 0 && (msgs[liveIdx].metadata?.queued || msgs[liveIdx].metadata?.sending || msgs[liveIdx].metadata?.parked || msgs[liveIdx].metadata?.heldUnder))
+    liveIdx--;
   // The latest turn's metadata line: the last data-turnStat of the last message that has one, unless a message the
   // person sent comes after it: the next turn has started from it then (add-ons decorating "the turn the next message
   // continues from", like a prompt cache running out, must let go as soon as it's sent, not when that turn ends).

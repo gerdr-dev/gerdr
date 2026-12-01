@@ -29,6 +29,10 @@ export type GMeta = {
    * doesn't guess from length or sender: a long message from code can be the very thing to read.
    */
   fold?: string;
+  /** A steer drawn where it was sent, not queued at the bottom (the user event's inPlace) */
+  inPlace?: boolean;
+  /** Waiting under the stretch of text the agent is writing, to land when it ends (see Transcript.held) */
+  heldUnder?: boolean;
   ts: number;
   content?: ContentBlock[];
 };
@@ -312,14 +316,24 @@ export class Transcript {
    * message (which is when the agent gets them). Replaying the log does the same.
    */
   parked: GMessage[] = [];
-  private allCache: { m: GMessage[]; p: GMessage[]; q: GMessage[]; s: GMessage[]; all: GMessage[] } | null = null;
-  /** 界面要画的全部：正文 + 运行中跑的命令 + 排着队的插话 + 发送中的。都没换就返回同一个数组（下游靠引用判断要不要重算）。 */
+  /**
+   * Live call lines (data-voice, one message each) and in-place steers (the requests a call passes on) that came while
+   * the agent was writing a stretch of text or thinking. They belong where they were said / sent, but put there at
+   * once they cut that stretch in two (a Markdown list or code block broken around a bubble); the person chose to
+   * keep the stretch whole. So they wait right under it, in the order they came, and land when the next thing starts
+   * (another stretch, a tool call, a message, the turn's end: landHeld's callers), which is the same place on screen.
+   */
+  held: GMessage[] = [];
+  private allCache: { m: GMessage[]; h: GMessage[]; p: GMessage[]; q: GMessage[]; s: GMessage[]; all: GMessage[] } | null = null;
+  /** 界面要画的全部：正文 + 等这段文字写完的通话 + 运行中跑的命令 + 排着队的插话 + 发送中的。都没换就返回同一个数组（下游靠引用判断要不要重算）。 */
   get all(): GMessage[] {
     const c = this.allCache;
-    if (c && c.m === this.messages && c.p === this.parked && c.q === this.queued && c.s === this.sending) return c.all;
+    if (c && c.m === this.messages && c.h === this.held && c.p === this.parked && c.q === this.queued && c.s === this.sending) return c.all;
     const all =
-      this.parked.length || this.queued.length || this.sending.length ? [...this.messages, ...this.parked, ...this.queued, ...this.sending] : this.messages;
-    this.allCache = { m: this.messages, p: this.parked, q: this.queued, s: this.sending, all };
+      this.held.length || this.parked.length || this.queued.length || this.sending.length
+        ? [...this.messages, ...this.held, ...this.parked, ...this.queued, ...this.sending]
+        : this.messages;
+    this.allCache = { m: this.messages, h: this.held, p: this.parked, q: this.queued, s: this.sending, all };
     return all;
   }
 
@@ -364,6 +378,7 @@ export class Transcript {
     this.messages = [];
     this.queued = [];
     this.parked = [];
+    this.held = [];
     this.running = false;
     this.pending.clear();
     this.tools.clear();
@@ -412,6 +427,60 @@ export class Transcript {
       if (p.type === "data-shell") this.shells.set(p.data.id, loc);
     }
     this.lastChunkKey = "";
+  }
+
+  /** The agent is writing a stretch of text (or thinking) right now: it is the conversation's last part. */
+  private midStretch(): boolean {
+    if (!this.running || !this.lastChunkKey) return false;
+    const loc = this.chunks.get(this.lastChunkKey);
+    const last = this.messages.length - 1;
+    return !!loc && loc.msg === last && loc.part === this.messages[last].parts.length - 1;
+  }
+
+  /** The held call lines and steers go into the conversation, in the order they came (see held). */
+  private landHeld() {
+    if (!this.held.length) return;
+    const hs = this.held;
+    this.held = [];
+    this.messages = [...this.messages];
+    for (const m of hs) {
+      const p = m.parts[0] as GPart;
+      if (m.role === "assistant" && p?.type === "data-voice") {
+        this.voices.set(p.data.turn, this.pushPart(this.assistant(m.metadata!.ts), p));
+      } else {
+        this.messages.push({ ...m, metadata: { ...m.metadata!, heldUnder: undefined } });
+      }
+    }
+    // What the agent writes next goes below them, in a part of its own
+    this.chunks.clear();
+    this.lastChunkKey = "";
+  }
+
+  /** Whether e starts the next thing after the stretch being written, so held lines and steers land before it. */
+  private endsStretch(e: HubEvent): boolean {
+    switch (e.kind) {
+      case "user":
+        // a request the call passes on while the stretch goes on waits with the lines it came from
+        return !(e.inPlace && e.steer && this.midStretch());
+      case "turn_start":
+      case "turn_end":
+      case "task":
+      case "permission":
+      case "ask":
+      case "shell":
+        return true;
+      case "update": {
+        const u = e.update as any;
+        if (!u || u._meta?.gerdr?.subagent) return false;
+        if (u.sessionUpdate === "agent_message_chunk" || u.sessionUpdate === "agent_thought_chunk") {
+          const key = `${u.sessionUpdate === "agent_thought_chunk" ? "r" : "t"}:${u.messageId ?? ""}`;
+          return key !== this.lastChunkKey;
+        }
+        return (u.sessionUpdate === "tool_call" && !u._meta?.gerdr?.parentToolCallId) || u.sessionUpdate === "plan";
+      }
+      default:
+        return false;
+    }
   }
 
   /** 从正文里拿掉第 i 条（转去排队的插话）：后面那些消息里记着的位置都往前挪一格。 */
@@ -502,6 +571,7 @@ export class Transcript {
       }
       return;
     }
+    if (this.held.length && this.endsStretch(e)) this.landHeld();
     switch (e.kind) {
       case "user": {
         // `!` output / handoff / changed-skills blocks ride in front of whatever is sent next, "allow and retry"
@@ -555,7 +625,9 @@ export class Transcript {
         }
         // `!` cards parked above it ran before this message (and usually go to the agent with it): they land first,
         // or they'd hang at the bottom under everything the agent does after reading them, until the turn ends.
-        this.landParked();
+        // A request a call passed on while the agent writes waits under the stretch with the lines it came from (held)
+        const hold = !!(e.inPlace && e.steer && this.midStretch());
+        if (!hold) this.landParked();
         const parts: GPart[] = [];
         for (const c of e.content ?? []) {
           if (c.type === "text" && isShellContext(c.text)) continue; // `!命令` 带过去的输出：上面已经有那张命令卡片了
@@ -567,13 +639,28 @@ export class Transcript {
           else if (c.type === "image") parts.push({ type: "file", mediaType: c.mimeType, url: imageURL(c) });
           else if (c.type === "resource_link") parts.push(linkPart(c, this.sessionId));
         }
-        this.messages = [...this.messages];
-        this.messages.push({
+        const msg: GMessage = {
           id: e.messageId ?? this.uid(),
           role: "user",
           parts,
-          metadata: { messageId: e.messageId, steer: e.steer, now: e.now, held: e.held, from: e.from, fold: e.fold || undefined, ts: e.ts, content: e.content },
-        });
+          metadata: {
+            messageId: e.messageId,
+            steer: e.steer,
+            now: e.now,
+            held: e.held,
+            from: e.from,
+            fold: e.fold || undefined,
+            inPlace: e.inPlace || undefined,
+            ts: e.ts,
+            content: e.content,
+          },
+        };
+        if (hold) {
+          this.held = [...this.held, { ...msg, metadata: { ...msg.metadata!, heldUnder: true } }];
+          break;
+        }
+        this.messages = [...this.messages];
+        this.messages.push(msg);
         this.chunks.clear();
         this.lastChunkKey = "";
         break;
@@ -622,11 +709,17 @@ export class Transcript {
           }
           break;
         }
+        // An in-place steer (see held) shows its state where it is
+        const h = this.held.findIndex((m) => m.metadata?.messageId === e.messageId);
+        if (h >= 0) {
+          this.held = this.held.map((m, j) => (j === h ? { ...m, metadata: { ...m.metadata!, queued } } : m));
+          break;
+        }
         const i = this.messages.findIndex((m) => m.role === "user" && m.metadata?.messageId === e.messageId);
         if (i < 0) break;
         const m = { ...this.messages[i], metadata: { ...this.messages[i].metadata!, queued } };
         this.messages = [...this.messages];
-        if (queued) {
+        if (queued && !m.metadata.inPlace) {
           this.removeMessage(i);
           this.queued = [...this.queued, m];
         } else {
@@ -640,6 +733,10 @@ export class Transcript {
         if (!e.messageId) break;
         if (this.queued.some((m) => m.metadata?.messageId === e.messageId)) {
           this.queued = this.queued.filter((m) => m.metadata?.messageId !== e.messageId);
+          break;
+        }
+        if (this.held.some((m) => m.metadata?.messageId === e.messageId)) {
+          this.held = this.held.filter((m) => m.metadata?.messageId !== e.messageId);
           break;
         }
         const i = this.messages.findIndex((m) => m.role === "user" && m.metadata?.messageId === e.messageId);
@@ -746,25 +843,36 @@ export class Transcript {
         break;
       }
       case "voice_turn": {
-        // A line said on a live call: a bubble of its own (not a message: it started no turn), where it began in the
-        // conversation's time. While the agent works that splits its reply around the bubble: the person wanted the
-        // call, the requests it passed on and the agent's replies in the order they happened, and parking the bubble at
-        // the bottom until the turn ended put what they said under the answer to it. (A `!` card still parks: its
-        // output is what the agent gets next, not something said.) The same turn again only changes the text; partial =
-        // still being said, its text so far (live captions).
+        // A line said on a live call: a bubble of its own (not a message: it started no turn), where it was said in
+        // the conversation's time: the person wanted the call, the requests it passed on and the agent's replies in
+        // the order they happened. Parking it at the bottom until the turn ended put what they said under the answer to
+        // it. Said while the agent writes a stretch of text, it waits right under it until the stretch ends (held), so
+        // the stretch isn't cut in two. (A `!` card still parks: its output is what the agent gets next, not something
+        // said.) The same turn again only changes the text; partial = still being said, its text so far (captions).
         const turn = e.turn || `v${e.seq}`;
         const text = e.text ?? "";
         const partial = !!e.partial || undefined;
+        const k = this.held.findIndex((m) => m.parts[0]?.type === "data-voice" && m.parts[0].data.turn === turn);
+        if (k >= 0) {
+          const m = this.held[k];
+          const p = m.parts[0] as Extract<GPart, { type: "data-voice" }>;
+          if (partial && !p.data.partial) break; // a late partial (a finished line's text is final)
+          this.held = this.held.map((x, j) => (j === k ? { ...m, parts: [{ ...p, data: { ...p.data, text, partial } }] } : x));
+          break;
+        }
         const loc = this.voices.get(turn);
         const old = loc && this.messages[loc.msg]?.parts[loc.part];
         if (old?.type === "data-voice") {
-          // a late partial (a finished line's text is final)
           if (partial && !old.data.partial) break;
           this.messages = [...this.messages];
           this.setPart(loc!, { ...old, data: { ...old.data, text, partial } });
           break;
         }
         const part: GPart = { type: "data-voice", data: { turn, role: e.role === "assistant" ? "assistant" : "user", text, call: e.call, partial } };
+        if (this.midStretch()) {
+          this.held = [...this.held, { id: this.uid(), role: "assistant", parts: [part], metadata: { ts: e.ts, heldUnder: true } }];
+          break;
+        }
         this.messages = [...this.messages];
         this.voices.set(turn, this.pushPart(this.assistant(e.ts), part));
         // What the agent writes next goes below the bubble, in a part of its own

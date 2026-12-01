@@ -600,9 +600,11 @@ declare global {
       /**
        * Send a conversation a message (cut in when it's running). markSource: record this add-on as its source.
        * fold: the chat shows the message folded to this one line (it opens to the whole), e.g. a request a voice call
-       * passes on whose words are already on screen as call bubbles.
+       * passes on whose words are already on screen as call bubbles. inPlace: sent while the agent works, the message
+       * shows where it was sent (e.g. right under the call line it came from) instead of waiting at the bottom until
+       * the agent reads it; the agent still reads it when it gets to it. An older Gerdr ignores it.
        */
-      send(sessionId: string, text: string, opts?: { markSource?: boolean; fold?: string }): Promise<void>;
+      send(sessionId: string, text: string, opts?: { markSource?: boolean; fold?: string; inPlace?: boolean }): Promise<void>;
       runCommand(id: string): Promise<void>;
       /** Put text into a session's composer at its caret (what is typed there, not sent). */
       insertText(sessionId: string, text: string): void;

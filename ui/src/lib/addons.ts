@@ -573,9 +573,9 @@ function makeApi(id: string, hash: string) {
       renameWorkspace: (wid: string, name: string) => import("./actions").then((a) => a.renameWorkspace(wid, name)),
       focusPane: (pid: string) => import("./actions").then((a) => a.focusPane(pid)),
       split: async (dir: "right" | "down") => (await import("./actions")).splitFocused(dir),
-      send: async (sid: string, text: string, opts?: { markSource?: boolean; fold?: string }) => {
+      send: async (sid: string, text: string, opts?: { markSource?: boolean; fold?: string; inPlace?: boolean }) => {
         const content = opts?.markSource ? ([{ type: "text", text, _meta: { gerdr: { source: id } } }] as const) : undefined;
-        await (await import("./actions")).send(sid, content ? [...content] : text, { fold: opts?.fold });
+        await (await import("./actions")).send(sid, content ? [...content] : text, { fold: opts?.fold, inPlace: opts?.inPlace });
       },
       runCommand: async (cid: string) => runCommand(cid),
       // Drafts are per pane: write into the pane showing this session (the focused one first, usually the only one), at its caret

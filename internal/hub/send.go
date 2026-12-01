@@ -44,9 +44,10 @@ func (s *Session) SendFrom(ctx context.Context, content []acp.ContentBlock, clie
 // A message no person typed (code's, another agent's) folds to its first line unless it gives its own Fold or Show:
 // the user's rule, "everything that isn't me typing or the AI answering should be condensed and set apart". Show is
 // for what the person should read whole (a worker's answer passed on, their own words relayed).
+// InPlace: Event.InPlace, for a steer.
 type SendOpts struct {
-	ClientID, From, Fold string
-	Urgent, Show         bool
+	ClientID, From, Fold  string
+	Urgent, Show, InPlace bool
 }
 
 // SendWith is SendFrom with every option.
@@ -234,7 +235,7 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 		// promptRequired 有两种可能：这一轮刚好结束了（等 running 落下来，按新一轮发），或者
 		// 这一轮还没在 agent 那边真正开始（比如 claude 进程还在启动）——那就隔一会儿再插一次。
 		for i := 0; i < 100; i++ {
-			e := &Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, Now: urgent, From: from, Fold: fold}
+			e := &Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, Now: urgent, From: from, Fold: fold, InPlace: o.InPlace}
 			outcome, err := s.steer(ctx, c, agentSID, content, e, person)
 			if err != nil {
 				return SendResult{}, err
