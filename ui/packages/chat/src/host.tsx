@@ -26,6 +26,8 @@ export interface ChatHost {
   useTranscript(sessionId: string, sub?: string): ChatTranscript;
   /** Display name of an agent id (shown when the conversation is empty). */
   agentName?(agent: string): string;
+  /** An agent's icon, drawn at the size className gives (the composer's model button; omitted: no icon there). */
+  agentIcon?(agent: string, className: string): ReactNode;
   /** Another session's title (a message sent by another session shows where it came from). Called as a hook. */
   useSessionTitle?(sessionId: string): string | undefined;
 

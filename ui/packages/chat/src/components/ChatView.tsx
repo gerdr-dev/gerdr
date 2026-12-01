@@ -541,6 +541,10 @@ export function ChatView({
                 }}
               />
             )}
+            {/* The conversation fades out towards the composer instead of being cut off at a line, so the composer
+                reads as floating over it. Drawn over the list, not a mask on it: a mask makes the scroller a
+                compositing layer of its own. Only as tall as the list's own room under its last row */}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-linear-to-t from-background to-transparent" />
             {pinned !== null && rows[pinned]?.kind === "user" && (
               <PinnedPrompt
                 msg={(rows[pinned] as Extract<Row, { kind: "user" }>).msg}

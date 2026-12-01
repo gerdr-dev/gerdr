@@ -9,8 +9,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
+import type { ReactNode } from "react";
 import { cn } from "../utils";
 import { t } from "../i18n";
+
+// The model's button with the agent's icon in it (ChatHost.agentIcon): a pill with a surface of its own, the one
+// coloured thing in the composer's row, so who you are talking to is read at a glance. The other dropdowns stay
+// plain text
+const CHIP = "gap-1.5 rounded-full border border-border/60 bg-muted/50 pl-1.5 pr-2 text-foreground/90 hover:bg-muted data-[state=open]:bg-muted";
 
 export type Opt = { value: string; name: string; description?: string };
 
@@ -26,7 +32,10 @@ export function OptionMenu({
   defaultValue,
   onSetDefault,
   actual,
+  icon,
 }: {
+  /** The agent's icon: makes the button the model's pill (CHIP) */
+  icon?: ReactNode;
   /** The value really in effect, when it isn't value (OptGroup.actual) */
   actual?: string;
   agentName: string;
@@ -41,7 +50,13 @@ export function OptionMenu({
   const act = actual !== undefined && actual !== value ? options.find((o) => o.value === actual) : undefined;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex h-7 min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 text-[12px] max-md:max-w-none max-md:shrink-0 text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted">
+      <DropdownMenuTrigger
+        className={cn(
+          "flex h-7 min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted max-md:max-w-none max-md:shrink-0",
+          icon && CHIP,
+        )}
+      >
+        {icon}
         {/* Not in effect yet: the chosen name with a "*" (the one running is in the menu; "Default → Auto" took a
             phone's whole row) */}
         <span className={cn("truncate", act && "text-warn")}>
@@ -132,7 +147,10 @@ export function OptionsMenu({
   onSetDefault,
   short,
   chevron,
+  icon,
 }: {
+  /** The agent's icon: makes the button the model's pill (CHIP) */
+  icon?: ReactNode;
   agentName: string;
   groups: OptGroup[];
   /** The full (desktop) row: the model + effort menu, with the same arrow as the single dropdowns */
@@ -157,8 +175,10 @@ export function OptionsMenu({
       <DropdownMenuTrigger
         className={cn(
           "flex h-7 min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted",
+          icon && CHIP,
         )}
       >
+        {icon}
         {!summary && !modeName && <SlidersHorizontal className="size-4" />}
         {modeName && <span className={cn("max-w-28 shrink-0 truncate", mode && actualOf(mode) && "text-warn")}>{modeName}</span>}
         {/* The same separator as between the model and its effort: without it "Auto Opus 5.5" reads as one name */}

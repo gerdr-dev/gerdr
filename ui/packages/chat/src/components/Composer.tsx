@@ -1258,6 +1258,7 @@ const ComposerImpl = forwardRef<
   const modes = session.modes;
   const opts = session.configOptions ?? [];
   const agentName = host.agentName?.(session.agent) ?? session.agent;
+  const agentIcon = host.agentIcon?.(session.agent, "size-3.5 shrink-0");
   // 新会话的默认值（宿主有才有「设为默认」）：设完下拉里马上显示「已是默认」
   const defaults = hooks.useDefaults?.(session.agent);
   const defs = defaults?.values ?? {};
@@ -1480,11 +1481,12 @@ const ComposerImpl = forwardRef<
       {host.composerTop?.(session)}
       <div
         className={cn(
-          // 照 Astryx ChatComposer：大圆角 + 投影托起来，描边只留一根细线（浅色底上要靠它看出边界）
-          "rounded-2xl border border-border/60 bg-card shadow-md transition-colors focus-within:border-ring/60",
-          running && "border-brand/40",
-          shellMode && "border-warn/60 focus-within:border-warn/80",
+          // The border, shadow and focus glow are .gerdr-composer in style.css: the border is a gradient there (lit
+          // from above), which utilities can't say, and its colour follows data-run / data-shell
+          "gerdr-composer rounded-2xl",
         )}
+        data-run={running || undefined}
+        data-shell={shellMode || undefined}
       >
         {imgs.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pt-3">
@@ -1657,6 +1659,7 @@ const ComposerImpl = forwardRef<
                       onChange={g.onChange}
                       defaultValue={g.defaultValue}
                       actual={g.actual}
+                      icon={g === modeGroup ? undefined : agentIcon}
                       onSetDefault={defaults && (() => defaults.set(g.id, g.value))}
                     />
                   ),
@@ -1667,13 +1670,14 @@ const ComposerImpl = forwardRef<
                 agentName={agentName}
                 groups={optGroups}
                 chevron
+                icon={agentIcon}
                 onSetDefault={defaults && (() => defaults.setAll(Object.fromEntries(optGroups.map((g) => [g.id, g.value]))))}
               />
             )}
             {host.composerBar?.(session, { paneId })}
           </div>
           <TasksChip session={session} short={compact && tight > 0} />
-          {session.context && <ContextMeter c={session.context} session={session} short={compact} active={active} />}
+          {session.context && <ContextMeter c={session.context} session={session} active={active} />}
           {/* 手机上底栏放不下「打断 / 立即发 / 发送」三个圆钮（再挤下拉就又被截了）：照 ChatGPT 共用一个位置 ——
               在跑、没打字时是打断；打了字是立即发 + 插进去。电脑上地方够，三个都摆着 */}
           {running && (!compact || !hasText) && (
@@ -1747,7 +1751,7 @@ export const Composer = memo(ComposerImpl);
 const contextCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 /** Show context details above the percentage button. */
-function ContextMeter({ c, session, short, active }: { c: NonNullable<ChatSession["context"]>; session: ChatSession; short?: boolean; active: boolean }) {
+function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["context"]>; session: ChatSession; active: boolean }) {
   const host = useChatHost();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -1787,15 +1791,18 @@ function ContextMeter({ c, session, short, active }: { c: NonNullable<ChatSessio
           ref={trigger}
           type="button"
           aria-label={tr("composer.contextDetails", { pct })}
+          title={`${tr("composer.context")} ${pct}%`}
           onTouchStartCapture={blurComposerIfKeyboardHidden}
           className={cn(
-            "h-8 shrink-0 whitespace-nowrap rounded-md px-1.5 text-[12px] tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
+            "flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[12px] tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
             tone,
           )}
           onMouseDown={(e) => e.preventDefault()}
         >
-          {!short && tr("composer.context") + " "}
-          {pct}%
+          {/* A ring, not "Context 12%": the words sat among the dropdowns' text and took their width. The number
+              comes back once it matters (75%: the popup's warning tone) */}
+          <UploadRing pct={pct} className={cn("size-4", pct < 75 && "text-brand")} />
+          {pct >= 75 && `${pct}%`}
         </button>
       </PopoverTrigger>
       {open && active && (

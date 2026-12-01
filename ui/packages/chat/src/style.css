@@ -351,3 +351,74 @@
 ::highlight(gerdr-fade-9) {
   color: color-mix(in srgb, var(--foreground) 95%, transparent);
 }
+
+/* The composer's box. Light: one thin flat line and a soft drop. Dark: the card is barely lighter than the page, so
+   a flat line made it an outlined field; the border is a gradient instead, bright along the top and fading down the
+   sides, as if lit from above (a second background clipped to the border box: border-image can't follow the radius).
+   --edge is the border's colour: neutral, the brand while a turn runs, the ring when focused, warn in shell mode.
+   Unlayered, so it wins over the utilities on the same element. */
+.gerdr-composer {
+  --edge: color-mix(in oklch, var(--border) 60%, transparent);
+  border: 1px solid var(--edge);
+  background: var(--card);
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.05),
+    0 12px 32px -10px rgb(0 0 0 / 0.18);
+  transition: box-shadow 0.15s;
+}
+.gerdr-composer[data-run] {
+  --edge: color-mix(in oklch, var(--brand) 40%, transparent);
+}
+.gerdr-composer:focus-within {
+  --edge: color-mix(in oklch, var(--ring) 60%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--ring) 12%, transparent),
+    0 12px 32px -10px rgb(0 0 0 / 0.18);
+}
+.gerdr-composer[data-shell] {
+  --edge: color-mix(in oklch, var(--warn) 60%, transparent);
+}
+.gerdr-composer[data-shell]:focus-within {
+  --edge: color-mix(in oklch, var(--warn) 80%, transparent);
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--warn) 12%, transparent),
+    0 12px 32px -10px rgb(0 0 0 / 0.18);
+}
+.dark .gerdr-composer {
+  --lit: var(--foreground);
+  /* Kept faint: at 24% → 5%, with a glow on the focused top edge, the box looked skeuomorphic beside a flat UI
+     (user report). The gradient only hints at the light; focus is the border's colour and a thin ring */
+  --top: 15%;
+  --low: 7%;
+  --drop: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -8px rgb(0 0 0 / 0.55);
+  border-color: transparent;
+  background:
+    linear-gradient(var(--card), var(--card)) padding-box,
+    linear-gradient(180deg, color-mix(in oklch, var(--lit) var(--top), transparent), color-mix(in oklch, var(--lit) var(--low), transparent) 45%) border-box;
+  box-shadow: var(--drop);
+}
+.dark .gerdr-composer[data-run] {
+  --lit: var(--brand);
+  --top: 48%;
+  --low: 34%;
+}
+.dark .gerdr-composer:focus-within {
+  --lit: var(--brand);
+  --top: 68%;
+  --low: 42%;
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--ring) 10%, transparent),
+    var(--drop);
+}
+.dark .gerdr-composer[data-shell] {
+  --lit: var(--warn);
+  --top: 62%;
+  --low: 42%;
+}
+.dark .gerdr-composer[data-shell]:focus-within {
+  --top: 80%;
+  --low: 55%;
+  box-shadow:
+    0 0 0 2px color-mix(in oklch, var(--warn) 10%, transparent),
+    var(--drop);
+}

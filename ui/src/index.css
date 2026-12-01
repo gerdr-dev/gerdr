@@ -120,7 +120,8 @@
   --input: oklch(0.31 0 0);
   --ring: oklch(0.62 0.13 250);
   --sidebar: oklch(0.14 0 0);
-  --brand: oklch(0.7 0.13 250);
+  /* 0.7 0.13 read pale on the dark page (asked for deeper): a step darker and a little more saturated */
+  --brand: oklch(0.65 0.15 252);
   --ok: oklch(0.72 0.15 150);
   --warn: oklch(0.8 0.14 80);
   --bad: oklch(0.68 0.19 25);

@@ -1,6 +1,7 @@
 import { useWaitGroups } from "./waits";
 import { AudioLines } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AgentIcon } from "@/components/AgentIcon";
 import { feedOf, isFeed, subscribeFeed, type FeedFile } from "./feedChat";
 import { ToolCard, cardOf } from "@/components/chat/ToolCard";
 import { ChatProvider, type ChatHost, type ChatSession, type ChatSettings, type ComposerContext, type DraftImage, type DraftStore } from "@gerdr/chat";
@@ -354,6 +355,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
       return {
         useTranscript,
         agentName: (id) => agents.find((a) => a.id === id)?.name ?? id,
+        agentIcon: (id, className) => <AgentIcon agent={id} className={className} />,
         useSessionTitle: (id) =>
           useStore((st) => {
             const s = st.sessions[id];

@@ -54,6 +54,9 @@ type Props = {
  */
 function FoldedUser({ summary, from, ts, children }: { summary: string; from?: string; ts?: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  // Senders lead their summary with where it came from, as "[slack-me] …": that tag is drawn in the brand colour,
+  // without the brackets
+  const tag = /^\[([^\]\n]{1,24})\]\s*/.exec(summary);
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <button
@@ -61,10 +64,13 @@ function FoldedUser({ summary, from, ts, children }: { summary: string; from?: s
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         title={open ? t("msg.foldClose") : t("msg.foldOpen")}
-        className="ml-auto flex max-w-[max(80%,280px)] min-w-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12px] text-muted-foreground hover:bg-muted/60 hover:text-foreground"
+        // A pill, not a bare grey line: right-aligned with no surface it read as a stray quote, not as a message
+        // that came in (asked for)
+        className="ml-auto flex max-w-[max(80%,280px)] min-w-0 items-center gap-1.5 rounded-full bg-muted/60 py-1 pl-2 pr-3 text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"
       >
         <ChevronDown className={cn("size-3.5 shrink-0 transition-transform", !open && "-rotate-90")} />
-        <span className="min-w-0 truncate">{summary}</span>
+        {tag && <span className="shrink-0 text-brand">{tag[1]}</span>}
+        <span className="min-w-0 truncate text-foreground/80">{tag ? summary.slice(tag[0].length) : summary}</span>
         {from && <FromLabel id={from} />}
         {ts ? <span className="shrink-0 tabular-nums">{fmtTime(ts)}</span> : null}
       </button>
