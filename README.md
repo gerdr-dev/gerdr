@@ -125,3 +125,7 @@ gerdr --open      # start the server and open it in the browser
 - [Configuration](docs/guide/config.md) — environment variables, security
 - [HTTP API](docs/API.md) — scripting sessions and approvals
 - [Building and developing](docs/guide/development.md) — from source, tests, architecture
+
+## community
+
+- [LINUX DO](https://linux.do) — a Chinese developer community where Gerdr is discussed

@@ -113,3 +113,7 @@ gerdr --open      # 起服务并在浏览器里打开
 - [配置](docs/guide/config.zh-CN.md)：环境变量、安全
 - [HTTP 接口](docs/API.md)：用脚本看会话、点审批
 - [构建和开发](docs/guide/development.zh-CN.md)：从源码构建、测试、架构
+
+## 社区
+
+- [LINUX DO](https://linux.do)：新的理想型社区
