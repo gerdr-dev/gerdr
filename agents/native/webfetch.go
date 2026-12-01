@@ -45,6 +45,9 @@ var webFetchTool = &tool{
 		req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36 gerdr")
 		req.Header.Set("Accept", "text/html,application/xhtml+xml,application/json,text/plain;q=0.9,*/*;q=0.5")
 		cl := &http.Client{Timeout: 30 * time.Second}
+		if hc := c.r.s.a.opt.HTTPClient; hc != nil {
+			cl = hc
+		}
 		res, err := cl.Do(req)
 		if err != nil {
 			return errResult("%v", err)

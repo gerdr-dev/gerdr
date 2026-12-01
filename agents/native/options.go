@@ -2,6 +2,7 @@ package native
 
 import (
 	"context"
+	"net/http"
 	"os"
 	"strings"
 )
@@ -54,6 +55,12 @@ type Options struct {
 	// SafeCommand reports bash commands that run without approval in every mode (on top of the built-in
 	// read-only list).
 	SafeCommand func(cmd string) bool
+
+	// NoShell leaves out the bash tool, for embedders running the agent where commands mustn't run (a hosted
+	// service without a sandbox). The file tools, web_fetch and the caller's tools stay.
+	NoShell bool
+	// HTTPClient makes web_fetch's requests, e.g. one that refuses private addresses. nil = a plain client.
+	HTTPClient *http.Client
 
 	// Files, when set, takes over read / write / edit for the paths it claims (Files.Owns).
 	Files Files

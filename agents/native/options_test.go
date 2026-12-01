@@ -243,3 +243,16 @@ func TestEffortOff(t *testing.T) {
 		}
 	}
 }
+
+// NoShell: no bash tool is offered, so nothing runs a command; the file tools stay.
+func TestNoShell(t *testing.T) {
+	e := setup(t, func(n int, msgs []any) reply { return reply{text: "ok"} })
+	e.ag.opt.NoShell = true
+	if _, err := e.prompt(e.newSession(modeBypass), uuid.NewString(), "hi"); err != nil {
+		t.Fatal(err)
+	}
+	tools, _ := json.Marshal(e.llm.request(0)["tools"])
+	if strings.Contains(string(tools), `"bash"`) || !strings.Contains(string(tools), `"read"`) {
+		t.Fatalf("tools: %s", tools)
+	}
+}

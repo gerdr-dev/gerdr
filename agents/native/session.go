@@ -477,6 +477,9 @@ func (s *session) newRun(ctx context.Context) *run {
 	if _, err := cfg.resolveImage(""); err != nil { // no image model: no tool that can only fail
 		r.tools = slices.DeleteFunc(r.tools, func(t *tool) bool { return t == generateImageTool })
 	}
+	if s.a.opt.NoShell {
+		r.tools = slices.DeleteFunc(r.tools, func(t *tool) bool { return t.name == "bash" })
+	}
 	for _, t := range s.a.opt.Tools {
 		r.tools = append(r.tools, callerTool(t))
 	}
