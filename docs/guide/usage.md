@@ -30,8 +30,11 @@ in it) opens beside it with the conversation so far; the original stays as it wa
 to Claude Code, a Claude role to Claude Code…) the agent's own session is copied, so it carries on with exactly the
 same context (and the prompt cache still hits), unless you tick *hand over as text* in the Fork dialog; to another
 engine the conversation is always handed over as text with your first message there. A conversation still running
-can be forked too: the fork takes it up to the turn in progress, which carries on in the original. Agents can
-do the same with `gerdr session fork`.
+can be forked too: the fork takes it up to the turn in progress, which carries on in the original. To take up one of
+several directions talked over in one conversation, fork from the reply where it landed: *Fork from here* (the fork icon
+at the end of a finished reply's time line) opens the same dialog, and the fork ends at that reply, leaving out what was
+said after (Codex can't cut its own session mid-way, so there the conversation up to that reply goes as text). Agents can
+do the same with `gerdr session fork` (`--before <messageId>`, the user message after that reply, from `gerdr session read`).
 
 Conversations from the Claude Desktop App's Code tab can be carried on here: Settings → Import → *Import from Claude
 Desktop*, tick the ones you want, and each comes in with its whole history. One that ran in a project folder goes into

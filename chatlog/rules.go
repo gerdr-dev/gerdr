@@ -157,6 +157,24 @@ var ErrNoMessage = errors.New(i18n.S("找不到这条消息", "Message not found
 // (user events) and the ones replayed from the agent's transcript (user_message_chunk updates, several chunks with
 // the same messageId for a message with images).
 func RewindPoint(evs []*Event, msgID string) (idx int, content []json.RawMessage, steer bool, err error) {
+	idx, content, steer = UserIndex(evs, msgID)
+	if idx < 0 {
+		return -1, nil, false, ErrNoMessage
+	}
+	for _, e := range evs[idx:] {
+		if e.Kind == EvNotice && e.Level == "clear" {
+			return -1, nil, false, ErrBeforeClear
+		}
+		if e.Kind == EvNotice && e.Level == "handoff" {
+			return -1, nil, false, ErrBeforeHandoff
+		}
+	}
+	return idx, content, steer, nil
+}
+
+// UserIndex finds user message msgID in the log, of either kind RewindPoint counts: its index (-1: not there), its
+// content and whether it was an interjection.
+func UserIndex(evs []*Event, msgID string) (idx int, content []json.RawMessage, steer bool) {
 	idx = -1
 	for i, e := range evs {
 		if e.Kind == EvUser && e.MessageID == msgID {
@@ -172,18 +190,7 @@ func RewindPoint(evs []*Event, msgID string) (idx int, content []json.RawMessage
 			break
 		}
 	}
-	if idx < 0 {
-		return -1, nil, false, ErrNoMessage
-	}
-	for _, e := range evs[idx:] {
-		if e.Kind == EvNotice && e.Level == "clear" {
-			return -1, nil, false, ErrBeforeClear
-		}
-		if e.Kind == EvNotice && e.Level == "handoff" {
-			return -1, nil, false, ErrBeforeHandoff
-		}
-	}
-	return idx, content, steer, nil
+	return idx, content, steer
 }
 
 // UserChunk: a user_message_chunk update replayed from an agent's transcript — its message id and content block.

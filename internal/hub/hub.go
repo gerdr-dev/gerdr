@@ -920,6 +920,10 @@ type CreateOptions struct {
 	// session (fork.go): a fresh context that starts from a summary. Off by default (the Fork dialog's tick box,
 	// `gerdr session fork --text`). Another engine always gets text, there being no other way.
 	ForkText bool `json:"forkText,omitempty"`
+	// ForkBefore: with Fork, where the fork ends: right before this user message, the one after the reply the person
+	// forked from (the chat's "Fork from here"); empty = the whole conversation. What came after is left out, so one
+	// of several directions talked over in a conversation can be taken up on its own.
+	ForkBefore string `json:"forkBefore,omitempty"`
 	// History: the same, for a conversation that lives on another computer (docs/dev/MULTIHOST.md): its record and
 	// log come along, since this hub can't read them. Any agent, the same one included: it's a move, not a switch.
 	History *History `json:"history,omitempty"`

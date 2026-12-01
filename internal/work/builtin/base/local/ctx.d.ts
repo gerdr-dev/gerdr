@@ -175,10 +175,12 @@ interface Ctx {
       /**
        * With `continueFrom`: a fork the person asked for (useCodeStart hands you `fork` / `forkText`), not a
        * replacement. The same engine copies the agent's own session (`forkText`: the chat as text instead), and the
-       * original may be running: the fork takes everything before its running turn.
+       * original may be running: the fork takes everything before its running turn. `forkBefore`: forked from a
+       * reply ("Fork from here"), the fork ends right before this user message, the one after that reply.
        */
       fork?: boolean;
       forkText?: boolean;
+      forkBefore?: string;
       /**
        * Where the agent puts what it makes that isn't committed (images, reports, drafts, copy): a folder from
        * `ctx.artifacts.folder` for the task it works on. Its prompt names it and its sandbox may write there. Default:

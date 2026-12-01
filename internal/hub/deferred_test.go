@@ -29,6 +29,7 @@ type fakeAgent struct {
 	release    chan struct{}
 	finished   chan string
 	forkBefore string              // the last MethodFork's Before
+	forkExact  bool                // and its Exact
 	silent     bool                // the first turn says nothing (Escape rolls it back)
 	stopDelay  time.Duration       // how long the first turn takes to stop after Cancel (a claude still starting up)
 	started    chan struct{}       // the first prompt reached the agent (nil = not reported)
@@ -116,7 +117,7 @@ func (f *fakeAgent) HandleExtensionMethod(ctx context.Context, method string, pa
 		var p acpx.ForkRequest
 		_ = json.Unmarshal(params, &p)
 		f.mu.Lock()
-		f.forkBefore = p.Before
+		f.forkBefore, f.forkExact = p.Before, p.Exact
 		f.mu.Unlock()
 		return acpx.ForkResponse{SessionId: p.SessionId + "-fork"}, nil
 	}

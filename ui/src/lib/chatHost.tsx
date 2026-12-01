@@ -28,7 +28,7 @@ import { pushDraft, sameDraft } from "./sync";
 import { AddonCodeBlock, AddonComposerActions, AddonComposerOverlay, AddonLoader } from "@/components/AddonSlot";
 import { useComposerBox, useComposerMarks } from "./composerText";
 import { codeBlockRegs, useAddonTurnStat, useCodeBlockVersion } from "./addons";
-import { MessageActions } from "@/components/chat/MessageActions";
+import { MessageButtons } from "@/components/chat/MessageActions";
 import { locale, t } from "./i18n";
 import { UsagePanel } from "@/components/UsageMeter";
 import { RunButton } from "@/components/chat/RunButton";
@@ -424,8 +424,8 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
         composerStart: (session, { paneId }) => <AddonComposerActions sessionId={session.id} paneId={paneId} start />,
         composerInputOverlay: (session, { paneId, focus }) => <AddonComposerOverlay sessionId={session.id} paneId={paneId} focus={focus} />,
         renderLoader: (p) => <AddonLoader {...p} />,
-        // Add-ons' buttons on a message (g.messageAction, lib/messageActions.ts)
-        messageActions: (m) => <MessageActions info={m} />,
+        // A reply's "Fork from here" and add-ons' buttons on a message (g.messageAction, lib/messageActions.ts)
+        messageActions: (m) => <MessageButtons info={m} />,
         presentUserMessage: (text, content) => {
           const legacyPrefix = /^(?:语音转写|Voice transcript)\r?\n/;
           if (!content?.some((block) => block.type === "text" && block._meta?.gerdr?.source === "live-voice") && !legacyPrefix.test(text)) return;

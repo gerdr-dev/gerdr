@@ -28,7 +28,7 @@ func TestCopyTranscript(t *testing.T) {
 	}
 	_ = os.WriteFile(filepath.Join(dir, src, "tool-results", "x.txt"), []byte("big output"), 0o600)
 
-	if err := copyTranscript(path, src, id, ""); err != nil {
+	if err := copyTranscript(path, src, id, "", false); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, id+".jsonl"))
@@ -76,7 +76,7 @@ func TestCopyTranscriptBefore(t *testing.T) {
 		return strings.TrimSpace(string(b))
 	}
 	_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
-	if err := copyTranscript(path, src, id, "u2"); err != nil {
+	if err := copyTranscript(path, src, id, "u2", false); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := read(), strings.ReplaceAll(strings.Join(lines[:2], "\n"), src, id); got != want {
@@ -84,10 +84,24 @@ func TestCopyTranscriptBefore(t *testing.T) {
 	}
 	// u3 not written yet; the last line has no newline (half written)
 	_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"+`{"parentUuid":"a2","type":"assis`), 0o600)
-	if err := copyTranscript(path, src, id, "u3"); err != nil {
+	if err := copyTranscript(path, src, id, "u3", false); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := read(), strings.ReplaceAll(strings.Join(lines, "\n"), src, id); got != want {
 		t.Fatalf("not written yet:\n%s\nwant:\n%s", got, want)
+	}
+	// A message the person picked (exact): cut there, and one that isn't in the transcript is an error, not a whole copy
+	_ = os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
+	if err := copyTranscript(path, src, id, "u2", true); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := read(), strings.ReplaceAll(strings.Join(lines[:2], "\n"), src, id); got != want {
+		t.Fatalf("exact cut at u2:\n%s\nwant:\n%s", got, want)
+	}
+	if err := copyTranscript(path, src, "44444444-4444-4444-4444-444444444444", "nope", true); err == nil {
+		t.Fatal("exact: a message not in the transcript was copied whole")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "44444444-4444-4444-4444-444444444444.jsonl")); !os.IsNotExist(err) {
+		t.Fatalf("exact miss left a transcript behind: %v", err)
 	}
 }
