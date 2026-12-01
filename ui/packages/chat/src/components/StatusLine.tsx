@@ -73,7 +73,9 @@ export function StatusLine() {
       <span className={waiting ? "text-warn" : "text-brand"}>{waiting ? t("status.waiting") : `${verb}…`}</span>
       <span className="text-[12px] text-muted-foreground tabular-nums">
         {fmtElapsed(Date.now() - started)}
-        {turn && turn.outputTokens > 0 ? ` · ↓ ${fmtTokens(turn.outputTokens)} tokens` : ""} · {t("status.escToStop")}
+        {turn && turn.outputTokens > 0 ? ` · ↓ ${fmtTokens(turn.outputTokens)} tokens` : ""}
+        {/* No Esc key on a touch screen, so the hint is noise there (and wrapped the line on a phone) */}
+        <span className="[@media(hover:none)]:hidden"> · {t("status.escToStop")}</span>
       </span>
     </div>
   );
