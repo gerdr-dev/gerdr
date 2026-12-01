@@ -198,8 +198,10 @@ export function BuiltinCard({ card, done, undoMs }: { card: Card; done?: CardDon
           </ChoiceKicker>
         )}
         <ChoiceTitle>{card.title}</ChoiceTitle>
+        {/* gerdr-md: the chat's Markdown rules, above all its overflow-wrap. Without it a long path in the body had
+            nowhere to break, ran out of the card and put the whole chat into sideways scroll on a phone (user report) */}
         {card.body && (
-          <div className="mt-1 text-[1em] text-muted-foreground">
+          <div className="gerdr-md mt-1 min-w-0 text-[1em] text-muted-foreground">
             <Markdown>{card.body}</Markdown>
           </div>
         )}
@@ -226,7 +228,7 @@ export function BuiltinCard({ card, done, undoMs }: { card: Card; done?: CardDon
       </ChoiceKicker>
       <ChoiceTitle className={cn(grey && "text-muted-foreground line-through")}>{card.title}</ChoiceTitle>
       {card.body && (
-        <div className="mt-1 text-[1em] text-muted-foreground">
+        <div className="gerdr-md mt-1 min-w-0 text-[1em] text-muted-foreground">
           <Markdown>{card.body}</Markdown>
         </div>
       )}
