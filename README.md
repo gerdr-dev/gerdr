@@ -64,7 +64,7 @@ Its UI is in Chinese for now. Install: Settings → Panels → install from GitH
 
 **agents**
 
-- **beyond Claude and Codex** — several accounts side by side, any ACP agent, and a built-in Gerdr Agent for GPT / DeepSeek APIs.
+- **beyond Claude and Codex** — several accounts side by side, any ACP agent (Gemini CLI `gemini --acp`, Antigravity CLI `agy acp`, opencode, pi), and a built-in Gerdr Agent for GPT / DeepSeek APIs.
 - **background work in view** — running commands and subagents: stop them, read their full transcripts.
 
 **workspace**

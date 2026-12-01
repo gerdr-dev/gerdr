@@ -57,7 +57,7 @@ worker 自己发消息、自己等；几个小时后做完了才叫你：看一�
 
 **agent**
 
-- **不止 Claude 和 Codex**：多账号并排，接任意 ACP agent，还有直接调 GPT / DeepSeek 接口的 Gerdr Agent。
+- **不止 Claude 和 Codex**：多账号并排，接任意 ACP agent（Gemini CLI `gemini --acp`、Antigravity CLI `agy acp`、opencode、pi），还有直接调 GPT / DeepSeek 接口的 Gerdr Agent。
 - **看得见后台**：在跑的后台命令和子 agent，能停、能看完整对话。
 
 **工作区**
