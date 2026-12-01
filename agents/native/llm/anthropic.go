@@ -154,7 +154,12 @@ func (c *anthropic) Stream(ctx context.Context, req Request, on func(Event)) (Re
 		}
 		return blocks[i]
 	}
+	started := false
 	err = readSSE(rc, func(d []byte) error {
+		if !started { // the provider began answering: where the request's generation time starts
+			started = true
+			on(Event{Kind: "start"})
+		}
 		var ev struct {
 			Type    string `json:"type"`
 			Index   int    `json:"index"`

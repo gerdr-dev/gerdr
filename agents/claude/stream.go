@@ -428,6 +428,9 @@ func (s *session) onStreamEvent(ctx context.Context, raw json.RawMessage, apiID 
 	}
 	// 上下文用量 = 这次请求送进去的输入（含缓存读写）。窗口大小在每轮的 result 里（modelUsage.contextWindow）。
 	if ev.Type == "message_start" {
+		// The request began generating: its time for the speed measurement starts here, thinking the CLI never
+		// streams included (acpx.ProgressStart)
+		s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressStart(s.tok.Total())}})
 		s.mu.Lock()
 		reconnected := s.retrying
 		s.retrying = false
@@ -521,7 +524,11 @@ func (s *session) pushTokens(ctx context.Context, force bool) {
 	if !force && !s.tok.Due() {
 		return
 	}
-	s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.Progress(s.tok.Total())}})
+	meta := acpx.Progress(s.tok.Total())
+	if force { // only message_delta forces: the request's exact count
+		meta = acpx.ProgressExact(s.tok.Total())
+	}
+	s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: meta}})
 }
 
 func (s *session) markDelta(apiID string) {

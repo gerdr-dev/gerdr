@@ -127,6 +127,20 @@ func Progress(outputTokens int) map[string]any {
 	return Meta(map[string]any{ProgressKey: map[string]any{"outputTokens": outputTokens}})
 }
 
+// ProgressStart: Progress sent when a model request began generating (claude's message_start, the first event of a
+// provider's stream), "start": true. A request's generation time runs from here to its ProgressExact: thinking that
+// never streams still takes that time, and its tokens are in the exact count.
+func ProgressStart(outputTokens int) map[string]any {
+	return Meta(map[string]any{ProgressKey: map[string]any{"outputTokens": outputTokens, "start": true}})
+}
+
+// ProgressExact: Progress sent right after a model request ended and its exact output count replaced the estimate
+// ("exact": true). It marks where one request ends, which the hub's speed measurement needs: the exact count also
+// holds tokens that never streamed (summarised thinking), so a rate is only right taken over a whole request.
+func ProgressExact(outputTokens int) map[string]any {
+	return Meta(map[string]any{ProgressKey: map[string]any{"outputTokens": outputTokens, "exact": true}})
+}
+
 // ContextProgress：上下文用量（这次请求的输入有多大、模型窗口多大）。window 不知道就给 0。
 func ContextProgress(tokens, window int) map[string]any {
 	m := map[string]any{"contextTokens": tokens}

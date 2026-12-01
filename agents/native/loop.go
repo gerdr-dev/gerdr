@@ -192,6 +192,10 @@ func (r *run) callModel(ctx context.Context) (llm.Result, bool, error) {
 	}
 	res, err := r.model.client().Stream(sctx, req, func(e llm.Event) {
 		switch e.Kind {
+		case "start":
+			if r.tok != nil {
+				r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressStart(r.tok.Total())}})
+			}
 		case "text":
 			r.out(acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{Content: acp.TextBlock(e.Text), MessageId: acp.Ptr(msgID)}})
 		case "thought":
@@ -207,7 +211,7 @@ func (r *run) callModel(ctx context.Context) (llm.Result, bool, error) {
 	r.s.addUsage(r.model.Key, r.agentID(), res.Usage)
 	if res.Usage.Output > 0 && r.tok != nil {
 		r.tok.Exact(key, res.Usage.Output)
-		r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.Progress(r.tok.Total())}})
+		r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressExact(r.tok.Total())}})
 	}
 	if res.Usage.Input > 0 {
 		r.input = res.Usage.Input

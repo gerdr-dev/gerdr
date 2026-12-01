@@ -169,15 +169,17 @@ type session struct {
 	tasks map[string]*acpx.Task // 子 agent（subagents.go），key 是子 thread id
 	// auto: the running turn is one codex started by itself (a sub-agent woke it, wake.go), not a session/prompt.
 	// woke: the sub-agent that finished last, told to the hub when the turn it wakes starts.
-	auto   bool
-	woke   *acpx.Wake
-	tok    acpx.TokenMeter // 这一轮输出了多少 token（状态行）；按请求分，req 是当前这次请求的编号
-	req    int
-	sub    *subInfo // 非空 = 这是某个子 agent 的伪会话，update 改挂到主会话下（subagents.go）
-	items  map[string]*itemState
-	roll   *rollTail // code-mode exec / wait cards read from the rollout (codemode.go)
-	cancel bool
-	errMsg string
+	auto bool
+	woke *acpx.Wake
+	tok  acpx.TokenMeter // 这一轮输出了多少 token（状态行）；按请求分，req 是当前这次请求的编号
+	req  int
+	// reqStarted: a ProgressStart went out for request req (its first reasoning / message item began)
+	reqStarted bool
+	sub        *subInfo // 非空 = 这是某个子 agent 的伪会话，update 改挂到主会话下（subagents.go）
+	items      map[string]*itemState
+	roll       *rollTail // code-mode exec / wait cards read from the rollout (codemode.go)
+	cancel     bool
+	errMsg     string
 }
 
 type turnResult struct {

@@ -140,7 +140,12 @@ func (s *Session) onGerdrInfo(g map[string]any) {
 		s.mu.Lock()
 		if n, ok := p["outputTokens"].(float64); ok {
 			s.turnTokens = int(n)
-			s.speed.progress(now(), int(n))
+			if st, _ := p["start"].(bool); st {
+				s.speed.requestStart(now())
+			} else {
+				exact, _ := p["exact"].(bool)
+				s.speed.progress(now(), int(n), exact)
+			}
 		}
 		if n, ok := p["contextTokens"].(float64); ok && n > 0 {
 			// A new size without a cache figure (a compaction's estimate) leaves no hit rate: the last one was another

@@ -1876,12 +1876,8 @@ function ContextStats({ c, running }: { c: NonNullable<ChatSession["context"]>; 
       {rows.map((r) => (
         <div key={r.label} className="flex items-baseline gap-2" title={r.hint}>
           <span className="flex-1 text-muted-foreground">{r.label}</span>
-          {/* While a turn runs, say whose figure it is: this turn's, or still the last one's until this one measures */}
-          {running && r.turn != null && (
-            <span className={cn("rounded px-1 text-[10px] leading-4", r.turn ? "bg-brand/15 text-brand" : "text-muted-foreground/70")}>
-              {tr(r.turn ? "composer.contextThisTurn" : "composer.contextLastTurn")}
-            </span>
-          )}
+          {/* While a turn runs, mark a figure this turn already measured; one still from the last turn goes unmarked */}
+          {running && r.turn && <span className="rounded bg-brand/15 px-1 text-[10px] leading-4 text-brand">{tr("composer.contextThisTurn")}</span>}
           <span className="whitespace-nowrap tabular-nums">{r.value}</span>
         </div>
       ))}

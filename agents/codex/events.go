@@ -113,6 +113,21 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 			Item json.RawMessage `json:"item"`
 		}
 		_ = json.Unmarshal(params, &p)
+		// The model began generating this request (its reasoning or its message): the speed measurement's start.
+		// Not a command / tool item, which starts running only once the model has finished writing it.
+		var it struct {
+			Type string `json:"type"`
+		}
+		_ = json.Unmarshal(p.Item, &it)
+		if s.sub == nil && (it.Type == "reasoning" || it.Type == "agentMessage") {
+			s.mu.Lock()
+			first := !s.reqStarted
+			s.reqStarted = true
+			s.mu.Unlock()
+			if first {
+				a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressStart(s.tok.Total())}})
+			}
+		}
 		a.itemStarted(ctx, s, p.Item)
 	case "item/completed":
 		var p struct {
@@ -146,9 +161,10 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 			s.mu.Lock()
 			key := strconv.Itoa(s.req)
 			s.req++
+			s.reqStarted = false
 			s.mu.Unlock()
 			s.tok.Exact(key, last.OutputTokens)
-			a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.Progress(s.tok.Total())}})
+			a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressExact(s.tok.Total())}})
 			// 上下文用量：最近一次请求的输入（codex 的 inputTokens 已经含缓存命中的那部分）
 			if last.InputTokens > 0 {
 				a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.RequestContext(last.InputTokens, last.CachedInput, window)}})
