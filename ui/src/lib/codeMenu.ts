@@ -81,7 +81,8 @@ export function codeCloseFallback(pane: string, session?: string) {
  * and status). Data, not an element: Gerdr draws the chip and, with `items`, the menu it opens (the way to change it,
  * one tap from the pane on a phone too).
  */
-export type CodePaneTag = { label: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
+/** `short`: what it reads on a phone instead of `label`, whose title bar has little room ("": the icon alone). */
+export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
 // Several for one pane when the panel tells apart what it knows: where a task stands and what in it waits on the person
 export type CodePaneTagFn = (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null | undefined;
 

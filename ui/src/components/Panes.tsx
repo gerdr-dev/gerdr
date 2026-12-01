@@ -1633,7 +1633,14 @@ function OnePaneTag({ tag }: { tag: CodePaneTag }) {
       )}
     >
       {tag.icon}
-      {tag.label}
+      {tag.short == null ? (
+        tag.label
+      ) : (
+        <>
+          <span className="max-md:hidden">{tag.label}</span>
+          {tag.short && <span className="md:hidden">{tag.short}</span>}
+        </>
+      )}
     </span>
   );
   if (!tag.items?.length) return chip;

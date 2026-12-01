@@ -457,7 +457,8 @@ declare module "@gerdr/core" {
    * With CodeView: a tag after a pane's title, what you know about the conversation in it (a task's number and
    * status); with `items`, a menu on it (move it). Data, drawn by Gerdr. Asked again whenever your component renders.
    */
-  export type CodePaneTag = { label: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
+  /** `short`: what it reads on a phone instead of `label` ("": the icon alone). A Gerdr before 2026-12-01 shows `label`. */
+  export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
   /** Several tags come out as several chips, each with its own menu (where a task stands; what in it waits on the person). */
   export function useCodePaneTag(fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null | undefined): void;
   /** With CodeView: a new tab in Code (the "new conversation" page), in `cwd` when given. */
