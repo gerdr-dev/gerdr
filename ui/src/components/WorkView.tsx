@@ -31,7 +31,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { spaceList, type Layout } from "@/lib/layout";
 import { usePhone } from "@/lib/phone";
-import { dropGuessedHost, set, setMode, useStore } from "@/lib/store";
+import { codeLayout, dropGuessedHost, set, setMode, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { openInCode } from "@/core/sessions";
@@ -496,8 +496,11 @@ function SecretPrompt() {
 function WorkFrames({ onShowChat }: { onShowChat?: () => void }) {
   const project = useWorkProject();
   const shown = useStore((s) => s.mode === "work");
-  const spaces = useStore((s) => s.layout.spaces);
-  const workspaces = useStore((s) => s.layout.workspaces);
+  // The projects from Code's layout, not s.layout: on screen that is the hosting panel's own (lib/hostView.ts), which
+  // holds only its project's workspaces, so every other project looked closed and its page was dropped — switching back
+  // to it then loaded it again, a blank frame with a loader before its CodeView took over (reported: my → lb)
+  const spaces = useStore((s) => codeLayout(s).spaces);
+  const workspaces = useStore((s) => codeLayout(s).workspaces);
   const [kept, setKept] = useState<string[]>([]);
   const live = new Set(spaceList({ spaces, workspaces } as Layout).map((s) => s.id));
   const list = kept.filter((p) => live.has(spaceOfKey(p)) && (!panelOfKey(p) || mountInfo(p)));
