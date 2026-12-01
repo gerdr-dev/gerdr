@@ -259,6 +259,8 @@ export const zh = {
   "usageMeter.noPlan": "这个账号没有套餐额度可看",
   "usageMeter.stale": "没刷新上，下面是上一次的",
   "usageMeter.error": "拿不到：{error}",
+  "usageMeter.quota": "套餐额度",
+  "usageMeter.staleShort": "未刷新",
 
   "android.bioIOS": "Face ID / 触控 ID",
   "android.bioAndroid": "指纹 / 面部解锁",
@@ -579,6 +581,8 @@ export const en: Record<keyof typeof zh, string> = {
   "usageMeter.noPlan": "This account has no plan quota to show",
   "usageMeter.stale": "Couldn't refresh; showing the last reading",
   "usageMeter.error": "Unavailable: {error}",
+  "usageMeter.quota": "Plan quota",
+  "usageMeter.staleShort": "Not refreshed",
 
   "android.bioIOS": "Face ID / Touch ID",
   "android.bioAndroid": "fingerprint / face unlock",

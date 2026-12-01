@@ -127,6 +127,7 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 				Last struct {
 					OutputTokens int `json:"outputTokens"`
 					InputTokens  int `json:"inputTokens"`
+					CachedInput  int `json:"cachedInputTokens"`
 					TotalTokens  int `json:"totalTokens"`
 				} `json:"last"`
 				ModelContextWindow int `json:"modelContextWindow"`
@@ -150,7 +151,7 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 			a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.Progress(s.tok.Total())}})
 			// 上下文用量：最近一次请求的输入（codex 的 inputTokens 已经含缓存命中的那部分）
 			if last.InputTokens > 0 {
-				a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ContextProgress(last.InputTokens, window)}})
+				a.send(ctx, s.id, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.RequestContext(last.InputTokens, last.CachedInput, window)}})
 			}
 		}
 	case "item/agentMessage/delta":

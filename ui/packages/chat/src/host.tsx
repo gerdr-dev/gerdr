@@ -173,6 +173,12 @@ export interface ChatHost {
   /** The composer's empty-box text, for a "session" whose box isn't talking to an agent; undefined keeps the default. */
   placeholder?(session: ChatSession, running: boolean): string | undefined;
   composerOverlay?(session: ChatSession): ReactNode;
+  /**
+   * More rows for the context details (the popup over the composer's context percentage), drawn under the chat's own
+   * (size, cache hit rate, speed). Rendered only while the popup is open, so it may fetch (gerdr: the agent's plan
+   * quota). A general slot: whatever a host knows about the session's budget goes here without a package change.
+   */
+  contextDetails?(session: ChatSession): ReactNode;
   /** Composer hooks for host-only features (gerdr: shared drafts, /resume, "session open elsewhere"…). */
   composer?: ComposerHooks;
   /**

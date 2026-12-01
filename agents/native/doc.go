@@ -57,8 +57,8 @@
 //
 // # session_info_update _meta.gerdr
 //
-//   - progress: {outputTokens} while generating (this turn's running total); {contextTokens, contextWindow}
-//     after each model call (how full the context is).
+//   - progress: {outputTokens} while generating (this turn's running total); {contextTokens, contextCached, contextWindow}
+//     after each model call (how full the context is, how much of it the prompt cache served).
 //   - tasks: []acpx.Task, the whole list of sub-agents and background commands, replaced each time.
 //   - autoTurn: true / false around a turn the agent started by itself (a background task finished while the
 //     session was idle). Its updates arrive without a session/prompt.

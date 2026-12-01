@@ -204,6 +204,13 @@ export const zh = {
   "composer.context": "上下文",
   "composer.contextDetails": "上下文 {pct}%，查看详情",
   "composer.contextUsage": "上下文已用 {used}，总量 {window} tokens",
+  "composer.contextUsedLeft": "已用 {used}% · 剩余 {left}%",
+  "composer.contextCache": "缓存命中",
+  "composer.contextCacheHint": "最近一次请求的输入里，从提示缓存读的部分",
+  "composer.contextSpeed": "输出速度",
+  "composer.contextSpeedHint": "模型流式输出时每秒的 token 数（最近测到的）",
+  "composer.contextTtft": "首字耗时",
+  "composer.contextTtftHint": "上一轮从消息发出到第一个 token 出来",
 } as const;
 
 export type MessageKey = keyof typeof zh;
@@ -416,4 +423,11 @@ export const en: Record<MessageKey, string> = {
   "composer.context": "Context",
   "composer.contextDetails": "Context {pct}%, view details",
   "composer.contextUsage": "{used} of {window} context tokens used",
+  "composer.contextUsedLeft": "{used}% used · {left}% left",
+  "composer.contextCache": "Cache hits",
+  "composer.contextCacheHint": "How much of the last request's input was read from the prompt cache",
+  "composer.contextSpeed": "Output speed",
+  "composer.contextSpeedHint": "Tokens a second while the model streams (last measured)",
+  "composer.contextTtft": "First token",
+  "composer.contextTtftHint": "Last turn: from the message going in to the first token",
 };

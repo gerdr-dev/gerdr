@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type UsageInfo } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useStore } from "@/lib/store";
 import { t } from "@/lib/i18n";
 
 /*
@@ -132,6 +133,71 @@ export function UsagePanel({ agent, onClose }: { agent: string; onClose: () => v
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// The last /api/usage reading, so the context details show the quota at once when they open again (then refresh it)
+let lastUsage: UsageInfo[] | null = null;
+
+function leftShort(ms: number, now: number) {
+  const mins = Math.round((ms - now) / 60_000);
+  if (mins <= 0) return "";
+  if (mins < 60) return `${mins}m`;
+  if (mins < 48 * 60) return `${Math.floor(mins / 60)}h${mins % 60 ? `${mins % 60}m` : ""}`;
+  return t("usageMeter.days", { n: Math.round(mins / 1440) });
+}
+
+/*
+ * The plan quota in the context details (ChatHost.contextDetails): the session's agent's limits (5-hour, weekly…),
+ * one line each with a bar and the time to its reset. Only while the popup is open: one read on open (the hub keeps
+ * a minimum interval, so it rarely asks the agent). Agents without a plan (an API key, Gerdr Agent) show nothing.
+ */
+export function ContextQuota({ sessionId, agent }: { sessionId: string; agent: string }) {
+  // A role (an agent with its own prompt) answers with its base agent's account: the quota is the base's
+  const base = useStore((s) => s.sessions[sessionId]?.base) || agent;
+  const [list, setList] = useState(lastUsage);
+  useEffect(() => {
+    let live = true;
+    api.usage().then(
+      (l) => {
+        lastUsage = l;
+        if (live) setList(l);
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, []);
+  const u = list?.find((x) => x.agent === base);
+  const limits = u?.data?.limits ?? [];
+  if (!limits.length) return null;
+  const now = Date.now();
+  return (
+    <div className="space-y-1.5 border-t border-border/60 pt-2 text-[12px] leading-4">
+      <div className="flex items-baseline gap-1.5 text-[11px] leading-none text-muted-foreground">
+        <span>{t("usageMeter.quota")}</span>
+        {u?.data?.plan && <span className="truncate">{u.data.plan}</span>}
+        {u?.error && <span className="ml-auto text-warn">{t("usageMeter.staleShort")}</span>}
+      </div>
+      {limits.map((l) => {
+        const left = l.resetsAt ? leftShort(l.resetsAt, now) : "";
+        return (
+          <div key={l.kind + l.label} title={l.resetsAt ? fmtReset(l.resetsAt, now) : undefined}>
+            <div className="mb-1 flex items-baseline gap-2">
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{l.label}</span>
+              <span className="shrink-0 whitespace-nowrap tabular-nums">
+                <span className={cn("font-medium", l.percent >= 90 ? "text-bad" : l.percent >= 70 ? "text-warn" : "text-popover-foreground")}>
+                  {Math.round(l.percent)}%
+                </span>
+                {left && <span className="text-muted-foreground"> · {left}</span>}
+              </span>
+            </div>
+            <Bar pct={l.percent} className="bg-border/70" />
+          </div>
+        );
+      })}
     </div>
   );
 }

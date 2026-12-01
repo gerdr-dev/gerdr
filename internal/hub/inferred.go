@@ -88,6 +88,7 @@ func (s *Session) noteActivity(u acp.SessionUpdate) {
 func (s *Session) startInferredLocked() {
 	s.running, s.auto, s.infer, s.lastErr = true, true, true, ""
 	s.turnStarted, s.turnTokens = now(), 0
+	s.speed.start(s.turnStarted)
 	s.turnMode = s.turnModeLocked()
 	s.quiet = false
 	s.inferLast = time.Now()

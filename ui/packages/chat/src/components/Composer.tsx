@@ -1,6 +1,6 @@
 import { ArrowUp, File as FileIcon, ImagePlus, Loader2, Paperclip, Square, X, CornerDownRight, Zap, Pin, PinOff } from "lucide-react";
 import { flushSync } from "react-dom";
-import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -1673,7 +1673,7 @@ const ComposerImpl = forwardRef<
             {host.composerBar?.(session, { paneId })}
           </div>
           <TasksChip session={session} short={compact && tight > 0} />
-          {session.context && <ContextMeter c={session.context} short={compact} active={active} />}
+          {session.context && <ContextMeter c={session.context} session={session} short={compact} active={active} />}
           {/* 手机上底栏放不下「打断 / 立即发 / 发送」三个圆钮（再挤下拉就又被截了）：照 ChatGPT 共用一个位置 ——
               在跑、没打字时是打断；打了字是立即发 + 插进去。电脑上地方够，三个都摆着 */}
           {running && (!compact || !hasText) && (
@@ -1747,7 +1747,8 @@ export const Composer = memo(ComposerImpl);
 const contextCount = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 /** Show context details above the percentage button. */
-function ContextMeter({ c, short, active }: { c: { tokens: number; window: number }; short?: boolean; active: boolean }) {
+function ContextMeter({ c, session, short, active }: { c: NonNullable<ChatSession["context"]>; session: ChatSession; short?: boolean; active: boolean }) {
+  const host = useChatHost();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -1804,7 +1805,7 @@ function ContextMeter({ c, short, active }: { c: { tokens: number; window: numbe
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="w-36 max-w-[calc(100vw-1rem)] space-y-1.5 border-border/60 px-2.5 py-2 shadow-lg dark:bg-muted"
+          className="w-64 max-w-[calc(100vw-1rem)] space-y-2 border-border/60 px-3 py-2.5 shadow-lg dark:bg-muted"
           aria-label={tr("composer.contextUsage", { used: c.tokens.toLocaleString(), window: c.window.toLocaleString() })}
           onOpenAutoFocus={keepEditing}
           onCloseAutoFocus={(e) => {
@@ -1812,19 +1813,77 @@ function ContextMeter({ c, short, active }: { c: { tokens: number; window: numbe
             else keepEditing(e);
           }}
         >
-          <div className="text-[11px] leading-none text-muted-foreground" aria-hidden="true">
-            {tr("composer.context")}
+          <div className="space-y-1.5" aria-hidden="true">
+            <div className="flex items-baseline gap-2 text-[11px] leading-none text-muted-foreground">
+              <span className="flex-1">{tr("composer.context")}</span>
+              <span className={cn("text-[13px] font-medium tabular-nums", pct >= 75 ? tone : "text-popover-foreground")}>{pct}%</span>
+            </div>
+            <div className="whitespace-nowrap text-[13px] leading-4 text-muted-foreground tabular-nums">
+              <span className="font-medium text-popover-foreground">{contextCount.format(c.tokens).toLowerCase()}</span> /{" "}
+              {contextCount.format(c.window).toLowerCase()} tokens
+            </div>
+            <div className="h-1 overflow-hidden rounded-full bg-border/70">
+              <div className={cn("h-full rounded-full", pct >= 90 ? "bg-bad" : pct >= 75 ? "bg-warn" : "bg-brand/70")} style={{ width: `${pct}%` }} />
+            </div>
+            <div className="text-[11px] leading-none text-muted-foreground tabular-nums">{tr("composer.contextUsedLeft", { used: pct, left: 100 - pct })}</div>
           </div>
-          <div className="whitespace-nowrap text-[13px] leading-4 text-muted-foreground tabular-nums" aria-hidden="true">
-            <span className="font-medium text-popover-foreground">{contextCount.format(c.tokens).toLowerCase()}</span> /{" "}
-            {contextCount.format(c.window).toLowerCase()}
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-border/70" aria-hidden="true">
-            <div className={cn("h-full rounded-full", pct >= 90 ? "bg-bad" : pct >= 75 ? "bg-warn" : "bg-brand/70")} style={{ width: `${pct}%` }} />
-          </div>
+          <ContextStats c={c} />
+          {host.contextDetails?.(session)}
         </PopoverContent>
       )}
     </Popover>
+  );
+}
+
+/** The context details' measured rows: cache hit rate, output speed, first-token time; those not known yet are left out. */
+function ContextStats({ c }: { c: NonNullable<ChatSession["context"]> }) {
+  const rows: { label: string; hint: string; value: ReactNode }[] = [];
+  if (c.cached != null && c.tokens > 0) {
+    const hit = Math.min(100, (c.cached / c.tokens) * 100);
+    rows.push({
+      label: tr("composer.contextCache"),
+      hint: tr("composer.contextCacheHint"),
+      value: (
+        <>
+          <span className={cn("font-medium", hit < 50 ? "text-warn" : "text-popover-foreground")}>{hit.toFixed(1)}%</span>
+          <span className="text-muted-foreground"> · {contextCount.format(c.cached).toLowerCase()}</span>
+        </>
+      ),
+    });
+  }
+  if (c.tps) {
+    rows.push({
+      label: tr("composer.contextSpeed"),
+      hint: tr("composer.contextSpeedHint"),
+      value: (
+        <>
+          <span className="font-medium text-popover-foreground">{c.tps.toFixed(1)}</span>
+          <span className="text-muted-foreground"> tok/s</span>
+        </>
+      ),
+    });
+  }
+  if (c.ttftMs) {
+    rows.push({
+      label: tr("composer.contextTtft"),
+      hint: tr("composer.contextTtftHint"),
+      value: (
+        <span className="font-medium text-popover-foreground">
+          {c.ttftMs < 10_000 ? `${(c.ttftMs / 1000).toFixed(1)}s` : `${Math.round(c.ttftMs / 1000)}s`}
+        </span>
+      ),
+    });
+  }
+  if (!rows.length) return null;
+  return (
+    <div className="space-y-1 border-t border-border/60 pt-2 text-[12px] leading-4">
+      {rows.map((r) => (
+        <div key={r.label} className="flex items-baseline gap-2" title={r.hint}>
+          <span className="flex-1 text-muted-foreground">{r.label}</span>
+          <span className="whitespace-nowrap tabular-nums">{r.value}</span>
+        </div>
+      ))}
+    </div>
   );
 }
 

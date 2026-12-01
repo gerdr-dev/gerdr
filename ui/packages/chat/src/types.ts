@@ -149,5 +149,10 @@ export type ChatSession = {
    * only takes a mode change at its next turn: the picker then shows "Auto*")
    */
   turn?: { startedAt: number; outputTokens: number; mode?: string };
-  context?: { tokens: number; window: number }; // context usage
+  /**
+   * Context usage. cached: of tokens, how much the last request read from the prompt cache (absent = the agent didn't
+   * say). tps / ttftMs: the model's last measured output speed (tokens a second while streaming) and how long the
+   * first token of the last turn took; absent until measured.
+   */
+  context?: { tokens: number; window: number; cached?: number; tps?: number; ttftMs?: number };
 };

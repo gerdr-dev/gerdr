@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"math"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -68,6 +69,9 @@ type Record struct {
 	// and claude only reports the window at the end of a turn, so not even during the first one.
 	CtxTokens int `json:"ctxTokens,omitempty"`
 	CtxWindow int `json:"ctxWindow,omitempty"`
+	// CtxCached: how much of the last request's input came from the prompt cache (part of CtxTokens). nil = the agent
+	// didn't say (an external ACP engine, or nothing since a compaction), which is not the same as a 0% hit.
+	CtxCached *int `json:"ctxCached,omitempty"`
 	// Handoff: this session carries on another agent's conversation (handoff.go).
 	Handoff *Handoff `json:"handoff,omitempty"`
 	// Tags: key → value labels set by whoever runs the session (`gerdr session tag`, ctx.sessions.tag), e.g.
@@ -199,6 +203,7 @@ type Session struct {
 	personSaid  PersonSaid           // the last message a person typed in it (in memory only)
 	quiet       bool                 // the last turn was only a /clear (Summary.Quiet)
 	turnTokens  int                  // 这一轮输出了多少 token（状态行）
+	speed       speedMeter           // output tok/s and first-token time, for the context details (speed.go)
 	turnCost    float64              // what the agent reported spending since the last turn_end (emit puts it on the next one)
 	turnUse     []acpx.Tokens        // the token reports since the last turn_end, one entry per model (same as turnCost)
 	sending     map[string]bool      // 正在处理的 client 消息 id（同一条重发时挡住并发的那次）
@@ -383,6 +388,11 @@ type PersonSaid struct {
 type ContextInfo struct {
 	Tokens int `json:"tokens"`
 	Window int `json:"window"`
+	// Cached: of Tokens, how much the last request read from the prompt cache (absent = unknown).
+	Cached *int `json:"cached,omitempty"`
+	// Tps / TtftMs: the model's last measured output speed and first-token time (speed.go; absent = not yet).
+	Tps    float64 `json:"tps,omitempty"`
+	TtftMs int64   `json:"ttftMs,omitempty"`
 }
 
 type TurnInfo struct {
@@ -397,7 +407,11 @@ func (s *Session) contextLocked() *ContextInfo {
 	if s.rec.CtxTokens == 0 || s.rec.CtxWindow == 0 {
 		return nil
 	}
-	return &ContextInfo{Tokens: s.rec.CtxTokens, Window: s.rec.CtxWindow}
+	c := &ContextInfo{Tokens: s.rec.CtxTokens, Window: s.rec.CtxWindow, Cached: s.rec.CtxCached, TtftMs: s.speed.ttftMs}
+	if s.speed.tps > 0 {
+		c.Tps = math.Round(s.speed.tps*10) / 10
+	}
+	return c
 }
 
 func (s *Session) turnInfoLocked() *TurnInfo {

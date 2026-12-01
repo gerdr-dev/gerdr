@@ -135,3 +135,15 @@ func ContextProgress(tokens, window int) map[string]any {
 	}
 	return Meta(map[string]any{ProgressKey: m})
 }
+
+// RequestContext: ContextProgress for a model request that reported its usage, with how much of its input came from
+// the prompt cache (cached is part of tokens). Always carries contextCached, 0 included: a request that missed the
+// cache is a fact worth showing (the context details' hit rate), unlike a compaction's estimate, which has no cache
+// to speak of and goes through ContextProgress.
+func RequestContext(tokens, cached, window int) map[string]any {
+	m := map[string]any{"contextTokens": tokens, "contextCached": cached}
+	if window > 0 {
+		m["contextWindow"] = window
+	}
+	return Meta(map[string]any{ProgressKey: m})
+}

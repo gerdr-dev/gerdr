@@ -87,7 +87,7 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 					s.rec.TitleKey, s.rec.PluginTitleFor = "", "" // rekey carried them over; a clear starts naming afresh
 					// The usage was the cleared context's: hide it until the next request reports the new one (the
 					// window stays, it is the model's), instead of showing the old percentage over an empty conversation.
-					s.rec.CtxTokens = 0
+					s.rec.CtxTokens, s.rec.CtxCached = 0, nil
 					s.mu.Unlock()
 					s.h.broadcastSession(s)
 					s.emit(&Event{Kind: EvNotice, Level: "clear", Text: i18n.S("上下文已清空", "Context cleared")})
@@ -122,7 +122,7 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 		// External ACP engines can report the current context size directly.
 		if usage := u.UsageUpdate; usage.Size > 0 && usage.Used >= 0 {
 			s.mu.Lock()
-			s.rec.CtxTokens, s.rec.CtxWindow = usage.Used, usage.Size
+			s.rec.CtxTokens, s.rec.CtxWindow, s.rec.CtxCached = usage.Used, usage.Size, nil
 			s.mu.Unlock()
 			s.h.broadcastSession(s)
 		}
@@ -140,9 +140,19 @@ func (s *Session) onGerdrInfo(g map[string]any) {
 		s.mu.Lock()
 		if n, ok := p["outputTokens"].(float64); ok {
 			s.turnTokens = int(n)
+			s.speed.progress(now(), int(n))
 		}
 		if n, ok := p["contextTokens"].(float64); ok && n > 0 {
+			// A new size without a cache figure (a compaction's estimate) leaves no hit rate: the last one was another
+			// context's. The same size again keeps it: claude repeats the size at the turn's end to add the window.
+			if int(n) != s.rec.CtxTokens {
+				s.rec.CtxCached = nil
+			}
 			s.rec.CtxTokens = int(n)
+			if c, ok := p["contextCached"].(float64); ok && c >= 0 {
+				v := int(c)
+				s.rec.CtxCached = &v
+			}
 		}
 		if n, ok := p["contextWindow"].(float64); ok && n > 0 {
 			s.rec.CtxWindow = int(n)
@@ -206,6 +216,7 @@ func (s *Session) onGerdrInfo(g map[string]any) {
 		if start {
 			s.running, s.auto, s.lastErr = true, true, ""
 			s.turnStarted, s.turnTokens = now(), 0
+			s.speed.start(s.turnStarted)
 			s.turnMode = s.turnModeLocked()
 			s.quiet = false
 		}

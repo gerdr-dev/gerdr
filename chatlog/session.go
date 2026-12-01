@@ -92,8 +92,10 @@ type State struct {
 	Config        []acp.SessionConfigOption `json:"configOptions,omitempty"`
 	ContextTokens int                       `json:"ctxTokens,omitempty"`
 	ContextWindow int                       `json:"ctxWindow,omitempty"`
-	TurnStarted   int64                     `json:"turnStarted,omitempty"` // unix ms, while running
-	TurnTokens    int                       `json:"turnTokens,omitempty"`  // output tokens so far this turn
+	// ContextCached: of ContextTokens, how much the last request read from the prompt cache; nil = not reported
+	ContextCached *int  `json:"ctxCached,omitempty"`
+	TurnStarted   int64 `json:"turnStarted,omitempty"` // unix ms, while running
+	TurnTokens    int   `json:"turnTokens,omitempty"`  // output tokens so far this turn
 }
 
 const (
@@ -786,7 +788,15 @@ func (s *Session) onInfo(g map[string]any) {
 			s.st.TurnTokens = int(n)
 		}
 		if n := num(p["contextTokens"]); n > 0 {
+			// as in hub: a new size without a cache figure (a compaction) drops the old hit rate, the same size keeps it
+			if int(n) != s.st.ContextTokens {
+				s.st.ContextCached = nil
+			}
 			s.st.ContextTokens = int(n)
+			if c, ok := p["contextCached"].(float64); ok && c >= 0 {
+				v := int(c)
+				s.st.ContextCached = &v
+			}
 		}
 		if n := num(p["contextWindow"]); n > 0 {
 			s.st.ContextWindow = int(n)

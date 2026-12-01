@@ -463,7 +463,7 @@ func (s *session) onStreamEvent(ctx context.Context, raw json.RawMessage, apiID 
 			s.ctxTokens = n
 			w := s.ctxWindow
 			s.mu.Unlock()
-			s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ContextProgress(n, w)}})
+			s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.RequestContext(n, ev.Message.Usage.CacheRead, w)}})
 		}
 	}
 	// 状态行的 token 数：流式片段按字数估，message_delta 报准数（acpx.TokenMeter）

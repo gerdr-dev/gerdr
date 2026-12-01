@@ -213,7 +213,7 @@ func (r *run) callModel(ctx context.Context) (llm.Result, bool, error) {
 		r.input = res.Usage.Input
 		if r.sub == nil {
 			r.s.setLastInput(res.Usage.Input, histChars(req.System, req.Messages))
-			r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ContextProgress(res.Usage.Input, r.model.Window)}})
+			r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.RequestContext(res.Usage.Input, res.Usage.CacheRead, r.model.Window)}})
 		}
 	}
 	if err != nil && ctx.Err() == nil && sctx.Err() != nil {

@@ -30,7 +30,7 @@ import { useComposerBox, useComposerMarks } from "./composerText";
 import { codeBlockRegs, useAddonTurnStat, useCodeBlockVersion } from "./addons";
 import { MessageButtons } from "@/components/chat/MessageActions";
 import { locale, t } from "./i18n";
-import { UsagePanel } from "@/components/UsageMeter";
+import { ContextQuota, UsagePanel } from "@/components/UsageMeter";
 import { RunButton } from "@/components/chat/RunButton";
 import { LoginChip } from "@/components/chat/LoginChip";
 import { ScreenChip } from "@/components/chat/ScreenChip";
@@ -270,6 +270,7 @@ const feedHost: Partial<ChatHost> = {
   openSubagent: undefined,
   codeActions: undefined,
   composerOverlay: undefined,
+  contextDetails: undefined,
   useTurnStat: undefined,
   messageActions: undefined,
   renderTool: (part, ctx) => feedOf(ctx.sessionId)?.render(part),
@@ -412,6 +413,8 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
         codeBlocks: codeBlocks(),
         useMarkdownPlugins,
         composerOverlay: (session) => <Overlay session={session} />,
+        // The agent's plan quota (5-hour / weekly) under the context details' size, cache and speed
+        contextDetails: (session) => <ContextQuota sessionId={session.id} agent={session.agent} />,
         composerTop: (session) => (
           <>
             <ScreenChip sessionId={session.id} />
