@@ -10,6 +10,8 @@ export const zh = {
   "moveSession.go": "过去接着聊",
   "forkSession.title": "Fork 这个对话",
   "forkSession.desc": "带着现在的对话另开一个，原来的不动。可以换一个 agent 接着聊。",
+  "forkSession.descHere": "带着到这条回复为止的对话另开一个，之后说的都不带，原来的不动。可以换一个 agent 接着聊。",
+  "forkSession.here": "从这里分叉",
   "forkSession.copy": "复制会话，上下文原样",
   "forkSession.asText": "文字转交",
   "forkSession.text": "同一种引擎也用文字转交：不复制会话，把之前的对话整理成文字交过去（换引擎本来就是文字转交）",
@@ -200,6 +202,9 @@ export const en: Record<keyof typeof zh, string> = {
   "moveSession.go": "Continue there",
   "forkSession.title": "Fork this conversation",
   "forkSession.desc": "A new conversation with this one so far; the original stays as it is. It can go to a different agent.",
+  "forkSession.descHere":
+    "A new conversation with this one up to this reply, leaving out what was said after; the original stays as it is. It can go to a different agent.",
+  "forkSession.here": "Fork from here",
   "forkSession.copy": "Copies the session, same context",
   "forkSession.asText": "Handed over as text",
   "forkSession.text":

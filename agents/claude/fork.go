@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -27,7 +28,7 @@ func (a *Agent) fork(p acpx.ForkRequest) (acpx.ForkResponse, error) {
 		return acpx.ForkResponse{}, err // nothing written yet (new, or rewound and not spoken since): the client copies the chat instead
 	}
 	id := uuid.NewString()
-	if err := copyTranscript(path, src, id, p.Before); err != nil {
+	if err := copyTranscript(path, src, id, p.Before, p.Exact); err != nil {
 		return acpx.ForkResponse{}, err
 	}
 	return acpx.ForkResponse{SessionId: acp.SessionId(id)}, nil
@@ -44,7 +45,9 @@ var forkDropTypes = map[string]bool{"custom-title": true, "ai-title": true, "age
 // writes it before anything of the turn, so the lines above are settled. Not there yet: the message isn't written,
 // and everything read so far is settled. The last line may still be half written then, so one without its newline
 // is left out.
-func copyTranscript(path, src, id, before string) error {
+// exact (acpx.ForkRequest.Exact, a fork from a reply the person picked): before must be found; a transcript without
+// it is an error, as copying it whole would bring along what they meant to leave out.
+func copyTranscript(path, src, id, before string, exact bool) error {
 	in, err := os.Open(path)
 	if err != nil {
 		return err
@@ -61,6 +64,7 @@ func copyTranscript(path, src, id, before string) error {
 	w := bufio.NewWriter(out)
 	from, to := []byte(`"sessionId":"`+src+`"`), []byte(`"sessionId":"`+id+`"`)
 	r := bufio.NewReader(in)
+	found := false
 	for {
 		line, err := r.ReadBytes('\n')
 		if before != "" && err == io.EOF {
@@ -70,6 +74,7 @@ func copyTranscript(path, src, id, before string) error {
 			var e entry
 			ok := json.Unmarshal(line, &e) == nil
 			if ok && before != "" && (e.UUID == before || e.Type == "attachment" && e.Attachment != nil && e.Attachment.Type == "queued_command" && e.Attachment.SourceUUID == before) {
+				found = true
 				break
 			}
 			if !ok || !forkDropTypes[e.Type] {
@@ -83,6 +88,10 @@ func copyTranscript(path, src, id, before string) error {
 			out.Close()
 			return err
 		}
+	}
+	if exact && !found {
+		out.Close()
+		return fmt.Errorf("message %s isn't in the transcript", before)
 	}
 	if err := w.Flush(); err != nil {
 		out.Close()

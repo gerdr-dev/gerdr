@@ -111,7 +111,9 @@ gerdr session new --agent codex --title reviewer \
   copied, so it has the whole context exactly as it was (`--text` hands it over as text instead); another engine
   always gets the history as text with the first message, like switching agents, and so does a session that can't
   be copied. A running source can be forked too (your own session included): the fork gets the conversation up to the turn in progress, which stays with the original. Use it when the user wants to try another
-  direction, or another agent's take, without losing the conversation they have;
+  direction, or another agent's take, without losing the conversation they have. `--before <messageId>` forks from a
+  reply in the middle (a reply's "Fork from here"): the fork ends right before that user message, the one after the
+  reply (`gerdr session read` lists messageId), leaving out what was said after;
 - Import the Claude Desktop App's Code-tab conversations (Settings → Import does the same): `gerdr session import
   claude-desktop` lists them (JSON: `id`, `title`, `cwd`, `existing` = imported already, `skip` = why it can't be);
   `gerdr session import claude-desktop <id…>` or `--all` (`--archived` to include archived ones) takes them over with

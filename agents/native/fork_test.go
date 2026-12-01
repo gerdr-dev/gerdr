@@ -17,7 +17,7 @@ func TestStoreFork(t *testing.T) {
 	if err := st.rewrite("old", src); err != nil {
 		t.Fatal(err)
 	}
-	id, err := st.fork("old", "")
+	id, err := st.fork("old", "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +31,21 @@ func TestStoreFork(t *testing.T) {
 	if old, _ := st.load("old"); lastMeta(old).Title != "原来的名字" {
 		t.Fatal("the original changed")
 	}
-	if _, err := st.fork("missing", ""); err == nil {
+	if _, err := st.fork("missing", "", false); err == nil {
 		t.Fatal("forked a session that was never written")
+	}
+	// From a reply the person picked: the copy ends before the next user message; one not there is an error
+	if err := st.rewrite("two", append(src, entry{T: "msg", ID: "u2", Msg: &llm.Message{Role: "user"}}, entry{T: "msg", ID: "a2", Msg: &llm.Message{Role: "assistant"}})); err != nil {
+		t.Fatal(err)
+	}
+	id, err = st.fork("two", "u2", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if es, _ := st.load(id); len(es) != 3 || es[2].ID != "a1" {
+		t.Fatalf("exact cut at u2: %+v", es)
+	}
+	if _, err := st.fork("two", "nope", true); err == nil {
+		t.Fatal("exact: a message not in the record was copied whole")
 	}
 }

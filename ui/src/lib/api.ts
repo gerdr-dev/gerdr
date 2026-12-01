@@ -421,6 +421,8 @@ export const api = {
     fork?: boolean;
     /** a fork with the same engine hands the history over as text instead of copying the session */
     forkText?: boolean;
+    /** a fork from a reply: it ends right before this user message, the one after that reply (hub CreateOptions.ForkBefore) */
+    forkBefore?: string;
     host?: string;
     /** the project (layout space) it's started in: its skills / MCP apply from the first turn (projectOf in lib/layout.ts) */
     project?: string;

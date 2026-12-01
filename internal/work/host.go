@@ -125,8 +125,11 @@ type StartOptions struct {
 	// Fork / ForkText: with ContinueFrom, a fork the person asked for (hub CreateOptions.Fork / ForkText): the same
 	// engine copies the agent's own session, and the original may still be running (the fork takes what is settled).
 	// A plain ContinueFrom is a switch, which waits for the original's turn to end.
-	Fork     bool `json:"fork,omitempty"`
-	ForkText bool `json:"forkText,omitempty"`
+	// ForkBefore: the fork ends right before this user message (forked from the reply above it; hub
+	// CreateOptions.ForkBefore).
+	Fork       bool   `json:"fork,omitempty"`
+	ForkText   bool   `json:"forkText,omitempty"`
+	ForkBefore string `json:"forkBefore,omitempty"`
 	// Muted: do not disturb from the start (hub Record.Muted): its turns ending, its questions and panel items about
 	// it notify nobody; it still turns unread. For a conversation the person reads when they choose to (an always-on
 	// secretary), not one whose stops they must hear about.

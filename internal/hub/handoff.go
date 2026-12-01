@@ -24,6 +24,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gerdr-dev/gerdr/chatlog"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 
 	"github.com/coder/acp-go-sdk"
@@ -99,8 +100,13 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 	// A fork while a turn runs takes what is settled: everything before the running turn (forkCut). A switch of
 	// agents still waits for the turn: it continues the very conversation, the running turn included.
 	end := len(src.events)
+	before, exact := "", false // where the agent's own copy ends (forkSame)
 	if running && o.Fork {
-		end = forkCut(src.events, turnMsg)
+		end, before = forkCut(src.events, turnMsg), turnMsg
+	}
+	var pickErr error
+	if o.Fork && o.ForkBefore != "" {
+		end, before, exact, pickErr = forkAt(src.events, o.ForkBefore, end, before)
 	}
 	evs := make([]*Event, 0, end)
 	for _, e := range src.events[:end] {
@@ -108,6 +114,9 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 		evs = append(evs, &c)
 	}
 	src.mu.Unlock()
+	if pickErr != nil {
+		return nil, pickErr
+	}
 	if running && !o.Fork {
 		return nil, errors.New(i18n.S("这个会话还在跑：先停下这一轮，再换 agent 接着聊", "This session is still running: stop the current turn before switching agents"))
 	}
@@ -139,22 +148,18 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 	// A fork is named "Fork: <the original's title>" until it has gone its own way for a while: auto-naming then names
 	// it from what was said since the fork (title.go). A fixed name stays fixed.
 	given := o.Title
-	o.ContinueFrom, o.Import, o.Title, o.Fork, o.ForkText = "", "", "", false, false
+	o.ContinueFrom, o.Import, o.Title, o.Fork, o.ForkText, o.ForkBefore = "", "", "", false, false, ""
 	if given != "" {
 		srcRec.Title, srcRec.CustomTitle, srcRec.TitleFixed, srcRec.TitleKey, srcRec.PluginTitleFor = given, true, true, "", ""
 	} else if fork {
 		srcRec.Title, srcRec.CustomTitle, srcRec.TitleKey, srcRec.PluginTitleFor = forkTitle(srcRec.Title), srcRec.TitleFixed, "", ""
 	}
-	if fork && !forkText && (!running || turnMsg != "") {
+	if fork && !forkText && (!running || before != "") {
 		// The same engine copies its own session; another engine (or a session that can't be copied) gets the
 		// history as text, below
 		// While a turn runs, the agent's copy is cut before the message that started it. A turn nobody sent (a
 		// background task's report) has no such message, so it goes as text, cut where the chat log is.
-		before := ""
-		if running {
-			before = turnMsg
-		}
-		s, err := h.forkSame(ctx, o, srcRec, evs, before)
+		s, err := h.forkSame(ctx, o, srcRec, evs, before, exact)
 		if err == nil {
 			return s, nil
 		}
@@ -178,6 +183,23 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 		h.adoptHistory(s, srcRec, evs)
 	}
 	return s, nil
+}
+
+// forkAt: where a fork from a reply the person picked ends (CreateOptions.ForkBefore): right before msgID, the user
+// message after that reply. end / before are the cut so far (a running turn's, forkCut): a pick at or past it changes
+// nothing, as the running turn can't come along anyway. exact tells the agent its copy must end at that message
+// (acpx.ForkRequest.Exact). An interjection can't be a cut: it sits inside a turn, so the fork would carry half of it.
+func forkAt(evs []*Event, msgID string, end int, before string) (int, string, bool, error) {
+	idx, _, steer := chatlog.UserIndex(evs, msgID)
+	switch {
+	case idx < 0:
+		return 0, "", false, chatlog.ErrNoMessage
+	case steer:
+		return 0, "", false, errors.New(i18n.S("这条消息是在一轮中间插的话，不能从它前面分叉：从那一轮之前的回复分叉", "That message was sent mid-turn, so the fork can't end right before it: fork from the reply before that turn"))
+	case idx >= end:
+		return end, before, false, nil
+	}
+	return idx, msgID, true, nil
 }
 
 // forkCut: where the settled part of a log ends while a turn runs: at the user message that started it (turnMsg), or,

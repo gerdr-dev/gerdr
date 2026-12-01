@@ -8,6 +8,19 @@ import { actionsFor, lazyMsg, runKey, toggleRun, useAnyRun, useRunPhase, useShow
 import { lucideIcon } from "@/lib/rail";
 import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { ForkHere } from "./ForkHere";
+
+/**
+ * Gerdr's own buttons on a message (a reply's "Fork from here"), then the add-ons' ones.
+ */
+export function MessageButtons({ info }: { info: MessageInfo }) {
+  return (
+    <>
+      <ForkHere info={info} />
+      <MessageActions info={info} />
+    </>
+  );
+}
 
 /**
  * Add-ons' buttons on a message (g.messageAction), through ChatHost.messageActions: beside a user's bubble, at the end

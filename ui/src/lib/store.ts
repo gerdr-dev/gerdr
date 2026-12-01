@@ -44,7 +44,8 @@ type Dialog =
   /** carry a conversation on on another computer (MoveSessionDialog) */
   | { kind: "moveSession"; sessionId: string; paneId: string }
   /** fork a conversation into a new one, with the same agent or another (ForkSessionDialog) */
-  | { kind: "forkSession"; sessionId: string }
+  /** before: forked from a reply, the fork ends right before this user message (hub CreateOptions.ForkBefore) */
+  | { kind: "forkSession"; sessionId: string; before?: string }
   | { kind: "file"; stat: FileStat }
   | { kind: "pickFile"; path: string; candidates: string[]; beside?: boolean; host?: string }
   | null;
@@ -447,7 +448,15 @@ export function hostDirs(s: Pick<State, "mode" | "layout" | "workPanels" | "code
  * answers with the id of the conversation it started, which goes in the pane. Not in the store: a function, and
  * nothing draws from it.
  */
-export type CodeStartFn = (o: { agent: string; cwd: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean }) => Promise<string>;
+export type CodeStartFn = (o: {
+  agent: string;
+  cwd: string;
+  mode?: string;
+  continueFrom?: string;
+  fork?: boolean;
+  forkText?: boolean;
+  forkBefore?: string;
+}) => Promise<string>;
 const codeStarts = new Map<string, CodeStartFn>();
 export function setCodeStart(key: string, fn: CodeStartFn | null) {
   if (fn) codeStarts.set(key, fn);

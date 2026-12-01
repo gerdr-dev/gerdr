@@ -218,7 +218,7 @@ func TestForkSameEngine(t *testing.T) {
 	evs := src.Events()
 	rec := src.rec
 	rec.Title = forkTitle(rec.Title)
-	s, err := h.forkSame(context.Background(), CreateOptions{Agent: "fake", Project: "p1", Tags: map[string]string{"k": "v"}}, rec, evs, "")
+	s, err := h.forkSame(context.Background(), CreateOptions{Agent: "fake", Project: "p1", Tags: map[string]string{"k": "v"}}, rec, evs, "", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +242,7 @@ func TestForkSameEngine(t *testing.T) {
 	if h.FindByAgent("fake", "a1-fork") != s || src.rec.AgentSessionID != "a1" {
 		t.Fatal("registration / source changed")
 	}
-	if _, err := h.forkSame(context.Background(), CreateOptions{Agent: "codex"}, rec, evs, ""); !errors.Is(err, errOtherEngine) {
+	if _, err := h.forkSame(context.Background(), CreateOptions{Agent: "codex"}, rec, evs, "", false); !errors.Is(err, errOtherEngine) {
 		t.Fatalf("another engine: %v", err)
 	}
 }
@@ -308,6 +308,70 @@ func TestForkWhileRunning(t *testing.T) {
 	}
 	if _, err := h.continueFrom(context.Background(), CreateOptions{Agent: "codex", ContinueFrom: src.ID()}); err == nil {
 		t.Fatal("switched agents mid-turn")
+	}
+}
+
+// Forking from a reply the person picked: the fork ends before the next user message, the agent is told to cut its
+// copy exactly there, and what came after (another direction talked over) stays behind.
+func TestForkFromReply(t *testing.T) {
+	src, f := startFake(t, false)
+	h := src.h
+	src.emit(msg("u1", "方案 A 怎么做"))
+	src.emit(agentText("方案 A：先改路由。"))
+	src.emit(&Event{Kind: EvTurnEnd, MessageID: "u1"})
+	src.emit(msg("u2", "方案 B 呢"))
+	src.emit(agentText("方案 B：换框架。"))
+	src.emit(&Event{Kind: EvTurnEnd, MessageID: "u2"})
+
+	s, err := h.continueFrom(context.Background(), CreateOptions{Agent: "fake", ContinueFrom: src.ID(), Fork: true, ForkBefore: "u2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.mu.Lock()
+	before, exact := f.forkBefore, f.forkExact
+	f.mu.Unlock()
+	if before != "u2" || !exact || s.rec.AgentSessionID != "a1-fork" {
+		t.Fatalf("agent copy: before=%q exact=%v sid=%q", before, exact, s.rec.AgentSessionID)
+	}
+	got := s.Events()
+	if len(got) != 4 || got[len(got)-1].Level != forkLevel {
+		t.Fatalf("log: %d events", len(got))
+	}
+	for _, e := range got {
+		if e.MessageID == "u2" {
+			t.Fatal("what came after the reply came along")
+		}
+	}
+	if n := len(src.Events()); n != 6 {
+		t.Fatalf("the original changed: %d events", n)
+	}
+	if _, err := h.continueFrom(context.Background(), CreateOptions{Agent: "fake", ContinueFrom: src.ID(), Fork: true, ForkBefore: "nope"}); err == nil {
+		t.Fatal("forked at a message that isn't there")
+	}
+}
+
+// forkAt: a pick before a running turn's cut moves it there (exact); one at or past it leaves the running cut; an
+// interjection or a missing message is refused.
+func TestForkAt(t *testing.T) {
+	evs := []*Event{
+		{Kind: EvUser, MessageID: "m1"},
+		{Kind: EvTurnEnd},
+		{Kind: EvUser, MessageID: "m2"},
+		{Kind: EvUser, MessageID: "m3", Steer: true},
+		{Kind: EvTurnEnd},
+		{Kind: EvUser, MessageID: "m4"},
+	}
+	if end, before, exact, err := forkAt(evs, "m2", len(evs), ""); err != nil || end != 2 || before != "m2" || !exact {
+		t.Fatalf("settled: %d %q %v %v", end, before, exact, err)
+	}
+	if end, before, exact, err := forkAt(evs, "m4", 5, "m4"); err != nil || end != 5 || before != "m4" || exact {
+		t.Fatalf("at the running turn: %d %q %v %v", end, before, exact, err)
+	}
+	if _, _, _, err := forkAt(evs, "m3", len(evs), ""); err == nil {
+		t.Fatal("cut at an interjection")
+	}
+	if _, _, _, err := forkAt(evs, "nope", len(evs), ""); err == nil {
+		t.Fatal("cut at a missing message")
 	}
 }
 

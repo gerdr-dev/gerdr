@@ -325,6 +325,7 @@ type hubEvent struct {
 	Seq        int64             `json:"seq"`
 	Kind       string            `json:"kind"`
 	MessageID  string            `json:"messageId"`
+	Steer      bool              `json:"steer"`
 	Content    []json.RawMessage `json:"content"`
 	From       string            `json:"from"`
 	Update     json.RawMessage   `json:"update"`
@@ -341,7 +342,10 @@ type entry struct {
 	Role string `json:"role"` // user / agent / tool / notice / waiting（还在等人）/ answered（等过、已经处理了）
 	Text string `json:"text"`
 	From string `json:"from,omitempty"`
-	seq  int64
+	// MessageID: a user message that started a turn, for `gerdr session fork --before` (the fork ends right before it,
+	// at the reply above). Interjections have none: a fork can't end inside a turn.
+	MessageID string `json:"messageId,omitempty"`
+	seq       int64
 }
 
 // transcript 把会话日志读成一串人话：用户说的、agent 说的、调了什么工具、出了什么错。
@@ -375,7 +379,11 @@ func transcript(evs []hubEvent) []entry {
 					parts = append(parts, i18n.S("[图片]", "[image]"))
 				}
 			}
-			push(entry{Role: "user", Text: strings.Join(parts, "\n"), From: e.From, seq: e.Seq})
+			id := e.MessageID
+			if e.Steer {
+				id = ""
+			}
+			push(entry{Role: "user", Text: strings.Join(parts, "\n"), From: e.From, MessageID: id, seq: e.Seq})
 		case "update":
 			var u struct {
 				Kind    string `json:"sessionUpdate"`
@@ -709,12 +717,12 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 
 	// fork: the menu's "Fork…" (hub CreateOptions.Fork). A copy of the conversation in a new session, with the same
 	// agent or another; the original is left as it is.
-	var fAgent, fPrompt string
+	var fAgent, fPrompt, fBefore string
 	var fWait, fFocus, fText bool
 	var fTimeout time.Duration
 	forkCmd := &cobra.Command{
 		Use:   i18n.S("fork <会话>", "fork <session>"),
-		Short: i18n.S("分叉一个会话：开一个新会话，带着它到现在为止的对话（同一个 agent 或 --agent 换一个），名字是「Fork: 原来的名字」；原来的不动。正在跑的会话也能 fork：带走跑着的这一轮之前的对话。输出新会话", "Fork a session: a new session carrying its conversation so far (the same agent, or another with --agent), named \"Fork: <original title>\"; the original is left as it is. A running session forks at the start of its turn in progress. Prints the new session"),
+		Short: i18n.S("分叉一个会话：开一个新会话，带着它到现在为止的对话（同一个 agent 或 --agent 换一个），名字是「Fork: 原来的名字」；原来的不动。正在跑的会话也能 fork：带走跑着的这一轮之前的对话。--before 从中间某条回复分叉：只带到那条回复为止。输出新会话", "Fork a session: a new session carrying its conversation so far (the same agent, or another with --agent), named \"Fork: <original title>\"; the original is left as it is. A running session forks at the start of its turn in progress. --before forks from a reply in the middle: only the conversation up to that reply comes along. Prints the new session"),
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c := client()
@@ -727,7 +735,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 			if agent == "" {
 				agent = src.Agent
 			}
-			body := map[string]any{"agent": agent, "cwd": src.Cwd, "continueFrom": src.ID, "fork": true, "forkText": fText, "open": map[string]any{"near": self, "focus": fFocus}}
+			body := map[string]any{"agent": agent, "cwd": src.Cwd, "continueFrom": src.ID, "fork": true, "forkText": fText, "forkBefore": fBefore, "open": map[string]any{"near": self, "focus": fFocus}}
 			if src.Host != nil {
 				body["host"] = src.Host.ID // forked on the computer the conversation is on, not moved here
 			}
@@ -758,6 +766,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	}
 	forkCmd.Flags().StringVar(&fAgent, "agent", "", i18n.S("用哪个 agent 接着聊（id 同 new --agent）；不给 = 和原来的一样", "the agent that carries it on (ids as for new --agent); omitted = the same as the original"))
 	forkCmd.Flags().BoolVar(&fText, "text", false, i18n.S("同一种引擎也用文字转交：不复制会话，把之前的对话整理成文字随第一句话交过去（从一段摘要重新开始的上下文）。不加 = 复制会话、上下文原样。换另一种引擎本来就是文字转交", "with the same engine, hand over as text too: instead of copying the session, the conversation so far goes along as text with the first message (a fresh context that starts from a summary). Without it = the session is copied, the context exactly as it was. Another engine always gets text"))
+	forkCmd.Flags().StringVar(&fBefore, "before", "", i18n.S("从中间某条回复分叉：给它后面那条用户消息的 id（gerdr session read 里的 messageId），新会话只带到这条消息之前；之后说的都不带", "fork from a reply in the middle: the id of the user message after it (its messageId in gerdr session read); the fork ends right before that message, leaving out what was said after"))
 	forkCmd.Flags().StringVar(&fPrompt, "prompt", "", i18n.S("分叉之后马上发的第一句话（之前的对话随它一起带过去）", "first message to send once forked (the earlier conversation goes along with it)"))
 	forkCmd.Flags().BoolVar(&fWait, "wait", false, i18n.S("和 --prompt 一起用：等它做完，输出它的回复", "with --prompt: wait for it to finish and print its reply"))
 	forkCmd.Flags().DurationVar(&fTimeout, "timeout", 30*time.Minute, i18n.S("--wait 最多等多久", "how long --wait waits at most"))

@@ -17,6 +17,7 @@ import { AgentIcon } from "./AgentIcon";
  * (hub CreateOptions.Fork). The same engine copies its own session (hub/fork.go), unless "hand over as text" is
  * ticked; another engine always gets the history as text (hub/handoff.go). It opens beside the original, which stays
  * as it was. One click on an agent forks. Forked from a panel, it opens in Code (openSessionNear) and the view goes there.
+ * Opened from a reply's "Fork from here" (dialog.before), the fork ends at that reply: what was said after stays behind.
  */
 export function ForkSessionDialog() {
   const d = useStore((s) => s.dialog);
@@ -38,7 +39,7 @@ export function ForkSessionDialog() {
       // A panel hosting Code makes the fork its own (core useCodeStart: carried on from this one), as any start there
       const viaPanel = session.host ? undefined : hostStart();
       if (viaPanel) {
-        const id = await viaPanel({ agent, cwd: session.cwd, continueFrom: session.id, fork: true, forkText: text && same(agent) });
+        const id = await viaPanel({ agent, cwd: session.cwd, continueFrom: session.id, fork: true, forkText: text && same(agent), forkBefore: fk?.before });
         closeDialog();
         openSessionNear(id, session.id, true);
         return;
@@ -49,6 +50,7 @@ export function ForkSessionDialog() {
         continueFrom: session.id,
         fork: true,
         forkText: text && same(agent),
+        forkBefore: fk?.before,
         host: session.host?.id,
       });
       useStore.setState((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
@@ -67,7 +69,7 @@ export function ForkSessionDialog() {
     <Dialog open={!!fk} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent className="max-w-md gap-3">
         <DialogTitle className="text-[14px]">{t("forkSession.title")}</DialogTitle>
-        <DialogDescription className="text-[12px]">{t("forkSession.desc")}</DialogDescription>
+        <DialogDescription className="text-[12px]">{t(fk?.before ? "forkSession.descHere" : "forkSession.desc")}</DialogDescription>
         <div className="grid grid-cols-2 gap-2">
           {list.map((a) => (
             <button

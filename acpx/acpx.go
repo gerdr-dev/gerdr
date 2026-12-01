@@ -158,6 +158,10 @@ type ForkRequest struct {
 	// started the running turn), leaving that turn out; empty = the whole history. An agent that can't cut its copy
 	// there must answer an error (the client then hands the settled history over as text), never copy it whole.
 	Before string `json:"before,omitempty"`
+	// Exact: Before is a message the person picked in the settled history (fork from a reply), not the start of a
+	// running turn. The copy must end right before it; a transcript without it is an error, not "nothing written yet,
+	// copy what's there": that would carry the very part they meant to leave out.
+	Exact bool `json:"exact,omitempty"`
 }
 
 type ForkResponse struct {

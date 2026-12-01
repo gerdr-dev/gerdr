@@ -3,6 +3,7 @@ package native
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -247,17 +248,22 @@ func userText(m llm.Message) string {
 // original, and Gerdr names the fork. A session with nothing written yet is an error (the client copies the chat).
 // before (acpx.ForkRequest.Before, a fork while a turn runs): the copy ends just before that user message; not
 // written yet, everything there is settled (a half-written last line doesn't parse and is skipped by load).
-func (st store) fork(src, before string) (string, error) {
+// exact (acpx.ForkRequest.Exact, a fork from a reply the person picked): before must be there, or it's an error.
+func (st store) fork(src, before string, exact bool) (string, error) {
 	es, err := st.load(src)
 	if err != nil {
 		return "", err
 	}
 	if before != "" {
+		found := false
 		for i, e := range es {
 			if e.T == "msg" && e.ID == before && e.Msg != nil && e.Msg.Role == "user" {
-				es = es[:i]
+				es, found = es[:i], true
 				break
 			}
+		}
+		if exact && !found {
+			return "", fmt.Errorf("message %s isn't in the session's record", before)
 		}
 	}
 	for i, e := range es {

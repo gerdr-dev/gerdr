@@ -23,7 +23,9 @@ gerdr acp claude  # 把内置适配器当 stdio ACP agent 跑（给 Zed 等 ACP 
 同一种引擎（Claude Code 到 Claude Code、Claude 的角色到 Claude Code……）会直接复制 agent 自己的会话，上下文和原来一模一样（提示词缓存也照样命中），除非在 Fork 窗口里勾上「文字转交」；
 换成另一种引擎时，总是把之前的对话整理成文字，在你发第一句话时一起交给它。
 正在跑的对话也能 Fork：新对话带走正在跑的这一轮之前的内容，这一轮在原来的对话里接着跑。
-agent 也能做：`gerdr session fork`。
+一段对话里讨论了好几个方向、想单独接着做其中一个：在有结果的那条回复下面点「从这里分叉」（回复末尾那行时间后面的分叉图标），打开的是同一个 Fork 窗口，
+新对话只带到这条回复为止，之后说的都不带（Codex 没法把自己的会话截在中间，这时把到这条回复为止的对话整理成文字交过去）。
+agent 也能做：`gerdr session fork`（`--before <messageId>`，那条回复后面那条用户消息的 id，`gerdr session read` 里能看到）。
 
 Claude Desktop 里 Code 标签页的对话可以拿到这里接着聊：设置 → 导入 →「从 Claude Desktop 导入」，勾上要的，历史全都带过来。
 在项目文件夹里跑的对话放进那个文件夹的工作空间，在 Desktop 自己的临时文件夹里跑的一起放进「Claude Desktop」工作空间。
