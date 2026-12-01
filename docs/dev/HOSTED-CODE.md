@@ -46,6 +46,10 @@ doesn't move the original. Nothing moves panes between the sides.
   (the first design) move to the panel's layout or go if it already shows them.
 - `useCodeRows()` gives the panel its own panes (on screen or not); `useCodeRows("code")` Code mode's (what 从 Code
   导入 offers).
+- Every row of the panel's list is core `CodeRow`: by pane, by conversation (`session`, a closed tab's too: the same
+  Row with no pane behind it, `LooseRow` in UnifiedSidebar.tsx) or with no conversation (`label` / `icon` / `onPick` /
+  `menu` / `drag`). A panel used to draw a look-alike for rows without a pane, which lost the status and unread dots
+  (a folded group lit green with no row inside showing why); keep new row kinds in that one Row.
 
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.

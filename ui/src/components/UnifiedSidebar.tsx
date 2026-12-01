@@ -99,7 +99,7 @@ import {
 import { codeHost, focusedSession, get, hostOrder, markRead, set, useStore } from "@/lib/store";
 import { panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
-import { codeMenuItems } from "@/lib/codeMenu";
+import { type CodeMenuItem, codeMenuItems } from "@/lib/codeMenu";
 import { whenCaughtUp } from "@/lib/catchup";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 import { BorderFlow, useSlowCatchUp } from "./BorderFlow";
@@ -291,22 +291,11 @@ export function PaneRow({ pane: id, where, below, untitled }: { pane: string; wh
   const sid = loc?.pane.sessionId;
   const s = useStore((st) => (sid ? st.sessions[sid] : undefined));
   const unread = useStore((st) => !!(sid && st.unread[sid]));
-  const inActive = useActiveIds()
-    .split(",")
-    .includes(sid ?? "\0");
+  const inActive = useInActive(sid);
   // The phone's grid covers the panes: no row is "the one in front" then (as in CodeList)
   const phone = usePhone();
   const gridOn = useStore((st) => st.overview.on) && phone;
-  // A phone's drawer has roomier rows (Roomy), said by the frame through context. A panel's part of the list is
-  // another React root portaled in, which that context doesn't reach: its rows came out in the desktop's size, 28px
-  // tall under a finger and without the "3m" column. So a row not told says it itself on a phone.
-  const told = useContext(Roomy);
-  const now = useNow(!told && phone);
-  const own = !told && phone ? { now } : null;
-  // ⌘1–9 by the hosting panel's order (useCodeOrder), numbered while ⌘ is held
-  const numbers = useModShown();
-  useModFrozen();
-  const nth = numbers && sid ? frozenOrder(hostOrder() ?? []).indexOf(sid) : -1;
+  const { own, num } = useLoneRow(sid);
   if (!loc) return null;
   const cur = activeWs(layout);
   const here = !gridOn && loc.ws.id === cur.id && loc.tab.id === cur.activeTab;
@@ -325,7 +314,74 @@ export function PaneRow({ pane: id, where, below, untitled }: { pane: string; wh
       where={where}
       below={below}
       untitled={untitled}
-      num={nth >= 0 && nth < 9 ? nth + 1 : undefined}
+      num={num}
+    />
+  );
+  return own ? <Roomy.Provider value={own}>{row}</Roomy.Provider> : row;
+}
+
+function useInActive(sid: string | undefined) {
+  return useActiveIds()
+    .split(",")
+    .includes(sid ?? "\0");
+}
+
+/** What a row drawn on its own (outside CodeList) works out for itself: its size on a phone and its ⌘1–9 number. */
+function useLoneRow(sid: string | undefined) {
+  // A phone's drawer has roomier rows (Roomy), said by the frame through context. A panel's part of the list is
+  // another React root portaled in, which that context doesn't reach: its rows came out in the desktop's size, 28px
+  // tall under a finger and without the "3m" column. So a row not told says it itself on a phone.
+  const phone = usePhone();
+  const told = useContext(Roomy);
+  const now = useNow(!told && phone);
+  // ⌘1–9 by the hosting panel's order (useCodeOrder), numbered while ⌘ is held
+  const numbers = useModShown();
+  useModFrozen();
+  const nth = numbers && sid ? frozenOrder(hostOrder() ?? []).indexOf(sid) : -1;
+  return { own: !told && phone ? { now } : null, num: nth >= 0 && nth < 9 ? nth + 1 : undefined };
+}
+
+/**
+ * Code's row with no pane behind it (core CodeRow without one): a hosting panel's conversation whose tab is closed, or
+ * a row of the panel's that has no conversation yet (a task not handed out: `label`, `icon`, `menu`, `drag`). The same
+ * Row as a pane's — status dot, unread, ⌘ number, menu, size on a phone — so a panel never draws a look-alike of its
+ * own that drifts from it (the Superagent panel's did: no unread dot, no status dot, 2026-12-01). What only a pane has
+ * (closing it, dragging it onto another pane, pinning) isn't offered.
+ */
+export function LooseRow({
+  session,
+  current,
+  onPick,
+  ...rest
+}: {
+  session?: string;
+  current?: boolean;
+  onPick?: () => void;
+  where?: React.ReactNode;
+  below?: React.ReactNode;
+  untitled?: string;
+  label?: string;
+  icon?: React.ReactNode;
+  onBeside?: () => void;
+  menu?: () => CodeMenuItem[];
+  drag?: { type: string; data: string };
+}) {
+  const s = useStore((st) => (session ? st.sessions[session] : undefined));
+  const unread = useStore((st) => !!(session && st.unread[session]));
+  const inActive = useInActive(session);
+  const { own, num } = useLoneRow(session);
+  const row = (
+    <Row
+      s={s}
+      inSplit={false}
+      unread={unread}
+      inActive={inActive}
+      current={!!current}
+      visible={false}
+      inActiveTab={false}
+      onPick={onPick}
+      num={num}
+      {...rest}
     />
   );
   return own ? <Roomy.Provider value={own}>{row}</Roomy.Provider> : row;
@@ -939,9 +995,15 @@ const Row = memo(function Row({
   groupId,
   pinned,
   untitled,
+  label: ownLabel,
+  icon,
+  onBeside,
+  menu,
+  drag,
 }: {
-  tab: Tab;
-  pane: PaneLeaf;
+  /** Unset for a row with no pane (LooseRow): a conversation whose tab is closed, or a panel's row with none at all. */
+  tab?: Tab;
+  pane?: PaneLeaf;
   s?: SessionSummary;
   inSplit: boolean;
   unread: boolean;
@@ -968,38 +1030,60 @@ const Row = memo(function Row({
   pinned?: boolean;
   /** The title while its conversation has none (PaneRow). */
   untitled?: string;
+  /** LooseRow: the title when there is no conversation to take it from. */
+  label?: string;
+  /** LooseRow: drawn instead of the agent's icon when there is no conversation. */
+  icon?: React.ReactNode;
+  /** LooseRow: 在右侧分屏打开 for a conversation that has no pane to move. */
+  onBeside?: () => void;
+  /** LooseRow: the menu's own items when there is no conversation for the hosting panel's useCodeRowMenu to go by. */
+  menu?: () => CodeMenuItem[];
+  /** LooseRow: an HTML drag of the caller's (a panel's groups take it); a pane's row is dragged as a pane instead. */
+  drag?: { type: string; data: string };
 }) {
   // "Active" is a section of Code's own list. Where a panel draws the whole list (CodeView list="replace") there is
   // no such section to join or leave, and the panel's own groups may well be called the same: a task's menu read
   // 移出进行中 (ours) right above 移到进行中 (the panel's status)
   const noActive = useStore((st) => codeHost(st)?.list === "replace");
-  const label = paneLabel(pane, s);
+  const label = pane ? paneLabel(pane, s) : { title: s ? s.title || basename(s.cwd) : (ownLabel ?? ""), sub: s ? basename(s.cwd) : "" };
   const title = s && !s.title && untitled ? untitled : label.title;
   const sub = label.sub === groupDir ? "" : label.sub;
   // A row is named by what is in its pane, the conversation's title. Tabs had names of their own too, shown before
   // the title and renamed from this row (double click, 重命名 Tab right above 重命名会话): two names for one row, and
   // nobody could say what the tab's was for (the person, 2026-11-25). The row no longer shows or edits it.
-  const close = () => (inSplit ? closePaneById(pane.id) : closeTab(tab.id));
+  const close = () => pane && tab && (inSplit ? closePaneById(pane.id) : closeTab(tab.id));
   const onActive = (on: boolean) => s && (on ? addActive([s.id]) : removeActive(s.id));
   const dismiss = top && s ? () => onActive(false) : close;
   // Where a panel draws the whole list its rows are tasks, not tabs: there's nothing to close on one (the person,
   // 2026-11-25: the × on a task's row, as ⌘W, closed a "window" the list never shows). A part of a split still closes
-  const noClose = noActive && !!s && !inSplit;
+  const noClose = !pane || (noActive && !!s && !inSplit);
   // Already in the tab on screen (alone or in its split): nothing to put beside it
-  const canBeside = !inActiveTab;
+  const canBeside = pane ? !inActiveTab : !!onBeside;
   const openBeside = () => {
+    if (!pane || !tab) return onBeside?.();
     // Into the tab on screen, on its right: a lone tab moves over whole, a pane of a split moves on its own
     const activeTabId = activeWs(get().layout).activeTab;
     toggleOverview(false);
     if (inSplit) movePane(pane.id, { tabId: activeTabId, side: "right" });
     else mergeTab(tab.id, activeTabId, undefined, "right");
   };
-  const Icon = pane.term ? SquareTerminal : pane.file?.folder ? FolderOpen : pane.file ? FileText : pane.sub ? Columns2 : pane.browser ? Globe : SquareDashed;
+  const Icon = pane?.term
+    ? SquareTerminal
+    : pane?.file?.folder
+      ? FolderOpen
+      : pane?.file
+        ? FileText
+        : pane?.sub
+          ? Columns2
+          : pane?.browser
+            ? Globe
+            : SquareDashed;
   // Picked and still loading after a moment (the drawer stays open till then, App.tsx): say so on the row itself
   const loading = useSlowCatchUp(current ? s?.id : undefined);
   const roomy = useContext(Roomy);
   const place = where ?? sub;
   const oneLine = !!roomy && !place && !s?.host;
+  const term = !!pane?.term;
   const time = roomy && (
     <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={s ? new Date(s.updatedAt).toLocaleString() : ""}>
       {/* Nothing said in it yet: no time. It hasn't moved, and one a panel made ahead of use read its age (3h) */}
@@ -1008,7 +1092,7 @@ const Row = memo(function Row({
   );
   const pick = () => {
     if (onPick) return onPick();
-    goPane(pane.id, s?.id);
+    if (pane) goPane(pane.id, s?.id);
     // The drawer closes when the pane in front changes (App.tsx); tapping the one you're already on changes nothing
     if (current) set({ drawer: false });
   };
@@ -1029,8 +1113,10 @@ const Row = memo(function Row({
           // Drag onto a pane (split beside it) or onto another group (move the tab there): TabDrag.tsx
           onPointerDown={(e) => {
             down.current = roomy && e.pointerType !== "mouse" ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
-            startPaneDrag(e, pane.id, { label: title, agent: s?.agent, term: !!pane.term });
+            if (pane) startPaneDrag(e, pane.id, { label: title, agent: s?.agent, term });
           }}
+          draggable={!pane && !!drag}
+          onDragStart={!pane && drag ? (e) => (e.dataTransfer.setData(drag.type, drag.data), (e.dataTransfer.effectAllowed = "move")) : undefined}
           onPointerCancel={() => (down.current = null)}
           onPointerUp={(e) => {
             const d = down.current;
@@ -1060,6 +1146,8 @@ const Row = memo(function Row({
             <IconSlot n={num} pinned={pinned}>
               {s ? (
                 <AgentIcon agent={s.agent} className={cn("shrink-0", roomy ? "size-4" : "size-3.5")} />
+              ) : icon ? (
+                <span className={cn("flex shrink-0 items-center justify-center", roomy ? "size-4" : "size-3.5")}>{icon}</span>
               ) : (
                 <Icon className={cn("shrink-0 text-muted-foreground", roomy ? "size-4" : "size-3.5")} />
               )}
@@ -1073,8 +1161,8 @@ const Row = memo(function Row({
                   className={cn(
                     "block truncate",
                     oneLine && "min-w-0 flex-1",
-                    pane.term && "font-mono text-[11.5px]",
-                    !s && !pane.term && "text-muted-foreground",
+                    term && "font-mono text-[11.5px]",
+                    !s && pane && !term && "text-muted-foreground",
                   )}
                 >
                   {title}
@@ -1091,7 +1179,7 @@ const Row = memo(function Row({
               </span>
             ) : (
               <>
-                <span className={cn("min-w-0 flex-1 truncate", pane.term && "font-mono text-[11.5px]", !s && !pane.term && "text-muted-foreground")}>
+                <span className={cn("min-w-0 flex-1 truncate", term && "font-mono text-[11.5px]", !s && pane && !term && "text-muted-foreground")}>
                   {title}
                 </span>
                 <HostTag session={s} className={cn("py-0.5", !noClose && "group-hover:hidden")} iconOnly />
@@ -1132,7 +1220,7 @@ const Row = memo(function Row({
             <MailCheck /> {t("unifiedSidebar.markRead")}
           </ContextMenuItem>
         )}
-        {groupId && (
+        {groupId && pane && (
           <ContextMenuItem onClick={() => pinRow(pane.id, groupId, !pinned)} title={t("unifiedSidebar.pinTopHint")}>
             {pinned ? <ArrowDownWideNarrow /> : <ArrowUpToLine />} {pinned ? t("unifiedSidebar.unpinTop") : t("unifiedSidebar.pinTop")}
           </ContextMenuItem>
@@ -1142,7 +1230,7 @@ const Row = memo(function Row({
             <SquareSplitHorizontal /> {t("unifiedSidebar.openBeside")}
           </ContextMenuItem>
         )}
-        {inSplit && (
+        {inSplit && pane && (
           <ContextMenuItem onClick={() => (toggleOverview(false), paneToTab(pane.id))}>
             <Columns2 /> {t("unifiedSidebar.splitToTab")}
           </ContextMenuItem>
@@ -1152,7 +1240,7 @@ const Row = memo(function Row({
             <Pencil /> {t("unifiedSidebar.renameSession")}
           </ContextMenuItem>
         )}
-        <RowPanelItems pane={pane.id} session={s?.id} />
+        <RowPanelItems pane={pane?.id ?? ""} session={s?.id} menu={menu} />
         {!noClose && (
           <>
             <ContextMenuSeparator />
@@ -1167,9 +1255,9 @@ const Row = memo(function Row({
 });
 
 /** The hosting panel's items in a row's right-click menu: asked when the menu opens (see Panes.tsx PanelMenuItems). */
-function RowPanelItems({ pane, session }: { pane: string; session?: string }) {
+function RowPanelItems({ pane, session, menu }: { pane: string; session?: string; menu?: () => CodeMenuItem[] }) {
   const [open, setOpen] = useState("");
-  return codeMenuItems(pane, session).map((it) =>
+  return (menu ? menu() : codeMenuItems(pane, session)).map((it) =>
     it.children?.length ? (
       <Fragment key={it.id}>
         <ContextMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setOpen((v) => (v === it.id ? "" : it.id)))}>

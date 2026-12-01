@@ -30,6 +30,7 @@ import {
   useStore,
 } from "@/lib/store";
 import { PanelKeyContext } from "./visible";
+import { LooseRow, PaneRow } from "@/components/UnifiedSidebar";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 
 /**
@@ -113,8 +114,45 @@ export function useCodeRows(of: "here" | "code" = "here"): CodeRowInfo[] {
 
 const EMPTY: Layout = { version: 1, workspaces: [], active: "" };
 
-/** Code's own row for a pane (icon, status, unread, its menu, dragging it onto a pane): `where` replaces the folder shown at its end. */
-export { PaneRow as CodeRow } from "@/components/UnifiedSidebar";
+/**
+ * Code's own row (icon, status dot, unread, ⌘ number, its menu), the one row every list of a hosting panel is drawn
+ * with: for a pane (`pane`), for a conversation (`session`: its pane's row while it has one, else the same row with no
+ * pane behind it, a click opening it), or for something of the panel's with no conversation at all (a task not handed
+ * out: `label`, `icon`, `onPick`, `menu`, `drag`). Before `session`, a panel drew a look-alike of its own for each row
+ * without a pane, and they drifted: no unread or status dot, so a group lit green with nothing inside showing why
+ * (the Superagent panel, 2026-12-01). `where` replaces the folder shown at its end; `current` marks a row without a
+ * pane as the one on screen (a pane's row knows it itself).
+ */
+export function CodeRow(props: CodeRowProps) {
+  const { pane, session, where, below, untitled } = props;
+  const found = useStore((s) => (pane || !session ? undefined : locateSession(s.layout, session)?.pane.id));
+  const id = pane ?? found;
+  if (id) return <PaneRow pane={id} where={where} below={below} untitled={untitled} />;
+  if (!session && props.label == null) return null;
+  return (
+    <LooseRow
+      {...props}
+      onPick={props.onPick ?? (session ? () => showInCodeView(session) : undefined)}
+      onBeside={session ? () => openBeside(session) : undefined}
+    />
+  );
+}
+/** Tells a panel this Gerdr's CodeRow takes `session` and rows with no conversation (2026-12-01). */
+export const codeRowLoose = true;
+
+export type CodeRowProps = {
+  pane?: string;
+  session?: string;
+  where?: ReactNode;
+  below?: ReactNode;
+  untitled?: string;
+  current?: boolean;
+  label?: string;
+  icon?: ReactNode;
+  onPick?: () => void;
+  menu?: () => CodeMenuItem[];
+  drag?: { type: string; data: string };
+};
 
 /**
  * Code's default list, the very part Code mode puts beside its panes: "active" and the project's workspaces. For a
@@ -218,16 +256,7 @@ export function codeSessionMenu(session: string): CodeMenuItem[] {
     id: "beside",
     label: t("unifiedSidebar.openBeside"),
     icon: <SquareSplitHorizontal />,
-    onSelect: () => {
-      // On the right of the tab in front of its own side's panes, as a CodeRow's 在右侧分屏打开 puts its tab there
-      showOwner(ownerHost(session));
-      toggleOverview(false);
-      const before = activeTab(get().layout)?.id;
-      addTabForSession(session);
-      const loc = locateSession(get().layout, session);
-      if (before && loc && loc.tab.id !== before) mergeTab(loc.tab.id, before, undefined, "right");
-      markRead(session);
-    },
+    onSelect: () => openBeside(session),
   });
   out.push({
     id: "rename",
@@ -236,6 +265,17 @@ export function codeSessionMenu(session: string): CodeMenuItem[] {
     onSelect: () => set({ dialog: { kind: "rename", target: "session", id: session, value: s.title ?? "" } }),
   });
   return out;
+}
+
+/** A conversation with no pane, opened on the right of the tab in front of its own side's panes, as a CodeRow's 在右侧分屏打开 puts its tab there. */
+function openBeside(session: string) {
+  showOwner(ownerHost(session));
+  toggleOverview(false);
+  const before = activeTab(get().layout)?.id;
+  addTabForSession(session);
+  const loc = locateSession(get().layout, session);
+  if (before && loc && loc.tab.id !== before) mergeTab(loc.tab.id, before, undefined, "right");
+  markRead(session);
 }
 
 /**

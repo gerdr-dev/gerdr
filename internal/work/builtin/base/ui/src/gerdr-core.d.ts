@@ -344,10 +344,33 @@ declare module "@gerdr/core" {
    * open there, e.g. to offer importing it). A conversation the panel started (tags.panel) opens in the panel's.
    */
   export function useCodeRows(of?: "here" | "code"): CodeRowInfo[];
-  /** With CodeView: Code's own row for a pane (icon, status, unread, its menu, dragging). `where`: shown at its end instead of the folder. */
-  /** `below`: a line of yours under it, part of the row (hovered, clicked, right-clicked and dragged with it). */
-  /** untitled: what the row reads while its conversation has no title yet, instead of its folder's name */
-  export function CodeRow(props: { pane: string; where?: ReactNode; below?: ReactNode; untitled?: string }): ReactNode;
+  /**
+   * With CodeView: Code's own row (icon, status dot, unread, ⌘ number, its menu), the one row to draw every row of your
+   * list with, so they all look and behave as in Code:
+   * - `pane`: a pane's row (dragging it onto a pane too);
+   * - `session`: a conversation's, whether or not it has a pane (without one, a click opens it; `current` marks it
+   *   as the one you show);
+   * - neither: something of yours with no conversation yet (a task not handed out): `label`, `icon`, `onPick`, `menu`
+   *   (its right-click items) and `drag` (an HTML drag your drop targets take).
+   * `where`: shown at its end instead of the folder. `below`: a line of yours under it, part of the row (hovered,
+   * clicked, right-clicked and dragged with it). `untitled`: what it reads while its conversation has no title yet.
+   * `session` and rows without a conversation are from 2026-12-01: check `codeRowLoose` before relying on them.
+   */
+  export function CodeRow(props: {
+    pane?: string;
+    session?: string;
+    where?: ReactNode;
+    below?: ReactNode;
+    untitled?: string;
+    current?: boolean;
+    label?: string;
+    icon?: ReactNode;
+    onPick?: () => void;
+    menu?: () => CodeMenuItem[];
+    drag?: { type: string; data: string };
+  }): ReactNode;
+  /** True when CodeRow takes `session` and rows with no conversation (absent in a Gerdr before 2026-12-01). */
+  export const codeRowLoose: boolean | undefined;
   /**
    * With CodeView: Code's default list ("active" and the project's workspaces), the very part Code mode itself puts
    * beside its panes. Under list="replace", `<><Mine /><CodeList /></>` is what list="add" does.

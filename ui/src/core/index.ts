@@ -18,6 +18,8 @@ export {
   CodeView,
   CodeList,
   CodeRow,
+  codeRowLoose,
+  type CodeRowProps,
   useCodeRowDrop,
   useCodeRowMenu,
   codeSessionMenu,
