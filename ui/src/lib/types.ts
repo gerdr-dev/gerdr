@@ -88,7 +88,7 @@ export type SessionSummary = ChatSession & {
   lastSeq: number;
   tasks?: AgentTask[];
   turn?: { startedAt: number; outputTokens: number }; // 在跑的这一轮
-  context?: { tokens: number; window: number; cached?: number; tps?: number; ttftMs?: number }; // context usage (hub.ContextInfo)
+  context?: { tokens: number; window: number; cached?: number; tps?: number; ttftMs?: number; tpsTurn?: boolean; ttftTurn?: boolean }; // context usage (hub.ContextInfo)
 };
 
 export type Hello = {

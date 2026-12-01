@@ -1816,18 +1816,17 @@ function ContextMeter({ c, session, short, active }: { c: NonNullable<ChatSessio
           <div className="space-y-1.5" aria-hidden="true">
             <div className="flex items-baseline gap-2 text-[11px] leading-none text-muted-foreground">
               <span className="flex-1">{tr("composer.context")}</span>
-              <span className={cn("text-[13px] font-medium tabular-nums", pct >= 75 ? tone : "text-popover-foreground")}>{pct}%</span>
-            </div>
-            <div className="whitespace-nowrap text-[13px] leading-4 text-muted-foreground tabular-nums">
-              <span className="font-medium text-popover-foreground">{contextCount.format(c.tokens).toLowerCase()}</span> /{" "}
-              {contextCount.format(c.window).toLowerCase()} tokens
+              <span className="whitespace-nowrap text-[13px] tabular-nums">
+                <span className="font-medium text-popover-foreground">{contextCount.format(c.tokens).toLowerCase()}</span> /{" "}
+                {contextCount.format(c.window).toLowerCase()}
+              </span>
             </div>
             <div className="h-1 overflow-hidden rounded-full bg-border/70">
               <div className={cn("h-full rounded-full", pct >= 90 ? "bg-bad" : pct >= 75 ? "bg-warn" : "bg-brand/70")} style={{ width: `${pct}%` }} />
             </div>
-            <div className="text-[11px] leading-none text-muted-foreground tabular-nums">{tr("composer.contextUsedLeft", { used: pct, left: 100 - pct })}</div>
+            <div className={cn("text-[11px] leading-none tabular-nums", tone)}>{tr("composer.contextLeft", { left: 100 - pct })}</div>
           </div>
-          <ContextStats c={c} />
+          <ContextStats c={c} running={!!session.turn} />
           {host.contextDetails?.(session)}
         </PopoverContent>
       )}
@@ -1836,25 +1835,21 @@ function ContextMeter({ c, session, short, active }: { c: NonNullable<ChatSessio
 }
 
 /** The context details' measured rows: cache hit rate, output speed, first-token time; those not known yet are left out. */
-function ContextStats({ c }: { c: NonNullable<ChatSession["context"]> }) {
-  const rows: { label: string; hint: string; value: ReactNode }[] = [];
+function ContextStats({ c, running }: { c: NonNullable<ChatSession["context"]>; running: boolean }) {
+  const rows: { label: string; hint: string; value: ReactNode; turn?: boolean }[] = [];
   if (c.cached != null && c.tokens > 0) {
     const hit = Math.min(100, (c.cached / c.tokens) * 100);
     rows.push({
       label: tr("composer.contextCache"),
-      hint: tr("composer.contextCacheHint"),
-      value: (
-        <>
-          <span className={cn("font-medium", hit < 50 ? "text-warn" : "text-popover-foreground")}>{hit.toFixed(1)}%</span>
-          <span className="text-muted-foreground"> · {contextCount.format(c.cached).toLowerCase()}</span>
-        </>
-      ),
+      hint: tr("composer.contextCacheHint", { cached: c.cached.toLocaleString(), tokens: c.tokens.toLocaleString() }),
+      value: <span className={cn("font-medium", hit < 50 ? "text-warn" : "text-popover-foreground")}>{hit.toFixed(1)}%</span>,
     });
   }
   if (c.tps) {
     rows.push({
       label: tr("composer.contextSpeed"),
       hint: tr("composer.contextSpeedHint"),
+      turn: !!c.tpsTurn,
       value: (
         <>
           <span className="font-medium text-popover-foreground">{c.tps.toFixed(1)}</span>
@@ -1867,6 +1862,7 @@ function ContextStats({ c }: { c: NonNullable<ChatSession["context"]> }) {
     rows.push({
       label: tr("composer.contextTtft"),
       hint: tr("composer.contextTtftHint"),
+      turn: !!c.ttftTurn,
       value: (
         <span className="font-medium text-popover-foreground">
           {c.ttftMs < 10_000 ? `${(c.ttftMs / 1000).toFixed(1)}s` : `${Math.round(c.ttftMs / 1000)}s`}
@@ -1880,6 +1876,12 @@ function ContextStats({ c }: { c: NonNullable<ChatSession["context"]> }) {
       {rows.map((r) => (
         <div key={r.label} className="flex items-baseline gap-2" title={r.hint}>
           <span className="flex-1 text-muted-foreground">{r.label}</span>
+          {/* While a turn runs, say whose figure it is: this turn's, or still the last one's until this one measures */}
+          {running && r.turn != null && (
+            <span className={cn("rounded px-1 text-[10px] leading-4", r.turn ? "bg-brand/15 text-brand" : "text-muted-foreground/70")}>
+              {tr(r.turn ? "composer.contextThisTurn" : "composer.contextLastTurn")}
+            </span>
+          )}
           <span className="whitespace-nowrap tabular-nums">{r.value}</span>
         </div>
       ))}

@@ -34,7 +34,7 @@ func TestSpeedMeter(t *testing.T) {
 	// a new turn keeps the shown values until it measures its own
 	m.start(20000)
 	m.progress(20300, 5)
-	if m.ttftMs != 300 || m.tps != want {
+	if m.ttftMs != 300 || m.tps != want || m.tpsTurn {
 		t.Fatalf("after new turn: ttft %d tps %v", m.ttftMs, m.tps)
 	}
 	// a reply that arrives in one piece after a pause (no stream before it): not counted

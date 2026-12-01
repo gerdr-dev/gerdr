@@ -152,7 +152,8 @@ export type ChatSession = {
   /**
    * Context usage. cached: of tokens, how much the last request read from the prompt cache (absent = the agent didn't
    * say). tps / ttftMs: the model's last measured output speed (tokens a second while streaming) and how long the
-   * first token of the last turn took; absent until measured.
+   * first token of the last turn took; absent until measured. tpsTurn / ttftTurn: while a turn runs, that value was
+   * measured in it (else it is still the previous turn's).
    */
-  context?: { tokens: number; window: number; cached?: number; tps?: number; ttftMs?: number };
+  context?: { tokens: number; window: number; cached?: number; tps?: number; ttftMs?: number; tpsTurn?: boolean; ttftTurn?: boolean };
 };

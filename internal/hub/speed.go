@@ -26,6 +26,9 @@ type speedMeter struct {
 	// leaves the previous one up).
 	tps    float64 // output tokens per second
 	ttftMs int64   // first token of the last turn, ms after it started
+	// tpsTurn: tps was measured in the turn under way (false = it is an earlier turn's, while this one hasn't
+	// streamed enough yet). The first-token time is this turn's once firstSeen.
+	tpsTurn bool
 }
 
 const (
@@ -37,7 +40,7 @@ const (
 
 // start: a turn began at t (ms).
 func (m *speedMeter) start(t int64) {
-	m.turnStart, m.firstSeen, m.lastAt, m.lastTok, m.tok, m.ms, m.streaming = t, false, 0, 0, 0, 0, false
+	m.turnStart, m.firstSeen, m.lastAt, m.lastTok, m.tok, m.ms, m.streaming, m.tpsTurn = t, false, 0, 0, 0, 0, false, false
 }
 
 // progress: the turn's output-token total is n at t. Reports whether what is shown changed.
@@ -56,6 +59,7 @@ func (m *speedMeter) progress(t int64, n int) bool {
 		m.ms += d
 		if m.ms >= minStreamMs && m.tok >= minStreamTok {
 			m.tps = float64(m.tok) * 1000 / float64(m.ms)
+			m.tpsTurn = true
 			changed = true
 		}
 	} else {

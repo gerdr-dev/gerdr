@@ -393,6 +393,10 @@ type ContextInfo struct {
 	// Tps / TtftMs: the model's last measured output speed and first-token time (speed.go; absent = not yet).
 	Tps    float64 `json:"tps,omitempty"`
 	TtftMs int64   `json:"ttftMs,omitempty"`
+	// TpsTurn / TtftTurn: while a turn runs, the value was measured in it (false: still the previous turn's).
+	// Both false when idle.
+	TpsTurn  bool `json:"tpsTurn,omitempty"`
+	TtftTurn bool `json:"ttftTurn,omitempty"`
 }
 
 type TurnInfo struct {
@@ -410,6 +414,9 @@ func (s *Session) contextLocked() *ContextInfo {
 	c := &ContextInfo{Tokens: s.rec.CtxTokens, Window: s.rec.CtxWindow, Cached: s.rec.CtxCached, TtftMs: s.speed.ttftMs}
 	if s.speed.tps > 0 {
 		c.Tps = math.Round(s.speed.tps*10) / 10
+	}
+	if s.running {
+		c.TpsTurn, c.TtftTurn = s.speed.tpsTurn, s.speed.firstSeen
 	}
 	return c
 }
