@@ -257,8 +257,9 @@ A service that says the moment something changes (a WebSocket), instead of being
 
 ## Run logs
 
-Every run's progress, logs and error (with its stack) are kept 30 days in `ctx.workspace.logs_dir`;
-the input, the returned value and keys aren't.
+Every run's progress, logs and error (with its stack) are kept 30 days (at most 5000 runs per panel) in
+`ctx.workspace.logs_dir`; a run that ends well without progress or logs leaves none (pages poll often). Not kept:
+the input, the returned value, keys.
 
 - `gerdr panel logs --fn mrs.open -n 5`: the latest runs (id, status, time, error message).
 - `gerdr panel logs --id <run id>`: one run's full log.

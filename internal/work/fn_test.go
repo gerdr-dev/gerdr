@@ -209,7 +209,7 @@ export async function boom() { throw new Error('bad thing') }`,
 		t.Errorf("log of %s = %+v, %v", logs[0].ID, lines, err)
 	}
 	all, _ := r.Logs("", "t", 10)
-	if len(all) != 3 { // slow, key, boom (the _lib attempt isn't a "t" run)
+	if len(all) != 2 { // slow (progress), boom (error); key ended well without a word, so it has no log (runLog)
 		t.Errorf("runs of t = %d: %+v", len(all), all)
 	}
 }
