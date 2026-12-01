@@ -207,7 +207,10 @@ export function buildRows(
   // 排着队的插话、发送中的、运行中跑的 `!` 命令、等这段文字写完的通话挂在最底下（见 Transcript.queued / sending / parked / held），
   // 还在跑的那条是它们前面那条
   let liveIdx = lastIdx;
-  while (liveIdx >= 0 && (msgs[liveIdx].metadata?.queued || msgs[liveIdx].metadata?.sending || msgs[liveIdx].metadata?.parked || msgs[liveIdx].metadata?.heldUnder))
+  while (
+    liveIdx >= 0 &&
+    (msgs[liveIdx].metadata?.queued || msgs[liveIdx].metadata?.sending || msgs[liveIdx].metadata?.parked || msgs[liveIdx].metadata?.heldUnder)
+  )
     liveIdx--;
   // The latest turn's metadata line: the last data-turnStat of the last message that has one, unless a message the
   // person sent comes after it: the next turn has started from it then (add-ons decorating "the turn the next message
