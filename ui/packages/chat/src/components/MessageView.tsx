@@ -55,8 +55,9 @@ type Props = {
 function FoldedUser({ summary, from, ts, children }: { summary: string; from?: string; ts?: number; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // Senders lead their summary with where it came from, as "[slack-me] …": that tag is drawn in the brand colour,
-  // without the brackets
-  const tag = /^\[([^\]\n]{1,24})\]\s*/.exec(summary);
+  // without the brackets. A colon after it goes too ("[gitlab]: now: …" drew "gitlab : now: …", two colons in a row):
+  // the colour already sets the tag apart
+  const tag = /^\[([^\]\n]{1,24})\]\s*[:：]?\s*/.exec(summary);
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <button
