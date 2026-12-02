@@ -256,3 +256,23 @@ func TestNoShell(t *testing.T) {
 		t.Fatalf("tools: %s", tools)
 	}
 }
+
+// ProviderKey: a session's own key replaces the provider's for its model calls, chosen from the session's _meta.
+func TestProviderKey(t *testing.T) {
+	e := setup(t, func(n int, msgs []any) reply { return reply{text: "ok"} })
+	e.ag.opt.ProviderKey = func(sid string, meta map[string]any, provider string) string {
+		return fmt.Sprint("key-", meta["user"])
+	}
+	res, err := e.c.Conn.NewSession(context.Background(), acp.NewSessionRequest{Cwd: e.cwd, McpServers: []acp.McpServer{}, Meta: map[string]any{"user": "u7", "gerdr": map[string]any{"mode": modeBypass}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.prompt(res.SessionId, uuid.NewString(), "hi"); err != nil {
+		t.Fatal(err)
+	}
+	e.llm.mu.Lock()
+	defer e.llm.mu.Unlock()
+	if len(e.llm.auths) == 0 || e.llm.auths[0] != "Bearer key-u7" {
+		t.Fatalf("auth: %v", e.llm.auths)
+	}
+}

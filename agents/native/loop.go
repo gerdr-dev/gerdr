@@ -190,7 +190,7 @@ func (r *run) callModel(ctx context.Context) (llm.Result, bool, error) {
 		Model: r.model.ID, System: r.system, Messages: r.history(), Tools: toolDefs(r.tools),
 		Effort: r.effortValue(), Thinking: r.model.Thinking, CacheKey: r.cacheKey(), MaxTokens: r.model.MaxOutput,
 	}
-	res, err := r.model.client().Stream(sctx, req, func(e llm.Event) {
+	res, err := r.client(r.model).Stream(sctx, req, func(e llm.Event) {
 		switch e.Kind {
 		case "start":
 			if r.tok != nil {
@@ -455,4 +455,14 @@ func (r *run) askPermission(ctx context.Context, p *pending, rule string) (strin
 		return string(res.Outcome.Selected.OptionId), nil
 	}
 	return "", nil
+}
+
+// client is m's client for this session: Options.ProviderKey may put in this session's own key.
+func (r *run) client(m resolved) llm.Client {
+	if f := r.s.a.opt.ProviderKey; f != nil {
+		if k := f(r.s.currentID(), r.s.clientMetaMap(), m.Provider.ID); k != "" {
+			m.Provider.APIKey, m.Provider.APIKeyEnv = k, ""
+		}
+	}
+	return m.client()
 }

@@ -59,6 +59,10 @@ type Options struct {
 	// NoShell leaves out the bash tool, for embedders running the agent where commands mustn't run (a hosted
 	// service without a sandbox). The file tools, web_fetch and the caller's tools stay.
 	NoShell bool
+	// ProviderKey, when set and returning non-empty, replaces the provider's API key for one session's model calls,
+	// e.g. an embedder that bills each user's own account on a shared provider. meta as in SystemPrompt; provider is
+	// the Provider.ID. Called before every model call.
+	ProviderKey func(sessionID string, meta map[string]any, provider string) string
 	// HTTPClient makes web_fetch's requests, e.g. one that refuses private addresses. nil = a plain client.
 	HTTPClient *http.Client
 

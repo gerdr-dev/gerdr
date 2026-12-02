@@ -28,6 +28,7 @@ type fakeLLM struct {
 	t      *testing.T
 	mu     sync.Mutex
 	reqs   []map[string]any
+	auths  []string // each request's Authorization header
 	script func(n int, msgs []any) reply
 }
 
@@ -49,6 +50,7 @@ func (f *fakeLLM) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(b, &body)
 	f.mu.Lock()
 	f.reqs = append(f.reqs, body)
+	f.auths = append(f.auths, r.Header.Get("Authorization"))
 	n := len(f.reqs) - 1
 	f.mu.Unlock()
 	msgs, _ := body["messages"].([]any)
