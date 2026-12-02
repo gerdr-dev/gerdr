@@ -19,7 +19,11 @@ func callerTool(t Tool) *tool {
 					title = s
 				}
 			}
-			return title, acp.ToolKindOther, nil
+			kind := acp.ToolKindOther
+			if t.Kind != "" {
+				kind = acp.ToolKind(t.Kind)
+			}
+			return title, kind, nil
 		},
 		run: func(c *call, args map[string]any) result {
 			s := c.r.s

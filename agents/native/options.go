@@ -114,6 +114,9 @@ type Tool struct {
 	ReadOnly bool
 	// Title is the tool call's title in the UI; nil = the tool name.
 	Title func(args map[string]any) string
+	// Kind is the ACP tool kind the UI draws it by ("execute" shows the command like the built-in bash, its
+	// "command" argument; "read", "edit", "search", "fetch"…); empty = "other".
+	Kind string
 	// Run executes one call. ctx is cancelled when the turn is (session/cancel), so a call that waits for the
 	// user must select on it. An error is shown to the model as a failed call.
 	Run func(ctx context.Context, call ToolCall) (ToolResult, error)

@@ -105,6 +105,7 @@ function walk(node: HNode, inPre: boolean) {
 /** markdown 链接的 href 像不像本地路径（`[图](/Users/x/a.png)`、`file:///…`、`~/x`、`./x`）。`//host` 那种协议相对的外链不算。 */
 export function localHref(h: string | undefined): string | undefined {
   if (!h || h.startsWith("//")) return;
+  if (h.startsWith("/api/") || h.startsWith("/_")) return; // 宿主自己的地址，不是文件（和 ChatMedia 的 localPath 一样）
   if (!/^(file:\/\/|~\/|\.{1,2}\/|\/)/.test(h)) return;
   // micromark 把链接目标百分号编码了（中文文件名 → %E6…），原样去 stat 一定找不到
   // /~/…: a path from home, rewritten so the sanitizer lets it through (Markdown.tsx fixWindowsPaths)

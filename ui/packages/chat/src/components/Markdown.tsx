@@ -239,8 +239,9 @@ function CommandRows({ cmds, session }: { cmds: string[]; session: ChatSession }
   );
 }
 
-// react-markdown 默认会把 file:// 这类地址清掉；本机路径原样留给 ChatMedia（它只拿来拼 /api/fs/raw 的参数）
-const urlTransform = (url: string) => (localPath(url) !== null || /^https?:|^mailto:|^#/i.test(url) ? url : "");
+// react-markdown 默认会把 file:// 这类地址清掉；本机路径原样留给 ChatMedia（它只拿来拼 /api/fs/raw 的参数）。
+// 宿主自己的地址（/_app/…、/api/…，localPath 不当成文件的那些）也留着：清掉了链接就没有 href、点不动，宿主的 onLink 也收不到
+const urlTransform = (url: string) => (localPath(url) !== null || /^https?:|^mailto:|^#|^\/(?!\/)/i.test(url) ? url : "");
 
 // Windows paths in a link / image destination (`](C:\a\.b\x.png)`, `](<C:\a b\x.png>)`, `](file:///C:/x.png)`), fixed in the
 // text before it is parsed: a backslash is markdown's escape (`\.` becomes `.`, the path breaks), and the drive letter reads
