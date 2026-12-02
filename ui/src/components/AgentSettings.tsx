@@ -101,12 +101,19 @@ const kindName = (k: Kind) => (k === "command" ? t("agentSettings.kind.command")
 
 /** The built-in agents: their id is their engine. config.agents may hold an entry editing one (hub.ValidAgentDefs). */
 const BUILTIN = new Set(["claude", "codex", "native"]);
-const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr Agent" };
+/**
+ * Preset external agents (hub.presetAgents): listed by themselves once installed, edited / hidden like the built-in
+ * ones, but run by a command; the value is that command.
+ */
+const PRESET_CMD: Record<string, string> = { agy: "agy acp" };
+/** Built-in or preset: taken off the list rather than deleted, and the id is reserved. */
+const isBuiltin = (id: string) => BUILTIN.has(id) || id in PRESET_CMD;
+const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr Agent", agy: "Antigravity" };
 
 const toDraft = (d: AgentDef): Draft => ({
   id: d.id,
   name: d.name,
-  builtin: BUILTIN.has(d.id) || undefined,
+  builtin: isBuiltin(d.id) || undefined,
   kind: BUILTIN.has(d.id) ? (d.id as Kind) : (d.base ?? "command"),
   env: Object.entries(d.env ?? {})
     .map(([k, v]) => `${k}=${v}`)
@@ -211,7 +218,7 @@ export function AgentSettings() {
     const clamped = Math.max(0, Math.min(rest.length, to));
     const nextVisible = [...rest.slice(0, clamped), id, ...rest.slice(clamped)];
     if (nextVisible.every((x, i) => x === ids[i])) return;
-    const keptHidden = (cfg.agentOrder ?? []).filter((x) => BUILTIN.has(x) && !nextVisible.includes(x));
+    const keptHidden = (cfg.agentOrder ?? []).filter((x) => isBuiltin(x) && !nextVisible.includes(x));
     setConfig({ agentOrder: [...nextVisible, ...keptHidden] });
   };
 
@@ -288,7 +295,7 @@ export function AgentSettings() {
     window.addEventListener("keydown", key, true);
   };
 
-  const taken = new Set(["claude", "codex", "native", ...defs.map((d) => d.id)]);
+  const taken = new Set(["claude", "codex", "native", ...Object.keys(PRESET_CMD), ...defs.map((d) => d.id)]);
   const blank = (kind: Kind, name: string, env = ""): Draft => ({
     id: newId(name, taken),
     name,
@@ -314,10 +321,11 @@ export function AgentSettings() {
     setOrig(JSON.stringify(d));
   };
   const dirty = !!edit && JSON.stringify(edit) !== orig;
-  const hidden = defs.filter((d) => BUILTIN.has(d.id) && d.hidden);
+  const hidden = defs.filter((d) => isBuiltin(d.id) && d.hidden);
   // A built-in one not edited yet: its plain self
   const builtinDraft = (id: string, name: string): Draft => ({
-    ...blank(id as Kind, name),
+    ...blank(BUILTIN.has(id) ? (id as Kind) : "command", name),
+    command: PRESET_CMD[id] ?? "",
     id,
     builtin: true,
     defaults: defaultsOf(id),
@@ -391,8 +399,8 @@ export function AgentSettings() {
                   {/* The engine label gives way first, the name only past 60% (on phones it got cut to "Claude…") */}
                   <span className="max-w-[60%] shrink-0 truncate font-medium">{a.name}</span>
                   <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
-                    {t("agentSettings.engineOf", { name: kindName((def ? (def.base ?? "command") : a.id) as Kind) })}
-                    {BUILTIN.has(a.id) && t("agentSettings.builtinSuffix")}
+                    {t("agentSettings.engineOf", { name: kindName((def ? (def.base ?? "command") : BUILTIN.has(a.id) ? a.id : "command") as Kind) })}
+                    {isBuiltin(a.id) && t("agentSettings.builtinSuffix")}
                   </span>
                   <span className={cn("shrink-0 text-[12px]", a.available ? "text-ok" : "text-bad")}>
                     {a.available ? t("agentSettings.available") : t("agentSettings.unavailable")}
@@ -407,7 +415,7 @@ export function AgentSettings() {
                     >
                       <Pencil className="size-3.5" />
                     </Button>
-                    {BUILTIN.has(a.id) ? (
+                    {isBuiltin(a.id) ? (
                       // A built-in one is only taken off the list: its engine stays (sessions on it, roles built on it)
                       <ConfirmDelete
                         title={t("agentSettings.hideTitle")}
@@ -415,7 +423,12 @@ export function AgentSettings() {
                           setConfig({
                             agents: def
                               ? defs.map((x) => (x.id === a.id ? { ...x, hidden: true } : x))
-                              : [...defs, { id: a.id, name: a.name, base: a.id as AgentDef["base"], hidden: true }],
+                              : [
+                                  ...defs,
+                                  BUILTIN.has(a.id)
+                                    ? { id: a.id, name: a.name, base: a.id as AgentDef["base"], hidden: true }
+                                    : { id: a.id, name: a.name, command: words(PRESET_CMD[a.id]), hidden: true },
+                                ],
                           })
                         }
                       />

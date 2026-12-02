@@ -21,6 +21,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/ext"
+	"github.com/gerdr-dev/gerdr/internal/hub"
 )
 
 const agentSpecHelp = `The spec is one JSON object: the agent's own fields (` + "`gerdr config keys agents`" + `) plus two optional keys:
@@ -183,7 +184,7 @@ and reorder them with ` + "`gerdr config set agentOrder '[\"id1\",\"id2\",…]'`
 	var prune bool
 	rm := &cobra.Command{
 		Use:   "rm <id>",
-		Short: "Remove an agent and its new-session defaults; a built-in one (claude / codex / native) is only taken off the lists",
+		Short: "Remove an agent and its new-session defaults; a built-in one (claude / codex / native, or agy) is only taken off the lists",
 		Args:  cobra.ExactArgs(1),
 		RunE:  func(_ *cobra.Command, a []string) error { return removeAgent(a[0], prune) },
 	}
@@ -191,12 +192,12 @@ and reorder them with ` + "`gerdr config set agentOrder '[\"id1\",\"id2\",…]'`
 	cmd.AddCommand(rm)
 
 	cmd.AddCommand(&cobra.Command{
-		Use:   "restore <claude|codex|native>",
+		Use:   "restore <claude|codex|native|agy>",
 		Short: "Put a built-in agent removed with `gerdr agent rm` back on the lists",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
-			if !builtinID(a[0]) {
-				return fmt.Errorf("only the built-in agents (claude / codex / native) can be restored; a removed role is gone")
+			if !builtinID(a[0]) && !hub.IsPresetAgent(a[0]) {
+				return fmt.Errorf("only the built-in agents (claude / codex / native, agy) can be restored; a removed role is gone")
 			}
 			st, sec := openConfig()
 			var root any
@@ -505,11 +506,11 @@ func showAgent(id string) error {
 	root := mustDecode(st.Get())
 	out := map[string]any{}
 	v, ok := getPath(root, []string{"agents", id})
-	if builtinID(id) {
+	if builtinID(id) || hub.IsPresetAgent(id) {
 		out["id"] = id
 		out["builtin"] = true
 	}
-	if !ok && !builtinID(id) {
+	if !ok && !builtinID(id) && !hub.IsPresetAgent(id) {
 		return fmt.Errorf("no agent with id %q (gerdr session agents)", id)
 	}
 	if ok {
@@ -563,7 +564,7 @@ func removeAgent(id string, prune bool) error {
 	if err := json.Unmarshal(st.Get(), &root); err != nil {
 		return fmt.Errorf("config.json: %w", err)
 	}
-	if builtinID(id) {
+	if builtinID(id) || hub.IsPresetAgent(id) {
 		return setBuiltinHidden(st, sec, root, id, true)
 	}
 	v, ok := getPath(root, []string{"agents", id})
@@ -603,6 +604,16 @@ func removeAgent(id string, prune bool) error {
 
 func builtinID(id string) bool { return id == "claude" || id == "codex" || id == "native" }
 
+// builtinEntry: a new config.json entry editing a built-in agent (base is itself) or a preset one (hub.presetAgents:
+// an external command the hub fills in, so no base).
+func builtinEntry(id string, m map[string]any) map[string]any {
+	m["id"] = id
+	if builtinID(id) {
+		m["base"] = id
+	}
+	return m
+}
+
 // setBuiltinHidden takes a built-in agent off the agent lists (or puts it back): its entry in agents gets hidden, the
 // rest of what was edited on it stays for when it comes back. The engine itself stays — sessions on it carry on,
 // roles built on it keep working — so its new-session defaults stay too.
@@ -615,7 +626,7 @@ func setBuiltinHidden(st *config.Store, sec *config.Secrets, root any, id string
 		printJSON(map[string]any{"ok": true, "restored": id, "note": "it wasn't removed"})
 		return nil
 	case i < 0:
-		agents = append(agents, map[string]any{"id": id, "base": id, "hidden": true})
+		agents = append(agents, builtinEntry(id, map[string]any{"hidden": true}))
 	default:
 		m, _ := agents[i].(map[string]any)
 		if hidden {

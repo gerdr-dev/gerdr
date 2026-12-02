@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/gerdr-dev/gerdr/internal/config"
+	"github.com/gerdr-dev/gerdr/internal/hub"
 )
 
 type configKey struct {
@@ -57,7 +58,7 @@ var configKeys = map[string]configKey{
 	"agentOrder":      {kind: "array", desc: "display order of agents in Settings → Agent and the new-session picker: list of agent ids (claude, codex, native, or role ids); unlisted ones follow in default order"},
 	"projects":        {kind: "object", desc: "per project id (default, or the id of a project you made): skills / MCP servers its sessions don't get, {\"default\": {\"disabledSkills\": [...], \"disabledMcp\": [...]}}; `gerdr config keys projects` for more", more: projectsHelp},
 	"agentBins":       {kind: "object", desc: "which claude / codex executable to run: {\"claude\": \"/path/to/claude\"}"},
-	"llm":             {kind: "object", desc: "Gerdr Agent's model providers: {providers: [{id, name, api (omit = OpenAI-compatible, \"anthropic\" = Anthropic Messages, \"gemini\" = Google's native Gemini API), baseUrl, apiKey, apiKeyEnv, models: [{id, kind, window, compactAt, efforts, maxOutput, images, thinking}]}], defaultModel: \"provider/model\", imageModel: \"provider/model\"}; a model needs only its id, the rest is guessed from it: kind = \"chat\" or \"image\" (an image generation model such as gemini-2.5-flash-image or gpt-image-1: not offered as a session's model), window = context window in tokens, compactAt = token count at which the context is auto-compacted (default 90% of window); imageModel = the image model for generate_image / gerdr image gen (omit = the first image model, Gemini first: gerdr image models); apiKey is stored in secrets.json and reads back as <hidden>"},
+	"llm":             {kind: "object", desc: "Gerdr Agent's model providers: {providers: [{id, name, api (omit = OpenAI-compatible, \"anthropic\" = Anthropic Messages, \"gemini\" = Google's native Gemini API), baseUrl, apiKey, apiKeyEnv, models: [{id, kind, window, compactAt, efforts, maxOutput, images, thinking}]}], defaultModel: \"provider/model\", smallModel: \"provider/model\", imageModel: \"provider/model\"}; a model needs only its id, the rest is guessed from it: kind = \"chat\" or \"image\" (an image generation model such as gemini-2.5-flash-image or gpt-image-1: not offered as a session's model), window = context window in tokens, compactAt = token count at which the context is auto-compacted (default 90% of window); imageModel = the image model for generate_image / gerdr image gen (omit = the first image model, Gemini first: gerdr image models); smallModel = the model that names sessions (omit = a lighter model of the same family from the session model's provider: Opus → Sonnet, gpt-x → gpt-x-mini) and compacts them (omit = the session's own); apiKey is stored in secrets.json and reads back as <hidden>"},
 	"workSessions":    {kind: "object", desc: "managed by the UI: each panel's agent conversation"},
 	"workAgents":      {kind: "object", desc: "managed by the UI: each panel's agent"},
 }
@@ -66,7 +67,9 @@ var configKeys = map[string]configKey{
 const agentsHelp = `Each element of agents is one agent (role) offered when starting a session:
 
   id         unique, [a-z0-9-]. claude / codex / native are the built-in ones: an entry with one of those ids
-             edits that agent (name, icon, prompt, skills, mcp, providers, bin / args / env; base is itself)
+             edits that agent (name, icon, prompt, skills, mcp, providers, bin / args / env; base is itself).
+             agy (Antigravity, command ["agy", "acp"]) is listed by itself once ` + "`agy`" + ` is installed, unless a
+             role already runs agy; an entry with id agy edits it the same way (name, icon, command, env, hidden)
   name       shown in the UI
   base       the engine: claude (Claude Code) | codex (Codex) | native (Gerdr Agent, calls the model API itself)
   command    instead of base: an external ACP agent's command line, e.g. ["agy", "acp"] (Antigravity),
@@ -84,7 +87,7 @@ const agentsHelp = `Each element of agents is one agent (role) offered when star
   icon, color  the picture in the lists (Settings → Agent's picker draws the choices)
   showThinking how thinking shows in chats for this agent: expanded (default, own rows, open) |
                latest (own rows, last line only, click to open) | collapsed (folded with tool calls)
-  hidden     built-in ones only: true = taken out of the agent lists (` + "`gerdr agent rm claude`" + ` /
+  hidden     built-in ones (and agy) only: true = taken out of the agent lists (` + "`gerdr agent rm claude`" + ` /
              ` + "`gerdr agent restore claude`" + `); sessions on it and roles on its engine keep working
 
 skills / mcp may name any switched-on skill / MCP server: built-in, gerdr's own (gerdr skill add, gerdr mcp add)
@@ -264,7 +267,7 @@ func editConfig(path string, v any, del, force bool) error {
 	}
 	// Setting a field on a built-in agent (claude / codex / native) before it has an override entry in config.agents:
 	// seed the entry so `gerdr config set agents.codex.showThinking latest` works in one command.
-	if !del && len(p) >= 3 && p[0] == "agents" && builtinID(p[1]) {
+	if !del && len(p) >= 3 && p[0] == "agents" && (builtinID(p[1]) || hub.IsPresetAgent(p[1])) {
 		root = ensureBuiltinAgent(root, p[1])
 	}
 	root, err := setPath(root, p, v, del)
@@ -513,7 +516,7 @@ func ensureBuiltinAgent(root any, id string) any {
 		}
 	}
 	if index(arr, id) < 0 {
-		m["agents"] = append(arr, map[string]any{"id": id, "base": id})
+		m["agents"] = append(arr, builtinEntry(id, map[string]any{}))
 	}
 	return m
 }
@@ -579,8 +582,15 @@ func checkAgents(root any) error {
 			}
 			continue
 		}
+		if hub.IsPresetAgent(id) {
+			// edits the preset agent: an external command (filled in when left out), never an engine
+			if base != "" {
+				return fmt.Errorf("agents.%s edits the preset agent %s: it has a command, no base", id, id)
+			}
+			continue
+		}
 		if h, _ := m["hidden"].(bool); h {
-			return fmt.Errorf("agents.%s.hidden: only the built-in ones (claude / codex / native) can be hidden; remove a role instead (gerdr agent rm %s)", id, id)
+			return fmt.Errorf("agents.%s.hidden: only the built-in ones (claude / codex / native, agy) can be hidden; remove a role instead (gerdr agent rm %s)", id, id)
 		}
 		switch {
 		case base != "" && base != "claude" && base != "codex" && base != "native":

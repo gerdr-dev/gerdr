@@ -114,7 +114,12 @@ func ValidAgentDefs(in []AgentDef) []AgentDef {
 			out = append(out, a)
 			continue
 		}
-		a.Hidden = false // only built-in ones can be hidden; a role is deleted outright
+		if p, ok := presetAgent(a); ok {
+			seen[a.ID] = true
+			out = append(out, p)
+			continue
+		}
+		a.Hidden = false // only built-in and preset ones can be hidden; a role is deleted outright
 		if a.Base != "" && !builtinAgent(a.Base) {
 			continue
 		}
@@ -132,6 +137,42 @@ func ValidAgentDefs(in []AgentDef) []AgentDef {
 
 // builtinAgent：内置的三个（不是变体、不是外部命令）。
 func builtinAgent(id string) bool { return id == "claude" || id == "codex" || id == "native" }
+
+// presetAgents: external ACP agents listed by themselves, like the built-in ones, once their program is on this
+// computer: nobody has to know the command line and add them in Settings first. They run as any external agent does
+// (Command); a config.json entry with the same id edits one (name, icon, command, env, Hidden), as for claude / codex.
+var presetAgents = map[string]AgentDef{
+	"agy": {ID: "agy", Name: "Antigravity", Command: []string{"agy", "acp"}, Icon: "spark"},
+}
+
+// findPresetBin: whether a preset's program is installed (a variable so tests don't depend on this computer's PATH).
+var findPresetBin = sysenv.FindBin
+
+// IsPresetAgent: id is one of presetAgents (the CLI treats it like a built-in one: hide / restore, edit in place).
+func IsPresetAgent(id string) bool { _, ok := presetAgents[id]; return ok }
+
+// presetAgent: a preset's definition, as an entry in config.json edits it (missing command / name filled in).
+func presetAgent(a AgentDef) (AgentDef, bool) {
+	p, ok := presetAgents[a.ID]
+	if !ok || a.Base != "" {
+		return a, false
+	}
+	if len(a.Command) == 0 {
+		a.Command = p.Command
+	}
+	if a.Name == "" {
+		a.Name = p.Name
+	}
+	if a.Icon == "" && a.Color == "" {
+		a.Icon = p.Icon
+	}
+	return a, true
+}
+
+// runsProgram: d is an external agent started by this program (its command's first word, by file name).
+func runsProgram(d AgentDef, prog string) bool {
+	return d.Base == "" && len(d.Command) > 0 && filepath.Base(d.Command[0]) == prog
+}
 
 type Options struct {
 	// noFlusher: tests that call flush / unloadIdle themselves. The flusher calling unloadIdle at the same time as
@@ -414,9 +455,24 @@ func (h *Hub) Agents() []map[string]any {
 		}
 		list = append(list, d)
 	}
-	for _, a := range h.extra() {
-		if !builtinAgent(a.ID) {
+	extra := h.extra()
+	for _, a := range extra {
+		if !builtinAgent(a.ID) && !a.Hidden {
 			list = append(list, a)
+		}
+	}
+	// A preset nobody edited: listed once its program is installed, unless a role of the person's already runs it
+	// (an "Antigravity" they added from the presets before this existed would show twice).
+presets:
+	for id, p := range presetAgents {
+		prog := p.Command[0]
+		for _, a := range extra {
+			if a.ID == id || runsProgram(a, prog) {
+				continue presets
+			}
+		}
+		if _, err := findPresetBin(prog); err == nil {
+			list = append(list, p)
 		}
 	}
 	if order := h.agentOrder(); len(order) > 0 && len(list) > 1 {
@@ -622,6 +678,9 @@ func agentDefinition(defs []AgentDef, id string) (AgentDef, bool) {
 	}
 	if builtinAgent(id) {
 		return AgentDef{ID: id, Name: builtinNames[id], Base: id}, true
+	}
+	if p, ok := presetAgents[id]; ok {
+		return p, true
 	}
 	return AgentDef{}, false
 }

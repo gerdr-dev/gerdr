@@ -6,7 +6,7 @@ Settings → Agent → Roles → *Add a Claude*: give it a name (say "Claude 2")
 use its own `CLAUDE_CONFIG_DIR=~/.claude-2` (then `CLAUDE_CONFIG_DIR=~/.claude-2 claude` in a terminal and `/login`
 once); for an API key set `ANTHROPIC_API_KEY=…`. You can also swap the executable or append arguments. It shows up
 next to the original when starting a session, with its own process and transcript directory. Codex works the same
-way (`CODEX_HOME` / `OPENAI_API_KEY`). External ACP agents (Antigravity `agy acp`, Gemini CLI `gemini --acp`, `opencode acp`, `npx -y pi-acp` for
+way (`CODEX_HOME` / `OPENAI_API_KEY`). Antigravity shows up by itself once `agy` is installed (like Claude Code and Codex; removing it only hides it). Other external ACP agents (Antigravity `agy acp` if you want a second one, Gemini CLI `gemini --acp`, `opencode acp`, `npx -y pi-acp` for
 [pi](https://github.com/badlogic/pi-mono), DeepSeek Harness `npx -y dsh-acp` with `DEEPSEEK_API_KEY`; the same list is under the command field) are added on the same page, with their own environment variables if needed. Changes apply immediately. Stored under `agents` in `config.json`:
 `{"id": "claude-2", "name": "Claude 2", "base": "claude", "env": {"CLAUDE_CONFIG_DIR": "~/.claude-2"}, "bin": "", "args": []}`.
 

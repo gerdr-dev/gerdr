@@ -45,6 +45,58 @@ func TestAgentVariants(t *testing.T) {
 	}
 }
 
+// agy is listed by itself once `agy` is on PATH, unless a role already runs it; an entry with its id edits or hides it.
+func TestPresetAgent(t *testing.T) {
+	installed := true
+	findPresetBin = func(name string) (string, error) {
+		if installed && name == "agy" {
+			return "/bin/agy", nil
+		}
+		return "", os.ErrNotExist
+	}
+	defer func() { findPresetBin = noPresets }()
+	listed := func(h *Hub) map[string]map[string]any {
+		ids := map[string]map[string]any{}
+		for _, m := range h.Agents() {
+			ids[m["id"].(string)] = m
+		}
+		return ids
+	}
+	h, err := New(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := listed(h)["agy"]; m == nil || m["name"] != "Antigravity" || m["icon"] != "spark" {
+		t.Fatalf("preset not listed: %v", m)
+	}
+	if d, ok := h.agentDef("agy"); !ok || !slices.Equal(d.Command, []string{"agy", "acp"}) {
+		t.Fatalf("preset definition: %+v %v", d, ok)
+	}
+	h.SetAgents([]AgentDef{{ID: "mine", Command: []string{"/opt/bin/agy", "acp"}}})
+	if ids := listed(h); ids["agy"] != nil || ids["mine"] == nil {
+		t.Fatalf("a role running agy should stand in for the preset: %v", ids)
+	}
+	h.SetAgents([]AgentDef{{ID: "agy", Name: "AG", Env: map[string]string{"A": "1"}}})
+	if d, _ := h.agentDef("agy"); d.Name != "AG" || !slices.Equal(d.Command, []string{"agy", "acp"}) || d.Env["A"] != "1" {
+		t.Fatalf("edit: %+v", d)
+	}
+	if ids := listed(h); ids["agy"] == nil || ids["agy"]["name"] != "AG" {
+		t.Fatalf("edited preset: %v", ids)
+	}
+	h.SetAgents([]AgentDef{{ID: "agy", Hidden: true}})
+	if listed(h)["agy"] != nil {
+		t.Fatal("hidden preset listed")
+	}
+	if d, ok := h.agentDef("agy"); !ok || len(d.Command) == 0 {
+		t.Fatal("a hidden preset must stay usable")
+	}
+	installed = false
+	h.SetAgents(nil)
+	if listed(h)["agy"] != nil {
+		t.Fatal("listed without agy installed")
+	}
+}
+
 // An entry with a built-in id edits that agent; hidden takes it off the list but keeps it usable.
 func TestBuiltinOverride(t *testing.T) {
 	h, err := New(Options{Dir: t.TempDir(), ExtraAgents: []AgentDef{
@@ -180,3 +232,8 @@ func TestReadBranch(t *testing.T) {
 		t.Fatalf("不是仓库：%q", b)
 	}
 }
+
+// noPresets: tests see no preset agent installed, whatever this computer has (agy on PATH would add one to every list).
+func noPresets(string) (string, error) { return "", os.ErrNotExist }
+
+func init() { findPresetBin = noPresets }
