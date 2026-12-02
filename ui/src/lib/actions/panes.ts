@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { api } from "../api";
+import type { ChipSpot } from "../chipDrag";
 import {
   activeTab,
   activeWs,
@@ -343,6 +344,15 @@ export function minimizePane(paneId: string, on = true) {
   setLayout((l) => {
     const hit = allLeaves(l).find((x) => x.pane.id === paneId);
     return hit ? updateTab(l, hit.tab.id, (t) => (on ? minimizeFloat(t, paneId) : restoreFloat(t, paneId))) : l;
+  });
+}
+
+/** A minimized pane's chip dragged elsewhere in its tab (Panes.tsx MinChip): it stays there, also when minimized again. */
+export function moveMinChip(paneId: string, chip: ChipSpot) {
+  setLayout((l) => {
+    const hit = allLeaves(l).find((x) => x.pane.id === paneId);
+    const b = hit?.tab.float?.[paneId];
+    return hit && b ? updateTab(l, hit.tab.id, (t) => ({ ...t, float: { ...t.float, [paneId]: { ...b, chip } } })) : l;
   });
 }
 

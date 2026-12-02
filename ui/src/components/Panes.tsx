@@ -73,6 +73,7 @@ import {
   switchAgentInPane,
   toggleFloatPane,
   minimizePane,
+  moveMinChip,
   toggleZoom,
   setBrowserFit,
   fitPaneWidth,
@@ -110,6 +111,7 @@ import { usePhone } from "@/lib/phone";
 import { useCaughtUp } from "@/lib/catchup";
 import { cn } from "@/lib/utils";
 import { FloatEdges } from "@/components/FloatEdges";
+import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
 import { FadeText } from "./FadeText";
 import { ActionKeys, keyText } from "./KeyCaps";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
@@ -292,7 +294,7 @@ export function TabView({ tab }: { tab: Tab }) {
         {open.map((pane) => (
           <FloatPane key={pane.id} pane={pane} tab={tab} box={tab.float![pane.id]} area={box} onMorph={setMorph} />
         ))}
-        {mins.length > 0 && <MinChips panes={mins} ghost={morph && !tab.float![morph]?.min ? morph : undefined} />}
+        {mins.length > 0 && <MinChips panes={mins} tab={tab} ghost={morph && !tab.float![morph]?.min ? morph : undefined} />}
       </div>
     </div>
   );
@@ -301,23 +303,36 @@ export function TabView({ tab }: { tab: Tab }) {
 /**
  * Minimized Browser panes (layout.minimizeFloat): a chip each at the tab's top right, just under the panes' title bars
  * (at the bottom it covered the composer's send button); a click puts it back where it was (layout.restoreFloat).
+ * A chip can be dragged anywhere in the tab (it covered buttons there, asked for) and stays where it was dropped
+ * (FloatBox.chip); the others keep to the corner.
  */
-function MinChips({ panes, ghost }: { panes: PaneLeaf[]; ghost?: string }) {
+function MinChips({ panes, tab, ghost }: { panes: PaneLeaf[]; tab: Tab; ghost?: string }) {
+  const placed = panes.filter((p) => tab.float?.[p.id]?.chip);
+  const corner = panes.filter((p) => !tab.float?.[p.id]?.chip);
   return (
-    <div className="pointer-events-none absolute top-12 right-3 z-30 flex max-w-[60%] flex-wrap justify-end gap-1.5">
-      {panes.map((p) => (
-        <MinChip key={p.id} pane={p} ghost={p.id === ghost} />
+    <>
+      {corner.length > 0 && (
+        <div data-chip-row className="pointer-events-none absolute top-12 right-3 z-30 flex max-w-[60%] flex-wrap justify-end gap-1.5">
+          {corner.map((p) => (
+            <MinChip key={p.id} pane={p} ghost={p.id === ghost} />
+          ))}
+        </div>
+      )}
+      {placed.map((p) => (
+        <MinChip key={p.id} pane={p} ghost={p.id === ghost} spot={tab.float![p.id].chip} />
       ))}
-    </div>
+    </>
   );
 }
 
-/** ghost: the chip a floating pane is turning into (FloatPane), not clickable yet; FloatPane animates it. */
-function MinChip({ pane, ghost }: { pane: PaneLeaf; ghost?: boolean }) {
+/** ghost: the chip a floating pane is turning into (FloatPane), not clickable yet; FloatPane animates it.
+ *  spot: where it was dragged to, drawn on its own over the tab (MinChips). */
+function MinChip({ pane, ghost, spot }: { pane: PaneLeaf; ghost?: boolean; spot?: ChipSpot }) {
   const b = pane.browser!;
   const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === b.tab)?.url) ?? b.url;
   // its page opened or went elsewhere since the user last looked (lib/actions/browser.ts useBrowserNews)
   const news = useBrowserNews((s) => !!s[pane.id]);
+  const drag = useChipDrag((s) => moveMinChip(pane.id, s));
   let name = t("browser.tag"); // no page yet: the short word, as the sidebar tag (asked for)
   try {
     if (url) name = new URL(url).host || url;
@@ -331,13 +346,17 @@ function MinChip({ pane, ghost }: { pane: PaneLeaf; ghost?: boolean }) {
       data-chip={pane.id}
       aria-hidden={ghost || undefined}
       tabIndex={ghost ? -1 : undefined}
+      onPointerDown={drag.onPointerDown}
+      onClickCapture={drag.onClickCapture}
       onClick={(e) => {
         // the box grows back out of the chip (FloatPane)
         growFrom.set(pane.id, e.currentTarget.getBoundingClientRect());
         minimizePane(pane.id, false);
       }}
+      style={{ ...(spot && chipStyle(spot)), ...drag.style }}
       className={cn(
-        "relative flex h-8 max-w-56 items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg hover:bg-accent",
+        "flex h-8 max-w-56 touch-none items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg hover:bg-accent",
+        spot ? "absolute z-30" : "relative",
         ghost ? "pointer-events-none" : "pointer-events-auto",
       )}
     >

@@ -1,5 +1,6 @@
 // 布局模型：工作空间 → tab → pane 树（二叉分割）。纯函数，全部返回新对象。
 import { t } from "./i18n";
+import type { ChipSpot } from "./chipDrag";
 // 结构和 herdr 一样（workspace / tab / pane），快捷键语义也照着它。
 
 /**
@@ -38,8 +39,9 @@ export type PaneNode = PaneLeaf | PaneSplit;
 /** pw: the shown page's width in CSS px (the box's size; its height follows from the fit's shape), unset = the fit's
  *  default. x / y / w / h stay fractions of the tab (where it is; the backend's pane rect reads w / h). */
 /** min: folded to a chip at the box's corner (minimizePane); docked: it was a docked pane when minimized, so the chip
- *  puts it back in the split rather than opening a floating box (asked for) */
-export type FloatBox = { x: number; y: number; w: number; h: number; fit?: FloatFit; pw?: number; min?: boolean; docked?: boolean };
+ *  puts it back in the split rather than opening a floating box (asked for); chip: where the user dragged that chip
+ *  (lib/chipDrag.ts), unset = the tab's top right corner */
+export type FloatBox = { x: number; y: number; w: number; h: number; fit?: FloatFit; pw?: number; min?: boolean; docked?: boolean; chip?: ChipSpot };
 /**
  * A floating Browser pane's page is laid out at a fixed size, one of these (picked in its ⋯ menu, a desktop by default),
  * and the box keeps that shape: shrunk to the box's size, sites switched to their phone layout. The box's h follows

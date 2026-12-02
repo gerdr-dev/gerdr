@@ -14,6 +14,7 @@ import { FLOAT_FITS, FLOAT_OPERABLE, type FloatEdge, type FloatFit } from "@/lib
 import { isNative, nativeBrowserWindowTab, nativeFitWindow } from "@/lib/native";
 import { MORPH, MORPH_MS } from "@/lib/morph";
 import { cn } from "@/lib/utils";
+import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
 import { spaceOfKey } from "@/lib/work";
 
 // Agents' pages outside Code's panes (docs/dev/BROWSER-PANE.md). In Code, a page an agent opens comes up as a Browser
@@ -175,6 +176,8 @@ type Column = {
   open?: boolean;
   // floating, minimized to a chip at the panel's top right (pulled smaller than its smallest size and let go)
   min?: boolean;
+  // where the user dragged that chip (lib/chipDrag.ts), unset = the top right corner
+  chip?: ChipSpot;
   seen: number;
   out?: number;
   outSeen?: boolean;
@@ -394,6 +397,8 @@ export function PanelBrowser({
         <MinChip
           tab={tab}
           news={!!st.news}
+          spot={st.chip}
+          onSpot={(c) => save({ ...useColumns.getState()[panel], chip: c })}
           onRestore={() => {
             restoredAt.current = Date.now();
             save({ ...st, min: false, news: false });
@@ -407,6 +412,7 @@ export function PanelBrowser({
         // back from its chip by a click: the box grows out of the chip (as it shrank into it)
         grow={Date.now() - restoredAt.current < 500}
         spot={st.box}
+        chipSpot={st.chip}
         onSpot={(b) => save({ ...useColumns.getState()[panel], box: b })}
         onMin={() => save({ ...useColumns.getState()[panel], min: true })}
       >
@@ -466,6 +472,7 @@ function PanelFloat({
   tab,
   grow,
   spot,
+  chipSpot,
   onSpot,
   onMin,
   children,
@@ -476,6 +483,8 @@ function PanelFloat({
   /** mounted by a click on its chip: it grows out of the chip */
   grow?: boolean;
   spot?: FloatSpot;
+  /** where its chip was dragged to: the chip it shrinks into is drawn there */
+  chipSpot?: ChipSpot;
   onSpot: (s: FloatSpot) => void;
   /** pulled smaller than its smallest size and let go: minimized, as a floating Browser pane in Code (Panes.tsx FloatPane) */
   onMin: () => void;
@@ -613,7 +622,12 @@ function PanelFloat({
         ref={chip}
         aria-hidden
         className={cn(CHIP, "pointer-events-none origin-top-left")}
-        style={{ transform: asChip ? undefined : chipToBox, opacity: asChip ? 1 : 0, transition: entering ? "none" : MORPH }}
+        style={{
+          ...(chipSpot && chipStyle(chipSpot)),
+          transform: asChip ? undefined : chipToBox,
+          opacity: asChip ? 1 : 0,
+          transition: entering ? "none" : MORPH,
+        }}
       >
         <ChipFace tab={tab} />
       </div>
@@ -647,11 +661,35 @@ function hostName(url?: string) {
 // How far (px) past its smallest width the box has to be pulled before letting go minimizes it (Panes.tsx's too)
 const SHRINK_TO_MIN = 40;
 
-/** A minimized floating browser: a chip at the panel's top right with the page's host; a click puts the box back. */
-function MinChip({ tab, news, onRestore }: { tab?: number; news: boolean; onRestore: () => void }) {
+/**
+ * A minimized floating browser: a chip at the panel's top right with the page's host; a click puts the box back.
+ * Dragged, it stays where it was dropped (spot; it covered the panel's buttons in the corner, asked for).
+ */
+function MinChip({
+  tab,
+  news,
+  spot,
+  onSpot,
+  onRestore,
+}: {
+  tab?: number;
+  news: boolean;
+  spot?: ChipSpot;
+  onSpot: (s: ChipSpot) => void;
+  onRestore: () => void;
+}) {
   const name = hostName(useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab)?.url));
+  const drag = useChipDrag(onSpot);
   return (
-    <button type="button" title={t("panes.restoreMin", { name })} onClick={onRestore} className={cn(CHIP, "hover:bg-accent")}>
+    <button
+      type="button"
+      title={t("panes.restoreMin", { name })}
+      onPointerDown={drag.onPointerDown}
+      onClickCapture={drag.onClickCapture}
+      onClick={onRestore}
+      style={{ ...(spot && chipStyle(spot)), ...drag.style }}
+      className={cn(CHIP, "touch-none hover:bg-accent")}
+    >
       <ChipFace tab={tab} />
       {news && <NewsDot />}
     </button>
