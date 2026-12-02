@@ -47,7 +47,8 @@ type Tab struct {
 
 	// send runs one DevTools command in the page: through the extension, or the project browser's pipe
 	send func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error)
-	// sendQuiet is send for the person's own input from the Browser pane: the extension then draws no cursor for it
+	// sendQuiet is send for what isn't the agent's doing (the person's input from the Browser pane, its screencast):
+	// the extension then draws no cursor for it and doesn't light its frame
 	// (cdpTo). nil = send (a project browser's page has no such cursor).
 	sendQuiet func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error)
 	close     func(keep bool)

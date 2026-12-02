@@ -411,7 +411,7 @@ func (v *View) pageLoop() {
 			} `json:"entries"`
 		}
 		var p screen.Page
-		if raw, err := v.t.send(ctx, "Page.getNavigationHistory", nil); err == nil && json.Unmarshal(raw, &h) == nil && h.CurrentIndex < len(h.Entries) {
+		if raw, err := v.t.sendBg(ctx, "Page.getNavigationHistory", nil); err == nil && json.Unmarshal(raw, &h) == nil && h.CurrentIndex < len(h.Entries) {
 			e := h.Entries[h.CurrentIndex]
 			p = screen.Page{URL: e.URL, Title: e.Title, Back: h.CurrentIndex > 0, Forward: h.CurrentIndex < len(h.Entries)-1}
 		}
@@ -465,7 +465,7 @@ func (v *View) inputMap(ctx context.Context, vw, vh float64) (kx, ky, ox, oy flo
 	}
 	v.mu.Unlock()
 	kx, ky = 1, 1
-	if raw, err := v.t.send(ctx, "Page.getLayoutMetrics", nil); err == nil && vw > 0 && vh > 0 {
+	if raw, err := v.t.sendBg(ctx, "Page.getLayoutMetrics", nil); err == nil && vw > 0 && vh > 0 {
 		var m struct {
 			Layout struct {
 				W float64 `json:"clientWidth"`
@@ -719,7 +719,7 @@ func (c *caster) acquire(ctx context.Context, v *View, w int) error {
 	// Only a headless project page (resize set): on the user's own Chrome it would raise their window over their
 	// work, and the App's pages are placed by the App (a hidden one would show where it was)
 	if c.t.resize != nil {
-		c.t.send(ctx, "Page.bringToFront", nil)
+		c.t.sendBg(ctx, "Page.bringToFront", nil)
 	}
 	return c.start(ctx)
 }
@@ -776,7 +776,7 @@ func (c *caster) release(v *View) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	c.t.send(ctx, "Page.stopScreencast", nil)
+	c.t.sendBg(ctx, "Page.stopScreencast", nil)
 	cancel()
 }
 
@@ -793,8 +793,8 @@ func (c *caster) start(ctx context.Context) error {
 	// 92: at 80 text in the pane looked soft (a viewer here gets this JPEG as it is); measured at the same speed and
 	// about the size of PNG on a text page
 	p, _ := json.Marshal(map[string]any{"format": "jpeg", "quality": 92, "maxWidth": w, "maxHeight": w * 4, "everyNthFrame": 1})
-	c.t.send(ctx, "Page.stopScreencast", nil)
-	_, err := c.t.send(ctx, "Page.startScreencast", p)
+	c.t.sendBg(ctx, "Page.stopScreencast", nil)
+	_, err := c.t.sendBg(ctx, "Page.startScreencast", p)
 	return err
 }
 
@@ -810,7 +810,7 @@ func (c *caster) event(method string, params json.RawMessage) {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 			ack, _ := json.Marshal(map[string]any{"sessionId": p.SessionID})
-			c.t.send(ctx, "Page.screencastFrameAck", ack)
+			c.t.sendBg(ctx, "Page.screencastFrameAck", ack)
 		}()
 	case "Page.screencastVisibilityChanged":
 		// shown again (its tab back in front): start the cast again rather than trust it to resume. Only on the
@@ -881,13 +881,13 @@ func (v *View) still() (jpg []byte, vw, vh float64, ok bool) {
 			ClientHeight float64 `json:"clientHeight"`
 		} `json:"cssVisualViewport"`
 	}
-	if err := v.t.call(ctx, "Page.getLayoutMetrics", map[string]any{}, &lm); err != nil || lm.V.ClientWidth <= 0 {
+	if err := v.t.callQuiet(ctx, "Page.getLayoutMetrics", map[string]any{}, &lm); err != nil || lm.V.ClientWidth <= 0 {
 		return nil, 0, 0, false
 	}
 	var shot struct {
 		Data []byte `json:"data"` // base64 in the JSON
 	}
-	if err := v.t.call(ctx, "Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": 92}, &shot); err != nil || len(shot.Data) == 0 {
+	if err := v.t.callQuiet(ctx, "Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": 92}, &shot); err != nil || len(shot.Data) == 0 {
 		return nil, 0, 0, false
 	}
 	return shot.Data, lm.V.ClientWidth, lm.V.ClientHeight, true

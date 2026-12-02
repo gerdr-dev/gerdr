@@ -106,6 +106,16 @@ function overlayCall(tabId, call) {
   return Promise.race([run, new Promise((r) => setTimeout(r, 700))])
 }
 
+// An agent's command: light the page's frame (overlay.js active). At most once a second per tab, as `wait` and the
+// like send many; not awaited, so no action waits for it. Not for quiet commands (cdp below).
+const lit = new Map() // tab → when its frame was last lit
+function showActive(tabId) {
+  const now = Date.now()
+  if (now - (lit.get(tabId) || 0) < 1000) return
+  lit.set(tabId, now)
+  overlayCall(tabId, 'active()')
+}
+
 // before a mouse event reaches the page: glide the cursor there (waiting, so the user sees where it goes), ripple on press
 async function showPointer(tabId, p) {
   if (!p || typeof p.x !== 'number' || typeof p.y !== 'number') return
@@ -218,6 +228,7 @@ chrome.debugger.onDetach.addListener((source, reason) => {
 })
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  lit.delete(tabId)
   if (owned.delete(tabId)) {
     persist()
     send({ event: 'closed', tab: tabId })
@@ -388,8 +399,10 @@ async function handle(op, a) {
         throw fail('Gerdr is not allowed on ' + a.params?.url, 'not_granted')
       }
       const target = { tabId: a.tab }
-      // quiet: input a person makes themselves (Gerdr's Browser pane forwarding their mouse): they see their own
-      // pointer, and waiting for the glide would make it lag
+      // quiet: not the agent's doing. Input a person makes themselves (Gerdr's Browser pane forwarding their mouse):
+      // they see their own pointer, and waiting for the glide would make it lag. The pane's screencast and sizing:
+      // they would keep the "agent at work" frame lit for as long as the pane is open.
+      if (!a.quiet) showActive(a.tab)
       if (a.method === 'Input.dispatchMouseEvent' && !a.quiet) await showPointer(a.tab, a.params)
       if (a.method === 'Page.captureScreenshot') {
         // the frame and cursor are for the user, not in the agent's picture

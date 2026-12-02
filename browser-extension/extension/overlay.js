@@ -1,5 +1,9 @@
-// What the user sees on a page Gerdr is driving: a glowing frame round the viewport (this window is the agent's)
+// What the user sees on a page Gerdr is driving: a glowing frame round the viewport while an agent is at work on it
 // and a cursor that glides to each point the agent clicks, with a ripple on the press. Like Claude in Chrome's.
+//
+// The frame means "an agent is driving this right now", not "Gerdr has this tab": it lights on each command an agent
+// sends (active(), from background.js) and fades out IDLE ms after the last one. Lit for as long as the tab was ours,
+// it glowed on for hours over pages whose agent had long finished (user report), so it told the user nothing.
 //
 // overlay() is not called here: background.js sends its source into the page with Runtime.evaluate (now) and
 // Page.addScriptToEvaluateOnNewDocument (every later page), so it must be self-contained. Written to stay out of
@@ -14,7 +18,8 @@ export function overlay(color) {
   if (window !== window.top || window.__gerdrOverlay) return
   const css = (el, s) => (Object.assign(el.style, s), el)
   const SVG = 'http://www.w3.org/2000/svg'
-  let host, root, glow, cursor, arrow, x = null, y = null, moving = null
+  const IDLE = 4000
+  let host, root, frame, glow, cursor, arrow, x = null, y = null, moving = null, idle = null
 
   function build() {
     host = css(document.createElement('gerdr-overlay'), {
@@ -22,6 +27,10 @@ export function overlay(color) {
       border: 'none', background: 'none', transform: 'none', filter: 'none', opacity: '1', contain: 'strict',
     })
     root = host.attachShadow({ mode: 'closed' })
+    // frame fades in and out (active); glow inside it breathes
+    frame = css(document.createElement('div'), {
+      position: 'absolute', inset: '0', pointerEvents: 'none', opacity: '0', transition: 'opacity .5s ease',
+    })
     glow = css(document.createElement('div'), {
       position: 'absolute', inset: '0', pointerEvents: 'none', borderRadius: '2px',
       boxShadow: `inset 0 0 0 2px ${color}, inset 0 0 30px 6px ${color}99`,
@@ -45,7 +54,8 @@ export function overlay(color) {
     path.setAttribute('stroke-linejoin', 'round')
     svg.append(path)
     cursor.append(svg)
-    root.append(glow, cursor)
+    frame.append(glow)
+    root.append(frame, cursor)
   }
 
   // Put the overlay back if it isn't in the page: not yet (this runs before <html> exists on a new page) or no
@@ -105,12 +115,24 @@ export function overlay(color) {
     arrow.animate([{ transform: 'scale(1)' }, { transform: 'scale(.82)' }, { transform: 'scale(1)' }], { duration: 220, easing: 'ease-out' })
   }
 
+  // an agent sent a command: light the frame, and let it fade once none came for IDLE ms
+  function active() {
+    if (!ensure()) return
+    frame.style.opacity = '1'
+    clearTimeout(idle)
+    idle = setTimeout(() => {
+      frame.style.opacity = '0'
+      if (cursor) cursor.style.display = 'none' // the next click glides in from the middle again
+    }, IDLE)
+  }
+
   function hide(on) {
     if (host) host.style.visibility = on ? 'hidden' : 'visible'
   }
 
   function remove() {
     observer.disconnect()
+    clearTimeout(idle)
     host?.remove()
     delete window.__gerdrOverlay
   }
@@ -126,5 +148,5 @@ export function overlay(color) {
   if (document.documentElement) observer.observe(document.documentElement, { childList: true })
   ensure()
 
-  Object.defineProperty(window, '__gerdrOverlay', { value: { move, press, hide, remove }, configurable: true, enumerable: false })
+  Object.defineProperty(window, '__gerdrOverlay', { value: { move, press, active, hide, remove }, configurable: true, enumerable: false })
 }

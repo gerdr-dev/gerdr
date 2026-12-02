@@ -84,8 +84,11 @@ Like Claude in Chrome: the tab goes into a blue "Gerdr" tab group, and the page 
 that glides to each mouse event before the extension forwards it, with a ripple on a press (overlay.js, sent in with
 `Runtime.evaluate` now and `Page.addScriptToEvaluateOnNewDocument` for later pages). It is drawn by the extension, not
 by Gerdr, so the fake CDP endpoint's clients get it too. A `cdp` request with `quiet: true` (next to `tab` /
-`method`) skips the cursor: for input a person makes themselves, who sees their own pointer and shouldn't wait for
-the glide. Kept out of the agent's way: `pointer-events: none`, a closed
+`method`) skips the cursor and the frame: it marks what isn't the agent's doing (a person's own input, who sees their
+own pointer and shouldn't wait for the glide; the Browser pane's screencast and sizing: `Tab.sendBg` / `callQuiet`).
+The frame means "an agent is at work on this page right now": each non-quiet command lights it (at most once a second
+per tab) and it fades 4 s after the last. Lit for as long as the tab was Gerdr's, it glowed for hours over pages whose
+agent had finished, telling the user nothing. Kept out of the agent's way: `pointer-events: none`, a closed
 shadow root (snapshot walks only open ones), appended to `<html>` (not in `body.innerText`), hidden during
 `Page.captureScreenshot`; built with the CSSOM and Web Animations only, since `innerHTML` / `<style>` fail on pages with
 Trusted Types or a strict `style-src` (tested). Every overlay call gives up after 700 ms, since a page paused on an

@@ -296,13 +296,23 @@ func (t *Tab) call(ctx context.Context, method string, params any, out any) erro
 	return t.callVia(ctx, t.send, method, params, out)
 }
 
-// callQuiet is call for the person's own input from the Browser pane (Tab.sendQuiet).
+// callQuiet is call for what isn't the agent's doing: the person's own input from the Browser pane, the pane's
+// screencast and sizing (Tab.sendQuiet).
 func (t *Tab) callQuiet(ctx context.Context, method string, params any, out any) error {
-	send := t.sendQuiet
-	if send == nil {
-		send = t.send
+	return t.callVia(ctx, t.quietSend(), method, params, out)
+}
+
+// sendBg is send for what isn't the agent's doing (callQuiet): the extension then neither draws its cursor nor
+// lights the frame that tells the user an agent is at work on the page.
+func (t *Tab) sendBg(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+	return t.quietSend()(ctx, method, params)
+}
+
+func (t *Tab) quietSend() func(context.Context, string, json.RawMessage) (json.RawMessage, error) {
+	if t.sendQuiet != nil {
+		return t.sendQuiet
 	}
-	return t.callVia(ctx, send, method, params, out)
+	return t.send
 }
 
 func (t *Tab) callVia(ctx context.Context, send func(context.Context, string, json.RawMessage) (json.RawMessage, error), method string, params any, out any) error {

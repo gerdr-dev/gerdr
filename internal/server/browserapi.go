@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gorilla/websocket"
 
@@ -77,13 +78,26 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 		var id int
 		reused := false
 		if in.Chrome || in.Profile != "" || s.ProjBrowser == nil {
-			t, err := b.Open(r.Context(), chromeext.OpenOptions{URL: in.URL, Profile: in.Profile, Why: in.Why, Focused: in.Focused, Width: in.Width, Height: in.Height})
-			if err != nil {
-				httpError(w, http.StatusBadGateway, err.Error())
-				return
+			// the same rule as the project's browser (sameSitePage): agents opened a new window on the same back
+			// office for every step and left them all open in the user's Chrome (user report: a row of "Admins" tabs)
+			if !in.New {
+				if old := sameSitePage(s.chromePagesOf(b, in.Caller.Session, in.Profile), "", in.Caller.Session, in.URL); old != 0 {
+					if _, err := b.Act(r.Context(), old, "goto", chromeext.ActArgs{URL: in.URL}); err == nil {
+						id, reused = old, true
+						b.Reopened(old)
+					}
+				}
 			}
-			id = t.ID
-			s.noteChromeScope(id, s.browserScope(in.Caller))
+			if id == 0 {
+				t, err := b.Open(r.Context(), chromeext.OpenOptions{URL: in.URL, Profile: in.Profile, Why: in.Why, Focused: in.Focused, Width: in.Width, Height: in.Height})
+				if err != nil {
+					httpError(w, http.StatusBadGateway, err.Error())
+					return
+				}
+				id = t.ID
+				s.noteChromeScope(id, s.browserScope(in.Caller))
+				s.notePageOpener(id, in.Caller.Session)
+			}
 		} else {
 			project := s.browserProject(in.Caller)
 			if !in.New {
@@ -360,6 +374,9 @@ var browserUpgrader = websocket.Upgrader{CheckOrigin: func(r *http.Request) bool
 // latest; 0 for none. An agent checking its dev server runs `open` again after each change instead of reload / goto:
 // one session left 25 pages of the same localhost game open (each a whole renderer), none ever closed. So open
 // takes that page to the new address; `open --new` when a second page on the site is really wanted.
+//
+// The user's Chrome pages carry no Session (a panel would then show them as its conversation's pages): chromePagesOf
+// hands over the caller's own ones with Session filled in from who opened them (notePageOpener).
 func sameSitePage(tabs []chromeext.Tab, project, session, target string) int {
 	if session == "" {
 		return 0
@@ -378,4 +395,32 @@ func sameSitePage(tabs []chromeext.Tab, project, session, target string) int {
 		}
 	}
 	return 0
+}
+
+// chromePagesOf: the pages session opened in the user's Chrome (in profile, an id or the name the user gave it, when
+// given), with Session set to it for sameSitePage.
+func (s *Server) chromePagesOf(b *chromeext.Bridge, session, profile string) []chromeext.Tab {
+	if session == "" {
+		return nil
+	}
+	ids := map[string]bool{}
+	if profile != "" {
+		for _, p := range b.Profiles() {
+			if p.ID == profile || (p.Name != "" && strings.EqualFold(p.Name, strings.TrimSpace(profile))) {
+				ids[p.ID] = true
+			}
+		}
+	}
+	tabs := b.Tabs()
+	s.bpanes.mu.Lock()
+	defer s.bpanes.mu.Unlock()
+	var out []chromeext.Tab
+	for _, t := range tabs {
+		if t.Project != "" || t.Native || s.bpanes.opener[t.ID] != session || (profile != "" && !ids[t.Profile]) {
+			continue
+		}
+		t.Session = session
+		out = append(out, t)
+	}
+	return out
 }

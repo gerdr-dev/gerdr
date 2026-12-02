@@ -127,7 +127,7 @@ func (t *Tab) applyDevice(was, device string) {
 		ua = fitUA(device, t.engineVersion(ctx))
 	}
 	params, _ := json.Marshal(ua)
-	t.send(ctx, "Emulation.setUserAgentOverride", params)
+	t.sendBg(ctx, "Emulation.setUserAgentOverride", params)
 	if device != "" {
 		t.frameDevice(ctx, []frameCmd{
 			{"Emulation.setUserAgentOverride", ua},
@@ -136,7 +136,7 @@ func (t *Tab) applyDevice(was, device string) {
 	} else {
 		t.frameDevice(ctx, nil)
 	}
-	t.send(ctx, "Page.reload", nil)
+	t.sendBg(ctx, "Page.reload", nil)
 }
 
 // frameDevice makes every cross-site iframe of the page the same device as the page (cmds; nil = stop). Overrides are
@@ -166,7 +166,7 @@ func (t *Tab) frameDevice(ctx context.Context, cmds []frameCmd) {
 		unframe()
 	}
 	params, _ := json.Marshal(autoAttach(cmds != nil))
-	t.send(ctx, "Target.setAutoAttach", params)
+	t.sendBg(ctx, "Target.setAutoAttach", params)
 }
 
 func autoAttach(on bool) map[string]any {
@@ -242,7 +242,7 @@ func (t *Tab) sendIn(ctx context.Context, path []string, method string, params a
 			"params": map[string]any{"sessionId": path[i], "message": string(msg)}})
 	}
 	outer, _ := json.Marshal(map[string]any{"sessionId": path[0], "message": string(msg)})
-	t.send(ctx, "Target.sendMessageToTarget", outer)
+	t.sendBg(ctx, "Target.sendMessageToTarget", outer)
 }
 
 // engineVersion: the browser's Chrome version ("131.0.6778.85"), read once from the page before any override, for a
@@ -322,7 +322,7 @@ func (t *Tab) applyPhone() {
 			m["maxTouchPoints"] = 5
 		}
 		params, _ := json.Marshal(m)
-		t.send(ctx, "Emulation.setTouchEmulationEnabled", params)
+		t.sendBg(ctx, "Emulation.setTouchEmulationEnabled", params)
 	}
 	if want.W > 0 {
 		m := map[string]any{"width": want.W, "height": want.H, "deviceScaleFactor": 0, "mobile": want.Mobile}
@@ -330,14 +330,14 @@ func (t *Tab) applyPhone() {
 			m["scale"] = want.Scale
 		}
 		params, _ := json.Marshal(m)
-		t.send(ctx, "Emulation.setDeviceMetricsOverride", params)
+		t.sendBg(ctx, "Emulation.setDeviceMetricsOverride", params)
 		if want.Mobile != (was.W > 0 && was.Mobile) {
 			touch(want.Mobile)
 		}
 		return
 	}
 	if was.W > 0 {
-		t.send(ctx, "Emulation.clearDeviceMetricsOverride", nil)
+		t.sendBg(ctx, "Emulation.clearDeviceMetricsOverride", nil)
 		touch(false)
 	}
 }

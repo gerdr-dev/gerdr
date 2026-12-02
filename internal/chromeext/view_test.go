@@ -184,8 +184,20 @@ func TestViewMouseQuiet(t *testing.T) {
 			t.Errorf("the pane's mouse went loud: %v", calls["loud"])
 		}
 	}
-	if n := len(calls["quiet"]); n != 5 { // move, down, up, click = press + release
+	mouse := 0
+	for _, m := range calls["quiet"] {
+		if m == "Input.dispatchMouseEvent" {
+			mouse++
+		}
+	}
+	if mouse != 5 { // move, down, up, click = press + release
 		t.Errorf("quiet calls = %v, want 5 mouse events", calls["quiet"])
+	}
+	// the pane's own sizing isn't the agent at work either: it would light the extension's frame (overlay.js)
+	for _, m := range calls["loud"] {
+		if m == "Page.getLayoutMetrics" {
+			t.Errorf("the pane's sizing went loud: %v", calls["loud"])
+		}
 	}
 	calls = map[string][]string{}
 	mu.Unlock()

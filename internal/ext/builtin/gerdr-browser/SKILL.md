@@ -27,7 +27,8 @@ Two browsers, the same actions on both:
   `open --show`. `close` when done: its pane goes too.
 - **The user's own Chrome** (`open --chrome`, or `--profile`): their everyday Chrome through the Gerdr browser
   extension, signed in as they already are (their ChatGPT / Doubao / a company back office). Only when the user asks
-  for it or the work needs their own accounts. The extension must be installed and Chrome open (`gerdr browser
+  for it or the work needs their own accounts. Every page you open there is a window in the user's own Chrome that
+  stays until you `close` it: close it as soon as you have what you needed, before you answer. The extension must be installed and Chrome open (`gerdr browser
   status` shows whether one is connected). Not connected: tell the user to install it from Gerdr's Settings → Browser
   (it links to the Chrome Web Store and shows the connection), and keep Chrome open.
 
@@ -52,11 +53,11 @@ gerdr browser console --errors
 gerdr browser close                        # its Browser pane closes too; --keep leaves page and pane to the user
 ```
 
-- **One page per site, reused.** Checking your own dev server / page after each change: `reload` (or `goto` with new
+- **One page per site, reused** (both browsers). Checking your own dev server / page after each change: `reload` (or `goto` with new
   parameters) the page you have, don't `open` it again. `open` on a site where you already have a page (same scheme,
   host and port) takes that page to the new address and prints its number again (`--new` for a second page, e.g.
   to compare two). Each page is a whole renderer, and the user sees every one in the pane's list: one session once
-  left 25 copies of its game open.
+  left 25 copies of its game open; agents left rows of the same back office open in the user's Chrome.
 - The user can also open pages in the Browser pane themselves; `status` lists your project's pages.
 - **Each project's browser is its own**: you see and drive only your project's pages (a panel's workers: the panel's
   project). Without `-t`, actions take the last page you opened (else your project's last); another project's page number is refused
@@ -74,5 +75,6 @@ gerdr browser close                        # its Browser pane closes too; --keep
   storage are refused by the extension, by design, and tabs the page opens by itself aren't taken over (in the
   project's browser they are: they show up in `status` as new pages).
 - The same actions as MCP tools (images come back as images): `gerdr mcp add browser -- gerdr browser mcp`.
-- Close the pages you opened when you're done, unless the user is meant to look at them.
+- **Close the pages you opened when you're done** (`gerdr browser close`, `-t` for each one), unless the user is
+  meant to look at them; then say so. Nothing closes them for you when your turn ends.
 

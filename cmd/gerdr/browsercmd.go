@@ -108,13 +108,14 @@ in Gerdr), then carry on. The project stays signed in from then on.`),
 		Short: i18n.S("开一个页面（默认在项目浏览器里，显示在浏览器面板），等它加载完，打印页面号", "Open a page (in the project's browser by default, shown in the Browser pane), wait for it to load, print its number"),
 		Long: i18n.S(`开一个页面，等它加载完，打印页面号。
 
-在项目浏览器里，你已经开着同一个网站（协议 + 主机 + 端口相同）的页面时，不开新的：把那个页面跳到这个地址，打印同一个页面号。
-改完代码再看一眼用 reload（或 goto 换参数），用完 close。真要同一个网站再开一页（比如两页对比）加 --new。`,
+你已经开着同一个网站（协议 + 主机 + 端口相同）的页面时（项目浏览器和你的 Chrome 都是），不开新的：把那个页面跳到这个地址，打印同一个页面号。
+改完代码再看一眼用 reload（或 goto 换参数），用完马上 close（--chrome 开的页面是用户 Chrome 里的窗口，不关就一直留在那里）。真要同一个网站再开一页（比如两页对比）加 --new。`,
 			`Open a page, wait for it to load, print its number.
 
-In the project's browser, when you already have a page open on the same site (scheme + host + port), no new one
-opens: that page goes to this address and its number is printed again. To look again after changing code, reload
-(or goto for other parameters), and close when done. For a second page on the same site (to compare two), --new.`),
+When you already have a page open on the same site (scheme + host + port), in the project's browser or the user's
+Chrome, no new one opens: that page goes to this address and its number is printed again. To look again after changing code, reload
+(or goto for other parameters), and close it as soon as you're done (a --chrome page is a window in the user's own
+Chrome, left in their way until closed). For a second page on the same site (to compare two), --new.`),
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			w, h := 0, 0
