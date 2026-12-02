@@ -1,9 +1,9 @@
 ---
 name: gerdr-events
-description: "Things outside the conversation, from inside Gerdr: be told when something happens (a chat message, an MR comment, a pipeline: `gerdr event watch / list`) instead of polling or sleeping; wait until something is in a state (an MR got review comments, its pipeline failed, it merged: `gerdr wait`), e.g. right after opening an MR. Also artifacts (`gerdr artifacts`) in a task a panel (board) started: where output that isn't committed goes (images, videos, reports, drafts, copy to publish) and recording a PR / MR link, the PRD / designs / demo / docs the task is based on, a folder or a short result so the person finds it later. Requires GERDR_ENV=1."
+description: "Things outside the conversation, from inside Gerdr: be told when something happens (a chat message, an MR comment, a pipeline: `gerdr event watch / list`) instead of polling or sleeping; wait until something is in a state (an MR got review comments, its pipeline failed, it merged: `gerdr wait`), e.g. right after opening an MR. Also the task folder (任务文件夹, `gerdr artifacts`) of a task a panel (board) started: where output that isn't committed goes (images, videos, reports, drafts, copy to publish) and recording a PR / MR link, the PRD / designs / demo / docs the task is based on, a folder or a short result so the person finds it later. Requires GERDR_ENV=1."
 ---
 
-# Gerdr: events, waiting for a state, artifacts
+# Gerdr: events, waiting for a state, the task folder
 
 Only inside Gerdr (the GUI you run in). Check first; if not, say so and stop:
 
@@ -58,10 +58,10 @@ gerdr wait state gitlab 'gitlab.example.com/group/repo!34'   # the latest state,
 - After opening an MR: wait on it straight away, in the same turn. Needs the GitLab add-on (`gerdr addon install
   gitlab`) and `glab auth login --hostname <host>`; the output says if the add-on can't take the key and why.
 
-## Artifacts: output that isn't committed (`gerdr artifacts`)
+## Task folder: output and material that aren't committed (`gerdr artifacts`)
 
-Only a task conversation a panel (a board) started has an artifacts folder, one per task: your system prompt names it
-("Artifacts folder"). Without that section you have none (plain Code conversations don't): put things where the person
+Only a task conversation a panel (a board) started has a task folder (an artifacts folder), one per task: your system prompt names it
+("Task folder"; the person calls it 任务文件夹 / task folder). Without that section you have none (plain Code conversations don't): put things where the person
 asked, and don't run these commands. What the person needs to see or keep but the repository
 shouldn't hold — generated images and videos, screenshots, reports, drafts, exported data, copy to publish — goes
 there, a subfolder per piece of work. Code, and docs that belong with the code, are committed as usual instead. Most

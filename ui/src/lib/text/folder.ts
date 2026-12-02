@@ -1,8 +1,8 @@
 // The artifacts folder view (components/folder/), docs/dev/ARTIFACTS.md.
 export const zh = {
-  "folder.open": "产物文件夹",
+  "folder.open": "任务文件夹",
   "folder.openHint": "这个会话不进仓库的产出：图、视频、报告、稿子，和记下的 PR / 链接",
-  "folder.notYet": "还没有产物",
+  "folder.notYet": "还没有东西",
   "folder.notYetHint": "agent 生成图片、报告、稿子这类不进仓库的东西时会放进这里；开的 PR、在别处建的东西也会记在这里。你也可以自己拖文件进来。",
   "folder.create": "现在建好",
   "folder.records": "记录",
@@ -68,9 +68,9 @@ export const zh = {
 };
 
 export const en: Record<keyof typeof zh, string> = {
-  "folder.open": "Artifacts folder",
+  "folder.open": "Task folder",
   "folder.openHint": "What this session made that isn't committed: images, videos, reports, drafts, and the PRs / links it recorded",
-  "folder.notYet": "No artifacts yet",
+  "folder.notYet": "Nothing here yet",
   "folder.notYetHint":
     "When the agent makes images, reports, drafts and other things that don't go in the repository, they land here; PRs it opens and things it creates elsewhere are recorded here too. You can drop files in yourself.",
   "folder.create": "Create it now",

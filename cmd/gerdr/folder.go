@@ -23,7 +23,7 @@ import (
 func folderCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "folder",
-		Short: i18n.S("产物文件夹：这台的一个目录和另一台电脑上的一个目录配成一对，按需拉 / 推，两边都改过的文件两份都留", "Artifact folders: a folder here paired with one on another computer, pulled / pushed on demand; a file changed on both sides is kept twice"),
+		Short: i18n.S("文件夹同步：这台的一个目录和另一台电脑上的一个目录配成一对，按需拉 / 推，两边都改过的文件两份都留", "Folder sync: a folder here paired with one on another computer, pulled / pushed on demand; a file changed on both sides is kept twice"),
 	}
 	client := func() *apiClient {
 		c, err := newAPIClient()

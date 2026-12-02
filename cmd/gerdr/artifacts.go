@@ -22,14 +22,14 @@ func artifactsCmd() *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
 		Use: "artifacts",
-		Short: i18n.S("产物：这个会话不进仓库、但人要看的东西放哪（打印文件夹），和要记下的链接 / 路径 / 文字",
-			"Artifacts: where this conversation's output that isn't committed goes (prints the folder), and the links / paths / text to record"),
-		Long: i18n.S(`不进仓库、但人要看或要留的东西（生成的图和视频、报告、草稿、导出的数据、要发布的文案）放进产物文件夹；代码和跟代码走的文档照常提交，不放这里。
-只有面板（看板）开的任务对话才有产物文件夹（每个任务一个，系统提示里写着路径）；普通的 Code 对话没有。文件夹第一次放东西时才建，人在面板里浏览、改其中的 Markdown。
-不是文件的产物记一条：开的 PR / MR、任务依据的 PRD / 设计稿 / demo / 文档（link）、在仓库外建的东西（path）、一句要留下的结果（text）、置顶一个主要文件（pin）。
+		Short: i18n.S("任务文件夹：这个任务不进仓库、但人要看的东西和依据的资料放哪（打印文件夹），和要记下的链接 / 路径 / 文字",
+			"Task folder: where this task's output that isn't committed and the material it is based on go (prints the folder), and the links / paths / text to record"),
+		Long: i18n.S(`不进仓库、但人要看或要留的东西（生成的图和视频、报告、草稿、导出的数据、要发布的文案）放进任务文件夹；代码和跟代码走的文档照常提交，不放这里。
+只有面板（看板）开的任务对话才有任务文件夹（每个任务一个，系统提示里写着路径）；普通的 Code 对话没有。文件夹第一次放东西时才建，人在面板里浏览、改其中的 Markdown。
+不是文件的东西记一条：开的 PR / MR、任务依据的 PRD / 设计稿 / demo / 文档（link）、在仓库外建的东西（path）、一句要留下的结果（text）、置顶一个主要文件（pin）。
 随手整理：出了新版本用 --supersedes 换掉旧的，过时、记错、重复的用 rm 删掉，标签不清楚、链接或文件位置变了用 edit 改。文件本身用 mv / mkdir 整理，挪了被置顶的文件记得 edit 它的 --path。`,
-			`What the person needs to see or keep but the repository shouldn't hold (generated images and videos, reports, drafts, exported data, copy to publish) goes in the artifacts folder; code and the docs that belong with it are committed as usual, not put here.
-Only task conversations a panel (a board) started have an artifacts folder (one per task, named in the system prompt); a plain Code conversation has none. The folder is created the first time something goes in; the person browses it on the panel and edits its Markdown there.
+			`What the person needs to see or keep but the repository shouldn't hold (generated images and videos, reports, drafts, exported data, copy to publish) goes in the task folder; code and the docs that belong with it are committed as usual, not put here.
+Only task conversations a panel (a board) started have a task folder (one per task, named in the system prompt); a plain Code conversation has none. The folder is created the first time something goes in; the person browses it on the panel and edits its Markdown there.
 What isn't a file gets a record: a PR / MR you opened, the PRD / designs / demo / docs the task is based on (link), something created outside the repository (path), a short result worth keeping (text), the main file among many (pin).
 Keep it tidy: replace a record with its newer version (--supersedes), delete outdated, wrong or duplicated ones (rm), fix a vague label or a moved link or file (edit). Organise the files themselves with mv / mkdir; after moving a pinned file, edit its --path.`),
 		Args: cobra.NoArgs,
@@ -47,7 +47,7 @@ Keep it tidy: replace a record with its newer version (--supersedes), delete out
 			return nil
 		},
 	}
-	cmd.PersistentFlags().StringVar(&dir, "dir", "", i18n.S("别的产物文件夹（绝对路径），不用这个会话的", "another artifacts folder (absolute path) instead of this session's"))
+	cmd.PersistentFlags().StringVar(&dir, "dir", "", i18n.S("别的任务文件夹（绝对路径），不用这个会话的", "another task folder (absolute path) instead of this session's"))
 	cmd.PersistentFlags().StringVar(&session, "session", "", i18n.S("哪个会话的（默认：跑这条命令的 agent 自己）", "whose (default: the agent running this command)"))
 	cmd.PersistentFlags().BoolVar(&asJSON, "json", false, i18n.S("输出 JSON", "print JSON"))
 

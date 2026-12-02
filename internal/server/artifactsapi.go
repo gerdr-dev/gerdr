@@ -98,7 +98,7 @@ func (s *Server) artifactsTarget(session, dir string) (artifactsTarget, error) {
 	}
 	d, o, p := s.ArtifactsOf(sess.Record())
 	if d == "" {
-		return artifactsTarget{}, errors.New(i18n.S("这个会话没有产物文件夹：只有面板（看板）开的任务对话才有", "This session has no artifacts folder: only task conversations a panel (board) started have one"))
+		return artifactsTarget{}, errors.New(i18n.S("这个会话没有任务文件夹：只有面板（看板）开的任务对话才有", "This session has no task folder: only task conversations a panel (board) started have one"))
 	}
 	return artifactsTarget{dir: d, owner: o, project: p, session: session}, nil
 }

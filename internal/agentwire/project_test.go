@@ -31,7 +31,7 @@ func TestProjectPrompt(t *testing.T) {
 
 func TestSessionPromptArtifacts(t *testing.T) {
 	p := SessionPrompt(nil)
-	if got := p("s", "/repo", map[string]any{}); strings.Contains(got, "Artifacts folder") {
+	if got := p("s", "/repo", map[string]any{}); strings.Contains(got, "Task folder") {
 		t.Fatal("no artifacts dir, but the section is there")
 	}
 	got := p("s", "/repo", map[string]any{acpx.MetaKey: map[string]any{acpx.ArtifactsKey: "/Users/me/Gerdr/my/weave"}})

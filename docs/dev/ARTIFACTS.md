@@ -1,5 +1,9 @@
 # Artifacts: folders and records a piece of work leaves behind
 
+Shown to people as 任务文件夹 / "task folder" since 2026-12-02 (was 产物文件夹): it holds what a task is based on (PRD,
+designs, demos) as well as what it made, and "产物" (output) misled both the person and agents. Code and the CLI keep
+the name artifacts so running agents and panels aren't broken.
+
 Status: agreed 2026-11-12. Built: the core and panels (see "As built"); the Superagent panel uses them (its DESIGN.md
 "任务文件夹"). **Code has none since 2026-11-13** (below): an artifacts folder is a board's capability, for its tasks.
 
