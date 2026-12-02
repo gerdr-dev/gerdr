@@ -151,6 +151,11 @@ src/lib/
 - **手机上的样子**：判断用 `usePhone()`（JS 里要分岔的）或 `max-md:` class（纯样式）。手机上没有 hover，
   只在悬停时露出来的按钮要加 `[@media(hover:none)]:opacity-100` 之类让它常显。
 - **改对话里某种东西的样子**：消息 `packages/chat/src/components/MessageView.tsx`，工具调用 `…/ToolCall.tsx`，审批 / 提问卡片 `…/Cards.tsx`。
+- **A card in a chat keeps its height when it is answered**: every card with buttons (approve / answer / send…) is as tall
+  after the click as before. The button row becomes a row of the same height saying how it ended (sent, skipped, the
+  time), and text that was in an input box stays in the same frame. A card that shrinks or grows moves the chat
+  under the reader's eyes, and the virtual list then jumps (docs/dev/SCROLL.md). Cards that show the same thing look
+  the same: a message the agent sent by itself is drawn like a draft the user sent. The user's rule, 2026-12-02.
 - **Adding a shortcut**: `MAC_KEYS` in `src/lib/keys.ts` (keys with ⌘ are dropped on Windows / Linux; give one in `PC_EXTRA`)
   + an entry in `src/lib/actions/runAction.ts`. There a key is an intent and each view (Code, Work, the overview —
   `actions/views.ts`) has its own table: `APP` for what means the same everywhere, `CODE` for the panes, `WORK` /

@@ -86,6 +86,9 @@ and their choices are what they set or wrote down, not what the code says.
     start, so the cards are drawn in Code too; title / body are the fallback when the type isn't drawn. Types are this
     panel's own: Gerdr marks each card with the panel whose tool made it, so another panel's (or another install of
     this one's) "task-step" never draws yours.
+    A card with buttons keeps its height once clicked: the buttons' row becomes a row of the same height saying how it
+    ended (done, sent, the time), an input box's text stays in the same frame. Otherwise the chat jumps under the
+    reader. Cards that mean the same thing look the same (ui/AGENTS.md in Gerdr, the user's rule).
   - `ui/src/pages/*.tsx` — one file per page, routed by file name (`index.tsx` → `/`,
     `weekly.tsx` → `/weekly`, `okr/[id].tsx` → `/okr/:id`); default-export a component.
   - `ui/src/lib/gerdr.ts` — the bridge: `run(fn, input, { onProgress, onLog, signal })` calls a local
