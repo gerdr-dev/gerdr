@@ -760,6 +760,58 @@ func TestBackgroundBashAutoTurn(t *testing.T) {
 	}
 }
 
+// Closing a session (moving a task to done does) stops its background commands, without a turn for the endings;
+// and the tasks bar's Stop on a task the session no longer has clears the row instead of failing.
+func TestCloseSessionStopsBackgroundTasks(t *testing.T) {
+	e := setup(t, func(n int, msgs []any) reply {
+		if n == 0 {
+			return reply{calls: [][2]string{{"bash", `{"command":"sleep 30","run_in_background":true}`}}}
+		}
+		return reply{text: "started it"}
+	})
+	sid := e.newSession(modeBypass)
+	if _, err := e.prompt(sid, uuid.NewString(), "run it in bg"); err != nil {
+		t.Fatal(err)
+	}
+	lastStatus := func() string {
+		e.h.mu.Lock()
+		defer e.h.mu.Unlock()
+		st := ""
+		for _, n := range e.h.updates {
+			if u := n.Update.SessionInfoUpdate; u != nil {
+				if v, ok := acpx.GetMeta(u.Meta, "tasks"); ok {
+					var list []acpx.Task
+					b, _ := json.Marshal(v)
+					_ = json.Unmarshal(b, &list)
+					st = "none"
+					for _, t := range list {
+						st = t.Status
+					}
+				}
+			}
+		}
+		return st
+	}
+	if st := lastStatus(); st != "running" {
+		t.Fatalf("task status %q, want running", st)
+	}
+	if _, err := e.c.Conn.CloseSession(context.Background(), acp.CloseSessionRequest{SessionId: sid}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "task stopped", func() bool { return lastStatus() == "killed" })
+	time.Sleep(200 * time.Millisecond)
+	if got := e.h.autoTurns(); len(got) != 0 {
+		t.Fatalf("a closed session started a turn: %v", got)
+	}
+	// The hub attaches again before asking to stop
+	if _, err := e.c.Conn.ResumeSession(context.Background(), acp.ResumeSessionRequest{SessionId: sid, Cwd: e.cwd}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agenthost.Call[map[string]any](context.Background(), e.c, acpx.MethodTaskStop, acpx.TaskStopRequest{SessionId: sid, TaskId: "call_0_0"}); err != nil {
+		t.Fatalf("stopping a task the session no longer runs: %v", err)
+	}
+}
+
 func TestDetachForegroundBash(t *testing.T) {
 	e := setup(t, func(n int, msgs []any) reply {
 		switch {

@@ -75,6 +75,16 @@ func (s *session) stopAll() {
 	}
 }
 
+// shutdown: the session is closed (CloseSession, or the whole agent closing). Stop its turn and its background
+// tasks; their endings still update the tasks bar but start no turn (notifyDone).
+func (s *session) shutdown() {
+	s.mu.Lock()
+	s.closed = true
+	s.mu.Unlock()
+	s.cancel()
+	s.stopAll()
+}
+
 // detachable：前台跑着的命令 / 子 agent 登记一个「转到后台」的口子；关掉返回的 chan 就是让它转后台。
 func (s *session) detachable(id string) (<-chan struct{}, func()) {
 	ch := make(chan struct{})
@@ -109,6 +119,10 @@ func (s *session) detach(id string) bool {
 func (s *session) notifyDone(text string) {
 	note := "<background-task-notification>\n" + text + "\n</background-task-notification>"
 	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return
+	}
 	if s.busy {
 		s.queue = append(s.queue, queued{note: note})
 		s.mu.Unlock()

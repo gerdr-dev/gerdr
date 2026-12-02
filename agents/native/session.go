@@ -46,11 +46,12 @@ type session struct {
 	urgent   chan struct{}
 	urgentOn bool
 
-	tok   acpx.TokenMeter
-	tasks map[string]*acpx.Task    // 任务栏：子 agent、后台命令
-	stops map[string]func()        // 跑着的任务怎么停（任务栏上的「停止」、task_stop）
-	fg    map[string]chan struct{} // 前台跑着、可以「转到后台」的工具调用
-	bgOut map[string]*lockedBuf    // 后台命令的输出（task_output）
+	tok    acpx.TokenMeter
+	tasks  map[string]*acpx.Task    // 任务栏：子 agent、后台命令
+	stops  map[string]func()        // 跑着的任务怎么停（任务栏上的「停止」、task_stop）
+	closed bool                     // CloseSession / Close: its background tasks were stopped, nothing may start a turn
+	fg     map[string]chan struct{} // 前台跑着、可以「转到后台」的工具调用
+	bgOut  map[string]*lockedBuf    // 后台命令的输出（task_output）
 
 	mcpWarned map[string]bool // 连不上的 MCP 服务器已经提示过了
 

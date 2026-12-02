@@ -54,8 +54,7 @@ func (a *Agent) Close() {
 	}
 	a.mu.Unlock()
 	for _, s := range ss {
-		s.cancel()
-		s.stopAll()
+		s.shutdown()
 	}
 	a.mcp.closeAll()
 }
@@ -323,7 +322,10 @@ func (a *Agent) CloseSession(ctx context.Context, p acp.CloseSessionRequest) (ac
 	}
 	a.mu.Unlock()
 	if s != nil {
-		s.cancel()
+		// Its background tasks go with it, as they do when Claude Code's process is closed. Left running, a dev
+		// server outlived the session (moving a task to done closes it) with nothing able to stop it: the next
+		// attach builds a fresh session that never heard of the task.
+		s.shutdown()
 	}
 	return acp.CloseSessionResponse{}, nil
 }
@@ -659,7 +661,10 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 			return nil, err
 		}
 		if !s.stopTask(p.TaskId) {
-			return nil, fmt.Errorf("no running task %s", p.TaskId)
+			// Not running here (already ended, or from before the session was closed and attached again): the
+			// tasks bar is stale. Send this session's real list so the row goes, instead of an error the person
+			// can do nothing about.
+			s.pushTasks()
 		}
 		return map[string]any{}, nil
 	case acpx.MethodTaskBackground:
