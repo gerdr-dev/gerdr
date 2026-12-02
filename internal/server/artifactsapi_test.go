@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/gerdr-dev/gerdr/internal/artifacts"
@@ -81,6 +82,35 @@ func TestArtifactsAPIByDir(t *testing.T) {
 	}
 	if w = call("POST", "/api/fs/trash", map[string]string{"path": root}); w.Code != 400 {
 		t.Fatalf("trashing the root: %d", w.Code)
+	}
+
+	// Pin a file, move it, point the pin at its new place; then delete records
+	_ = os.MkdirAll(filepath.Join(dir, "设计图"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "a.png"), []byte("x"), 0o644)
+	var rec struct {
+		Item artifacts.Item `json:"item"`
+	}
+	w = call("POST", "/api/artifacts", map[string]any{"dir": dir, "kind": "file", "path": "a.png"})
+	_ = json.Unmarshal(w.Body.Bytes(), &rec)
+	_ = os.Rename(filepath.Join(dir, "a.png"), filepath.Join(dir, "设计图", "a.png"))
+	w = call("POST", "/api/artifacts/edit", map[string]any{"dir": dir, "id": rec.Item.ID, "path": filepath.Join(dir, "设计图", "a.png"), "label": "设计图"})
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"path":"设计图/a.png"`) {
+		t.Fatalf("edit pin: %d %s", w.Code, w.Body)
+	}
+	if w = call("POST", "/api/artifacts/edit", map[string]any{"dir": dir, "id": rec.Item.ID, "path": "gone.png"}); w.Code != 400 {
+		t.Fatalf("edit pin to a missing file: %d %s", w.Code, w.Body)
+	}
+	if w = call("POST", "/api/artifacts/remove", map[string]any{"dir": dir, "ids": []string{"nope"}}); w.Code != 404 {
+		t.Fatalf("remove unknown: %d %s", w.Code, w.Body)
+	}
+	if w = call("POST", "/api/artifacts/remove", map[string]any{"dir": dir, "ids": []string{rec.Item.ID}}); w.Code != 200 {
+		t.Fatalf("remove: %d %s", w.Code, w.Body)
+	}
+	left, _ := artifacts.Items(dir)
+	for _, it := range left {
+		if it.ID == rec.Item.ID {
+			t.Fatalf("still there after remove: %+v", it)
+		}
 	}
 }
 

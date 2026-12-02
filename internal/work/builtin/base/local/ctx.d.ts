@@ -310,9 +310,12 @@ interface Ctx {
      * now ("" = it has none).
      */
     rename(key: string, name: string): string;
-    /** The folder's records, oldest first; `superseded` ones were replaced by a later one. [] when it doesn't exist. */
+    /** The folder's records, oldest first. [] when it doesn't exist. */
     items(path: string): ArtifactItem[];
-    /** Adds a record (creating the folder). `file`: a path inside the folder, pinned. Records are never deleted. */
+    /**
+     * Adds a record (creating the folder). `file`: a path inside the folder, pinned. `supersedes`: the new record takes
+     * that one's place (it is deleted). `retire` with `supersedes`: only deletes that record.
+     */
     record(
       path: string,
       item: { kind: "link" | "path" | "text" | "file" | "retire"; label?: string; url?: string; path?: string; text?: string; supersedes?: string },
@@ -630,6 +633,4 @@ interface ArtifactItem {
   at: number;
   /** the conversation that recorded it */
   session?: string;
-  supersedes?: string;
-  superseded?: boolean;
 }

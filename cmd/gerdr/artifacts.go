@@ -26,10 +26,12 @@ func artifactsCmd() *cobra.Command {
 			"Artifacts: where this conversation's output that isn't committed goes (prints the folder), and the links / paths / text to record"),
 		Long: i18n.S(`不进仓库、但人要看或要留的东西（生成的图和视频、报告、草稿、导出的数据、要发布的文案）放进产物文件夹；代码和跟代码走的文档照常提交，不放这里。
 只有面板（看板）开的任务对话才有产物文件夹（每个任务一个，系统提示里写着路径）；普通的 Code 对话没有。文件夹第一次放东西时才建，人在面板里浏览、改其中的 Markdown。
-不是文件的产物记一条：开的 PR / MR（link）、在仓库外建的东西（path）、一句要留下的结果（text）、置顶一个主要文件（pin）。记录只加不删，过时的用 --supersedes 换掉。`,
+不是文件的产物记一条：开的 PR / MR、任务依据的 PRD / 设计稿 / demo / 文档（link）、在仓库外建的东西（path）、一句要留下的结果（text）、置顶一个主要文件（pin）。
+随手整理：出了新版本用 --supersedes 换掉旧的，过时、记错、重复的用 rm 删掉，标签不清楚、链接或文件位置变了用 edit 改。文件本身用 mv / mkdir 整理，挪了被置顶的文件记得 edit 它的 --path。`,
 			`What the person needs to see or keep but the repository shouldn't hold (generated images and videos, reports, drafts, exported data, copy to publish) goes in the artifacts folder; code and the docs that belong with it are committed as usual, not put here.
 Only task conversations a panel (a board) started have an artifacts folder (one per task, named in the system prompt); a plain Code conversation has none. The folder is created the first time something goes in; the person browses it on the panel and edits its Markdown there.
-What isn't a file gets a record: a PR / MR you opened (link), something created outside the repository (path), a short result worth keeping (text), the main file among many (pin). Records are never deleted; replace an outdated one with --supersedes.`),
+What isn't a file gets a record: a PR / MR you opened, the PRD / designs / demo / docs the task is based on (link), something created outside the repository (path), a short result worth keeping (text), the main file among many (pin).
+Keep it tidy: replace a record with its newer version (--supersedes), delete outdated, wrong or duplicated ones (rm), fix a vague label or a moved link or file (edit). Organise the files themselves with mv / mkdir; after moving a pinned file, edit its --path.`),
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c := artifactsClient()
@@ -103,13 +105,12 @@ What isn't a file gets a record: a PR / MR you opened (link), something created 
 				}
 				it.Kind, it.Label, it.Supersedes = kind, label, supersedes
 				c := artifactsClient()
-				body := map[string]any{"dir": expandHome(dir), "session": session, "kind": it.Kind, "label": it.Label, "url": it.URL, "path": it.Path, "text": it.Text, "supersedes": it.Supersedes}
-				if dir == "" && session == "" {
-					id := c.selfID()
-					if id == "" {
-						return errors.New(i18n.S("不知道是哪个会话：在 Gerdr 里的 agent 里跑，或者给 --dir / --session", "Can't tell which session: run it from an agent in Gerdr, or give --dir / --session"))
-					}
-					body["session"] = id
+				body, err := c.artifactsTarget(dir, session)
+				if err != nil {
+					return err
+				}
+				for k, v := range map[string]any{"kind": it.Kind, "label": it.Label, "url": it.URL, "path": it.Path, "text": it.Text, "supersedes": it.Supersedes} {
+					body[k] = v
 				}
 				var out struct {
 					Dir  string         `json:"dir"`
@@ -127,7 +128,7 @@ What isn't a file gets a record: a PR / MR you opened (link), something created 
 			},
 		}
 		c.Flags().StringVar(&label, "label", "", i18n.S("一句说明（PR、新建的项目、测试账号…）", "a short label (PR, the new project, test account…)"))
-		c.Flags().StringVar(&supersedes, "supersedes", "", i18n.S("这条换掉哪一条（它的 id，见 ls --json）", "the record this one replaces (its id, from ls --json)"))
+		c.Flags().StringVar(&supersedes, "supersedes", "", i18n.S("这条换掉哪一条（新版本取代旧的，旧的那条删掉；id 见 ls）", "the record this one replaces (a newer version; the old one is deleted; id from ls)"))
 		return c
 	}
 	cmd.AddCommand(
@@ -150,13 +151,102 @@ What isn't a file gets a record: a PR / MR you opened (link), something created 
 				}
 				return artifacts.Item{Path: p}, nil
 			}),
-		record("retire <id>", i18n.S("把一条记录标成过时（不删，灰掉）", "Mark a record outdated (kept, greyed out)"), artifacts.KindRetire,
-			func(a string) (artifacts.Item, error) {
-				supersedes = a
-				return artifacts.Item{}, nil
-			}),
 	)
+	cmd.AddCommand(artifactsRmCmd(&dir, &session, &asJSON), artifactsEditCmd(&dir, &session, &asJSON))
 	return cmd
+}
+
+// target is the body fields naming the folder: --dir, --session, or the agent running the command.
+func (c *apiClient) artifactsTarget(dir, session string) (map[string]any, error) {
+	body := map[string]any{"dir": expandHome(dir), "session": session}
+	if dir == "" && session == "" {
+		id := c.selfID()
+		if id == "" {
+			return nil, errors.New(i18n.S("不知道是哪个会话：在 Gerdr 里的 agent 里跑，或者给 --dir / --session", "Can't tell which session: run it from an agent in Gerdr, or give --dir / --session"))
+		}
+		body["session"] = id
+	}
+	return body, nil
+}
+
+func artifactsRmCmd(dir, session *string, asJSON *bool) *cobra.Command {
+	return &cobra.Command{
+		Use:     "rm <id>...",
+		Aliases: []string{"retire"},
+		Short:   i18n.S("删掉记录（过时的、记错的、重复的；id 见 ls）", "Delete records (outdated, wrong, duplicated; ids from ls)"),
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c := artifactsClient()
+			body, err := c.artifactsTarget(*dir, *session)
+			if err != nil {
+				return err
+			}
+			body["ids"] = args
+			var out map[string]any
+			if err := c.do("POST", "/api/artifacts/remove", body, &out); err != nil {
+				return err
+			}
+			if *asJSON {
+				printJSON(out)
+				return nil
+			}
+			fmt.Println(i18n.S("已删除", "Deleted"), strings.Join(args, " "))
+			return nil
+		},
+	}
+}
+
+func artifactsEditCmd(dir, session *string, asJSON *bool) *cobra.Command {
+	var label, link, path, text string
+	c := &cobra.Command{
+		Use:   "edit <id>",
+		Short: i18n.S("改一条记录（原地，id 不变）：换标签、改链接、文件挪了位置", "Change a record in place (same id): a better label, a corrected link, a file that moved"),
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cl := artifactsClient()
+			body, err := cl.artifactsTarget(*dir, *session)
+			if err != nil {
+				return err
+			}
+			body["id"] = args[0]
+			n := 0
+			for flag, v := range map[string]string{"label": label, "url": link, "path": path, "text": text} {
+				if cmd.Flags().Changed(flag) {
+					if flag == "path" {
+						v = expandHome(v)
+						if !filepath.IsAbs(v) {
+							if _, err := os.Stat(v); err == nil { // relative to where the command runs, when it is there
+								v, _ = filepath.Abs(v)
+							}
+						}
+					}
+					body[flag] = v
+					n++
+				}
+			}
+			if n == 0 {
+				return errors.New(i18n.S("要改什么：--label / --url / --path / --text", "Nothing to change: --label / --url / --path / --text"))
+			}
+			var out struct {
+				Dir  string         `json:"dir"`
+				Item artifacts.Item `json:"item"`
+			}
+			if err := cl.do("POST", "/api/artifacts/edit", body, &out); err != nil {
+				return err
+			}
+			if *asJSON {
+				printJSON(out)
+				return nil
+			}
+			fmt.Println(itemLine(out.Item))
+			return nil
+		},
+	}
+	c.Flags().StringVar(&label, "label", "", i18n.S("新标签", "new label"))
+	c.Flags().StringVar(&link, "url", "", i18n.S("新链接（link）", "new URL (link)"))
+	c.Flags().StringVar(&path, "path", "", i18n.S("新位置（path：绝对路径；pin：文件夹里的文件）", "new place (path: absolute; pin: a file in the folder)"))
+	c.Flags().StringVar(&text, "text", "", i18n.S("新文字（text）", "new text (text)"))
+	return c
 }
 
 type artifactsInfo struct {
@@ -198,11 +288,7 @@ func itemLine(it artifacts.Item) string {
 	if it.Label != "" {
 		what = it.Label + ": " + what
 	}
-	old := ""
-	if it.Superseded {
-		old = i18n.S("（已过时）", " (outdated)")
-	}
-	return fmt.Sprintf("- [%s] %s  %s%s  #%s", it.Kind, strings.ReplaceAll(what, "\n", " "), time.UnixMilli(it.At).Format("01-02 15:04"), old, it.ID)
+	return fmt.Sprintf("- [%s] %s  %s  #%s", it.Kind, strings.ReplaceAll(what, "\n", " "), time.UnixMilli(it.At).Format("01-02 15:04"), it.ID)
 }
 
 func expandHome(p string) string {

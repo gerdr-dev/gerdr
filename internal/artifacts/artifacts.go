@@ -7,7 +7,7 @@
 //	.gerdr/index.json             project id → folder name; folder id → path; owner → folder id
 //	<project>/<repo>/             a repository's folder (every worktree and session of it shares one)
 //	  .gerdr/folder.json          {id, owner, createdAt}: the identity, so a folder renamed or moved in Finder is found again
-//	  .gerdr/items.jsonl          records, append-only
+//	  .gerdr/items.jsonl          records, one JSON per line
 //	  .gerdrignore                what `gerdr folder` doesn't sync (scratch, caches)
 //
 // Folders are created lazily: a session gets a path, and nothing exists until something is put there.
@@ -505,14 +505,15 @@ func (s *Store) register(f Folder, projectID string) error {
 
 // Kinds of record.
 const (
-	KindLink   = "link"   // a URL: a PR / MR, a pipeline, a published post
+	KindLink   = "link"   // a URL: a PR / MR, a pipeline, a published post, a PRD, a design
 	KindPath   = "path"   // something outside the folder, on this computer
 	KindText   = "text"   // a short text worth keeping
 	KindFile   = "file"   // a file in the folder, pinned (Path relative to the folder)
-	KindRetire = "retire" // only marks Supersedes as outdated
+	KindRetire = "retire" // removes Supersedes (kept for callers written when records were only greyed)
 )
 
-// Item is one record. Records are never deleted: an outdated one is superseded by a later one.
+// Item is one record. An outdated one is deleted, or replaced in place by its newer version (Supersedes on the way
+// in): the person wanted the list to show only what holds now (2026-12-02, "我觉得直接删掉"), not greyed history.
 type Item struct {
 	ID         string `json:"id"`
 	Kind       string `json:"kind"`
@@ -522,15 +523,17 @@ type Item struct {
 	Text       string `json:"text,omitempty"`
 	At         int64  `json:"at"`
 	Session    string `json:"session,omitempty"`
-	Supersedes string `json:"supersedes,omitempty"`
-	// Superseded is worked out when reading: a later record replaced or retired this one.
-	Superseded bool `json:"superseded,omitempty"`
+	Supersedes string `json:"supersedes,omitempty"` // only on the way in: the record this one replaces
 }
 
 // TextMax is the longest text record; longer belongs in a .md file in the folder.
 const TextMax = 2000
 
 func itemsPath(dir string) string { return filepath.Join(dir, Meta, "items.jsonl") }
+
+// recMu serialises changes to items.jsonl: a record is appended, but a removal or an edit rewrites the file, and an
+// append landing between its read and its rename would be lost.
+var recMu sync.Mutex
 
 // Validate checks a record before it is written.
 func (it *Item) Validate() error {
@@ -564,12 +567,35 @@ func (it *Item) Validate() error {
 	return nil
 }
 
-// Record appends a record to the folder at dir (which must exist), filling in its id and time.
+// ErrNoRecord: no record with that id in the folder.
+var ErrNoRecord = errors.New("no such record")
+
+// Record adds a record to the folder at dir, filling in its id and time. With Supersedes it takes that record's place
+// (the old one is gone); a retire only removes Supersedes.
 func Record(dir string, it Item) (Item, error) {
 	if err := it.Validate(); err != nil {
 		return it, err
 	}
-	it.ID, it.At, it.Superseded = newID(), time.Now().UnixMilli(), false
+	if it.Kind == KindRetire {
+		return it, Remove(dir, it.Supersedes)
+	}
+	it.ID, it.At = newID(), time.Now().UnixMilli()
+	recMu.Lock()
+	defer recMu.Unlock()
+	if old := it.Supersedes; old != "" {
+		it.Supersedes = ""
+		all, err := readItems(dir)
+		if err != nil {
+			return it, err
+		}
+		for i := range all {
+			if all[i].ID == old {
+				all[i] = it
+				return it, writeItems(dir, all)
+			}
+		}
+		return it, fmt.Errorf("%w: %s", ErrNoRecord, old)
+	}
 	if err := os.MkdirAll(filepath.Join(dir, Meta), 0o755); err != nil {
 		return it, err
 	}
@@ -585,8 +611,81 @@ func Record(dir string, it Item) (Item, error) {
 	return it, err
 }
 
-// Items are the folder's records, oldest first, with Superseded worked out; retire lines aren't returned.
+// Remove deletes the records with these ids. Every id must be there, or nothing is removed.
+func Remove(dir string, ids ...string) error {
+	recMu.Lock()
+	defer recMu.Unlock()
+	all, err := readItems(dir)
+	if err != nil {
+		return err
+	}
+	drop := map[string]bool{}
+	for _, id := range ids {
+		drop[strings.TrimPrefix(id, "#")] = true
+	}
+	keep := all[:0:0]
+	for _, it := range all {
+		if drop[it.ID] {
+			delete(drop, it.ID)
+			continue
+		}
+		keep = append(keep, it)
+	}
+	for id := range drop {
+		return fmt.Errorf("%w: %s", ErrNoRecord, id)
+	}
+	return writeItems(dir, keep)
+}
+
+// Patch is what Edit changes; nil fields stay as they are.
+type Patch struct {
+	Label *string `json:"label,omitempty"`
+	URL   *string `json:"url,omitempty"`
+	Path  *string `json:"path,omitempty"`
+	Text  *string `json:"text,omitempty"`
+}
+
+// Edit changes a record in place (same id, same place in the list): a better label, a moved file, a corrected link.
+func Edit(dir, id string, p Patch) (Item, error) {
+	recMu.Lock()
+	defer recMu.Unlock()
+	all, err := readItems(dir)
+	if err != nil {
+		return Item{}, err
+	}
+	id = strings.TrimPrefix(id, "#")
+	for i := range all {
+		if all[i].ID != id {
+			continue
+		}
+		it := all[i]
+		for _, f := range []struct {
+			to   *string
+			from *string
+		}{{&it.Label, p.Label}, {&it.URL, p.URL}, {&it.Path, p.Path}, {&it.Text, p.Text}} {
+			if f.from != nil {
+				*f.to = *f.from
+			}
+		}
+		if err := it.Validate(); err != nil {
+			return it, err
+		}
+		all[i] = it
+		return it, writeItems(dir, all)
+	}
+	return Item{}, fmt.Errorf("%w: %s", ErrNoRecord, id)
+}
+
+// Items are the folder's records, oldest first.
 func Items(dir string) ([]Item, error) {
+	recMu.Lock()
+	defer recMu.Unlock()
+	return readItems(dir)
+}
+
+// readItems parses items.jsonl. Files written before records could be deleted (2026-12-02) still have superseded
+// records and retire lines: those are left out here and gone from the file at its next rewrite.
+func readItems(dir string) ([]Item, error) {
 	b, err := os.ReadFile(itemsPath(dir))
 	if os.IsNotExist(err) {
 		return []Item{}, nil
@@ -610,13 +709,26 @@ func Items(dir string) ([]Item, error) {
 	}
 	out := []Item{}
 	for _, it := range all {
-		if it.Kind == KindRetire {
+		if it.Kind == KindRetire || gone[it.ID] {
 			continue
 		}
-		it.Superseded = gone[it.ID]
+		it.Supersedes = ""
 		out = append(out, it)
 	}
 	return out, nil
+}
+
+func writeItems(dir string, all []Item) error {
+	if err := os.MkdirAll(filepath.Join(dir, Meta), 0o755); err != nil {
+		return err
+	}
+	var buf strings.Builder
+	for _, it := range all {
+		b, _ := json.Marshal(it)
+		buf.Write(b)
+		buf.WriteByte('\n')
+	}
+	return writeAtomic(itemsPath(dir), []byte(buf.String()))
 }
 
 // ---- files ----

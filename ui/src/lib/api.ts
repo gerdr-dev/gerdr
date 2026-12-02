@@ -472,6 +472,8 @@ export const api = {
     ),
   recordArtifact: (by: { session: string } | { dir: string }, item: Partial<ArtifactItem>, host?: string) =>
     req<{ dir: string; item: ArtifactItem }>("POST", `/api/artifacts${hostQ(host)}`, { ...by, ...item }),
+  removeArtifacts: (by: { session: string } | { dir: string }, ids: string[], host?: string) =>
+    req("POST", `/api/artifacts/remove${hostQ(host)}`, { ...by, ids }),
   /** One level of a directory, Gerdr's own files left out */
   fsList: (path: string, host?: string) => req<{ path: string; entries: FsEntry[] }>("GET", `/api/fs/list?path=${encodeURIComponent(path)}${hostQ(host, "&")}`),
   fsMkdir: (path: string, host?: string) => req<{ path: string }>("POST", `/api/fs/mkdir${hostQ(host)}`, { path }),
@@ -792,7 +794,7 @@ export type MCPAuth = {
 /** host: the computer the file is on (set by api.fileStat for another computer's file); unset = this one */
 export type FileStat = { path: string; name: string; dir: boolean; size: number; mtime: number; mime: string; host?: string };
 
-/** One record of an artifacts folder (internal/artifacts Item). Never deleted: superseded ones are greyed. */
+/** One record of an artifacts folder (internal/artifacts Item). An outdated one is deleted or replaced in place. */
 export type ArtifactItem = {
   id: string;
   kind: "link" | "path" | "text" | "file";
@@ -804,7 +806,6 @@ export type ArtifactItem = {
   at: number;
   session?: string;
   supersedes?: string;
-  superseded?: boolean;
 };
 export type ArtifactsInfo = { dir: string; exists: boolean; id?: string; items: ArtifactItem[]; root: string };
 export type FsEntry = { name: string; dir: boolean; size: number; mtime: number; mime?: string };

@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Pin, Plus, Type, X } from "lucide-react";
+import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Pin, Plus, Trash2, Type } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * The records of an artifacts folder (docs/dev/ARTIFACTS.md): what the work left that isn't a file here — a PR, a
- * place on this computer, a line of text — and the pinned files. Never deleted: an outdated one is greyed (and folded
- * away), replaced by a later one.
+ * place on this computer, a line of text, the PRD / designs a task is based on — and the pinned files. An outdated one
+ * is deleted (or replaced in place by its newer version): the list shows only what holds now.
  */
 export function Records({
   items,
@@ -30,15 +30,13 @@ export function Records({
   onOpenFile: (rel: string) => void;
   onBrowse: (path: string) => void;
 }) {
-  const [showOld, setShowOld] = useState(false);
   const [adding, setAdding] = useState(false);
-  const live = items.filter((i) => !i.superseded).reverse(); // newest first
-  const old = items.filter((i) => i.superseded).reverse();
+  const live = [...items].reverse(); // newest first
   const pinned = live.filter((i) => i.kind === "file");
   const rest = live.filter((i) => i.kind !== "file");
-  const retire = (it: ArtifactItem) =>
+  const remove = (it: ArtifactItem) =>
     api
-      .recordArtifact(by, { kind: "retire" as ArtifactItem["kind"], supersedes: it.id }, host)
+      .removeArtifacts(by, [it.id], host)
       .then(onChanged)
       .catch((e) => toast.error(e.message));
   if (!items.length && !adding)
@@ -54,11 +52,6 @@ export function Records({
       <div className="mb-1.5 flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
         {t("folder.records")}
         <div className="flex-1" />
-        {old.length > 0 && (
-          <button type="button" className="hover:text-foreground" onClick={() => setShowOld((v) => !v)}>
-            {showOld ? t("folder.hideOutdated") : t("folder.outdated", { n: old.length })}
-          </button>
-        )}
         <button type="button" className="flex items-center gap-0.5 hover:text-foreground" onClick={() => setAdding((v) => !v)}>
           <Plus className="size-3" /> {t("folder.addRecord")}
         </button>
@@ -82,15 +75,14 @@ export function Records({
       )}
       <div className="flex flex-col gap-1">
         {rest.map((it) => (
-          <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onRetire={() => retire(it)} />
+          <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onRemove={() => remove(it)} />
         ))}
-        {showOld && old.map((it) => <Row key={it.id} it={it} host={host} onBrowse={onBrowse} />)}
       </div>
     </div>
   );
 }
 
-function Row({ it, host, onBrowse, onRetire }: { it: ArtifactItem; host?: string; onBrowse: (path: string) => void; onRetire?: () => void }) {
+function Row({ it, host, onBrowse, onRemove }: { it: ArtifactItem; host?: string; onBrowse: (path: string) => void; onRemove?: () => void }) {
   const [copied, setCopied] = useState(false);
   const Icon = it.kind === "link" ? Link2 : it.kind === "path" ? FolderOpen : it.kind === "file" ? FileText : Type;
   const value = it.url ?? it.path ?? it.text ?? "";
@@ -110,17 +102,17 @@ function Row({ it, host, onBrowse, onRetire }: { it: ArtifactItem; host?: string
     } else if (it.kind === "path") onBrowse(it.path!);
   };
   return (
-    <div className={cn("group flex items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-accent/60", it.superseded && "opacity-50")}>
+    <div className="group flex items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-accent/60">
       <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         {it.kind === "text" ? (
           <>
             {it.label && <div className="text-[11px] text-muted-foreground">{it.label}</div>}
-            <div className={cn("break-words whitespace-pre-wrap", it.superseded && "line-through")}>{it.text}</div>
+            <div className="break-words whitespace-pre-wrap">{it.text}</div>
           </>
         ) : (
           <button type="button" onClick={open} className="flex w-full min-w-0 items-baseline gap-2 text-left">
-            {it.label && <span className={cn("shrink-0 font-medium", it.superseded && "line-through")}>{it.label}</span>}
+            {it.label && <span className="shrink-0 font-medium">{it.label}</span>}
             <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={value}>
               {it.kind === "link" ? shortURL(value) : value.replace(/^\/(?:Users|home)\/[^/]+/, "~")}
             </span>
@@ -132,7 +124,7 @@ function Row({ it, host, onBrowse, onRetire }: { it: ArtifactItem; host?: string
         <button type="button" title={t("folder.copy")} onClick={copy} className="flex size-5 items-center justify-center rounded-sm hover:bg-accent">
           {copied ? <Check className="size-3 text-ok" /> : <Copy className="size-3" />}
         </button>
-        {(it.kind === "link" || (it.kind === "path" && isNative() && !host) || onRetire) && (
+        {(it.kind === "link" || (it.kind === "path" && isNative() && !host) || onRemove) && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button type="button" className="flex size-5 items-center justify-center rounded-sm hover:bg-accent">
@@ -155,9 +147,9 @@ function Row({ it, host, onBrowse, onRetire }: { it: ArtifactItem; host?: string
                   <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
                 </DropdownMenuItem>
               )}
-              {onRetire && (
-                <DropdownMenuItem onClick={onRetire}>
-                  <X /> {t("folder.retire")}
+              {onRemove && (
+                <DropdownMenuItem variant="destructive" onClick={onRemove}>
+                  <Trash2 /> {t("folder.remove")}
                 </DropdownMenuItem>
               )}
             </DropdownMenuContent>

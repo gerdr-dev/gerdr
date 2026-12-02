@@ -17,7 +17,10 @@ import (
 // folder view needs on top of the rest of /api/fs.
 //
 //	GET  /api/artifacts?session=|dir=   → {dir, exists, id?, items}: where they go; records when it exists
-//	POST /api/artifacts {session|dir, kind, label, url, path, text, supersedes} → the record (creates the folder)
+//	POST /api/artifacts {session|dir, kind, label, url, path, text, supersedes} → the record (creates the folder);
+//	                                    supersedes: it takes that record's place
+//	POST /api/artifacts/remove {session|dir, ids}          → deletes records (all or none)
+//	POST /api/artifacts/edit {session|dir, id, label?, url?, path?, text?} → the record, changed in place
 //	GET  /api/fs/list?path=             → {path, entries}: one level, Gerdr's own files left out
 //	POST /api/fs/move {from, to}        → rename / move; refuses to overwrite
 //	POST /api/fs/trash {path}           → into the Trash
@@ -172,6 +175,71 @@ func (s *Server) artifactsRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"dir": t.dir, "item": saved})
 	})
+	mux.HandleFunc("POST /api/artifacts/remove", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Session string   `json:"session"`
+			Dir     string   `json:"dir"`
+			IDs     []string `json:"ids"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.IDs) == 0 {
+			httpError(w, 400, "ids are required")
+			return
+		}
+		t, err := s.artifactsTarget(body.Session, body.Dir)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		if err := artifacts.Remove(t.dir, body.IDs...); err != nil {
+			httpError(w, recordErrCode(err), err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"dir": t.dir, "ok": true})
+	})
+	mux.HandleFunc("POST /api/artifacts/edit", func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Session string `json:"session"`
+			Dir     string `json:"dir"`
+			ID      string `json:"id"`
+			artifacts.Patch
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.ID == "" {
+			httpError(w, 400, "id is required")
+			return
+		}
+		t, err := s.artifactsTarget(body.Session, body.Dir)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		if p := body.Path; p != nil && *p != "" {
+			// Same forms as a new record: a path record's place is absolute, a pinned file's is inside the folder
+			// (an absolute path into the folder is taken as that).
+			items, _ := artifacts.Items(t.dir)
+			v := *p
+			switch kindOf(items, body.ID) {
+			case artifacts.KindPath:
+				v = resolvePath(v, "")
+			case artifacts.KindFile:
+				if filepath.IsAbs(v) {
+					if rel, err := filepath.Rel(t.dir, v); err == nil && !strings.HasPrefix(rel, "..") {
+						v = rel
+					}
+				}
+				if _, err := os.Stat(filepath.Join(t.dir, v)); err != nil {
+					httpError(w, 400, i18n.S("文件夹里没有这个文件：", "No such file in the folder: ")+v)
+					return
+				}
+			}
+			body.Path = &v
+		}
+		it, err := artifacts.Edit(t.dir, body.ID, body.Patch)
+		if err != nil {
+			httpError(w, recordErrCode(err), err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"dir": t.dir, "item": it})
+	})
 	mux.HandleFunc("GET /api/fs/list", func(w http.ResponseWriter, r *http.Request) {
 		p := resolvePath(r.URL.Query().Get("path"), "")
 		es, err := artifacts.List(p)
@@ -247,3 +315,20 @@ func (s *Server) artifactsRoutes(mux *http.ServeMux) {
 }
 
 func absLike(p string) bool { return filepath.IsAbs(p) || p == "~" || strings.HasPrefix(p, "~/") }
+
+func recordErrCode(err error) int {
+	if errors.Is(err, artifacts.ErrNoRecord) {
+		return 404
+	}
+	return 400
+}
+
+func kindOf(items []artifacts.Item, id string) string {
+	id = strings.TrimPrefix(id, "#")
+	for _, it := range items {
+		if it.ID == id {
+			return it.Kind
+		}
+	}
+	return ""
+}

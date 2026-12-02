@@ -3,6 +3,7 @@ package artifacts
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -79,15 +80,59 @@ func TestRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(items) != 3 || !items[0].Superseded || items[1].Superseded {
-		t.Fatalf("%+v", items)
+	if len(items) != 2 || items[0].URL != "https://git.example.com/g/r/-/merge_requests/4" || items[0].Supersedes != "" {
+		t.Fatalf("supersede replaces in place: %+v", items)
 	}
-	if _, err := Record(dir, Item{Kind: KindRetire, Supersedes: items[2].ID}); err != nil {
+	if _, err := Record(dir, Item{Kind: KindRetire, Supersedes: items[1].ID}); err != nil {
 		t.Fatal(err)
 	}
 	items, _ = Items(dir)
-	if len(items) != 3 || !items[2].Superseded {
-		t.Fatalf("retire: %+v", items)
+	if len(items) != 1 {
+		t.Fatalf("retire removes: %+v", items)
+	}
+	label := "PRD v2"
+	if _, err := Edit(dir, "#"+items[0].ID, Patch{Label: &label}); err != nil {
+		t.Fatal(err)
+	}
+	bad := "not a url"
+	if _, err := Edit(dir, items[0].ID, Patch{URL: &bad}); err == nil {
+		t.Fatal("edit to an invalid link accepted")
+	}
+	items, _ = Items(dir)
+	if items[0].Label != "PRD v2" || items[0].URL == bad {
+		t.Fatalf("edit: %+v", items)
+	}
+	if err := Remove(dir, items[0].ID, "nope"); err == nil {
+		t.Fatal("unknown id removed")
+	}
+	if err := Remove(dir, items[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if items, _ = Items(dir); len(items) != 0 {
+		t.Fatalf("remove: %+v", items)
+	}
+}
+
+// Files from before deletion: superseded records and retire lines are left out, and gone after the next rewrite.
+func TestRecordsLegacy(t *testing.T) {
+	dir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, Meta), 0o755)
+	_ = os.WriteFile(itemsPath(dir), []byte(`{"id":"a","kind":"text","text":"old","at":1}
+{"id":"b","kind":"text","text":"new","at":2,"supersedes":"a"}
+{"id":"c","kind":"text","text":"x","at":3}
+{"id":"d","kind":"retire","supersedes":"c","at":4}
+{"id":"e","kind":"text","text":"keep","at":5}
+`), 0o644)
+	items, _ := Items(dir)
+	if len(items) != 2 || items[0].ID != "b" || items[1].ID != "e" {
+		t.Fatalf("%+v", items)
+	}
+	if err := Remove(dir, "e"); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(itemsPath(dir))
+	if strings.Count(string(b), "\n") != 1 || !strings.Contains(string(b), `"id":"b"`) {
+		t.Fatalf("not compacted: %s", b)
 	}
 }
 

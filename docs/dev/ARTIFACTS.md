@@ -65,10 +65,16 @@ artifacts folder unless there is such output.
 - **Code: one folder per repository**, keyed by the repository's git common dir, so every worktree and every session
   of weave shares `~/Gerdr/my/weave/`. Agents make a subfolder per thing (`首页配图/`, `perf report 11-12/`). A cwd that is
   not in a repository uses its own directory name.
-- Records (`items.jsonl`): `{id, kind: link|path|text|file, label, url|path|text, at, session, superseded?}`. Append-only,
-  the same rule Superagent's `links` already follow (the user wants stale ones kept to trace back); an outdated record
-  gets a later `{supersedes: id}` line and is drawn greyed, never deleted. A record is created in the folder, so
-  recording the first link creates the folder too (it then shows records and no files; that's fine).
+- Records (`items.jsonl`): `{id, kind: link|path|text|file, label, url|path|text, at, session}`, one per line. A new
+  one is appended; a newer version (`supersedes: id` on the way in) takes the old one's place, `gerdr artifacts rm`
+  deletes, `edit` changes one in place (same id). Until 2026-12-02 records were append-only and an outdated one was
+  drawn greyed, following Superagent's `links`; the user then chose deletion ("我觉得直接删掉"): the list is for finding
+  what holds now, and greyed rows were noise. Old files still have `supersedes` / `retire` lines: reading leaves them
+  out and the next rewrite drops them. A record is created in the folder, so recording the first link creates the
+  folder too (it then shows records and no files; that's fine).
+- Not only output: the folder also gathers what the work is based on (PRD, designs, demos, docs), as links or copied
+  files, recorded whenever the agent meets one (2026-12-02, the user wanted them next to the MR). Agents are told to
+  keep it tidy (replace, delete, relabel, sort files) — the prompt section and the gerdr-events skill.
 
 ## Who knows which folder
 

@@ -79,10 +79,15 @@ gerdr artifacts link https://www.figma.com/design/abc --label 设计稿   # also
 gerdr artifacts path ~/dev/new-demo --label "the demo project"
 gerdr artifacts text "test account: demo / demo123" --label account
 gerdr artifacts pin "首页配图/final.png"            # the main file among many
-gerdr artifacts link <new url> --supersedes <id>  # replaces an outdated record; `retire <id>` just marks it
+gerdr artifacts link <new url> --supersedes <id>  # a newer version takes the old record's place
+gerdr artifacts rm <id> [<id>…]                   # delete outdated, wrong or duplicated records
+gerdr artifacts edit <id> --label "PRD v2"        # change in place: --label / --url / --path / --text
 ```
 
-- Records are kept, never deleted: an outdated one is replaced (`--supersedes`) and drawn greyed.
+- Keep the folder tidy, so the person sees only what holds now: a newer version replaces the old record
+  (`--supersedes`); outdated, wrong or duplicated records are deleted (`rm`); a vague label is fixed (`edit`). Before
+  adding, `ls` to see whether it is already there. Files: sort them into subfolders with `mv` / `mkdir`, delete stale
+  ones; after moving a pinned file, `edit <id> --path <new place>`.
 - Longer text than a line or two goes in a `.md` file in the folder (then `pin` it), not in a text record.
 - Scratch files go in the folder's `草稿/` (or `drafts/`): `.gerdrignore` keeps them out of syncing.
 
