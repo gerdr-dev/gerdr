@@ -48,12 +48,22 @@ func AnthropicURL(base, path string) string {
 	return base + path
 }
 
-var sonnet5 = regexp.MustCompile(`claude-sonnet-5([.-]|$)`)
+var (
+	sonnet5 = regexp.MustCompile(`claude-sonnet-5([.-]|$)`)
+	// noThinkingOff: models that reject both "disabled" and "between_tools" with a 400 (measured 2026-12-02: Opus 5.5
+	// and Fable 5.2; Opus 5.5 still took "disabled" earlier). Opus 5.5+ and every Fable / Mythos.
+	noThinkingOff = regexp.MustCompile(`claude-((opus)-(5[.-][5-9]|[6-9]|\d{2})|(fable|mythos)-([5-9]|\d{2}))`)
+)
 
-// thinkingOffType is thinking.type for "thinking off" on a Claude model, matched by model id (not by gateway).
+// thinkingOffType is thinking.type for "thinking off" on a Claude model, matched by model id (not by gateway). ""
+// means the model has no off switch: the nearest is adaptive at the lowest effort.
 func thinkingOffType(model string) string {
-	if sonnet5.MatchString(strings.ToLower(model)) {
+	m := strings.ToLower(model)
+	switch {
+	case sonnet5.MatchString(m):
 		return "between_tools"
+	case noThinkingOff.MatchString(m):
+		return ""
 	}
 	return "disabled"
 }
@@ -114,8 +124,13 @@ func (c *anthropic) Stream(ctx context.Context, req Request, on func(Event)) (Re
 	if thinkingOff && (req.Thinking == "adaptive" || req.Thinking == "updates") {
 		// Leaving thinking out doesn't turn it off on models that think by default, and the off switch differs
 		// by model: Sonnet 5.x rejects "disabled" with a 400 and takes "between_tools",
-		// Opus 5.5 takes only "disabled".
-		body["thinking"] = map[string]any{"type": thinkingOffType(req.Model)}
+		// older ones take only "disabled", and Opus 5.5 / Fable reject both ("use adaptive and output_config.effort").
+		if t := thinkingOffType(req.Model); t != "" {
+			body["thinking"] = map[string]any{"type": t}
+		} else {
+			body["thinking"] = map[string]any{"type": "adaptive"}
+			body["output_config"] = map[string]any{"effort": "low"}
+		}
 	}
 
 	if req.CacheKey != "" {

@@ -67,8 +67,8 @@ func (a *Agent) suggestTitle(ctx context.Context, s *session) (string, error) {
 	return cleanTitle(t), nil
 }
 
-// complete runs one small question with the small model if one is configured (as compaction does), else model ("" =
-// the default), thinking off: naming a session doesn't need it and should be quick. Also serves acpx.MethodComplete,
+// complete runs one small question with the small model if one is configured (as compaction does), else a lighter
+// sibling of model ("" = the default; smallFor), thinking off: naming a session doesn't need it and should be quick. Also serves acpx.MethodComplete,
 // so Gerdr names native sessions with the user's own models instead of borrowing Claude Code or Codex (which may not
 // be installed at all).
 func (a *Agent) complete(ctx context.Context, model, prompt string) (string, error) {
@@ -77,12 +77,62 @@ func (a *Agent) complete(ctx context.Context, model, prompt string) (string, err
 		if m, ok := cfg.find(sm); ok && m.Key == sm {
 			model = sm
 		}
+	} else if m, ok := cfg.find(model); ok {
+		model = cfg.smallFor(m).Key
 	}
 	res, err := Complete(ctx, cfg, model, "off", llm.Request{Messages: []llm.Message{llmUser([]llm.Part{llm.TextPart(prompt)})}})
 	if err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(res.Message.Text), nil
+}
+
+// smallFor picks the cheap model for small jobs when smallModel isn't set: a lighter one of the same family from the
+// same provider (Opus → Sonnet / Haiku, gpt-x → gpt-x-mini, Gemini Pro → Flash), else m itself. Same provider so it
+// is billed to the account the person already uses for that session; same family so the guess about "lighter" holds.
+// A naming session on Opus 5.5 cost an Opus call (and a 400 when its thinking-off switch changed) for a 10-word title.
+func (c Config) smallFor(m resolved) resolved {
+	best, rank := m, modelTier(m.ID)
+	fam := modelFamily(m.ID)
+	for _, x := range c.models() {
+		if x.Provider.ID != m.Provider.ID || modelFamily(x.ID) != fam {
+			continue
+		}
+		if r := modelTier(x.ID); r < rank {
+			best, rank = x, r
+		}
+	}
+	return best
+}
+
+// lightModel / midModel: words in a model id that mark it as a lighter tier of its family.
+var (
+	lightModel = regexp.MustCompile(`(^|[-_./])(haiku|mini|nano|flash|lite|small|tiny)([-_./]|$)`)
+	midModel   = regexp.MustCompile(`(^|[-_./])sonnet([-_./]|$)`)
+)
+
+// modelTier: 0 light, 1 mid (Sonnet), 2 anything else (the flagship tier, or unknown).
+func modelTier(id string) int {
+	id = strings.ToLower(id)
+	switch {
+	case lightModel.MatchString(id):
+		return 0
+	case midModel.MatchString(id):
+		return 1
+	}
+	return 2
+}
+
+// modelFamily is the id's first word after any vendor prefix: "claude", "gpt", "gemini", "deepseek", "glm"…
+func modelFamily(id string) string {
+	id = strings.ToLower(id)
+	if i := strings.LastIndexByte(id, '/'); i >= 0 {
+		id = id[i+1:]
+	}
+	if i := strings.IndexAny(id, "-_."); i > 0 {
+		return id[:i]
+	}
+	return id
 }
 
 // titleInstr: same wording as hub's titlePrompt (internal/hub/title.go), which says why it sums up the whole thing.

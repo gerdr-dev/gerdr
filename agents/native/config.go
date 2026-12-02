@@ -26,7 +26,9 @@ import (
 type Config struct {
 	Providers    []Provider `json:"providers"`
 	DefaultModel string     `json:"defaultModel,omitempty"` // provider/model
-	// SmallModel：起标题、压缩上下文这类杂活用的模型（provider/model），空 = 用会话自己的。
+	// SmallModel: the model for small jobs (provider/model). Empty: naming a session takes a lighter model of the
+	// same family from the session model's provider (smallFor), compaction the session's own model (a summary
+	// written by a weaker model loses what the session needs to carry on).
 	SmallModel string `json:"smallModel,omitempty"`
 	// ImageModel: the model that generates images (provider/model; its Kind is image), for the native agent's
 	// generate_image tool and `gerdr image gen`. Empty = pick one (resolveImage).
