@@ -134,6 +134,17 @@ the path, every backend-only update was a new program to macOS and the person wa
 Not done: keeping turns alive across a restart. That needs agent processes and PTYs owned by a small long-lived holder
 (like a tmux server / containerd-shim) that Gerdr reconnects to, plus replaying in-flight protocol state.
 
+## Official panels update with Gerdr
+
+The Superagent panel lives in its own repository but runs on Gerdr's panel API, so it moves with Gerdr's releases
+(`internal/work/official.go`, called from `server/panelupdates.go`): the first start of a new Gerdr version pulls every
+panel installed from `github.com/gerdr-dev/gerdr-panel-superagent` from GitHub, as `gerdr panel update` does (the
+person's own changes rebased on top). Once per version (`<GERDR_DIR>/official-panels.version`), never on a downgrade or
+a dev build, and not when the panel's latest says in `ui/ui.json` `minGerdr` that it needs a newer Gerdr. A panel
+installed from anywhere else (a fork, the local clone it's developed in) is left alone. Other panels only show that an
+update waits (the person didn't want those applied under them). Nothing is written into the binary at release: tried
+first, dropped the same day for "just pull it from GitHub".
+
 ## From a phone (or any device without the shell)
 
 Settings → 版本 on a phone over remote access has no shell to ask. A page inside the App relays instead

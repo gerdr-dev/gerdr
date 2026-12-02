@@ -255,6 +255,10 @@ gerdr panel rm <panel>                             # to the trash, data and all
 gerdr panel restore                                # the project's own panel back (blank) after removing it
 ```
 
+The official Superagent panel (installed from github.com/gerdr-dev/gerdr-panel-superagent) updates by itself the first
+time a new Gerdr version starts, the same way as `gerdr panel update`, unless its latest needs a newer Gerdr (`minGerdr`
+in its ui/ui.json). Other panels only show that an update is waiting; update them when the user asks.
+
 Updates are never applied by themselves: Gerdr fetches every few hours and tells the user (a dot on Settings, 有更新
 on the panel's row); `gerdr panel list` shows `source.behind` (new commits) and `source.web` (the repository's page).
 

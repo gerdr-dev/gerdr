@@ -5,6 +5,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/version"
 )
 
 // Installed panels come from git repositories that keep moving. Gerdr tells when one has moved on (the person asked
@@ -17,6 +19,16 @@ const panelCheckEvery = 6 * time.Hour
 func (s *Server) checkPanelUpdates() {
 	// Not in the start's rush: the network may not be up yet, and nothing is urgent
 	time.Sleep(2 * time.Minute)
+	// The official panels first: they update with Gerdr, once per new version (work/official.go)
+	for _, res := range s.Work.SyncOfficial(context.Background(), version.Version) {
+		if res.Err != "" {
+			s.Log.Info("panel: updating an official panel with this Gerdr version failed", "key", res.Key, "err", res.Err)
+		} else if res.Needs != "" {
+			s.Log.Info("panel: official panel not updated, its latest needs a newer Gerdr", "key", res.Key, "needs", res.Needs)
+		} else if res.Commits > 0 {
+			s.Log.Info("panel: official panel updated with this Gerdr version", "key", res.Key, "commits", res.Commits)
+		}
+	}
 	for {
 		before := len(s.panelUpdates())
 		s.fetchPanels(context.Background(), "")
