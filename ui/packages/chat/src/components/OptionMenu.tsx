@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Pin, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Pin, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import {
   DropdownMenu,
@@ -146,7 +146,7 @@ function OptItems({ options, value, actual, onChange }: { options: Opt[]; value:
           }}
           className="gap-2 text-[12px] text-muted-foreground"
         >
-          <ChevronDown className="size-3.5" />
+          <ChevronRight className="size-3.5" />
           {t("options.older", { n: older.size })}
         </DropdownMenuItem>
       )}
