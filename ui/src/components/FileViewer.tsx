@@ -5,6 +5,7 @@ import { defaultRehypePlugins, type StreamdownProps } from "streamdown";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { openPath } from "@/lib/actions";
 import { isApp, postAndroid } from "@/lib/android";
 import { api, fileRawURL, type FileStat } from "@/lib/api";
@@ -111,11 +112,11 @@ function Body({ stat }: { stat: FileStat }) {
 const canOpenLocally = (stat: FileStat) => isNative() && !stat.host;
 const revealLabel = () => (IS_MAC ? t("fileViewer.revealFinder") : t("fileViewer.revealFolder"));
 
-/** Copy path / open with app / show in folder / open outside / download: the viewer dialog's header, and a file pane's title bar (Panes.tsx). */
-export function FileActions({ stat, small }: { stat: FileStat; small?: boolean }) {
+/** Copy path / open with app / show in folder / open outside / download: the viewer dialog's header (a file pane's ⋯ has them as FileMenuItems). */
+export function FileActions({ stat }: { stat: FileStat }) {
   const [copied, copy] = useCopied();
-  const btn = small ? "size-6" : "size-8";
-  const ic = small ? "size-3.5" : "size-4";
+  const btn = "size-8";
+  const ic = "size-4";
   return (
     <>
       {canOpenLocally(stat) && (
@@ -147,6 +148,52 @@ export function FileActions({ stat, small }: { stat: FileStat; small?: boolean }
           <Download className={ic} />
         </a>
       </Button>
+    </>
+  );
+}
+
+/**
+ * FileActions as ⋯ menu items, for a file pane's title bar: five icons there crowded out the file's name (user report).
+ * Copy keeps the menu open so the item itself turns into a ✓ (useCopied: the confirmation belongs on the thing clicked).
+ */
+export function FileMenuItems({ stat }: { stat: FileStat }) {
+  const [copied, copy] = useCopied();
+  return (
+    <>
+      {canOpenLocally(stat) && (
+        <>
+          <DropdownMenuItem onClick={() => nativeOpenPath(stat.path, undefined, false)}>
+            <AppWindow /> {t("fileViewer.openWithApp")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => nativeOpenPath(stat.path, undefined, true)}>
+            <FolderOpen /> {revealLabel()}
+          </DropdownMenuItem>
+        </>
+      )}
+      <DropdownMenuItem
+        onSelect={(e) => {
+          e.preventDefault();
+          copy(stat.path);
+        }}
+      >
+        {copied ? <Check className="text-ok" /> : <Copy />} {copied ? t("common.copied") : t("fileViewer.copyPath")}
+      </DropdownMenuItem>
+      {isNative() || isApp() ? (
+        <DropdownMenuItem onClick={() => openOutside(stat)}>
+          <ExternalLink /> {t("fileViewer.openInBrowser")}
+        </DropdownMenuItem>
+      ) : (
+        <DropdownMenuItem asChild>
+          <a href={fileURL(stat)} target="_blank" rel="noreferrer">
+            <ExternalLink /> {t("fileViewer.openInNewTab")}
+          </a>
+        </DropdownMenuItem>
+      )}
+      <DropdownMenuItem asChild>
+        <a href={fileRawURL(stat.path, true, stat.host)} download={stat.name}>
+          <Download /> {t("fileViewer.download")}
+        </a>
+      </DropdownMenuItem>
     </>
   );
 }

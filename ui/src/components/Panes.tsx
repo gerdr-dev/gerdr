@@ -37,7 +37,7 @@ import { copyText } from "@/lib/clipboard";
 import { nativeTitleBar } from "@/lib/native";
 import { Button } from "@/components/ui/button";
 import { api, type FileStat } from "@/lib/api";
-import { FileActions, FileContent } from "./FileViewer";
+import { FileContent, FileMenuItems } from "./FileViewer";
 import { Folder } from "./folder/Folder";
 import { BrowserScreen } from "./browser/BrowserScreen";
 import { BrowserOutCard, PopOutItem } from "./browser/BrowserOut";
@@ -843,8 +843,23 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
         <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("panes.reread")} onClick={() => setRev((r) => r + 1)}>
           <RefreshCw className="size-3.5" />
         </Button>
-        {stat && <FileActions stat={stat} small />}
         <PaneCount count={count} />
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.more")}>
+              <MoreHorizontal className="size-3.5" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {stat && (
+              <>
+                <FileMenuItems stat={stat} />
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
+          </DropdownMenuContent>
+        </DropdownMenu>
         <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => (focusPane(pane.id), closeFocusedPane())}>
           <X className="size-3.5" />
         </Button>
