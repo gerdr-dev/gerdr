@@ -438,18 +438,25 @@ export function UnifiedSidebar({ className }: { className?: string }) {
   // (under "active" and in its group): if either copy is already in view, stay put, or clicking the group's copy jumped
   // the list up to the "active" one. Only when none is visible, scroll to the copy closest to where the list is.
   // Whatever part drew the rows: it goes by data-row-current, which every row (Row) carries.
+  // A frame later, not in the effect: a hosting panel (CodeView list="replace") draws its rows in its own React root,
+  // which may not have re-rendered yet when this one commits. Its rows then still mark the old conversation as current.
+  // The person moved a task to 已完成 and the conversation beside it came up; the list scrolled to the moved task's new
+  // place at the bottom (still marked current), and the row that really came up was left out of sight (2026-12-02).
   useEffect(() => {
-    const box = scroller.current;
-    if (!box) return;
-    const rows = [...box.querySelectorAll<HTMLElement>("[data-row-current]")];
-    if (!rows.length) return;
-    const view = box.getBoundingClientRect();
-    const dist = (el: HTMLElement) => {
-      const r = el.getBoundingClientRect();
-      return r.top < view.top ? view.top - r.top : r.bottom > view.bottom ? r.bottom - view.bottom : 0;
-    };
-    if (rows.some((el) => dist(el) === 0)) return;
-    rows.reduce((a, b) => (dist(b) < dist(a) ? b : a)).scrollIntoView({ block: "nearest" });
+    const raf = requestAnimationFrame(() => {
+      const box = scroller.current;
+      if (!box) return;
+      const rows = [...box.querySelectorAll<HTMLElement>("[data-row-current]")];
+      if (!rows.length) return;
+      const view = box.getBoundingClientRect();
+      const dist = (el: HTMLElement) => {
+        const r = el.getBoundingClientRect();
+        return r.top < view.top ? view.top - r.top : r.bottom > view.bottom ? r.bottom - view.bottom : 0;
+      };
+      if (rows.some((el) => dist(el) === 0)) return;
+      rows.reduce((a, b) => (dist(b) < dist(a) ? b : a)).scrollIntoView({ block: "nearest" });
+    });
+    return () => cancelAnimationFrame(raf);
   }, [curTab?.id, curTab?.focus, gridOn]);
 
   const here = currentSpace(layout);
