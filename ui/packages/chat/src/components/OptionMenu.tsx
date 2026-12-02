@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { cn } from "../utils";
 import { t } from "../i18n";
 
@@ -68,21 +68,89 @@ export function OptionMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-auto" onCloseAutoFocus={(e) => e.preventDefault()}>
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{label}</DropdownMenuLabel>
-        {options.map((o) => (
-          <DropdownMenuItem key={o.value || "__"} onClick={() => onChange(o.value)} className="items-start gap-2">
-            <Check className={cn("mt-0.5 size-3.5 shrink-0", o.value === value ? "opacity-100" : "opacity-0")} />
-            <div className="min-w-0">
-              <div className="text-[13px]">
-                {o.name}
-                {act && <ActualTag value={o.value} actual={act.value} chosen={value} />}
-              </div>
-              {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
-            </div>
-          </DropdownMenuItem>
-        ))}
+        <OptItems options={options} value={value} actual={act?.value} onChange={onChange} />
         {onSetDefault && <SetDefaultItem agent={agentName} values={cur?.name ?? value} same={value === defaultValue} onClick={onSetDefault} />}
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+// A model's version and family from its name: "Opus 4.8" → opus [4, 8], "GPT-6.1 Terra" → gpt terra [6, 1]. A
+// leading "Claude" is dropped: Claude Code names some "Claude Opus 5.5" and others "Opus 5" in the same list
+const VERSION = /(?:^|[\s-])v?(\d+(?:\.\d+)*)(?=$|[\s-])/;
+function versionOf(name: string): { fam: string; ver: number[] } | undefined {
+  const m = VERSION.exec(name);
+  if (!m) return undefined;
+  const fam = (name.slice(0, m.index) + " " + name.slice(m.index + m[0].length))
+    .trim()
+    .toLowerCase()
+    .split(/[\s-]+/)
+    .filter((w, i) => w && !(i === 0 && w === "claude"))
+    .join(" ");
+  return fam ? { fam, ver: m[1].split(".").map(Number) } : undefined;
+}
+
+const newer = (a: number[], b: number[]) => {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+};
+
+// Which options an agent's long model list folds away: an option named "<family> <version>" (versionOf) with a newer one of the
+// same family in the list (Claude Code lists every Opus / Sonnet / Haiku / Fable it ever had, a dozen lines of
+// scrolling for the three or four anyone picks). The chosen one, the one in effect and names without a version
+// (Default, effort levels, modes) always stay. Name-based, so it works for any agent without the host saying so.
+export function olderOptions(options: Opt[], keep: (string | undefined)[]): Set<string> {
+  const latest = new Map<string, number[]>();
+  const parsed = options.map((o) => {
+    const p = versionOf(o.name);
+    if (!p) return undefined;
+    const { fam, ver } = p;
+    const cur = latest.get(fam);
+    if (!cur || newer(ver, cur)) latest.set(fam, ver);
+    return { fam, ver };
+  });
+  const out = new Set<string>();
+  options.forEach((o, i) => {
+    const p = parsed[i];
+    if (p && newer(latest.get(p.fam)!, p.ver) && !keep.includes(o.value)) out.add(o.value);
+  });
+  return out;
+}
+
+// One group's items, older versions (olderOptions) behind a row that unfolds them in place — not a submenu, which
+// opens off a phone's screen. Folded again each time the menu opens (the content unmounts on close)
+function OptItems({ options, value, actual, onChange }: { options: Opt[]; value: string; actual?: string; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const older = olderOptions(options, [value, actual]);
+  const shown = open ? options : options.filter((o) => !older.has(o.value));
+  return (
+    <>
+      {shown.map((o) => (
+        <DropdownMenuItem key={o.value || "__"} onClick={() => onChange(o.value)} className="items-start gap-2">
+          <Check className={cn("mt-0.5 size-3.5 shrink-0", o.value === value ? "opacity-100" : "opacity-0")} />
+          <div className="min-w-0">
+            <div className="text-[13px]">
+              {o.name}
+              {actual !== undefined && <ActualTag value={o.value} actual={actual} chosen={value} />}
+            </div>
+            {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
+          </div>
+        </DropdownMenuItem>
+      ))}
+      {!open && older.size > 0 && (
+        <DropdownMenuItem
+          // Keeps the menu open: this row only unfolds the list
+          onSelect={(e) => {
+            e.preventDefault();
+            setOpen(true);
+          }}
+          className="gap-2 text-[12px] text-muted-foreground"
+        >
+          <ChevronDown className="size-3.5" />
+          {t("options.older", { n: older.size })}
+        </DropdownMenuItem>
+      )}
+    </>
   );
 }
 
@@ -191,18 +259,7 @@ export function OptionsMenu({
           <DropdownMenuGroup key={g.id}>
             {i > 0 && <DropdownMenuSeparator />}
             <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{g.label}</DropdownMenuLabel>
-            {g.options.map((o) => (
-              <DropdownMenuItem key={o.value || "__"} onClick={() => g.onChange(o.value)} className="items-start gap-2">
-                <Check className={cn("mt-0.5 size-3.5 shrink-0", o.value === g.value ? "opacity-100" : "opacity-0")} />
-                <div className="min-w-0">
-                  <div className="text-[13px]">
-                    {o.name}
-                    {actualOf(g) && <ActualTag value={o.value} actual={g.actual!} chosen={g.value} />}
-                  </div>
-                  {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
-                </div>
-              </DropdownMenuItem>
-            ))}
+            <OptItems options={g.options} value={g.value} actual={actualOf(g) ? g.actual : undefined} onChange={g.onChange} />
           </DropdownMenuGroup>
         ))}
         {onSetDefault && (
