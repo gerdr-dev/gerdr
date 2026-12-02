@@ -164,10 +164,13 @@ func (r *Runner) CallTool(ctx context.Context, project, name, session string, ar
 }
 
 // checkArgs holds a call to the top level of its tool's declared schema: required fields there, string fields
-// within their enum. Neither Gerdr's MCP server nor the agent checks it, and a panel function reading a field that
-// isn't there gets undefined and carries on: a worker that called task_update with status: "review" instead of
-// state: "review" had its result taken as "still working", and the user never saw it was waiting on them
-// (2026-11-11). The error names what's wrong and the fields it doesn't know, so the agent calls again correctly.
+// within their enum, and no field it doesn't declare. Neither Gerdr's MCP server nor the agent checks it, and a panel
+// function reading a field that isn't there gets undefined and carries on: a worker that called task_update with
+// status: "review" instead of state: "review" had its result taken as "still working", and the user never saw it was
+// waiting on them (2026-11-11). Extra fields were let through as harmless until one carried what the call was for: a
+// worker put its ask_human options in a `questions` field, it was dropped, and the user got a decision card with
+// nothing to pick (2026-12-02). So any undeclared field is an error too, unless the schema says
+// additionalProperties: true. The error names what's wrong and the fields it knows, so the agent calls again correctly.
 func checkArgs(schema map[string]any, args any) error {
 	m, _ := args.(map[string]any)
 	props, _ := schema["properties"].(map[string]any)
@@ -182,11 +185,12 @@ func checkArgs(schema map[string]any, args any) error {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
+	open, _ := schema["additionalProperties"].(bool)
 	var unknown []string
 	for _, k := range keys {
 		p, ok := props[k].(map[string]any)
 		if !ok {
-			if props != nil {
+			if props != nil && !open {
 				unknown = append(unknown, k)
 			}
 			continue
@@ -196,15 +200,18 @@ func checkArgs(schema map[string]any, args any) error {
 			problems = append(problems, fmt.Sprintf("%q must be one of %s, not %q", k, strings.Join(enum, " / "), s))
 		}
 	}
-	if len(problems) == 0 {
-		// Extra fields alone are let through: harmless unless they stand in for one the tool needs
+	if len(problems) == 0 && len(unknown) == 0 {
 		return nil
 	}
-	msg := "invalid input: " + strings.Join(problems, "; ")
 	if len(unknown) > 0 {
-		msg += fmt.Sprintf(" (this tool has no %s)", strings.Join(unknown, ", "))
+		known := make([]string, 0, len(props))
+		for k := range props {
+			known = append(known, k)
+		}
+		sort.Strings(known)
+		problems = append(problems, fmt.Sprintf("this tool has no %s (its fields: %s); nothing was done, call it again with those", strings.Join(unknown, ", "), strings.Join(known, ", ")))
 	}
-	return fmt.Errorf("%s", msg)
+	return fmt.Errorf("invalid input: %s", strings.Join(problems, "; "))
 }
 
 func toStrings(v any) []string {
