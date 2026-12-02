@@ -1,6 +1,6 @@
 ---
 name: gerdr-events
-description: "Things outside the conversation, from inside Gerdr: be told when something happens (a chat message, an MR comment, a pipeline: `gerdr event watch / list`) instead of polling or sleeping; wait until something is in a state (an MR got review comments, its pipeline failed, it merged: `gerdr wait`), e.g. right after opening an MR. Also artifacts (`gerdr artifacts`) in a task a panel (board) started: where output that isn't committed goes (images, videos, reports, drafts, copy to publish) and recording a PR / MR link, a folder or a short result so the person finds it later. Requires GERDR_ENV=1."
+description: "Things outside the conversation, from inside Gerdr: be told when something happens (a chat message, an MR comment, a pipeline: `gerdr event watch / list`) instead of polling or sleeping; wait until something is in a state (an MR got review comments, its pipeline failed, it merged: `gerdr wait`), e.g. right after opening an MR. Also artifacts (`gerdr artifacts`) in a task a panel (board) started: where output that isn't committed goes (images, videos, reports, drafts, copy to publish) and recording a PR / MR link, the PRD / designs / demo / docs the task is based on, a folder or a short result so the person finds it later. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: events, waiting for a state, artifacts
@@ -67,10 +67,15 @@ shouldn't hold — generated images and videos, screenshots, reports, drafts, ex
 there, a subfolder per piece of work. Code, and docs that belong with the code, are committed as usual instead. Most
 coding work has no artifacts: don't create the folder without a reason. The person browses it on the panel's task and edits its Markdown there, so read a file again before changing it.
 
+It also gathers what the work is based on: the requirements (PRD), designs, demos, specs, related docs. Whenever one
+comes up (in the task, from the person, found along the way), record it: a link with a label saying what it is, a
+pasted image or local file copied into a subfolder (`设计图/`). A newer version supersedes the old record.
+
 ```bash
 gerdr artifacts                                   # the folder (created the first time something goes in)
 gerdr artifacts ls                                # its records and top-level files; --json for ids
 gerdr artifacts link https://gitlab.example.com/g/r/-/merge_requests/34 --label MR
+gerdr artifacts link https://www.figma.com/design/abc --label 设计稿   # also the PRD, demo, docs it's based on
 gerdr artifacts path ~/dev/new-demo --label "the demo project"
 gerdr artifacts text "test account: demo / demo123" --label account
 gerdr artifacts pin "首页配图/final.png"            # the main file among many

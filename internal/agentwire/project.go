@@ -44,12 +44,15 @@ const systemFileMax = 200 << 10
 
 // artifactsText tells the agent where things go that the person needs but the repository shouldn't hold
 // (docs/dev/ARTIFACTS.md). The "only when" and "commit as usual" halves matter as much as the path: most coding work
-// has no artifacts, and a doc that belongs with the code must not end up here instead of in the commit.
+// has no artifacts, and a doc that belongs with the code must not end up here instead of in the commit. It is also
+// where a task's inputs are gathered (PRD, designs, demos): the person asked to find them next to the MR, not
+// scattered across the conversation.
 func artifactsText(dir string) string {
 	return fmt.Sprintf(`# Artifacts folder
 
 What this conversation produces that should NOT be committed but the person needs to see or keep (generated images or videos, screenshots, reports, drafts, exported data, copy to publish) goes in %s, in a subfolder per piece of work (e.g. "homepage images/"). Create it only when there is such output; most coding work has none. Code, and docs that belong with the code, go in the repository and are committed as usual, never here. The person browses this folder in Gerdr and may edit its Markdown there, so read a file again before changing it. Scratch files go in its 草稿/ (drafts/) subfolder.
-Record what the person will look for later but that isn't a file here: a PR / MR you opened (`+"`gerdr artifacts link <url> --label PR`"+`), something you created outside the repository (`+"`gerdr artifacts path <path> --label …`"+`), a short result such as a test account (`+"`gerdr artifacts text \"…\" --label …`"+`); pin the main file among many with `+"`gerdr artifacts pin <file>`"+`.`, dir)
+Record what the person will look for later but that isn't a file here: a PR / MR you opened (`+"`gerdr artifacts link <url> --label PR`"+`), something you created outside the repository (`+"`gerdr artifacts path <path> --label …`"+`), a short result such as a test account (`+"`gerdr artifacts text \"…\" --label …`"+`); pin the main file among many with `+"`gerdr artifacts pin <file>`"+`.
+The folder also gathers what the work is based on, so the person finds it all in one place: the requirements (PRD), designs, demos, specs and related docs, whether they came in the task, from the person, or turned up along the way. Record each one you meet, from start to finish, not just at the beginning: a link as `+"`gerdr artifacts link <url> --label PRD`"+` (or 设计稿, demo, 接口文档…), a pasted image or a local file copied into a subfolder (e.g. "设计图/"). Note a newer version with `+"`--supersedes <id>`"+` instead of adding a second one.`, dir)
 }
 
 // SessionPrompt is everything gerdr appends to a session's system prompt: the project's memory, then the text of the

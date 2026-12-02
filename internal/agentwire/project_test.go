@@ -35,7 +35,7 @@ func TestSessionPromptArtifacts(t *testing.T) {
 		t.Fatal("no artifacts dir, but the section is there")
 	}
 	got := p("s", "/repo", map[string]any{acpx.MetaKey: map[string]any{acpx.ArtifactsKey: "/Users/me/Gerdr/my/weave"}})
-	for _, want := range []string{"/Users/me/Gerdr/my/weave", "committed as usual", "gerdr artifacts link"} {
+	for _, want := range []string{"/Users/me/Gerdr/my/weave", "committed as usual", "gerdr artifacts link", "PRD"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("missing %q in:\n%s", want, got)
 		}
