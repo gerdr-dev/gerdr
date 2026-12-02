@@ -526,6 +526,8 @@ function PanelFloat({
     return () => cancelAnimationFrame(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const asChip = toMin || entering;
+  // an edge held: the border is brand and FloatEdges' outline just inside it, one solid 2px line
+  const [held, setHeld] = useState(false);
   const gesture = (e: React.PointerEvent<HTMLElement>, edge?: FloatEdge, cursor = "grabbing") => {
     if (e.button !== 0) return;
     // the title bar's own buttons and address bar keep their clicks
@@ -601,7 +603,8 @@ function PanelFloat({
         ref={ref}
         className={cn(
           "absolute z-30 flex max-w-full origin-top-left flex-col overflow-hidden rounded-md border bg-background shadow-2xl",
-          viewOnly && "border-dashed",
+          viewOnly && !held && "border-dashed",
+          held && "border-brand",
           asChip && "pointer-events-none",
         )}
         style={{
@@ -615,7 +618,7 @@ function PanelFloat({
         }}
       >
         {children((e) => gesture(e), onFitDrawn, viewOnly)}
-        <FloatEdges onDown={gesture} />
+        <FloatEdges onDown={gesture} outline="inset-0 ring-1" onHeld={setHeld} />
       </div>
       {/* the chip it turns into, where MinChip draws it: invisible until then */}
       <div

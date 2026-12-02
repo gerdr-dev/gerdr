@@ -558,6 +558,7 @@ function FloatPane({
   };
   const meterEl = <div ref={meter} aria-hidden className="pointer-events-none invisible absolute inset-0" />;
   if (!geom) return meterEl;
+  const viewOnly = (geom.w - FLOAT_CHROME_W) / pwMax < FLOAT_OPERABLE;
   return (
     <>
       {meterEl}
@@ -566,16 +567,24 @@ function FloatPane({
         style={{ left: geom.left, top: geom.top, width: geom.w, height: geom.h }}
         className={cn("absolute min-h-0 min-w-0 p-[3px]", focused ? "z-40" : "z-30")}
       >
-        <div className={cn("h-full w-full overflow-hidden rounded-md border bg-background shadow-2xl", focused ? "border-brand" : "border-border")}>
+        <div
+          className={cn(
+            "h-full w-full overflow-hidden rounded-md border bg-background shadow-2xl",
+            focused ? "border-brand" : "border-border",
+            // too small to use, only looked at: a dashed border says so (as a panel's floating browser)
+            viewOnly && "border-dashed",
+          )}
+        >
           <FloatMove.Provider value={onMove}>
             <FloatFitDrawn.Provider value={onFitDrawn}>
-              <FloatViewOnly.Provider value={(geom.w - FLOAT_CHROME_W) / pwMax < FLOAT_OPERABLE}>
+              <FloatViewOnly.Provider value={viewOnly}>
                 <PaneView pane={pane} tab={tab} framed />
               </FloatViewOnly.Provider>
             </FloatFitDrawn.Provider>
           </FloatMove.Provider>
         </div>
-        <FloatEdges onDown={onResize} />
+        {/* on the box's border, inside the wrapper's 3px padding */}
+        <FloatEdges onDown={onResize} outline="inset-[3px] ring-2" />
       </div>
     </>
   );
