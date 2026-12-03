@@ -1,8 +1,8 @@
 import { SquareTerminal } from "lucide-react";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { mergeTab, movePane, moveTab, moveTabToWorkspace, moveWorkspace, placeRow } from "@/lib/actions";
-import { activeWs, allLeaves, type Side, type Workspace } from "@/lib/layout";
+import { mergeTab, movePane, moveTab, moveTabToWorkspace, moveWorkspace, placeRow, splitWithSession } from "@/lib/actions";
+import { activeWs, allLeaves, locateSession, type Side, type Workspace } from "@/lib/layout";
 import { activeIds, addActive } from "@/lib/overview";
 import { get, setLayout } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -72,7 +72,7 @@ type Box = { left: number; top: number; width: number; height: number };
 export type TabGhost = { label: string; agent?: string; term?: boolean };
 
 type Drag = {
-  tabId: string;
+  tabId?: string;
   /** 拖的是 tab 栏里的第几个；拖 pane 时是 -1 */
   from: number;
   /** 拖的是 pane 标题栏时，是哪个 pane */
@@ -144,7 +144,44 @@ export function startPaneDrag(e: React.PointerEvent<HTMLElement>, paneId: string
   startDrag(e, owner.tab.id, only ? owner.ws.tabs.indexOf(owner.tab) : -1, only ? undefined : paneId, ghost);
 }
 
-function startDrag(e: React.PointerEvent<HTMLElement>, tabId: string, from: number, paneId: string | undefined, ghost: TabGhost) {
+/** A session row that can only be dropped onto a pane, even when the session has no pane open yet. */
+export function startSessionSplitDrag(e: React.PointerEvent<HTMLElement>, session: string, ghost: TabGhost) {
+  startDrag(e, undefined, -1, undefined, ghost, session);
+}
+
+function paneTarget(hit: Element | null, x: number, y: number): Extract<Target, { kind: "pane" }> | null {
+  const paneEl = hit?.closest<HTMLElement>("[data-pane-id]");
+  if (!paneEl) return null;
+  const paneId = paneEl.dataset.paneId!;
+  const owner = allLeaves(get().layout).find((leaf) => leaf.pane.id === paneId);
+  if (!owner) return null;
+  const pr = paneEl.getBoundingClientRect();
+  const fx = (x - pr.left) / pr.width;
+  const fy = (y - pr.top) / pr.height;
+  const side = (
+    [
+      ["left", fx],
+      ["right", 1 - fx],
+      ["up", fy],
+      ["down", 1 - fy],
+    ] as [Side, number][]
+  ).sort((a, b) => a[1] - b[1])[0][0];
+  const half = box(pr);
+  if (side === "left" || side === "right") half.width /= 2;
+  else half.height /= 2;
+  if (side === "right") half.left += half.width;
+  if (side === "down") half.top += half.height;
+  return { kind: "pane", tabId: owner.tab.id, paneId, side, rect: half };
+}
+
+function startDrag(
+  e: React.PointerEvent<HTMLElement>,
+  tabId: string | undefined,
+  from: number,
+  paneId: string | undefined,
+  ghost: TabGhost,
+  splitSession?: string,
+) {
   // 只认鼠标 / 触控笔左键；手指在 tab 栏上划是横向滚动，不抢。点按钮（关闭、⋯ 菜单）不算拖。
   if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
   const ws = activeWs(get().layout);
@@ -155,6 +192,7 @@ function startDrag(e: React.PointerEvent<HTMLElement>, tabId: string, from: numb
   const sy = e.clientY;
   const pid = e.pointerId;
   const origActive = ws.activeTab;
+  const splitSource = splitSession ? locateSession(get().layout, splitSession)?.pane.id : undefined;
   let d: Drag | null = null;
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let shown = origActive; // 现在显示着的 tab（停住切过去之后就变了）
@@ -181,6 +219,10 @@ function startDrag(e: React.PointerEvent<HTMLElement>, tabId: string, from: numb
   const detach = !!paneId && !sideRow;
 
   const locate = (x: number, y: number): Target | null => {
+    if (splitSession) {
+      const target = paneTarget(document.elementFromPoint(x, y), x, y);
+      return target && target.paneId !== splitSource ? target : null;
+    }
     // The window's edges: a pane of a split leaves as a new tab (a tab of one pane already is one)
     if (paneId) {
       const W = window.innerWidth;
@@ -263,28 +305,8 @@ function startDrag(e: React.PointerEvent<HTMLElement>, tabId: string, from: numb
     // A sidebar row onto a group's title: listed at its end (any group, its own included); a tab moves to another workspace
     if (wsEl)
       return wsEl.dataset.wsId === srcWs && !sideRow && !detach ? null : { kind: "ws", wsId: wsEl.dataset.wsId!, rect: box(wsEl.getBoundingClientRect()) };
-    const paneEl = hit?.closest<HTMLElement>("[data-pane-id]");
-    if (!paneEl) return null;
-    const overPane = paneEl.dataset.paneId!;
-    const owner = allLeaves(get().layout).find((x) => x.pane.id === overPane);
-    if (!owner || (paneId ? overPane === paneId : owner.tab.id === tabId)) return null; // 自己并不进自己
-    const pr = paneEl.getBoundingClientRect();
-    const fx = (x - pr.left) / pr.width;
-    const fy = (y - pr.top) / pr.height;
-    const side = (
-      [
-        ["left", fx],
-        ["right", 1 - fx],
-        ["up", fy],
-        ["down", 1 - fy],
-      ] as [Side, number][]
-    ).sort((a, b) => a[1] - b[1])[0][0];
-    const half = { ...box(pr) };
-    if (side === "left" || side === "right") half.width /= 2;
-    else half.height /= 2;
-    if (side === "right") half.left += half.width;
-    if (side === "down") half.top += half.height;
-    return { kind: "pane", tabId: owner.tab.id, paneId: overPane, side, rect: half };
+    const target = paneTarget(hit, x, y);
+    return target && !self(target.tabId, target.paneId) ? target : null;
   };
 
   const move = (ev: PointerEvent) => {
@@ -336,6 +358,11 @@ function startDrag(e: React.PointerEvent<HTMLElement>, tabId: string, from: numb
     window.addEventListener("click", eat, true);
     setTimeout(() => window.removeEventListener("click", eat, true), 0);
     const t0 = commit ? d.target : null;
+    if (!tabId) {
+      if (splitSession && t0?.kind === "pane") splitWithSession(splitSession, t0);
+      update(null);
+      return;
+    }
     const t = t0?.kind === "wsorder" ? null : t0; // only a group drag (startWsDrag) has those
     const restore = () => shown !== origActive && get().layout.workspaces.some((w) => w.tabs.some((x) => x.id === origActive)) && showTab(origActive);
     const b = tabBar();

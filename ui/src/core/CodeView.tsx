@@ -124,10 +124,10 @@ const EMPTY: Layout = { version: 1, workspaces: [], active: "" };
  * pane as the one on screen (a pane's row knows it itself).
  */
 export function CodeRow(props: CodeRowProps) {
-  const { pane, session, where, below, untitled } = props;
+  const { pane, session, where, below, untitled, splitDrag } = props;
   const found = useStore((s) => (pane || !session ? undefined : locateSession(s.layout, session)?.pane.id));
   const id = pane ?? found;
-  if (id) return <PaneRow pane={id} where={where} below={below} untitled={untitled} />;
+  if (id) return <PaneRow pane={id} where={where} below={below} untitled={untitled} splitDrag={splitDrag} />;
   if (!session && props.label == null) return null;
   return (
     <LooseRow
@@ -152,6 +152,8 @@ export type CodeRowProps = {
   onPick?: () => void;
   menu?: () => CodeMenuItem[];
   drag?: { type: string; data: string };
+  /** A conversation's row can be dragged onto a split, including before opening it. Sidebar groups don't take it. */
+  splitDrag?: boolean;
 };
 
 /**

@@ -110,7 +110,7 @@ import { HostTag } from "./HostTag";
 import { Elapsed } from "./Elapsed";
 import { ListHeader, SidebarBottom, SidebarEdge, SidebarHeader } from "./SidebarChrome";
 import { WsDot } from "./WsDot";
-import { TabDragLayer, startPaneDrag, startWsDrag, useDrag } from "./TabDrag";
+import { TabDragLayer, startPaneDrag, startSessionSplitDrag, startWsDrag, useDrag } from "./TabDrag";
 import { t } from "@/lib/i18n";
 import { useWorkProject } from "@/lib/work";
 import { usePhone } from "@/lib/phone";
@@ -285,7 +285,19 @@ function useNow(on: boolean) {
  * untitled: what the row reads while its conversation has no title yet (a hosting panel's: 新的聊天), instead of the
  * folder's name — every new conversation a panel starts in its own folder read the same
  */
-export function PaneRow({ pane: id, where, below, untitled }: { pane: string; where?: React.ReactNode; below?: React.ReactNode; untitled?: string }) {
+export function PaneRow({
+  pane: id,
+  where,
+  below,
+  untitled,
+  splitDrag,
+}: {
+  pane: string;
+  where?: React.ReactNode;
+  below?: React.ReactNode;
+  untitled?: string;
+  splitDrag?: boolean;
+}) {
   const layout = useStore((s) => s.layout);
   const loc = allLeaves(layout).find((x) => x.pane.id === id);
   const sid = loc?.pane.sessionId;
@@ -314,6 +326,7 @@ export function PaneRow({ pane: id, where, below, untitled }: { pane: string; wh
       where={where}
       below={below}
       untitled={untitled}
+      splitDrag={splitDrag}
       num={num}
     />
   );
@@ -345,8 +358,8 @@ function useLoneRow(sid: string | undefined) {
  * Code's row with no pane behind it (core CodeRow without one): a hosting panel's conversation whose tab is closed, or
  * a row of the panel's that has no conversation yet (a task not handed out: `label`, `icon`, `menu`, `drag`). The same
  * Row as a pane's — status dot, unread, ⌘ number, menu, size on a phone — so a panel never draws a look-alike of its
- * own that drifts from it (the Superagent panel's did: no unread dot, no status dot, 2026-12-01). What only a pane has
- * (closing it, dragging it onto another pane, pinning) isn't offered.
+ * own that drifts from it (the Superagent panel's did: no unread dot, no status dot, 2026-12-01). With splitDrag,
+ * a drop onto a pane opens the conversation in that split.
  */
 export function LooseRow({
   session,
@@ -365,6 +378,7 @@ export function LooseRow({
   onBeside?: () => void;
   menu?: () => CodeMenuItem[];
   drag?: { type: string; data: string };
+  splitDrag?: boolean;
 }) {
   const s = useStore((st) => (session ? st.sessions[session] : undefined));
   const unread = useStore((st) => !!(session && st.unread[session]));
@@ -1007,6 +1021,7 @@ const Row = memo(function Row({
   onBeside,
   menu,
   drag,
+  splitDrag,
 }: {
   /** Unset for a row with no pane (LooseRow): a conversation whose tab is closed, or a panel's row with none at all. */
   tab?: Tab;
@@ -1047,6 +1062,7 @@ const Row = memo(function Row({
   menu?: () => CodeMenuItem[];
   /** LooseRow: an HTML drag of the caller's (a panel's groups take it); a pane's row is dragged as a pane instead. */
   drag?: { type: string; data: string };
+  splitDrag?: boolean;
 }) {
   // "Active" is a section of Code's own list. Where a panel draws the whole list (CodeView list="replace") there is
   // no such section to join or leave, and the panel's own groups may well be called the same: a task's menu read
@@ -1091,6 +1107,8 @@ const Row = memo(function Row({
   const place = where ?? sub;
   const oneLine = !!roomy && !place && !s?.host;
   const term = !!pane?.term;
+  const splitSession = splitDrag ? s?.id : undefined;
+  const nativeDrag = !pane && !splitSession ? drag : undefined;
   const time = roomy && (
     <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={s ? new Date(s.updatedAt).toLocaleString() : ""}>
       {/* Nothing said in it yet: no time. It hasn't moved, and one a panel made ahead of use read its age (3h) */}
@@ -1120,10 +1138,11 @@ const Row = memo(function Row({
           // Drag onto a pane (split beside it) or onto another group (move the tab there): TabDrag.tsx
           onPointerDown={(e) => {
             down.current = roomy && e.pointerType !== "mouse" ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
-            if (pane) startPaneDrag(e, pane.id, { label: title, agent: s?.agent, term });
+            if (splitSession) startSessionSplitDrag(e, splitSession, { label: title, agent: s?.agent });
+            else if (pane) startPaneDrag(e, pane.id, { label: title, agent: s?.agent, term });
           }}
-          draggable={!pane && !!drag}
-          onDragStart={!pane && drag ? (e) => (e.dataTransfer.setData(drag.type, drag.data), (e.dataTransfer.effectAllowed = "move")) : undefined}
+          draggable={!!nativeDrag}
+          onDragStart={nativeDrag ? (e) => (e.dataTransfer.setData(nativeDrag.type, nativeDrag.data), (e.dataTransfer.effectAllowed = "move")) : undefined}
           onPointerCancel={() => (down.current = null)}
           onPointerUp={(e) => {
             const d = down.current;

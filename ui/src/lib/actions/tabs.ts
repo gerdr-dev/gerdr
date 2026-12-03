@@ -7,6 +7,8 @@ import {
   currentSpace,
   findLeaf,
   leaves,
+  locateSession,
+  newPane,
   newTab,
   newWorkspace,
   rid,
@@ -19,7 +21,7 @@ import {
   type Tab,
   type Workspace,
 } from "../layout";
-import { get, setLayout, useStore } from "../store";
+import { get, markRead, setLayout, useStore } from "../store";
 import { onlyBlank, remember } from "./reopen";
 import { createInPane } from "./sessions";
 import { inheritDraft, inSpace, killTerms, removeTab, selectTabIn, shutdownGone } from "./shared";
@@ -228,6 +230,27 @@ export function movePane(paneId: string, to: { tabId: string; paneId?: string; s
     }
     return wsId === l.active ? out : { ...out, active: wsId, lastActive: l.active };
   });
+}
+
+/** Bring a sidebar session into the chosen split. Sessions without a pane open directly at the drop point. */
+export function splitWithSession(session: string, to: { tabId: string; paneId: string; side: Side }) {
+  const { layout, sessions } = get();
+  const target = allLeaves(layout).find(({ tab, pane }) => tab.id === to.tabId && pane.id === to.paneId);
+  if (!target || !sessions[session]) return;
+  const source = locateSession(layout, session);
+  if (source?.pane.id === to.paneId) return;
+  if (!source) {
+    const fresh = newPane(undefined, session);
+    setLayout((l) => {
+      const next = updateTab(l, to.tabId, (tab) => ({ ...attach(tab, to.paneId, to.side, fresh), focus: fresh.id }));
+      return selectTabIn(next, target.ws.id, to.tabId);
+    });
+  } else if (source.tab.root.type === "pane") {
+    mergeTab(source.tab.id, to.tabId, to.paneId, to.side);
+  } else {
+    movePane(source.pane.id, to);
+  }
+  markRead(session);
 }
 
 /**
