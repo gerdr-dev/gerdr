@@ -59,22 +59,31 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 			Turn turn `json:"turn"`
 		}
 		_ = json.Unmarshal(params, &p)
-		s.tok.Reset()
 		s.mu.Lock()
 		var auto bool
 		var woke *acpx.Wake
-		if s.turnDone != nil {
+		resumed := s.resuming != ""
+		cancelled := resumed && s.cancel
+		s.resuming, s.tail = "", 0
+		if resumed || s.turnDone != nil {
 			s.turnID = p.Turn.ID
 			s.woke = nil // a finish before this turn isn't what wakes a later one
 		} else if s.turnID == "" {
 			// No session/prompt is waiting for it: codex started it (a sub-agent finished, wake.go). Keeping its id
 			// lets steering and cancel reach it like any turn.
 			s.turnID, s.auto, auto = p.Turn.ID, true, true
+			s.cancel = false
 			woke, s.woke = s.woke, nil
 		}
 		s.mu.Unlock()
+		if !resumed {
+			s.tok.Reset()
+		}
 		if auto {
 			a.autoStart(ctx, s, woke)
+		}
+		if cancelled {
+			_ = a.Cancel(ctx, acp.CancelNotification{SessionId: acp.SessionId(s.id)})
 		}
 	case "turn/completed":
 		var p struct {
@@ -82,15 +91,21 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 		}
 		_ = json.Unmarshal(params, &p)
 		s.mu.Lock()
-		mine := s.turnID == "" || s.turnID == p.Turn.ID
-		auto := mine && s.auto
-		if auto {
-			s.auto = false
+		if s.resuming != "" || s.turnID != "" && s.turnID != p.Turn.ID {
+			s.mu.Unlock()
+			return
 		}
 		s.items = map[string]*itemState{}
+		if p.Turn.Status == "completed" && s.tail == unansweredSteer && !s.cancel {
+			s.turnID, s.resuming, s.tail = "", p.Turn.ID, 0
+			s.mu.Unlock()
+			go a.resumeSteer(s, p.Turn.ID)
+			return
+		}
+		done, auto := s.endTurnLocked()
 		s.mu.Unlock()
-		if mine {
-			s.finish(turnResult{id: p.Turn.ID, status: p.Turn.Status, err: p.Turn.Error})
+		if done != nil {
+			done <- turnResult{id: p.Turn.ID, status: p.Turn.Status, err: p.Turn.Error}
 		}
 		if auto {
 			a.autoEnd(ctx, s)
@@ -121,6 +136,9 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 		_ = json.Unmarshal(p.Item, &it)
 		if s.sub == nil && (it.Type == "reasoning" || it.Type == "agentMessage") {
 			s.mu.Lock()
+			if s.turnID == head.TurnID {
+				s.tail = 0
+			}
 			first := !s.reqStarted
 			s.reqStarted = true
 			s.mu.Unlock()
@@ -134,6 +152,9 @@ func (a *Agent) HandleNotification(method string, params json.RawMessage) {
 			Item json.RawMessage `json:"item"`
 		}
 		_ = json.Unmarshal(params, &p)
+		if s.sub == nil {
+			s.observeTurnTail(head.TurnID, p.Item)
+		}
 		a.itemCompleted(ctx, s, p.Item, false)
 	case "thread/tokenUsage/updated":
 		// last 是刚结束的那次请求的用量：它的准数替掉估的，之后的片段算下一次请求

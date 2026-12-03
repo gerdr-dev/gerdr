@@ -158,6 +158,8 @@ type session struct {
 
 	turnID   string          // 正在跑的那一轮；空 = 闲着
 	turnDone chan turnResult // Prompt 在等的那一轮的结果
+	tail     turnTail
+	resuming string // ID of the completed turn whose unanswered steer is being picked up
 	// compacts：`/compact` 那条消息 → 它跑出来的那一轮。压缩那一轮里没有 userMessage，
 	// 按 clientId 找不回来（findTurn），回退到它头上只能靠这张表。只在内存里：
 	// gerdr 重启之后回退到那条 /compact 会报找不到（回退到更早的消息不受影响）。
@@ -298,10 +300,11 @@ func (a *Agent) onExit() {
 	a.mu.Unlock()
 	for _, s := range ss {
 		s.mu.Lock()
-		auto := s.auto
-		s.auto = false
+		done, auto := s.endTurnLocked()
 		s.mu.Unlock()
-		s.finish(turnResult{status: "failed", err: &turnError{Message: i18n.S("codex app-server 进程退出了", "the codex app-server process exited")}})
+		if done != nil {
+			done <- turnResult{status: "failed", err: &turnError{Message: i18n.S("codex app-server 进程退出了", "the codex app-server process exited")}}
+		}
 		if auto {
 			a.autoEnd(context.Background(), s)
 		}
@@ -421,15 +424,12 @@ func (a *Agent) session(id acp.SessionId) (*session, error) {
 	return s, nil
 }
 
-func (s *session) finish(r turnResult) {
-	s.mu.Lock()
+func (s *session) endTurnLocked() (chan turnResult, bool) {
 	ch := s.turnDone
-	s.turnDone = nil
-	s.turnID = ""
-	s.mu.Unlock()
-	if ch != nil {
-		ch <- r
-	}
+	auto := s.auto
+	s.turnDone, s.turnID, s.auto = nil, "", false
+	s.resuming, s.tail = "", 0
+	return ch, auto
 }
 
 // ---- ACP: 初始化 / 会话 ----
@@ -883,7 +883,6 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 	mode, model, effort := s.mode, s.model, s.effort
 	s.mu.Unlock()
 
-	var turnID string
 	compact := slashCommand(p.Prompt) == "compact"
 	if compact {
 		// 手动压缩在 app-server 里就是普通的一轮（turn/started → contextCompaction → turn/completed），
@@ -934,10 +933,9 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 			s.mu.Unlock()
 			return acp.PromptResponse{}, err
 		}
-		turnID = res.Turn.ID
 		s.mu.Lock()
-		if s.turnDone == done && s.turnID == "" {
-			s.turnID = turnID
+		if s.turnDone == done && s.turnID == "" && s.resuming == "" {
+			s.turnID = res.Turn.ID
 		}
 		s.mu.Unlock()
 	}
@@ -949,13 +947,14 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		// acp-go-sdk 收到 session/cancel 时会顺手取消这个 Prompt 请求的 ctx（连接断了也会）。
 		// 照样打断对面，并且**等这一轮真的收尾**再返回 —— 不等的话 client 以为这一轮完了，
 		// 紧接着发的回退 / 新消息会撞上「还有一轮在跑」（e2e 测出来的）。
-		if turnID == "" {
-			s.mu.Lock()
-			if s.turnDone == done {
-				turnID = s.turnID
-			}
-			s.mu.Unlock()
+		// A late steer may have started a continuation since the initial turn/start response.
+		var turnID string
+		s.mu.Lock()
+		if s.turnDone == done {
+			s.cancel = true
+			turnID = s.turnID
 		}
+		s.mu.Unlock()
 		if turnID != "" {
 			ictx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			_ = rpc.Call(ictx, "turn/interrupt", map[string]any{"threadId": s.id, "turnId": turnID}, nil)
@@ -966,7 +965,7 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		case <-time.After(30 * time.Second):
 			s.mu.Lock()
 			if s.turnDone == done {
-				s.turnDone, s.turnID = nil, ""
+				s.endTurnLocked()
 			}
 			s.mu.Unlock()
 		}

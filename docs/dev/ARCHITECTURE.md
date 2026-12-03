@@ -144,6 +144,9 @@ What was looked at against this (2026-11) and decided:
 找包里的原生二进制直接起。
 
 1. 插话 = `turn/steer {threadId, expectedTurnId, input}`，追加进当前这一轮（不打断）。
+   Codex can acknowledge input after deciding to end the turn, then persist it after the final answer without
+   sampling again. If a completed turn ends in that state, the adapter uses `turn/start` with empty input to
+   continue from the saved message. The ACP turn stays open, and the message is recorded only once.
 2. 回退 = `thread/revert {threadId, beforeTurnId}`，就地截断。哪一轮：`turn/start` 带的
    `clientUserMessageId` 会被存成 userMessage item 的 `clientId`，重启后也能用 `thread/turns/list` 找回。
 3. 默认模式下 codex **没有阻塞式提问工具**：它把问题写在一条 `delivery:"async"` 的 agentMessage
