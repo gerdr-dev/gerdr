@@ -3,6 +3,7 @@ package peer
 import (
 	"context"
 	"crypto/tls"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -33,6 +34,12 @@ func (m *Manager) DialWS(ctx context.Context, hostID, pathQuery string, compress
 	tc.NextProtos = []string{"http/1.1"}
 	d := websocket.Dialer{HandshakeTimeout: 10 * time.Second, EnableCompression: compress,
 		NetDialContext: m.tr.DialContext, TLSClientConfig: tc}
+	if h.Pin != "" {
+		t := pinTarget{h.Pin, h.Addrs}
+		d.NetDialTLSContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return m.dialPinned(ctx, t, []string{"http/1.1"})
+		}
+	}
 	dctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	return d.DialContext(dctx, "wss://"+strings.TrimPrefix(h.URL, "https://")+pathQuery, hdr)

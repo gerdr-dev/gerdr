@@ -142,7 +142,10 @@ gerdr session new --agent codex --title reviewer \
 
 ### On another computer: `gerdr host`
 
-The user can pair other computers with this one (Settings → Remote access). `gerdr host list` lists them.
+The user can pair other computers with this one (Settings → Remote access). `gerdr host list` lists them. Pairing from
+the command line: `gerdr host invite` on the computer to be controlled prints an invite (`gerdr://…`, 5 minutes, once),
+`gerdr host add '<invite>'` on this one connects it (same local network or tailnet; no remote access needed there).
+Pairing the same computer again replaces it and keeps its id; `gerdr host remove <id>` forgets one.
 
 **To run a command there, run it yourself with `gerdr host exec`** — don't start or ask an agent there for it (a turn per
 command, slow, and it may refuse or guess). Its output comes back here and the exit code is passed on:

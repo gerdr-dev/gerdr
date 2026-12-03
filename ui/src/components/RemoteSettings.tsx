@@ -215,10 +215,10 @@ export function RemoteSettings({ open }: { open: boolean }) {
 
       {st.enabled && <RemoteConns me={me} />}
 
-      {/* Other computers driven from here (docs/dev/MULTIHOST.md): needs no remote access on this one, only on them */}
+      {/* Other computers driven from here (docs/dev/MULTIHOST.md): needs no remote access on either side (the peer port) */}
       {/* Both directions in one place: this computer controlling others, and others controlling this one (the invite
           is local only, like pairing codes: it hands out full control) */}
-      <HostsSettings canInvite={st.enabled && !isRemote} />
+      <HostsSettings canInvite={!isRemote} />
 
       <RemoteScreenSetting />
 

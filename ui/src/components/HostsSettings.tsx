@@ -14,7 +14,7 @@ import { useCopied } from "@/lib/useCopied";
  * Settings → Remote access, "Computers this one controls" (docs/dev/MULTIHOST.md): paste the invite another
  * computer's Gerdr gave and its sessions show up here next to this one's. The list comes from the store ("hosts" frames).
  */
-/** canInvite: also offer the other direction here (this computer has remote access and the page is on it). */
+/** canInvite: also offer the other direction here (the page is open on this computer itself: invites are local only). */
 export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
   const hosts = useStore((s) => s.hosts);
   const [invite, setInvite] = useState("");
@@ -47,7 +47,10 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
               {h.name}
               <span className={cn("size-1.5 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />
             </div>
-            <div className="truncate font-mono text-[11px] text-muted-foreground">{h.url}</div>
+            <div className="truncate font-mono text-[11px] text-muted-foreground">
+              {h.direct && <span className="mr-1.5 font-sans">{t("hostsSettings.direct")}</span>}
+              {h.url}
+            </div>
             {h.error && <div className="truncate text-[11px] text-bad">{h.error}</div>}
           </div>
           {/* Its screen, driven from here: needs "Control this computer remotely" on over there */}
@@ -104,7 +107,7 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
  */
 export function PeerInviteButton() {
   const [copied, copy] = useCopied();
-  const [inv, setInv] = useState<{ url: string; expires: string } | null>(null);
+  const [inv, setInv] = useState<{ url: string; expires: string; addrs?: string[] } | null>(null);
   return (
     <Popover
       open={!!inv}
@@ -127,7 +130,7 @@ export function PeerInviteButton() {
       {inv && (
         <PopoverContent align="end" className="w-96 space-y-2 text-[13px]">
           <div>{t("hostsSettings.inviteHow")}</div>
-          <div className="rounded-md border bg-muted/40 p-2 font-mono text-[12px] break-all select-all">{inv.url}</div>
+          <div className="max-h-24 overflow-hidden rounded-md border bg-muted/40 p-2 font-mono text-[12px] break-all select-all">{inv.url}</div>
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => copy(inv.url)}>
               {copied && <Check className="size-3.5" />}
@@ -135,6 +138,7 @@ export function PeerInviteButton() {
             </Button>
             <span className="text-[12px] text-muted-foreground">{t("hostsSettings.inviteValid", { time: new Date(inv.expires).toLocaleTimeString() })}</span>
           </div>
+          {!!inv.addrs?.length && <div className="text-[12px] text-muted-foreground">{t("hostsSettings.inviteAddrs", { addrs: inv.addrs.join(" · ") })}</div>}
           <div className="text-[12px] text-warn">{t("hostsSettings.inviteWarn")}</div>
         </PopoverContent>
       )}

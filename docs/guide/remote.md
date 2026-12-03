@@ -92,3 +92,18 @@ signing in goes through the browser approval instead, or approve the code on the
 The [Android app](../dev/ANDROID.md) wraps the same UI and adds what a browser can't: direct LAN connection when
 you're home (same origin, same TLS), passkeys inside the app, and background notifications. The
 [iOS app](../dev/IOS.md) does the same minus background notifications (LAN direct-connect needs iOS 17+).
+
+## Controlling other computers from this one
+
+Gerdr on this computer can show and drive the sessions of Gerdr on your other computers (a Mac mini, a server), in
+the same workspaces. The other computers need no remote access, no domain and no certificate setup: only being on the
+same local network as this one, or on the same tailnet.
+
+1. On the computer to be controlled: Settings → Remote access → **Let another Gerdr control this computer** → Copy
+   (or `gerdr host invite`). The invite works once, for 5 minutes.
+2. On this one: Settings → Remote access → **Computers this one controls** → paste → Connect (or
+   `gerdr host add '<invite>'`).
+
+That computer then shows in the device list of the first one as "Gerdr · <this computer>"; remove it there to cut the
+link. Anything that can read this computer's files (its agents included) can run commands on the computers it
+controls; they can't control this one back. Design: [docs/dev/MULTIHOST.md](../dev/MULTIHOST.md).

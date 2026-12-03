@@ -62,6 +62,10 @@ func (s *Server) remoteGuard(w http.ResponseWriter, r *http.Request, next http.H
 		http.NotFound(w, r)
 		return
 	}
+	if auth.FromPeerPort(r) {
+		s.peerGuard(w, r, next)
+		return
+	}
 	cfg := rm.Config()
 	if !cfg.Enabled() {
 		http.NotFound(w, r)
@@ -85,9 +89,7 @@ func (s *Server) remoteGuard(w http.ResponseWriter, r *http.Request, next http.H
 	p := r.URL.Path
 	// 本机专用的口：令牌换 cookie、出配对码、解熔断。远程连 404 都不给区分。
 	// 证书配置里有 DNS 服务商的密钥，也只在本机改；连接 / 移除远程访问同理（远程移除 = 把自己锁在门外）。
-	if p == "/auth" || p == "/api/auth/code" || p == "/api/remote/pair-code" || p == "/api/remote/unlock" || p == "/api/remote/cert" || p == "/api/remote/cert/caa" || p == "/api/remote/dns/host" || p == "/api/remote/tailscale" ||
-		p == "/api/remote/connect" || p == "/api/remote/disconnect" || p == "/api/remote/reload" || p == "/api/service" || p == "/api/restart" || p == "/api/restarting" || p == "/api/awake/lid-setup" || p == "/api/screen/request-access" ||
-		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/") {
+	if localOnlyPath(p) {
 		httpError(w, http.StatusForbidden, i18n.S("这个操作只能在跑 Gerdr 的那台机器上做", "This can only be done on the computer running Gerdr"))
 		return
 	}
@@ -122,6 +124,38 @@ func (s *Server) remoteGuard(w http.ResponseWriter, r *http.Request, next http.H
 			return
 		}
 		s.servePairPage(w, r)
+		return
+	}
+	next.ServeHTTP(w, r)
+}
+
+// localOnlyPath: what only the computer itself may do, never anything that came in remotely.
+func localOnlyPath(p string) bool {
+	return p == "/auth" || p == "/api/auth/code" || p == "/api/remote/pair-code" || p == "/api/remote/unlock" || p == "/api/remote/cert" || p == "/api/remote/cert/caa" || p == "/api/remote/dns/host" || p == "/api/remote/tailscale" ||
+		p == "/api/remote/connect" || p == "/api/remote/disconnect" || p == "/api/remote/reload" || p == "/api/service" || p == "/api/restart" || p == "/api/restarting" || p == "/api/awake/lid-setup" || p == "/api/screen/request-access" ||
+		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/")
+}
+
+// peerGuard is remoteGuard for the peer port (remote/peerport.go): a paired console's device and nothing else. No
+// Host check (a console reaches this computer by whatever address it has, and no browser holds a peer credential to
+// be rebound), no pairing page, no passkeys (a console can't touch Face ID: peer devices are exempt from the
+// re-check anyway). Redeeming a peer code is the one thing open without a credential.
+func (s *Server) peerGuard(w http.ResponseWriter, r *http.Request, next http.Handler) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Gerdr") != "1" || !originOK(r)) {
+		httpError(w, http.StatusForbidden, i18n.S("跨站请求被拒", "Cross-site request refused"))
+		return
+	}
+	p := r.URL.Path
+	if localOnlyPath(p) {
+		httpError(w, http.StatusForbidden, i18n.S("这个操作只能在跑 Gerdr 的那台机器上做", "This can only be done on the computer running Gerdr"))
+		return
+	}
+	if p == "/api/remote/pair" {
+		next.ServeHTTP(w, r) // remotePair takes only peer codes here
+		return
+	}
+	if id := s.Remote.Auth.Authenticate(r); id == nil || id.Device == nil || !id.Device.Peer {
+		writeJSONStatus(w, http.StatusUnauthorized, map[string]any{"error": i18n.S("这个端口只给配过对的另一台 Gerdr 用", "This port only serves another Gerdr paired with this computer"), "need": "pair"})
 		return
 	}
 	next.ServeHTTP(w, r)
@@ -292,18 +326,25 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 	// 出配对码：本机专用（remoteGuard 在远程那一侧已经拦了）。
 	mux.HandleFunc("POST /api/remote/pair-code", func(w http.ResponseWriter, r *http.Request) {
 		rm := s.Remote
-		if !rm.Config().Enabled() {
-			httpError(w, http.StatusConflict, i18n.S("还没开远程访问：先在设置 → 远程访问里连上中继", "Remote access isn't on: connect a relay first in Settings → Remote access"))
-			return
-		}
 		var b struct {
 			Peer bool `json:"peer"` // for another Gerdr to control this one (docs/dev/MULTIHOST.md)
 		}
 		_ = decode(r, &b)
 		if b.Peer {
+			// Needs no remote access: the console comes in on the peer port (remote/peerport.go), pinning its
+			// certificate from this invite
+			inv, err := rm.PeerInviteInfo()
+			if err != nil {
+				httpError(w, http.StatusConflict, err.Error())
+				return
+			}
 			code, exp := rm.Auth.MintPeerCode()
-			// One string to paste into the console's "Add a computer": the address and the code together
-			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": rm.URL() + "/?peer=" + code})
+			// One string to paste into the console's "Add a computer": addresses, certificate and code together
+			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name})
+			return
+		}
+		if !rm.Config().Enabled() {
+			httpError(w, http.StatusConflict, i18n.S("还没开远程访问：先在设置 → 远程访问里连上中继", "Remote access isn't on: connect a relay first in Settings → Remote access"))
 			return
 		}
 		code, exp := rm.Auth.MintCode()
@@ -631,6 +672,10 @@ func (s *Server) remotePair(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	ip := auth.ClientIP(r)
+	if auth.FromPeerPort(r) && !b.Peer {
+		httpError(w, http.StatusForbidden, i18n.S("这个端口只给另一台 Gerdr 配对", "This port only pairs another Gerdr"))
+		return
+	}
 	if b.Peer {
 		dev, token, err := rm.Auth.RedeemPeer(b.Code, b.Name, ip)
 		if err != nil {

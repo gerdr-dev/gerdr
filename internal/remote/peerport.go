@@ -1,0 +1,182 @@
+package remote
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base32"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"math/big"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/auth"
+	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/lan"
+)
+
+// The peer port: where another Gerdr (a console, docs/dev/MULTIHOST.md) drives this computer. A console is not a
+// browser: it needs no domain, no certificate a browser trusts and no passkeys, which is everything remote access
+// asks a person to set up. So this port has its own self-signed certificate, and the console pins its fingerprint,
+// which comes in the invite string (minted here, by a person at this computer, like every pairing code).
+//
+//   - Only peer devices are served (server.remoteGuard, auth.FromPeerPort): no pairing page, no phone, no passkey
+//     login; the one thing open without a credential is redeeming a peer code.
+//   - Open to any network, like direct access: what keeps people out is the device credential, and TLS to a pinned
+//     certificate keeps it from being read on the way.
+//   - Off until it is needed: it starts when a peer code is minted, and at start-up while a peer device exists.
+
+// PeerFingerprint is how a certificate is named in invites and peers.json: base32 of the SHA-256 of the leaf, lower
+// case, no padding.
+func PeerFingerprint(der []byte) string {
+	sum := sha256.Sum256(der)
+	return strings.ToLower(strings.TrimRight(base32.StdEncoding.EncodeToString(sum[:]), "="))
+}
+
+func (s *Service) peerDir() string { return filepath.Join(s.Dir, "peer") }
+
+// peerCert loads the peer port's certificate, making one the first time (ten years: the console pins it, so a new one
+// means pairing again).
+func (s *Service) peerCert() (*tls.Certificate, error) {
+	certPath, keyPath := filepath.Join(s.peerDir(), "cert.pem"), filepath.Join(s.peerDir(), "key.pem")
+	if c, err := tls.LoadX509KeyPair(certPath, keyPath); err == nil {
+		return &c, nil
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		return nil, err
+	}
+	serial, _ := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	name, _ := os.Hostname()
+	tpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "Gerdr peer · " + name},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().AddDate(10, 0, 0),
+		KeyUsage:     x509.KeyUsageDigitalSignature,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+	if err != nil {
+		return nil, err
+	}
+	kb, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(s.peerDir(), 0o700); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kb}), 0o600); err != nil {
+		return nil, err
+	}
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		return nil, err
+	}
+	c, err := tls.LoadX509KeyPair(certPath, keyPath)
+	return &c, err
+}
+
+// startPeerIfPaired: at start-up, open the peer port only if a console already uses it.
+func (s *Service) startPeerIfPaired() {
+	for _, d := range s.Auth.Devices() {
+		if d.Peer {
+			if err := s.EnsurePeerPort(); err != nil {
+				s.log.Warn("remote: peer port", "err", err)
+			}
+			return
+		}
+	}
+}
+
+// EnsurePeerPort starts the peer port if it isn't running. Needs Start to have been called (the handler).
+func (s *Service) EnsurePeerPort() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.peerHS != nil {
+		return nil
+	}
+	if s.h == nil {
+		return errors.New("not started")
+	}
+	port := s.cfg.PeerPort
+	if port <= 0 {
+		return errors.New(i18n.S("给另一台 Gerdr 用的端口关着（peerPort = 0）", "the port for another Gerdr is off (peerPort = 0)"))
+	}
+	cert, err := s.peerCert()
+	if err != nil {
+		return err
+	}
+	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+	if err != nil {
+		s.peerErr = fmt.Sprintf(i18n.S("端口 %d 起不来：%v", "port %d won't start: %v"), port, err)
+		return errors.New(s.peerErr)
+	}
+	h := s.h
+	hs := &http.Server{
+		Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, auth.MarkPeerPort(r)) }),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+	tl := tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}})
+	s.peerHS, s.peerErr, s.peerFP = hs, "", PeerFingerprint(cert.Certificate[0])
+	go func() {
+		if err := hs.Serve(tl); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			s.mu.Lock()
+			s.peerErr = err.Error()
+			s.mu.Unlock()
+		}
+	}()
+	return nil
+}
+
+// PeerInvite is what a console needs to pair: where to reach this computer (every address it has on a local network
+// or a tailnet; addresses change, so the console keeps them all and the pinned certificate is what identifies it),
+// the certificate to pin, and the one-off code.
+type PeerInvite struct {
+	Addrs []string // host:port
+	FP    string
+	Name  string
+}
+
+// PeerInviteInfo starts the peer port if needed and says how to reach it.
+func (s *Service) PeerInviteInfo() (PeerInvite, error) {
+	if err := s.EnsurePeerPort(); err != nil {
+		return PeerInvite{}, err
+	}
+	s.mu.Lock()
+	port, fp, extra := s.cfg.PeerPort, s.peerFP, s.cfg.PeerAddrs
+	s.mu.Unlock()
+	addrs := append([]string(nil), extra...)
+	for _, o := range lan.Origins(port, true, false) {
+		addrs = append(addrs, strings.TrimPrefix(o, "https://"))
+	}
+	if len(addrs) == 0 {
+		return PeerInvite{}, errors.New(i18n.S("这台电脑没有局域网或 Tailscale 地址：先连上网络", "This computer has no local network or Tailscale address: connect it to a network first"))
+	}
+	name, _ := os.Hostname()
+	return PeerInvite{Addrs: addrs, FP: fp, Name: strings.TrimSuffix(name, ".local")}, nil
+}
+
+// String: the invite as one line to paste, gerdr://<addr>?also=<addr>&peer=<code>&fp=<fp>&name=<name>.
+func (p PeerInvite) String(code string) string {
+	var b strings.Builder
+	b.WriteString("gerdr://" + p.Addrs[0] + "/?peer=" + code + "&fp=" + p.FP)
+	for _, a := range p.Addrs[1:] {
+		b.WriteString("&also=" + a)
+	}
+	if p.Name != "" {
+		b.WriteString("&name=" + url.QueryEscape(p.Name))
+	}
+	return b.String()
+}

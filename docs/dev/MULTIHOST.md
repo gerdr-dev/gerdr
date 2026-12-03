@@ -55,13 +55,41 @@ just doesn't see the console's layout.
 
 ## Trust and credentials
 
-The console authenticates to a host exactly like a paired phone: the host's **remote port** (relay or LAN direct)
-with a device cookie. Nothing new is opened on the host, and the rules of docs/dev/REMOTE.md hold: the token is never
+The console authenticates to a host with a device cookie, like a paired phone, on the host's **peer port** (below;
+before 2026-12 only on its remote port, which still works). The rules of docs/dev/REMOTE.md hold: the token is never
 accepted remotely, pairing codes are only minted on the host itself.
 
+### The peer port (pinned hosts)
+
+Reaching a host through its remote port meant every host needed remote access: a domain (or a Tailscale name), a
+certificate browsers trust, DNS credentials. All of that exists for browsers (passkeys need a secure context on a real
+name); a console is a Gerdr backend, and nobody opens a host's address in a browser. So each host can serve consoles
+on a port of its own (`internal/remote/peerport.go`, `config.Remote.PeerPort`, default 7877, `GERDR_PEER_PORT`):
+
+- **A self-signed certificate** (`<GERDR_DIR>/remote/peer/`, ten years). The invite carries its SHA-256 fingerprint,
+  and the console accepts only that certificate (`peer/pin.go` `dialPinned`). The fingerprint came from a person at
+  the host, with the code, so the pin is as trustworthy as the code; nothing else about the certificate matters.
+- **The invite** is one line: `gerdr://<addr>/?peer=<code>&fp=<fingerprint>&also=<addr>…&name=<computer>`. Addresses
+  are every local network and tailnet address the host has (`lan.Origins`), plus `GERDR_PEER_ADDRS` (frp, a port
+  forward). The console stores them all (`Host.Pin`, `Host.Addrs`) and tries them in turn, the last one that worked
+  first: a DHCP change or leaving home for the tailnet doesn't need pairing again while one still answers.
+- **h.URL is a made-up name** (`<fp prefix>.peer.gerdr.invalid`): the transport's `DialTLSContext` (`dialTLS`)
+  recognises it and dials the addresses; requests, the `/h/` proxy and the upstream /ws keep using h.URL unchanged.
+- **Only peer devices** (`server.peerGuard`, `auth.FromPeerPort`, which implies `FromRemote`): no Host check (there is
+  no name, and no browser holds a peer credential to rebind), no pairing page, no passkeys; a phone's code or device
+  is refused; local-only routes stay local. Redeeming a peer code is the one thing open without a credential.
+- **Open to any network** like direct access (no `lanOnly`): the device credential is the gate, TLS to the pinned
+  certificate keeps it from being read. Off until needed: it starts when a peer invite is minted, and at start-up
+  while any peer device exists.
+- **Moving a host to it**: pairing again replaces the entry with the same address, pin, or computer name (the remote
+  name's first label counts), keeping its id, so `<id>:<session>` ids and open tabs stay valid. The old device stays
+  in the host's list until removed there.
+- Not for the browser: "open in the system browser" on a pinned host's file can't work (no trusted name).
+- CLI: `gerdr host invite` (on the host), `gerdr host add <invite>`, `gerdr host remove <id>`.
+
 - Pairing: on the host, Settings → Remote access → "Let another Gerdr control this computer" mints a code marked
-  *peer* (`POST /api/remote/pair-code` with `peer: true`, local port only) and shows it as one string,
-  `https://<host>/?peer=<code>`. On the console, Settings → Remote access → "Computers this one controls": paste it.
+  *peer* (`POST /api/remote/pair-code` with `peer: true`, local port only) and shows it as one string, the peer port
+  invite `gerdr://…` (below; `https://<host>/?peer=<code>` is still accepted). On the console, Settings → Remote access → "Computers this one controls": paste it.
   The console redeems it at `POST /api/remote/pair` with `peer: true` and stores the device token it gets back.
 - A peer device is **not temporary** and is **exempt from the passkey re-check** (`reauthNeeded`): a machine can't
   touch Face ID, and a link that drops every day is useless. That is why only a peer code makes one: the code is the

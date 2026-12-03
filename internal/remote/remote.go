@@ -59,6 +59,10 @@ type Service struct {
 	// portErr: why there is none.
 	wild    *certFile
 	portErr string
+	// The peer port (peerport.go): its server, why it isn't up, its certificate's fingerprint.
+	peerHS  *http.Server
+	peerErr string
+	peerFP  string
 }
 
 // Open 准备设备表、passkey 和限速。没开远程也照样打开：设置里要能看设备、踢设备，
@@ -141,6 +145,7 @@ func (s *Service) Start(h http.Handler) {
 	s.mu.Lock()
 	s.h = h
 	s.mu.Unlock()
+	s.startPeerIfPaired()
 	s.run()
 }
 
@@ -428,6 +433,12 @@ func (s *Service) watchTamper() {
 
 func (s *Service) Close() {
 	s.stop()
+	s.mu.Lock()
+	if s.peerHS != nil {
+		_ = s.peerHS.Close()
+		s.peerHS = nil
+	}
+	s.mu.Unlock()
 	s.Auth.Flush()
 }
 

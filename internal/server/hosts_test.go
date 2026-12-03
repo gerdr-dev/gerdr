@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -29,29 +30,34 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/term"
 )
 
-// A console and a host, both real servers: the host only on its remote port (TLS, device cookies), the console
-// reaching it the way it would through the relay (docs/dev/MULTIHOST.md).
+// A console and a host, both real servers: the host on its peer port (self-signed TLS, peer devices only), the
+// console pinning that certificate from the invite (docs/dev/MULTIHOST.md). No remote access on the host.
 func hostPair(t *testing.T) (console *Server, ch http.Handler, hostSrv *Server) {
 	t.Helper()
-	rm, err := remote.Open(t.TempDir(), config.Remote{RelayURL: "https://relay.example.com", Host: testHost, DeviceTTL: 24 * time.Hour, ReauthAfter: 24 * time.Hour},
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	rm, err := remote.Open(t.TempDir(), config.Remote{DeviceTTL: 24 * time.Hour, ReauthAfter: 24 * time.Hour,
+		PeerPort: port, PeerAddrs: []string{"127.0.0.1:1", net.JoinHostPort("127.0.0.1", fmt.Sprint(port))}},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(rm.Close)
 	hostSrv = &Server{Dir: t.TempDir(), Token: "host-token-host-token-host-token-xx", Remote: rm, Hub: reportHub(t), Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`),
 		Terms: term.New(os.Environ, slog.New(slog.NewTextHandler(io.Discard, nil)))}
 	t.Cleanup(hostSrv.Terms.Close)
 	hh := hostSrv.Handler()
-	// Offers h2 like a real host (relay / Caddy) does: the console's upstream /ws must still come out as HTTP/1.1
-	ts := httptest.NewUnstartedServer(RemoteHandler(hh))
-	ts.EnableHTTP2 = true
-	ts.StartTLS()
-	t.Cleanup(ts.Close)
+	rm.Start(RemoteHandler(hh))
 
-	// The peer code is minted on the host's local port, by a person (token)
+	// The peer code is minted on the host's local port, by a person (token). The first address is a dead one: the
+	// console must move on to the next.
 	w := do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"peer":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
 	var code struct{ URL string }
-	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 || !strings.Contains(code.URL, "?peer=") {
+	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 || !strings.HasPrefix(code.URL, "gerdr://127.0.0.1:1/?peer=") {
 		t.Fatalf("peer code: %d %s", w.Code, w.Body)
 	}
 
@@ -61,10 +67,6 @@ func hostPair(t *testing.T) (console *Server, ch http.Handler, hostSrv *Server) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	addr := ts.Listener.Addr().String()
-	pm.Route(func(ctx context.Context, network, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, network, addr)
-	}, &tls.Config{InsecureSkipVerify: true})
 	console = &Server{Token: "console-token-console-token-console", Hub: ch2, Peers: pm, Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
 	ch = console.Handler()
 	w = do(ch, "POST", "/api/hosts", strings.NewReader(`{"invite":`+mustJSON(code.URL)+`,"name":"mini"}`), hdr("Authorization", "Bearer "+console.Token), csrf)
@@ -593,5 +595,113 @@ func TestHostExecAndTerminalPane(t *testing.T) {
 	_ = hostSrv.Terms.Kill(rest)
 	if c, b := op("pane.read", `{"id":"p1"}`); c != 404 {
 		t.Fatalf("a gone terminal: %d %s", c, b)
+	}
+}
+
+// A host with remote access can still be paired at its remote address ("https://<name>/?peer=CODE", what an older
+// Gerdr's invite says), through the relay path's rules.
+func TestHostPairRemoteAddress(t *testing.T) {
+	rm, err := remote.Open(t.TempDir(), config.Remote{RelayURL: "https://relay.example.com", Host: testHost, DeviceTTL: 24 * time.Hour, ReauthAfter: 24 * time.Hour},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostSrv := &Server{Dir: t.TempDir(), Token: "host-token-host-token-host-token-xx", Remote: rm, Hub: reportHub(t), Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
+	hh := hostSrv.Handler()
+	ts := httptest.NewUnstartedServer(RemoteHandler(hh))
+	ts.EnableHTTP2 = true
+	ts.StartTLS()
+	t.Cleanup(ts.Close)
+	code := rm.Auth.MintPeerCode
+	c, _ := code()
+
+	pm, err := peer.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := ts.Listener.Addr().String()
+	pm.Route(func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, addr)
+	}, &tls.Config{InsecureSkipVerify: true})
+	console := &Server{Token: "console-token-console-token-console", Hub: reportHub(t), Peers: pm, Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
+	ch := console.Handler()
+	w := do(ch, "POST", "/api/hosts", strings.NewReader(`{"invite":`+mustJSON("https://"+testHost+"/?peer="+c)+`,"name":"mini"}`), hdr("Authorization", "Bearer "+console.Token), csrf)
+	if w.Code != 200 {
+		t.Fatalf("add host: %d %s", w.Code, w.Body)
+	}
+	w = do(ch, "GET", "/api/sessions", nil, hdr("Authorization", "Bearer "+console.Token))
+	if !strings.Contains(w.Body.String(), `"mini:w1"`) {
+		t.Fatalf("host sessions not merged: %s", w.Body)
+	}
+	// Its peer port isn't open (never asked for), so nothing else listens
+	if devs := rm.Auth.Devices(); len(devs) != 1 || !devs[0].Peer {
+		t.Fatalf("devices: %+v", devs)
+	}
+}
+
+// The peer port serves a paired console and nothing else: no credential → 401, a phone's pairing code → refused,
+// a phone's device → 401, and a console pinning another certificate can't even connect.
+func TestPeerPortOnlyPeers(t *testing.T) {
+	console, _, hostSrv := hostPair(t)
+	h, _ := console.Peers.Host("mini")
+	if h.Pin == "" || len(h.Addrs) < 2 {
+		t.Fatalf("not pinned: %+v", h)
+	}
+	insecure := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	base := "https://" + h.Addrs[1]
+	get := func(cookie string) int {
+		req, _ := http.NewRequest("GET", base+"/api/sessions", nil)
+		if cookie != "" {
+			req.Header.Set("Cookie", "gerdr_dev="+cookie)
+		}
+		resp, err := insecure.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+	if c := get(""); c != 401 {
+		t.Fatalf("no credential: %d", c)
+	}
+	if c := get(h.Token); c != 200 {
+		t.Fatalf("the console's credential: %d", c)
+	}
+	// A phone's code doesn't pair here, and a phone's device isn't served here
+	code, _ := hostSrv.Remote.Auth.MintCode()
+	req, _ := http.NewRequest("POST", base+"/api/remote/pair", strings.NewReader(`{"code":"`+code+`"}`))
+	req.Header.Set("X-Gerdr", "1")
+	resp, err := insecure.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 403 {
+		t.Fatalf("phone code on the peer port: %d", resp.StatusCode)
+	}
+	_, tok, err := hostSrv.Remote.Auth.Redeem(func() string { c, _ := hostSrv.Remote.Auth.MintCode(); return c }(), "phone", "1.2.3.4")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := get(tok); c != 401 {
+		t.Fatalf("a phone's device on the peer port: %d", c)
+	}
+	// Local-only things stay local even for the console
+	req, _ = http.NewRequest("POST", base+"/api/remote/pair-code", strings.NewReader(`{"peer":true}`))
+	req.Header.Set("X-Gerdr", "1")
+	req.Header.Set("Cookie", "gerdr_dev="+h.Token)
+	if resp, err = insecure.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 403 {
+		t.Fatalf("pair-code from the console: %d", resp.StatusCode)
+	}
+
+	// Another certificate at the same address: the pinned dial refuses it
+	pm, _ := peer.Open(t.TempDir())
+	inv := "gerdr://" + h.Addrs[1] + "/?peer=ABCDEFGH&fp=" + strings.Repeat("a", 52)
+	if _, err := pm.Add(context.Background(), inv, "", "x"); err == nil || !strings.Contains(err.Error(), "certificate") {
+		t.Fatalf("wrong pin accepted: %v", err)
 	}
 }

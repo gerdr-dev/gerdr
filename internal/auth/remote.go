@@ -22,3 +22,17 @@ func FromRemote(r *http.Request) bool {
 	v, _ := r.Context().Value(remoteKey{}).(bool)
 	return v
 }
+
+type peerPortKey struct{}
+
+// MarkPeerPort: the request came in on the peer port (remote.Service's peer listener, docs/dev/MULTIHOST.md), where
+// only a paired console's device is served. Implies MarkRemote: every remote rule holds there too, and more.
+func MarkPeerPort(r *http.Request) *http.Request {
+	return MarkRemote(r.WithContext(context.WithValue(r.Context(), peerPortKey{}, true)))
+}
+
+// FromPeerPort: did this request land on the peer port.
+func FromPeerPort(r *http.Request) bool {
+	v, _ := r.Context().Value(peerPortKey{}).(bool)
+	return v
+}

@@ -65,7 +65,18 @@ type Remote struct {
 	// 用这个域名的 passkey（assetlinks.json + android:apk-key-hash origin）。官方那把（OfficialAndroidCert）总在；
 	// 自己编的 debug 包要用 passkey 时加上 debug 钥匙的指纹：GERDR_ANDROID_CERTS（逗号分隔）或 remote.json 的 androidCerts。
 	AndroidCerts []string
+	// PeerPort: the port another Gerdr (a console, docs/dev/MULTIHOST.md) drives this computer on, with a
+	// self-signed certificate the console pinned when pairing. Needs no remote access, no domain: only browsers need
+	// those, and a console isn't one. GERDR_PEER_PORT or remote.json `peerPort`, default DefaultPeerPort, 0 = off.
+	PeerPort int
+	// PeerAddrs: extra host:port addresses for invites, put before the local network and tailnet ones it finds by
+	// itself, for a console that reaches this computer some other way (frp, a port forward). GERDR_PEER_ADDRS,
+	// comma separated.
+	PeerAddrs []string
 }
+
+// DefaultPeerPort: next to the LAN port (7878); 7879 and up are often taken by debug instances.
+const DefaultPeerPort = 7877
 
 // DefaultLanPort：7870 是本机口、7871 是 make dev 的调试实例。
 const DefaultLanPort = 7878
@@ -100,6 +111,7 @@ type RemoteFile struct {
 	URLPort       int               `json:"urlPort,omitempty"`
 	PairMinutes   *int              `json:"pairTTLMinutes,omitempty"`
 	AndroidCerts  []string          `json:"androidCerts,omitempty"`
+	PeerPort      *int              `json:"peerPort,omitempty"`
 	Env           map[string]string `json:"env,omitempty"`
 }
 
@@ -181,6 +193,14 @@ func LoadRemote(dir string) (Remote, error) {
 	}
 	if p := num("GERDR_LAN_PORT", f.LanPort, DefaultLanPort); p > 0 && p < 65536 {
 		r.LanPort = p
+	}
+	if p := num("GERDR_PEER_PORT", f.PeerPort, DefaultPeerPort); p > 0 && p < 65536 {
+		r.PeerPort = p
+	}
+	for _, a := range strings.Split(os.Getenv("GERDR_PEER_ADDRS"), ",") {
+		if a = strings.TrimSpace(a); a != "" {
+			r.PeerAddrs = append(r.PeerAddrs, a)
+		}
 	}
 	r.Direct, r.Tailscale = f.Direct, f.Tailscale
 	r.TailscaleBin, r.TailscaleSocket = f.TailscaleBin, f.TailscaleSock

@@ -56,6 +56,10 @@ type Host struct {
 	Token   string `json:"token"`
 	Cookie  string `json:"cookie"` // the host's device cookie name
 	AddedAt int64  `json:"addedAt"`
+	// Pin / Addrs: a host paired through its peer port (pin.go): its certificate's fingerprint and the addresses
+	// (host:port) to try. URL is then a made-up name only the transport understands.
+	Pin   string   `json:"pin,omitempty"`
+	Addrs []string `json:"addrs,omitempty"`
 }
 
 // Info is what the UI gets: no token.
@@ -64,6 +68,7 @@ type Info struct {
 	Name    string `json:"name"`
 	URL     string `json:"url"`
 	AddedAt int64  `json:"addedAt"`
+	Direct  bool   `json:"direct,omitempty"` // paired through its peer port (URL is then its address)
 	Online  bool   `json:"online"`
 	Error   string `json:"error,omitempty"`
 }
@@ -74,7 +79,11 @@ type Manager struct {
 	http *http.Client
 	// tr is shared by the HTTP client and the upstream websockets. Tests point its dialer and TLS roots at a local
 	// server; LAN direct (not done) would dial the host's LAN address here, keeping its name for TLS.
-	tr *http.Transport
+	tr      *http.Transport
+	tlsBase *tls.Config // Route's TLS config for hosts with a domain (dialTLS)
+
+	pairing  map[string]pinTarget // made-up host name → pin, while Add pairs with a pinned host
+	lastGood map[string]string    // pin → the address that last answered
 
 	mu      sync.Mutex
 	hosts   []Host
@@ -98,8 +107,10 @@ func Open(dir string) (*Manager, error) {
 	name = strings.TrimSuffix(name, ".local")
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	m := &Manager{dir: dir, self: name, state: map[string]*hostState{}, tr: tr,
+		pairing: map[string]pinTarget{}, lastGood: map[string]string{},
 		// No overall timeout: a proxied video streams for as long as it plays. Each request carries its own context.
 		http: &http.Client{Transport: tr}}
+	tr.DialTLSContext = m.dialTLS
 	b, err := os.ReadFile(m.file())
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
@@ -150,6 +161,12 @@ func (m *Manager) Infos() []Info {
 	out := make([]Info, 0, len(m.hosts))
 	for _, h := range m.hosts {
 		i := Info{ID: h.ID, Name: h.Name, URL: h.URL, AddedAt: h.AddedAt}
+		if h.Pin != "" && len(h.Addrs) > 0 {
+			i.URL, i.Direct = h.Addrs[0], true
+			if a := m.lastGood[h.Pin]; a != "" {
+				i.URL = a
+			}
+		}
 		if st := m.state[h.ID]; st != nil {
 			i.Online, i.Error = st.online, st.err
 		}
@@ -177,9 +194,34 @@ func (m *Manager) hostsChanged() {
 
 var codeInURL = regexp.MustCompile(`[?&]peer=([A-Za-z0-9-]+)`)
 
-// ParseInvite: what the person pasted (the host's "https://name/?peer=CODE", or an address plus a separate code).
-func ParseInvite(invite, code string) (base, c string, err error) {
+// Invite is what a pasted invite says.
+type Invite struct {
+	Base string // https://<name>, a host with remote access; or pinnedURL(Pin)
+	Code string
+	// A peer port invite (gerdr://…): the certificate's fingerprint, the addresses, the computer's name.
+	Pin   string
+	Addrs []string
+	Name  string
+}
+
+// ParseInvite: what the person pasted: the host's peer port invite "gerdr://<addr>/?peer=CODE&fp=…&also=…&name=…",
+// or its remote address "https://name/?peer=CODE" (an older Gerdr there), or an address plus a separate code.
+func ParseInvite(invite, code string) (Invite, error) {
 	invite = strings.TrimSpace(invite)
+	if strings.HasPrefix(invite, "gerdr://") {
+		u, err := url.Parse(invite)
+		if err != nil || u.Host == "" {
+			return Invite{}, errors.New(i18n.S("配对串不完整：在那台电脑上点「复制」，整串贴过来", "The invite is incomplete: click Copy on that computer and paste all of it"))
+		}
+		q := u.Query()
+		in := Invite{Code: strings.TrimSpace(q.Get("peer")), Pin: strings.ToLower(q.Get("fp")), Name: q.Get("name"), Addrs: []string{u.Host}}
+		in.Addrs = append(in.Addrs, q["also"]...)
+		if in.Code == "" || len(in.Pin) < 32 {
+			return Invite{}, errors.New(i18n.S("配对串不完整：在那台电脑上点「复制」，整串贴过来", "The invite is incomplete: click Copy on that computer and paste all of it"))
+		}
+		in.Base = pinnedURL(in.Pin)
+		return in, nil
+	}
 	if m := codeInURL.FindStringSubmatch(invite); m != nil && code == "" {
 		code = m[1]
 	}
@@ -188,32 +230,49 @@ func ParseInvite(invite, code string) (base, c string, err error) {
 	}
 	u, err := url.Parse(invite)
 	if err != nil || u.Host == "" {
-		return "", "", errors.New(i18n.S("地址不对", "That address doesn't look right"))
+		return Invite{}, errors.New(i18n.S("地址不对", "That address doesn't look right"))
 	}
 	if u.Scheme != "https" {
 		// The device token goes in a cookie on every request: never over plain http
-		return "", "", errors.New(i18n.S("要 https 地址（那台电脑「远程访问」里的地址）", "Needs an https address (the one in that computer's Remote access)"))
+		return Invite{}, errors.New(i18n.S("要 https 地址（那台电脑「远程访问」里的地址）", "Needs an https address (the one in that computer's Remote access)"))
 	}
 	if strings.TrimSpace(code) == "" {
-		return "", "", errors.New(i18n.S("缺配对码：在那台电脑的「设置 → 远程访问」里点「让另一台 Gerdr 控制这台」", "Missing the pairing code: on that computer, Settings → Remote access → \"Let another Gerdr control this computer\""))
+		return Invite{}, errors.New(i18n.S("缺配对码：在那台电脑的「设置 → 远程访问」里点「让另一台 Gerdr 控制这台」", "Missing the pairing code: on that computer, Settings → Remote access → \"Let another Gerdr control this computer\""))
 	}
-	return "https://" + u.Host, strings.TrimSpace(code), nil
+	return Invite{Base: "https://" + u.Host, Code: strings.TrimSpace(code)}, nil
 }
 
-// Add pairs with a host: redeems a peer code at its remote port and stores the device token it gets back.
+// Add pairs with a host: redeems a peer code (at its peer port, or its remote port) and stores the device token it
+// gets back.
 func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, error) {
-	base, code, err := ParseInvite(invite, code)
+	in, err := ParseInvite(invite, code)
 	if err != nil {
 		return Info{}, err
 	}
-	body, _ := json.Marshal(map[string]any{"code": code, "peer": true, "name": m.self})
+	base := in.Base
+	if in.Pin != "" {
+		hn := strings.TrimPrefix(base, "https://")
+		m.mu.Lock()
+		m.pairing[hn] = pinTarget{in.Pin, in.Addrs}
+		m.mu.Unlock()
+		defer func() {
+			m.mu.Lock()
+			delete(m.pairing, hn)
+			m.mu.Unlock()
+		}()
+	}
+	body, _ := json.Marshal(map[string]any{"code": in.Code, "peer": true, "name": m.self})
 	req, _ := http.NewRequestWithContext(ctx, "POST", base+"/api/remote/pair", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Gerdr", "1")
 	req.Header.Set("User-Agent", "Gerdr console")
 	resp, err := m.http.Do(req)
 	if err != nil {
-		return Info{}, fmt.Errorf(i18n.S("连不上 %s：%v", "Can't reach %s: %v"), base, err)
+		where := base
+		if in.Pin != "" {
+			where = strings.Join(in.Addrs, ", ")
+		}
+		return Info{}, fmt.Errorf(i18n.S("连不上 %s：%v", "Can't reach %s: %v"), where, err)
 	}
 	defer resp.Body.Close()
 	var out struct {
@@ -231,17 +290,26 @@ func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, err
 	if out.Cookie == "" {
 		out.Cookie = "gerdr_dev"
 	}
-	u, _ := url.Parse(base)
 	if strings.TrimSpace(name) == "" {
+		name = in.Name
+	}
+	if strings.TrimSpace(name) == "" {
+		u, _ := url.Parse(base)
 		name = strings.SplitN(u.Hostname(), ".", 2)[0]
 	}
 	m.mu.Lock()
-	// Pairing the same address again replaces the old entry (a new token; the old device stays in the host's list
-	// until removed there)
+	// Pairing the same computer again replaces the old entry and keeps its id, so its sessions' ids ("<id>:…") and
+	// the tabs showing them stay valid: same address, same certificate, or (moving to the peer port from a remote
+	// address) the computer's own name. The old device stays in the host's list until removed there.
 	id := ""
 	for i, h := range m.hosts {
-		if h.URL == base {
+		same := h.URL == base || (in.Pin != "" && h.Pin == in.Pin) ||
+			(in.Name != "" && (strings.EqualFold(h.Name, in.Name) || strings.EqualFold(strings.SplitN(strings.TrimPrefix(h.URL, "https://"), ".", 2)[0], in.Name)))
+		if same {
 			id = h.ID
+			if strings.TrimSpace(name) == in.Name && h.Name != "" {
+				name = h.Name // keep a name the person gave it
+			}
 			m.hosts = append(m.hosts[:i], m.hosts[i+1:]...)
 			break
 		}
@@ -249,9 +317,10 @@ func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, err
 	if id == "" {
 		id = m.newIDLocked(name)
 	}
-	h := Host{ID: id, Name: strings.TrimSpace(name), URL: base, Token: out.Token, Cookie: out.Cookie, AddedAt: time.Now().UnixMilli()}
+	h := Host{ID: id, Name: strings.TrimSpace(name), URL: base, Token: out.Token, Cookie: out.Cookie, AddedAt: time.Now().UnixMilli(), Pin: in.Pin, Addrs: in.Addrs}
 	m.hosts = append(m.hosts, h)
 	sort.SliceStable(m.hosts, func(i, j int) bool { return m.hosts[i].AddedAt < m.hosts[j].AddedAt })
+	delete(m.state, id)
 	err = m.saveLocked()
 	m.mu.Unlock()
 	if err != nil {
@@ -498,6 +567,7 @@ func (m *Manager) noteSession(hostID string, sum json.RawMessage, removed string
 func (m *Manager) Route(dial func(ctx context.Context, network, addr string) (net.Conn, error), tlsConfig *tls.Config) {
 	m.tr.DialContext = dial
 	m.tr.TLSClientConfig = tlsConfig
+	m.tlsBase = tlsConfig
 }
 
 // Self: this computer's name, as hosts see it (the device label on pairing, a moved conversation's notice).
