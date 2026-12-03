@@ -198,23 +198,24 @@ type Session struct {
 	loading     int               // a session/load is replaying the conversation: its updates are history (inferred.go)
 	// closeAfter：会话自己 `gerdr session close` 了自己（用户叫它「做完就关掉 pane」）。当场关会把它正在跑的这一轮
 	// （就是发出这条命令的这一轮）掐掉，收尾的话说不出来；所以记下来，这一轮跑完再关（Hub.CloseAfterTurn）
-	closeAfter  bool
-	tasks       []acpx.Task
-	turnStarted int64                // 这一轮几点开始的（状态行：跑了多久）
-	turnMode    string               // the mode at the turn's start (TurnInfo.Mode)
-	byPerson    bool                 // the last turn was started (or joined) by a person typing, not by code / an agent
-	personSaid  PersonSaid           // the last message a person typed in it (in memory only)
-	quiet       bool                 // the last turn was only a /clear (Summary.Quiet)
-	turnTokens  int                  // 这一轮输出了多少 token（状态行）
-	speed       speedMeter           // output tok/s and first-token time, for the context details (speed.go)
-	turnCost    float64              // what the agent reported spending since the last turn_end (emit puts it on the next one)
-	turnUse     []acpx.Tokens        // the token reports since the last turn_end, one entry per model (same as turnCost)
-	sending     map[string]bool      // 正在处理的 client 消息 id（同一条重发时挡住并发的那次）
-	sendState   map[string]bool      // client message ids called off (false) or past the point of no return (true): cancelsend.go
-	retryCancel chan struct{}        // 自动重试正在等：关掉它 = 人按了停止
-	shut        bool                 // Hub.Shutdown 关掉的（关了 pane）：这一轮因为进程被杀报的错不算错、不自动重试；再接上时清掉
-	shells      map[string]*shellRun // 输入框里 `!命令` 还在跑的（shell.go）
-	attachMu    sync.Mutex
+	closeAfter    bool
+	tasks         []acpx.Task
+	turnStarted   int64                // 这一轮几点开始的（状态行：跑了多久）
+	turnMode      string               // the mode at the turn's start (TurnInfo.Mode)
+	byPerson      bool                 // the last turn was started (or joined) by a person typing, not by code / an agent
+	personSaid    PersonSaid           // the last message a person typed in it (in memory only)
+	quiet         bool                 // the last turn was only a /clear (Summary.Quiet)
+	turnTokens    int                  // 这一轮输出了多少 token（状态行）
+	speed         speedMeter           // output tok/s and first-token time, for the context details (speed.go)
+	turnCost      float64              // what the agent reported spending since the last turn_end (emit puts it on the next one)
+	turnUse       []acpx.Tokens        // the token reports since the last turn_end, one entry per model (same as turnCost)
+	sending       map[string]bool      // 正在处理的 client 消息 id（同一条重发时挡住并发的那次）
+	sendState     map[string]bool      // client message ids called off (false) or past the point of no return (true): cancelsend.go
+	retryCancel   chan struct{}        // 自动重试正在等：关掉它 = 人按了停止
+	prepareCancel context.CancelFunc   // background NewSession in flight (prepareAgent); cancelled on Shutdown / Delete
+	shut          bool                 // Hub.Shutdown 关掉的（关了 pane）：这一轮因为进程被杀报的错不算错、不自动重试；再接上时清掉
+	shells        map[string]*shellRun // 输入框里 `!命令` 还在跑的（shell.go）
+	attachMu      sync.Mutex
 	// wmu orders the writes to the log file (flush's appends, rewriteLog's rewrites): taken before mu, held through
 	// the IO, which runs outside mu. Without it a rewrite (withdraw, rewind) ran unlocked next to flush and emit,
 	// which read and set lf.Flushed under mu: a race, and an append could land in the file just replaced.
@@ -649,16 +650,41 @@ func (s *Session) ensureAttached(ctx context.Context) (*agenthost.Host, error) {
 	return s.attach(ctx)
 }
 
+func (s *Session) cancelPrepare() {
+	s.mu.Lock()
+	s.shut = true
+	cancel := s.prepareCancel
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (s *Session) prepareAgent() {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
+	// Match createSession / send's 2-minute budget: an external ACP host has up to 60s to start and initialize,
+	// followed by session/new plus mode / config setup.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	s.mu.Lock()
+	if s.shut {
+		s.mu.Unlock()
+		cancel()
+		return
+	}
+	s.prepareCancel = cancel
+	s.mu.Unlock()
+	defer func() {
+		cancel()
+		s.mu.Lock()
+		s.prepareCancel = nil
+		s.mu.Unlock()
+	}()
 	s.attachMu.Lock()
 	defer s.attachMu.Unlock()
 	s.mu.Lock()
 	pending := !s.shut && !s.attached && s.rec.AgentSessionID == ""
 	s.mu.Unlock()
 	if pending {
-		if _, err := s.attach(ctx); err != nil {
+		if _, err := s.attach(ctx); err != nil && ctx.Err() == nil {
 			// A failed warm-up leaves the empty conversation usable. Sending retries with the send's own context.
 			s.h.log.Warn("prepare agent session", "session", s.ID(), "err", err)
 		}
@@ -700,8 +726,10 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 		s.modes, s.config = res.Modes, res.ConfigOptions
 		s.h.opts.set(rec.Agent, s.modes, s.config)
 		s.mu.Unlock()
-		s.applyMode(ctx, c, rec.Mode)
-		s.applyConfig(ctx, c, rec.Config)
+		if ctx.Err() == nil {
+			s.applyMode(ctx, c, rec.Mode)
+			s.applyConfig(ctx, c, rec.Config)
+		}
 		s.syncRecFromState()
 		s.h.saveIndex()
 		s.h.broadcastSession(s)
@@ -876,7 +904,7 @@ func (s *Session) SetMode(ctx context.Context, mode string) error {
 	}
 	// claude 会把模式 / 模型的变化写进记录文件：是我们改的，别让下次打开时当成「别处聊过」（CatchUp）
 	defer func() { go s.markSynced(2 * time.Second) }()
-	if _, err := c.Conn.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: acp.SessionId(s.rec.AgentSessionID), ModeId: acp.SessionModeId(mode)}); err != nil {
+	if _, err := c.Conn.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: acp.SessionId(s.agentSID()), ModeId: acp.SessionModeId(mode)}); err != nil {
 		return err
 	}
 	s.mu.Lock()

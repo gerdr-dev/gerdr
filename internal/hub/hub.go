@@ -1044,7 +1044,7 @@ type CreateOptions struct {
 	// must not borrow the user's default to open an unguarded session. Not for panels: the user installed them, and a
 	// worker the user's panel starts should get the mode the user set as default (the user, 2026-11-27).
 	NoPermissiveDefault bool `json:"-"`
-	// PrepareInBackground lets a person type into a fresh Codex conversation while its agent starts.
+	// PrepareInBackground lets a person type into a fresh Codex or external ACP conversation while its agent starts.
 	PrepareInBackground bool `json:"-"`
 }
 
@@ -1127,23 +1127,41 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 	s := newSession(h, rec)
 	// An explicit model or effort from panel code still needs validation against the engine before Create succeeds.
 	// A person's blank conversation only needs the defaults, which are applied before its first turn as usual.
-	if o.PrepareInBackground && base == "codex" && o.Import == "" && len(o.Config) == 0 {
-		if def.Bin != "" {
-			_, err = sysenv.FindBin(def.Bin)
-		} else {
-			_, err = sysenv.FindCodex()
-		}
-		if err != nil {
-			return nil, err
-		}
-		modes := codex.SessionModes(o.Mode)
-		if err := checkMode(o.Mode, modes); err != nil {
-			if explicitMode {
+	external := len(def.Command) > 0
+	if o.PrepareInBackground && (base == "codex" || external) && o.Import == "" && len(o.Config) == 0 {
+		if !h.hasLiveHost(o.Agent) {
+			switch {
+			case external:
+				_, err = sysenv.FindBin(def.Command[0])
+			case def.Bin != "":
+				_, err = sysenv.FindBin(def.Bin)
+			default:
+				_, err = sysenv.FindCodex()
+			}
+			if err != nil {
 				return nil, err
 			}
-			modes = codex.SessionModes("")
 		}
-		s.modes, s.rec.Mode, s.rec.Config = modes, string(modes.CurrentModeId), maps.Clone(defConfig)
+		if external {
+			if cached, ok := h.opts.get(o.Agent); ok && cached.Modes != nil {
+				if err := checkMode(o.Mode, cached.Modes); err != nil {
+					if explicitMode {
+						return nil, err
+					}
+					o.Mode = ""
+				}
+			}
+			s.rec.Mode, s.rec.Config = o.Mode, maps.Clone(defConfig)
+		} else {
+			modes := codex.SessionModes(o.Mode)
+			if err := checkMode(o.Mode, modes); err != nil {
+				if explicitMode {
+					return nil, err
+				}
+				modes = codex.SessionModes("")
+			}
+			s.modes, s.rec.Mode, s.rec.Config = modes, string(modes.CurrentModeId), maps.Clone(defConfig)
+		}
 		h.register(s)
 		h.saveIndex()
 		h.broadcastSession(s)
@@ -1365,6 +1383,21 @@ func (h *Hub) rekey(s *Session, newAgentID string) {
 	h.saveIndex()
 }
 
+func (h *Hub) hasLiveHost(agent string) bool {
+	h.mu.Lock()
+	c := h.hosts[agent]
+	h.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	select {
+	case <-c.Conn.Done():
+		return false
+	default:
+		return true
+	}
+}
+
 // Shutdown 关掉 agent 那边的会话（claude 的进程当场收掉），gerdr 的记录留着：界面上关了 pane / tab 就调它，
 // 不然 claude 进程要白挂到闲置超时（15 分钟）。之后再发话 ensureAttached 会 --resume 接回来，⌘⇧T 撤销关闭照样能用。
 func (h *Hub) Shutdown(ctx context.Context, id string) error {
@@ -1372,6 +1405,7 @@ func (h *Hub) Shutdown(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	s.cancelPrepare()
 	s.attachMu.Lock() // 和 ensureAttached 错开：别刚接上就被这边标成没接
 	s.mu.Lock()
 	s.shut = true // 先标上再杀：杀掉后 runTurn 拿到「进程意外退出」时要认得出是我们关的
@@ -1425,6 +1459,7 @@ func (h *Hub) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	s.cancelPrepare()
 	s.attachMu.Lock()
 	s.mu.Lock()
 	s.shut = true
