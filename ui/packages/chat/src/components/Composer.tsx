@@ -1,6 +1,6 @@
 import { ArrowUp, File as FileIcon, ImagePlus, Loader2, Paperclip, Square, X, CornerDownRight, Zap, Pin, PinOff } from "lucide-react";
 import { flushSync } from "react-dom";
-import { forwardRef, memo, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -206,6 +206,13 @@ const ComposerImpl = forwardRef<
   const [busy, setBusy] = useState(false);
   const [cmdIdx, setCmdIdx] = useState(0);
   const ta = useRef<HTMLTextAreaElement>(null);
+  // The file picker fires a native cancel event when dismissed without a selection.
+  const fileInputRef = useCallback((input: HTMLInputElement | null) => {
+    if (!input) return;
+    const focus = () => ta.current?.focus();
+    input.addEventListener("cancel", focus);
+    return () => input.removeEventListener("cancel", focus);
+  }, []);
   const root = useRef<HTMLDivElement>(null);
   const imgRefs = useRef<(HTMLDivElement | null)[]>([]);
   const setText = (t: string) => drafts.setText(paneId, t);
@@ -1580,17 +1587,16 @@ const ComposerImpl = forwardRef<
               <label className="flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
                 {anyFile ? <Paperclip className="size-4" /> : <ImagePlus className="size-4" />}
                 <input
+                  ref={fileInputRef}
                   type="file"
                   accept={host.localPath ? undefined : host.upload ? "image/*,video/*" : "image/*"}
                   multiple
                   className="hidden"
                   onChange={(e) => {
-                    if (!e.target.files?.length) return;
-                    addFiles(e.target.files);
-                    e.target.value = ""; // 同一个文件删掉后还能再选
-                    // 触屏上选完图直接弹键盘：附了图基本都要配一句话，省得再点一下输入框。
-                    // 要在 change 回调里同步聚焦 —— 选图还算这次点击，晚了（等读完图）浏览器不给弹键盘
-                    if (isCoarse()) ta.current?.focus();
+                    if (e.target.files?.length) addFiles(e.target.files);
+                    e.target.value = ""; // Allow picking the same file again after removing it.
+                    // Focus during the change event so touch browsers can still open the keyboard.
+                    ta.current?.focus();
                   }}
                 />
               </label>
