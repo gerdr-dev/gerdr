@@ -601,6 +601,11 @@ func TestHostExecAndTerminalPane(t *testing.T) {
 // A host with remote access can still be paired at its remote address ("https://<name>/?peer=CODE", what an older
 // Gerdr's invite says), through the relay path's rules.
 func TestHostPairRemoteAddress(t *testing.T) {
+	t.Run("old invite", func(t *testing.T) { testHostPairRemote(t, false) })
+	t.Run("peer invite, falling back", func(t *testing.T) { testHostPairRemote(t, true) })
+}
+
+func testHostPairRemote(t *testing.T, viaPeerInvite bool) {
 	rm, err := remote.Open(t.TempDir(), config.Remote{RelayURL: "https://relay.example.com", Host: testHost, DeviceTTL: 24 * time.Hour, ReauthAfter: 24 * time.Hour},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -625,13 +630,21 @@ func TestHostPairRemoteAddress(t *testing.T) {
 	}, &tls.Config{InsecureSkipVerify: true})
 	console := &Server{Token: "console-token-console-token-console", Hub: reportHub(t), Peers: pm, Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
 	ch := console.Handler()
-	w := do(ch, "POST", "/api/hosts", strings.NewReader(`{"invite":`+mustJSON("https://"+testHost+"/?peer="+c)+`,"name":"mini"}`), hdr("Authorization", "Bearer "+console.Token), csrf)
+	// A peer port invite whose addresses don't answer (away from home): the console falls back to the remote address
+	inv := "gerdr://127.0.0.1:1/?peer=" + c + "&fp=" + strings.Repeat("a", 52) + "&name=mini&remote=" + url.QueryEscape("https://"+testHost)
+	if !viaPeerInvite {
+		inv = "https://" + testHost + "/?peer=" + c
+	}
+	w := do(ch, "POST", "/api/hosts", strings.NewReader(`{"invite":`+mustJSON(inv)+`,"name":"mini"}`), hdr("Authorization", "Bearer "+console.Token), csrf)
 	if w.Code != 200 {
 		t.Fatalf("add host: %d %s", w.Code, w.Body)
 	}
 	w = do(ch, "GET", "/api/sessions", nil, hdr("Authorization", "Bearer "+console.Token))
 	if !strings.Contains(w.Body.String(), `"mini:w1"`) {
 		t.Fatalf("host sessions not merged: %s", w.Body)
+	}
+	if h, _ := pm.Host("mini"); viaPeerInvite && (h.Pin == "" || h.URL != "https://"+testHost) {
+		t.Fatalf("not kept with its remote address: %+v", h)
 	}
 	// Its peer port isn't open (never asked for), so nothing else listens
 	if devs := rm.Auth.Devices(); len(devs) != 1 || !devs[0].Peer {

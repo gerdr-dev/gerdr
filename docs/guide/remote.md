@@ -97,7 +97,8 @@ you're home (same origin, same TLS), passkeys inside the app, and background not
 
 Gerdr on this computer can show and drive the sessions of Gerdr on your other computers (a Mac mini, a server), in
 the same workspaces. The other computers need no remote access, no domain and no certificate setup: only being on the
-same local network as this one, or on the same tailnet.
+same local network as this one, or on the same tailnet. A computer that also has remote access is reached through
+it when you're elsewhere, by itself.
 
 1. On the computer to be controlled: Settings → Remote access → **Let another Gerdr control this computer** → Copy
    (or `gerdr host invite`). The invite works once, for 5 minutes.

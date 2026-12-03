@@ -107,7 +107,7 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
  */
 export function PeerInviteButton() {
   const [copied, copy] = useCopied();
-  const [inv, setInv] = useState<{ url: string; expires: string; addrs?: string[] } | null>(null);
+  const [inv, setInv] = useState<{ url: string; expires: string; addrs?: string[]; remote?: string } | null>(null);
   return (
     <Popover
       open={!!inv}
@@ -139,6 +139,9 @@ export function PeerInviteButton() {
             <span className="text-[12px] text-muted-foreground">{t("hostsSettings.inviteValid", { time: new Date(inv.expires).toLocaleTimeString() })}</span>
           </div>
           {!!inv.addrs?.length && <div className="text-[12px] text-muted-foreground">{t("hostsSettings.inviteAddrs", { addrs: inv.addrs.join(" · ") })}</div>}
+          {inv.remote && (
+            <div className="text-[12px] text-muted-foreground">{t("hostsSettings.inviteRemote", { remote: inv.remote.replace(/^https:\/\//, "") })}</div>
+          )}
           <div className="text-[12px] text-warn">{t("hostsSettings.inviteWarn")}</div>
         </PopoverContent>
       )}

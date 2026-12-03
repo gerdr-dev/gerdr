@@ -73,8 +73,14 @@ on a port of its own (`internal/remote/peerport.go`, `config.Remote.PeerPort`, d
   are every local network and tailnet address the host has (`lan.Origins`), plus `GERDR_PEER_ADDRS` (frp, a port
   forward). The console stores them all (`Host.Pin`, `Host.Addrs`) and tries them in turn, the last one that worked
   first: a DHCP change or leaving home for the tailnet doesn't need pairing again while one still answers.
-- **h.URL is a made-up name** (`<fp prefix>.peer.gerdr.invalid`): the transport's `DialTLSContext` (`dialTLS`)
-  recognises it and dials the addresses; requests, the `/h/` proxy and the upstream /ws keep using h.URL unchanged.
+- **Away from home**: a host with remote access also puts its remote address in the invite (`&remote=`), and h.URL
+  is that address. The console tries the pinned addresses first, and when none answers (another network, no
+  Tailscale) dials the remote address as before, through the relay with its real certificate; the same peer device
+  credential works on both ports. After a miss it goes straight to the relay for a minute (`pinDownFor`): private
+  addresses of another network cost seconds each to time out.
+- **h.URL** is otherwise a made-up name (`<fp prefix>.peer.gerdr.invalid`). Either way the transport's
+  `DialTLSContext` (`dialTLS` → `dialHost`) recognises it and dials the addresses; requests, the `/h/` proxy and the
+  upstream /ws keep using h.URL unchanged.
 - **Only peer devices** (`server.peerGuard`, `auth.FromPeerPort`, which implies `FromRemote`): no Host check (there is
   no name, and no browser holds a peer credential to rebind), no pairing page, no passkeys; a phone's code or device
   is refused; local-only routes stay local. Redeeming a peer code is the one thing open without a credential.

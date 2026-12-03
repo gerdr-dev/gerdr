@@ -147,6 +147,9 @@ type PeerInvite struct {
 	Addrs []string // host:port
 	FP    string
 	Name  string
+	// Remote: this computer's remote access address (https://name), when it has one: the console falls back to it
+	// when none of the addresses answer (away from home without Tailscale). Same device credential on both.
+	Remote string
 }
 
 // PeerInviteInfo starts the peer port if needed and says how to reach it.
@@ -161,22 +164,33 @@ func (s *Service) PeerInviteInfo() (PeerInvite, error) {
 	for _, o := range lan.Origins(port, true, false) {
 		addrs = append(addrs, strings.TrimPrefix(o, "https://"))
 	}
-	if len(addrs) == 0 {
+	if len(addrs) == 0 && !s.Config().Enabled() {
 		return PeerInvite{}, errors.New(i18n.S("这台电脑没有局域网或 Tailscale 地址：先连上网络", "This computer has no local network or Tailscale address: connect it to a network first"))
 	}
 	name, _ := os.Hostname()
-	return PeerInvite{Addrs: addrs, FP: fp, Name: strings.TrimSuffix(name, ".local")}, nil
+	inv := PeerInvite{Addrs: addrs, FP: fp, Name: strings.TrimSuffix(name, ".local")}
+	if s.Config().Enabled() {
+		inv.Remote = s.URL()
+	}
+	return inv, nil
 }
 
 // String: the invite as one line to paste, gerdr://<addr>?also=<addr>&peer=<code>&fp=<fp>&name=<name>.
 func (p PeerInvite) String(code string) string {
 	var b strings.Builder
-	b.WriteString("gerdr://" + p.Addrs[0] + "/?peer=" + code + "&fp=" + p.FP)
-	for _, a := range p.Addrs[1:] {
+	first, rest := "-", p.Addrs // "-": no address of its own, only the remote one
+	if len(p.Addrs) > 0 {
+		first, rest = p.Addrs[0], p.Addrs[1:]
+	}
+	b.WriteString("gerdr://" + first + "/?peer=" + code + "&fp=" + p.FP)
+	for _, a := range rest {
 		b.WriteString("&also=" + a)
 	}
 	if p.Name != "" {
 		b.WriteString("&name=" + url.QueryEscape(p.Name))
+	}
+	if p.Remote != "" {
+		b.WriteString("&remote=" + url.QueryEscape(p.Remote))
 	}
 	return b.String()
 }

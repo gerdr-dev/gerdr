@@ -340,7 +340,7 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			}
 			code, exp := rm.Auth.MintPeerCode()
 			// One string to paste into the console's "Add a computer": addresses, certificate and code together
-			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name})
+			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote})
 			return
 		}
 		if !rm.Config().Enabled() {

@@ -82,8 +82,9 @@ type Manager struct {
 	tr      *http.Transport
 	tlsBase *tls.Config // Route's TLS config for hosts with a domain (dialTLS)
 
-	pairing  map[string]pinTarget // made-up host name → pin, while Add pairs with a pinned host
+	pairing  map[string]pinTarget // host name → pin, while Add pairs with a pinned host
 	lastGood map[string]string    // pin → the address that last answered
+	pinDown  map[string]time.Time // pin → when its addresses last all failed (pin.go)
 
 	mu      sync.Mutex
 	hosts   []Host
@@ -107,7 +108,7 @@ func Open(dir string) (*Manager, error) {
 	name = strings.TrimSuffix(name, ".local")
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	m := &Manager{dir: dir, self: name, state: map[string]*hostState{}, tr: tr,
-		pairing: map[string]pinTarget{}, lastGood: map[string]string{},
+		pairing: map[string]pinTarget{}, lastGood: map[string]string{}, pinDown: map[string]time.Time{},
 		// No overall timeout: a proxied video streams for as long as it plays. Each request carries its own context.
 		http: &http.Client{Transport: tr}}
 	tr.DialTLSContext = m.dialTLS
@@ -161,7 +162,7 @@ func (m *Manager) Infos() []Info {
 	out := make([]Info, 0, len(m.hosts))
 	for _, h := range m.hosts {
 		i := Info{ID: h.ID, Name: h.Name, URL: h.URL, AddedAt: h.AddedAt}
-		if h.Pin != "" && len(h.Addrs) > 0 {
+		if h.Pin != "" && len(h.Addrs) > 0 && time.Since(m.pinDown[h.Pin]) >= pinDownFor {
 			i.URL, i.Direct = h.Addrs[0], true
 			if a := m.lastGood[h.Pin]; a != "" {
 				i.URL = a
@@ -214,12 +215,25 @@ func ParseInvite(invite, code string) (Invite, error) {
 			return Invite{}, errors.New(i18n.S("配对串不完整：在那台电脑上点「复制」，整串贴过来", "The invite is incomplete: click Copy on that computer and paste all of it"))
 		}
 		q := u.Query()
-		in := Invite{Code: strings.TrimSpace(q.Get("peer")), Pin: strings.ToLower(q.Get("fp")), Name: q.Get("name"), Addrs: []string{u.Host}}
-		in.Addrs = append(in.Addrs, q["also"]...)
-		if in.Code == "" || len(in.Pin) < 32 {
+		in := Invite{Code: strings.TrimSpace(q.Get("peer")), Pin: strings.ToLower(q.Get("fp")), Name: q.Get("name")}
+		for _, a := range append([]string{u.Host}, q["also"]...) {
+			if a != "" && a != "-" { // "-": the host has only its remote address
+				in.Addrs = append(in.Addrs, a)
+			}
+		}
+		if r := q.Get("remote"); r != "" {
+			ru, err := url.Parse(r)
+			if err != nil || ru.Scheme != "https" || ru.Host == "" {
+				return Invite{}, errors.New(i18n.S("配对串不完整：在那台电脑上点「复制」，整串贴过来", "The invite is incomplete: click Copy on that computer and paste all of it"))
+			}
+			in.Base = "https://" + ru.Host
+		}
+		if in.Code == "" || len(in.Pin) < 32 || (len(in.Addrs) == 0 && in.Base == "") {
 			return Invite{}, errors.New(i18n.S("配对串不完整：在那台电脑上点「复制」，整串贴过来", "The invite is incomplete: click Copy on that computer and paste all of it"))
 		}
-		in.Base = pinnedURL(in.Pin)
+		if in.Base == "" {
+			in.Base = pinnedURL(in.Pin)
+		}
 		return in, nil
 	}
 	if m := codeInURL.FindStringSubmatch(invite); m != nil && code == "" {
@@ -253,7 +267,7 @@ func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, err
 	if in.Pin != "" {
 		hn := strings.TrimPrefix(base, "https://")
 		m.mu.Lock()
-		m.pairing[hn] = pinTarget{in.Pin, in.Addrs}
+		m.pairing[hn] = pinTarget{in.Pin, in.Addrs, !strings.HasSuffix(hn, pinSuffix)}
 		m.mu.Unlock()
 		defer func() {
 			m.mu.Lock()

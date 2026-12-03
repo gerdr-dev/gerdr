@@ -615,7 +615,7 @@ export const api = {
   removeHost: (id: string) => req("DELETE", `/api/hosts/${encodeURIComponent(id)}`),
   renameHost: (id: string, name: string) => req("POST", `/api/hosts/${encodeURIComponent(id)}/rename`, { name }),
   /** On the computer to be driven: a one-off invite for another Gerdr to control this one */
-  peerInvite: () => req<{ code: string; expires: string; url: string; addrs?: string[] }>("POST", "/api/remote/pair-code", { peer: true }),
+  peerInvite: () => req<{ code: string; expires: string; url: string; addrs?: string[]; remote?: string }>("POST", "/api/remote/pair-code", { peer: true }),
   /** host: a file on another computer (docs/dev/MULTIHOST.md); the stat comes back marked with it */
   fileStat: (path: string, cwd?: string, host?: string) =>
     req<FileStat>("GET", `/api/fs/stat?path=${encodeURIComponent(path)}&cwd=${encodeURIComponent(cwd ?? "")}${hostQ(host, "&")}`).then((s) =>
