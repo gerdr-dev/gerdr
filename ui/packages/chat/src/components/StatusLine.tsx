@@ -60,8 +60,11 @@ export function StatusLine() {
     const b = setInterval(() => tick((x) => x + 1), 1000);
     return () => clearInterval(b);
   }, []);
+  // No turn known (yet): count from when the line appeared. Date.now() on each render read 0s forever and picked a new
+  // verb every second.
+  const [mounted] = useState(() => Date.now());
   const turn = session?.turn;
-  const started = turn?.startedAt ?? Date.now();
+  const started = turn?.startedAt ?? mounted;
   const verb = VERBS[Math.abs(Math.floor(started / 1000)) % VERBS.length];
   const waiting = session?.status === "waiting";
   return (

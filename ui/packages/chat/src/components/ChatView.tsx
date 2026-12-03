@@ -82,6 +82,14 @@ export function ChatView({
   const t = host.useTranscript(session.id, sub);
   const subTask = sub ? session.tasks?.find((x) => x.toolCallId === sub) : undefined;
   const running = sub ? subTask?.status === "running" : t.running;
+  // A sub view's status line times the subagent, not the main session's turn: that one is often over (the subagent
+  // runs in the background), and with no turn the line fell back to "now" each second, stuck at 0s with a new verb
+  // every tick. Its token count is the main turn's too, so it is left out.
+  const subStarted = subTask?.startedAt;
+  const ctxSession = useMemo(
+    () => (sub ? { ...session, turn: subStarted ? { startedAt: subStarted, outputTokens: 0 } : undefined } : session),
+    [session, sub, subStarted],
+  );
   // The last stretch of a reply often reaches the page in the same batch as the end of the turn (seen on a phone: a
   // whole closing paragraph appeared at once, the turn already over), so the latest text still counts as arriving
   // for a moment after the turn ends, and fades in too
@@ -452,7 +460,7 @@ export function ChatView({
   );
   return (
     <SessionHost sessionId={session.id}>
-      <SessionContext.Provider value={session}>
+      <SessionContext.Provider value={ctxSession}>
         <div
           data-gerdr-chat=""
           className="relative flex h-full min-h-0 flex-col"
