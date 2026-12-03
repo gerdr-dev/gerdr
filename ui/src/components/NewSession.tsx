@@ -251,7 +251,7 @@ export function DirPicker({
 }
 
 const NO_DEFS: AgentDef[] = [];
-const BASE_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Native" };
+const BASE_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr" };
 
 /** 自建 agent 卡片下面那行小字：有提示词就显示提示词开头（一眼看出它干什么的），没有就说用哪个引擎。 */
 function roleHint(d?: AgentDef) {

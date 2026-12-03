@@ -122,7 +122,7 @@ export function LLMSettings() {
       {/* Same layout as the CLI engine cards: on phones the description gets its own row instead of being cut */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <AgentIcon agent="native" className="size-4" />
-        <span className="shrink-0 font-medium">Native</span>
+        <span className="shrink-0 font-medium">Gerdr</span>
         <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground max-md:order-last max-md:basis-full max-md:pl-6 max-md:whitespace-normal">
           {t("llmSettings.desc")}
         </span>

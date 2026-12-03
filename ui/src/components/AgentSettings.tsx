@@ -97,7 +97,7 @@ function presetEnv(text: string, p: (typeof ACP_PRESETS)[number]) {
   return lines.join("\n");
 }
 
-const kindName = (k: Kind) => (k === "command" ? t("agentSettings.kind.command") : { claude: "Claude Code", codex: "Codex", native: "Native" }[k]);
+const kindName = (k: Kind) => (k === "command" ? t("agentSettings.kind.command") : { claude: "Claude Code", codex: "Codex", native: "Gerdr" }[k]);
 
 /** The built-in agents: their id is their engine. config.agents may hold an entry editing one (hub.ValidAgentDefs). */
 const BUILTIN = new Set(["claude", "codex", "native"]);
@@ -546,7 +546,7 @@ function roleChips(d: AgentDef, providers: LLMProvider[]) {
   return out;
 }
 
-/** 「引擎」那块：Claude Code / Codex 是本机装的 CLI（账号在它们自己那边登录），Native 用这里配的模型服务商。 */
+/** 「引擎」那块：Claude Code / Codex 是本机装的 CLI（账号在它们自己那边登录），Gerdr 引擎用这里配的模型服务商。 */
 function Engines({ agents }: { agents: AgentInfo[] }) {
   const cli = (id: string, name: string, how: string) => {
     const a = agents.find((x) => x.id === id);
@@ -667,7 +667,7 @@ function Editor({
                 <SelectContent>
                   <SelectItem value="claude">Claude Code</SelectItem>
                   <SelectItem value="codex">Codex</SelectItem>
-                  {(providers.length > 0 || d.kind === "native") && <SelectItem value="native">Native</SelectItem>}
+                  {(providers.length > 0 || d.kind === "native") && <SelectItem value="native">Gerdr</SelectItem>}
                   <SelectItem value="command">{t("agentSettings.externalAcp")}</SelectItem>
                 </SelectContent>
               </Select>
