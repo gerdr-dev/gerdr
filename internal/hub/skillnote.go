@@ -38,10 +38,10 @@ func isSkillsBlock(raw json.RawMessage) bool {
 }
 
 // injectedText: a text block Gerdr put in front of a message (`!` output, the earlier conversation, changed skills,
-// a note, a voice call's lines),
+// a note, a voice call's lines, an external agent's context),
 // not something anyone said: titles, folds and "what the person said" skip it.
 func injectedText(t string) bool {
-	return strings.HasPrefix(t, shellPrefix) || strings.HasPrefix(t, handoffPrefix) || strings.HasPrefix(t, skillsPrefix) || strings.HasPrefix(t, notePrefix) || strings.HasPrefix(t, voicePrefix)
+	return strings.HasPrefix(t, shellPrefix) || strings.HasPrefix(t, handoffPrefix) || strings.HasPrefix(t, skillsPrefix) || strings.HasPrefix(t, notePrefix) || strings.HasPrefix(t, voicePrefix) || strings.HasPrefix(t, contextPrefix)
 }
 
 // IsInjected: injectedText for readers outside the hub (ctx.sessions.read shows what people and agents said).

@@ -231,15 +231,29 @@ type Options struct {
 	SkillUpdates func() bool
 }
 
-// mcpFor is the MCP servers handed to the agent for a session: never nil (ACP wants a list).
+// mcpFor is the MCP servers handed to the agent for a session: never nil (ACP wants a list). An external ACP agent
+// also gets gerdr's own MCP servers here, the only way it can (agentwire.ExternalMCP); gerdr's adapters get those
+// from the ext settings themselves.
 func (h *Hub) mcpFor(rec Record) []acp.McpServer {
-	if h.opt.MCP == nil {
-		return []acp.McpServer{}
+	out := []acp.McpServer{}
+	if h.opt.MCP != nil {
+		if l := h.opt.MCP(rec); l != nil {
+			out = append(out, l...)
+		}
 	}
-	if l := h.opt.MCP(rec); l != nil {
-		return l
+	if def, ok := h.agentDef(rec.Agent); ok && len(def.Command) > 0 {
+		h.mu.Lock()
+		c := h.hosts[rec.Agent]
+		h.mu.Unlock()
+		var caps acp.McpCapabilities
+		if c != nil {
+			caps = c.Info.AgentCapabilities.McpCapabilities
+		}
+		meta := map[string]any{}
+		h.extMeta(rec, meta)
+		out = append(out, agentwire.ExternalMCP(h.opt.Ext.Scoped(def.only()), acpx.Meta(meta), caps)...)
 	}
-	return []acp.McpServer{}
+	return out
 }
 
 // extMeta adds what decides a session's skills / MCP / extra instructions to the _meta of a new / resume / load:

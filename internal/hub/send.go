@@ -216,6 +216,9 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 		content = withShell(nb, content)
 		// Skill files changed since the last message (skillnote.go): said first, before anything else
 		content = withShell(s.skillsChanged(), content)
+		// An external agent's first message in this agent session: gerdr's context in place of a system prompt
+		// (context.go). Not in front of a command, which agents only read from the first block.
+		content = withShell(s.pendingContext(), content)
 	}
 	// First message after taking over another agent's conversation: the earlier conversation goes in front (handoff.go)
 	content = withShell(s.pendingHandoff(), content)

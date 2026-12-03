@@ -21,10 +21,7 @@ const (
 	inferAgyPoll   = 5 * time.Second
 )
 
-func (s *Session) infersTurns() bool {
-	d, ok := s.h.agentDef(s.rec.Agent)
-	return ok && len(d.Command) > 0
-}
+func (s *Session) infersTurns() bool { return s.externalAgent() }
 
 // noteActivity runs for each content update from an external agent, before it is emitted (the turn_start goes first).
 func (s *Session) noteActivity(u acp.SessionUpdate) {

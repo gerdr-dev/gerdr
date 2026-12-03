@@ -111,7 +111,7 @@ type Options struct {
 
 	// For programs embedding the adapter (gerdr leaves these zero):
 
-	// NoGUIHint drops gerdr's GUI hint from developerInstructions.
+	// NoGUIHint drops gerdr's GUI hint (and the progress-notes line) from developerInstructions.
 	NoGUIHint bool
 	// NoWorktree leaves out the enter_worktree / exit_worktree tools (worktree.go).
 	NoWorktree bool
@@ -211,7 +211,8 @@ func NewWith(log *slog.Logger, e Ext, o Options) *Agent {
 func (a *Agent) instructions(sid, cwd string, meta map[string]any) string {
 	var parts []string
 	if !a.opts.NoGUIHint {
-		parts = append(parts, acpx.GUIHint)
+		// The progress line too: the same chat should read the same whichever engine runs it (acpx.ProgressHint)
+		parts = append(parts, acpx.GUIHint, acpx.ProgressHint)
 	}
 	if p := strings.TrimSpace(a.opts.Prompt); p != "" {
 		parts = append(parts, p)

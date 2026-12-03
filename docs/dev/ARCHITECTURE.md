@@ -190,6 +190,17 @@ the branch in the pane header and the terminal opened beside the session; the hu
   2026-11-25). ACP has no way to move a session's cwd, so a Gerdr-served MCP `enter_worktree` could only make the
   worktree and ask the model to use absolute paths there; one relative path and it edits the main checkout, which is
   what a worktree is meant to prevent. Support one by adapting it (its own tool, or an adapter that can move it).
+- **External ACP agents have no system prompt to give** (2026-12-03). session/new takes only cwd, mcpServers and
+  `_meta`, and agy ignores `_meta`, so what claude / codex / native get in theirs (project memory, repository notes,
+  task folder, system file, gerdr's skills, the GUI and progress-notes hints, a role's prompt) never reached agy. The
+  hub puts it in front of the first message of each agent session instead, as a `<gerdr-context>` block
+  (`internal/hub/context.go`, `agentwire.ExternalPrompt`; Record.ContextSent = the agent session id it went to). The
+  UI never draws it, also when the agent replays it, possibly fused with the user's text (ui transcript.ts). Build its
+  `_meta` with `acpx.Meta(...)`: the readers take `_meta.gerdr.<key>`, and a flat map silently drops the project, task
+  folder and project skills (that was the first version). gerdr's MCP servers go in mcpServers
+  (`agentwire.ExternalMCP`, same source rule as claude / codex; http / sse only when the agent's mcpCapabilities say
+  so); the panel's and the voice MCP always went there. Measured with agy: memory, a project skill, `! command`,
+  progress notes and an MCP tool call all work.
 
 ## Gerdr Agent（native）—— 自己写的 agent，直接调模型接口
 

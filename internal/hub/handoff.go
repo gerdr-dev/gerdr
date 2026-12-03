@@ -544,7 +544,7 @@ func handoffUserText(blocks []json.RawMessage) string {
 			URI  string `json:"uri"`
 			Name string `json:"name"`
 		}
-		if json.Unmarshal(raw, &c) != nil || isHandoffBlock(raw) || isSkillsBlock(raw) {
+		if json.Unmarshal(raw, &c) != nil || isHandoffBlock(raw) || isSkillsBlock(raw) || isContextBlock(raw) {
 			continue
 		}
 		switch c.Type {

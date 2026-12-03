@@ -481,6 +481,14 @@ const ShellHint = "If you need the user to run a shell command themselves (e.g.,
 // GUIHint：起 agent 时追加的全部说明（MediaHint + ShellHint）。
 const GUIHint = MediaHint + "\n\n" + ShellHint
 
+// ProgressHint asks for short progress notes while working. Every engine gets it (native's basePrompt, codex's
+// developerInstructions, an external ACP agent's first-message context: hub/context.go), so they all read alike in the
+// chat. Without it native wrote nothing for many steps and the user saw no sign of life (2026-10-30); it is also what
+// makes Claude's "updates" thinking mode produce notes (native/llm/anthropic.go).
+const ProgressHint = "Keep the user posted while you work: before your first tool call, say in a sentence what you're about to do; " +
+	"while working, give a brief update when you find something that matters or change direction. " +
+	"Write these in the user's language, for someone glancing over — not a log of every step."
+
 // ArtifactsKey is the _meta key of a session's artifacts folder (hub Options.Artifacts, docs/dev/ARTIFACTS.md).
 const ArtifactsKey = "artifactsDir"
 

@@ -115,6 +115,9 @@ type Record struct {
 	// SkillsSeen: when the skill files were last checked (ms); changes after it are news. 0 = not counting (off, or
 	// nothing sent since it came on): the next message only starts the count.
 	SkillsSeen int64 `json:"skillsSeen,omitempty"`
+	// ContextSent: the agent session id an external ACP agent was last given gerdr's context in (context.go). A new
+	// agent session (another id) gets it again.
+	ContextSent string `json:"contextSent,omitempty"`
 	// Notes: what code left to go in front of the next message, whoever sends it (note.go, ctx.sessions.note).
 	Notes []Note `json:"notes,omitempty"`
 }

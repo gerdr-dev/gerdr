@@ -252,6 +252,18 @@ const HANDOFF = /^<gerdr-handoff from="([^"]*)">/;
 export const isHandoffContext = (text: string) => HANDOFF.test(text);
 
 /*
+ * Gerdr's context for an external ACP agent (hub/context.go): rides in front of the first message of its session in
+ * place of a system prompt (ACP has none). Instructions for the agent, never drawn, also when replayed.
+ */
+const isGerdrContext = (text: string) => text.startsWith("<gerdr-context>");
+/** Text without the context block, for an agent that replays a message as one text (the block and what was said). */
+const dropGerdrContext = (text: string) => {
+  const end = "</gerdr-context>";
+  const i = isGerdrContext(text) ? text.indexOf(end) : -1;
+  return i < 0 ? text : text.slice(i + end.length).replace(/^\s+/, "");
+};
+
+/*
  * A live call's lines carried to the agent with the next message (hub/voice.go pendingVoiceLocked): the voice_turn
  * events already drew them as bubbles, so the block isn't drawn; replayed from the agent's transcript (no voice_turn
  * events then) it becomes the bubbles again. "User: " / "Voice: " lines after a header line.
@@ -266,7 +278,13 @@ const voiceLines = (text: string) =>
 
 /** 消息内容里去掉 `!命令` 带的那几块和换 agent 时带上的之前的对话（撤回、回退放回输入框时用：命令还在对话里，下一条照样会带上） */
 export const dropShellContext = (blocks: ContentBlock[]) =>
-  blocks.filter((c) => !(c.type === "text" && (isShellContext(c.text) || isHandoffContext(c.text) || isRidingNotice(c.text) || isVoiceContext(c.text))));
+  blocks.filter(
+    (c) =>
+      !(
+        c.type === "text" &&
+        (isShellContext(c.text) || isHandoffContext(c.text) || isGerdrContext(c.text) || isRidingNotice(c.text) || isVoiceContext(c.text))
+      ),
+  );
 
 /**
  * Whether a row's text is the command itself rather than a description of it. Only command text is drawn
@@ -577,7 +595,11 @@ export class Transcript {
         // `!` output / handoff / changed-skills blocks ride in front of whatever is sent next, "allow and retry"
         // included: look past them
         const own = (e.content ?? []).filter(
-          (c) => !(c.type === "text" && (isShellContext(c.text) || isHandoffContext(c.text) || isRidingNotice(c.text) || isVoiceContext(c.text))),
+          (c) =>
+            !(
+              c.type === "text" &&
+              (isShellContext(c.text) || isHandoffContext(c.text) || isGerdrContext(c.text) || isRidingNotice(c.text) || isVoiceContext(c.text))
+            ),
         );
         const only = own.length === 1 && own[0].type === "text" ? own[0].text : undefined;
         const mb = only !== undefined ? machineBlock(only) : undefined;
@@ -632,6 +654,7 @@ export class Transcript {
         for (const c of e.content ?? []) {
           if (c.type === "text" && isShellContext(c.text)) continue; // `!命令` 带过去的输出：上面已经有那张命令卡片了
           if (c.type === "text" && isHandoffContext(c.text)) continue; // the earlier conversation: it's on screen above
+          if (c.type === "text" && isGerdrContext(c.text)) continue; // instructions for the agent, not something anyone said
           if (c.type === "text" && isVoiceContext(c.text)) continue; // a call's lines: the bubbles above show them
           if (c.type === "text" && isRidingNotice(c.text)) continue; // drawn as the notice above
           if (c.type === "text" && isImageLabel(c.text)) continue;
@@ -1022,13 +1045,14 @@ export class Transcript {
           break;
         }
         if (u.content?.type === "text" && u.content.text && isImageLabel(u.content.text)) break;
-        if (u.content?.type === "text" && u.content.text) {
-          const mb = machineBlock(u.content.text);
+        const said = u.content?.type === "text" ? dropGerdrContext(u.content.text ?? "") : "";
+        if (u.content?.type === "text" && said) {
+          const mb = machineBlock(said);
           if (mb?.notice) {
             this.pushPart(this.assistant(ts), { type: "data-notice", data: mb.notice });
             break;
           }
-          part = { type: "text", text: mb?.text ?? u.content.text };
+          part = { type: "text", text: mb?.text ?? said };
         } else if (u.content?.type === "image" && (u.content.data || u.content.blob)) {
           part = { type: "file", mediaType: u.content.mimeType, url: imageURL(u.content) };
         }
