@@ -9,7 +9,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { useTouchMenu } from "../ui/touch-menu";
 import { cn } from "../utils";
 import { t } from "../i18n";
 
@@ -232,9 +233,7 @@ export function OptionsMenu({
   /** The compact toolbar can be panned even while the menu is open. */
   scrollable?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const touchPress = useRef(false);
+  const menu = useTouchMenu();
   const all = mode ? [mode, ...groups] : groups;
   const nameOf = (g: OptGroup) => g.options.find((o) => o.value === g.value)?.name ?? g.value;
   // At 3 even a loud mode goes: "Full access" takes half a phone's row
@@ -246,19 +245,9 @@ export function OptionsMenu({
   if (!all.length) return null;
   return (
     // Like the slash menu, leave the composer row scrollable while the menu is open.
-    <DropdownMenu modal={!scrollable} open={open} onOpenChange={setOpen}>
+    <DropdownMenu modal={!scrollable} {...menu.rootProps}>
       <DropdownMenuTrigger
-        ref={trigger}
-        // Radix opens on pointerdown. Let the browser distinguish a touch tap from a horizontal pan first.
-        onPointerDown={(e) => {
-          touchPress.current = e.pointerType === "touch";
-          if (touchPress.current) e.preventDefault();
-        }}
-        onPointerCancel={() => (touchPress.current = false)}
-        onClick={(e) => {
-          if (touchPress.current || e.detail === 0) setOpen((wasOpen) => !wasOpen);
-          touchPress.current = false;
-        }}
+        {...menu.triggerProps}
         className={cn(
           "flex h-7 min-w-0 select-none items-center gap-1.5 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted",
           icon && CHIP,
@@ -277,11 +266,7 @@ export function OptionsMenu({
         align="start"
         className="max-h-[60vh] w-72 overflow-auto"
         onCloseAutoFocus={(e) => e.preventDefault()}
-        onInteractOutside={(e) => {
-          // The trigger owns its toggle. Dismissing on its touch down would reopen the menu on the click.
-          const target = e.detail.originalEvent.target;
-          if (target instanceof Node && trigger.current?.contains(target)) e.preventDefault();
-        }}
+        onInteractOutside={menu.onInteractOutside}
       >
         {all.map((g, i) => (
           <DropdownMenuGroup key={g.id}>

@@ -4,6 +4,7 @@ import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayou
 import { toast } from "sonner";
 import { Button } from "../ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
+import { useTouchMenu } from "../ui/touch-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
 import type { ConfigOption, ContentBlock, ChatSession } from "../types";
@@ -305,6 +306,9 @@ const ComposerImpl = forwardRef<
   };
   // The "/" menu was opened with the soft keyboard up: keep it up (the box keeps focus while the menu is open)
   const keepKeyboard = useRef(false);
+  const pinnedMenu = useTouchMenu(() => {
+    keepKeyboard.current = isCoarse() && document.activeElement === ta.current && keyboardUp();
+  });
   const keepFocus = (e: React.MouseEvent) => {
     e.preventDefault();
     if (!isCoarse()) ta.current?.focus();
@@ -1614,9 +1618,9 @@ const ComposerImpl = forwardRef<
               // With the soft keyboard up, the menu mustn't put it away (asked for: tap / while typing, keep typing):
               // the trigger doesn't take focus, and the focus the menu takes on opening goes straight back to the box.
               // Non-modal, so the box may hold focus while it's open, and focus going there doesn't dismiss it
-              <DropdownMenu modal={false}>
+              <DropdownMenu modal={false} {...pinnedMenu.rootProps}>
                 <DropdownMenuTrigger
-                  onPointerDown={() => (keepKeyboard.current = isCoarse() && document.activeElement === ta.current && keyboardUp())}
+                  {...pinnedMenu.triggerProps}
                   onMouseDown={(e) => keepKeyboard.current && e.preventDefault()}
                   className="flex size-7 shrink-0 items-center justify-center rounded-md font-mono text-[14px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted"
                 >
@@ -1628,6 +1632,7 @@ const ComposerImpl = forwardRef<
                   align="start"
                   className="max-h-80 w-72 overflow-auto"
                   onCloseAutoFocus={(e) => e.preventDefault()}
+                  onInteractOutside={pinnedMenu.onInteractOutside}
                   onFocusCapture={() => keepKeyboard.current && ta.current?.focus({ preventScroll: true })}
                   onFocusOutside={(e) => keepKeyboard.current && e.target === ta.current && e.preventDefault()}
                 >
