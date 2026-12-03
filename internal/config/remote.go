@@ -73,6 +73,12 @@ type Remote struct {
 	// itself, for a console that reaches this computer some other way (frp, a port forward). GERDR_PEER_ADDRS,
 	// comma separated.
 	PeerAddrs []string
+	// PeerRelay*: consoles also reach the peer port through a dialhome relay, for when they're on no shared network
+	// (internal/remote/peerrelay.go). No domain, no certificate: the relay routes by the name in the TLS handshake,
+	// which needs no DNS record, and the console pins the peer port's own certificate. URL: the relay's control plane
+	// (https://relay.example.com); Host: the name registered there; Addr: where the relay takes TLS connections
+	// (default <relay's host>:443). remote.json `peerRelayURL` / `peerRelayHost` / `peerRelayAddr`.
+	PeerRelayURL, PeerRelayHost, PeerRelayAddr string
 }
 
 // DefaultPeerPort: next to the LAN port (7878); 7879 and up are often taken by debug instances.
@@ -112,6 +118,9 @@ type RemoteFile struct {
 	PairMinutes   *int              `json:"pairTTLMinutes,omitempty"`
 	AndroidCerts  []string          `json:"androidCerts,omitempty"`
 	PeerPort      *int              `json:"peerPort,omitempty"`
+	PeerRelayURL  string            `json:"peerRelayURL,omitempty"`
+	PeerRelayHost string            `json:"peerRelayHost,omitempty"`
+	PeerRelayAddr string            `json:"peerRelayAddr,omitempty"`
 	Env           map[string]string `json:"env,omitempty"`
 }
 
@@ -202,6 +211,7 @@ func LoadRemote(dir string) (Remote, error) {
 			r.PeerAddrs = append(r.PeerAddrs, a)
 		}
 	}
+	r.PeerRelayURL, r.PeerRelayHost, r.PeerRelayAddr = f.PeerRelayURL, f.PeerRelayHost, f.PeerRelayAddr
 	r.Direct, r.Tailscale = f.Direct, f.Tailscale
 	r.TailscaleBin, r.TailscaleSocket = f.TailscaleBin, f.TailscaleSock
 	if f.URLPort > 0 && f.URLPort < 65536 {

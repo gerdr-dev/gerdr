@@ -71,6 +71,7 @@ type Info struct {
 	URL     string `json:"url"`
 	AddedAt int64  `json:"addedAt"`
 	Direct  bool   `json:"direct,omitempty"` // paired through its peer port (URL is then its address)
+	Relay   bool   `json:"relay,omitempty"`  // ... and reached through a dialhome relay right now (URL is its name there)
 	Online  bool   `json:"online"`
 	Error   string `json:"error,omitempty"`
 }
@@ -177,6 +178,9 @@ func (m *Manager) Infos() []Info {
 			if a := m.lastGood[h.Pin]; a != "" {
 				i.URL = a
 			}
+			if sni, _, ok := relayEntry(i.URL); ok {
+				i.URL, i.Direct, i.Relay = sni, false, true
+			}
 		}
 		if st := m.state[h.ID]; st != nil {
 			i.Online, i.Error = st.online, st.err
@@ -229,9 +233,12 @@ func ParseInvite(invite, code string) (Invite, error) {
 		q := u.Query()
 		in := Invite{Code: strings.TrimSpace(q.Get("peer")), Pin: strings.ToLower(q.Get("fp")), Name: q.Get("name")}
 		for _, a := range append([]string{u.Host}, q["also"]...) {
-			if a != "" && a != "-" { // "-": the host has only its remote address
+			if a != "" && a != "-" && !strings.Contains(a, "@") { // "-": the host has only its remote / relay address
 				in.Addrs = append(in.Addrs, a)
 			}
+		}
+		if r, sni := q.Get("relay"), q.Get("sni"); r != "" && sni != "" && !strings.ContainsAny(r+sni, "@/") {
+			in.Addrs = append(in.Addrs, sni+"@"+r) // last: a relay entry (pin.go relayEntry)
 		}
 		if r := q.Get("remote"); r != "" {
 			ru, err := url.Parse(r)

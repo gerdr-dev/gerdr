@@ -112,6 +112,23 @@ minted, `MintPeerCodeFor`). A look-alike gets a proof bound to its own certifica
 can't recover the 40-bit code from it within its 5 minutes (300k PBKDF2 rounds per guess). Wrong proofs count against
 the pairing gate like wrong codes. Discovery is LAN only (broadcast doesn't cross a tailnet).
 
+### Through a relay, without a domain
+
+A host on no network the console shares, without Tailscale, can still be reached without a domain: remote access
+needs one only for browsers (DNS to find the relay, a certificate they trust). dialhome routes each connection by the
+name in its TLS handshake and forwards the bytes untouched; it never resolves that name. So the host registers any
+name with a relay (an invite code from the relay's admin made for that name; `remote/peerrelay.go`, Settings →
+"Join a relay", `gerdr host relay <url> <name> <invite>`; remote.json `peerRelayURL` / `peerRelayHost`, and
+`peerRelayAddr` when the relay's TLS port isn't `<relay host>:443`), with its own identity key (`remote/peer/relay`,
+apart from remote access's). The tunnel's connections get the peer port's TLS and handler, so the same pinned
+certificate and peer-only rules hold.
+
+Invites and discovery answers then carry `relay=<host:port>&sni=<name>`; the console keeps it as the last address,
+`<name>@<host:port>` (`pin.go` `relayEntry`): dialled at the relay with that SNI, checked against the same pin, tried
+only after the direct addresses (which then get 2 s each). Connections that went through it are tracked like relayed
+ones (`track`), so `directAgain` moves the host back to a direct address when one answers. The proxy in front of the
+relay (Traefik's HostSNI rules) must let the name through; a wildcard such as `*.h.example.com` covers every host.
+
 - Pairing: on the host, Settings → Remote access → "Let another Gerdr control this computer" mints a code marked
   *peer* (`POST /api/remote/pair-code` with `peer: true`, local port only) and shows it as one string, the peer port
   invite `gerdr://…` (below; `https://<host>/?peer=<code>` is still accepted). On the console, Settings → Remote access → "Computers this one controls": paste it.

@@ -133,7 +133,7 @@ func (s *Server) remoteGuard(w http.ResponseWriter, r *http.Request, next http.H
 func localOnlyPath(p string) bool {
 	return p == "/auth" || p == "/api/auth/code" || p == "/api/remote/pair-code" || p == "/api/remote/unlock" || p == "/api/remote/cert" || p == "/api/remote/cert/caa" || p == "/api/remote/dns/host" || p == "/api/remote/tailscale" ||
 		p == "/api/remote/connect" || p == "/api/remote/disconnect" || p == "/api/remote/reload" || p == "/api/service" || p == "/api/restart" || p == "/api/restarting" || p == "/api/awake/lid-setup" || p == "/api/screen/request-access" ||
-		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/")
+		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/") || p == "/api/remote/peer-relay"
 }
 
 // peerGuard is remoteGuard for the peer port (remote/peerport.go): a paired console's device and nothing else. No
@@ -305,7 +305,37 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/remote/pair", s.remotePair)
 	mux.HandleFunc("GET /api/remote/status", func(w http.ResponseWriter, r *http.Request) {
 		st := s.Remote.Status()
-		writeJSON(w, map[string]any{"status": st, "remote": auth.FromRemote(r)})
+		out := map[string]any{"status": st, "remote": auth.FromRemote(r)}
+		if !auth.FromRemote(r) {
+			out["peerRelay"] = s.Remote.PeerRelay()
+		}
+		writeJSON(w, out)
+	})
+	// The peer port through a dialhome relay, no domain (remote/peerrelay.go). Local only (localOnlyPath).
+	mux.HandleFunc("POST /api/remote/peer-relay", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			RelayURL string `json:"relayURL"`
+			Host     string `json:"host"`
+			Invite   string `json:"invite"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if err := s.Remote.ConnectPeerRelay(ctx, b.RelayURL, b.Host, b.Invite); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, s.Remote.PeerRelay())
+	})
+	mux.HandleFunc("DELETE /api/remote/peer-relay", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.Remote.DisconnectPeerRelay(); err != nil {
+			httpError(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
 	})
 	// A one-time link that signs another browser on this phone in as this device (auth/handoff.go): the iOS App
 	// opens Safari with it to add a passkey there. Remote side only, for a signed-in device (the guard checked).
@@ -342,7 +372,7 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			// (remote/discover.go)
 			code, exp := rm.Auth.MintPeerCodeFor(inv.FP)
 			// One string to paste into the console's "Add a computer": addresses, certificate and code together
-			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote})
+			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote, "relay": inv.Relay})
 			return
 		}
 		if !rm.Config().Enabled() {

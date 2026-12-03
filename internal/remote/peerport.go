@@ -90,6 +90,12 @@ func (s *Service) peerCert() (*tls.Certificate, error) {
 
 // startPeerIfPaired: at start-up, open the peer port only if a console already uses it.
 func (s *Service) startPeerIfPaired() {
+	if s.Config().PeerRelayURL != "" {
+		if err := s.EnsurePeerPort(); err != nil {
+			s.log.Warn("remote: peer port", "err", err)
+		}
+		return
+	}
 	for _, d := range s.Auth.Devices() {
 		if d.Peer {
 			if err := s.EnsurePeerPort(); err != nil {
@@ -124,13 +130,13 @@ func (s *Service) EnsurePeerPort() error {
 		return errors.New(s.peerErr)
 	}
 	h := s.h
-	hs := &http.Server{
-		Handler:           http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, auth.MarkPeerPort(r)) }),
-		ReadHeaderTimeout: 10 * time.Second,
-	}
-	tl := tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}})
+	s.peerH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, auth.MarkPeerPort(r)) })
+	s.peerTLS = &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}}
+	hs := &http.Server{Handler: s.peerH, ReadHeaderTimeout: 10 * time.Second}
+	tl := tls.NewListener(ln, s.peerTLS)
 	s.peerHS, s.peerErr, s.peerFP = hs, "", PeerFingerprint(cert.Certificate[0])
 	s.startDiscoverLocked(port)
+	s.startPeerRelayLocked()
 	go func() {
 		if err := hs.Serve(tl); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.mu.Lock()
@@ -151,6 +157,8 @@ type PeerInvite struct {
 	// Remote: this computer's remote access address (https://name), when it has one: the console falls back to it
 	// when none of the addresses answer (away from home without Tailscale). Same device credential on both.
 	Remote string
+	// Relay / SNI: the dialhome relay that also leads here (host:port) and the name to ask it for (peerrelay.go)
+	Relay, SNI string
 }
 
 // PeerInviteInfo starts the peer port if needed and says how to reach it.
@@ -165,11 +173,12 @@ func (s *Service) PeerInviteInfo() (PeerInvite, error) {
 	for _, o := range lan.Origins(port, true, false) {
 		addrs = append(addrs, strings.TrimPrefix(o, "https://"))
 	}
-	if len(addrs) == 0 && !s.Config().Enabled() {
+	if len(addrs) == 0 && !s.Config().Enabled() && s.Config().PeerRelayURL == "" {
 		return PeerInvite{}, errors.New(i18n.S("这台电脑没有局域网或 Tailscale 地址：先连上网络", "This computer has no local network or Tailscale address: connect it to a network first"))
 	}
 	name, _ := os.Hostname()
 	inv := PeerInvite{Addrs: addrs, FP: fp, Name: strings.TrimSuffix(name, ".local")}
+	inv.Relay, inv.SNI = s.peerRelayAddr()
 	if s.Config().Enabled() {
 		inv.Remote = s.URL()
 	}
@@ -192,6 +201,9 @@ func (p PeerInvite) String(code string) string {
 	}
 	if p.Remote != "" {
 		b.WriteString("&remote=" + url.QueryEscape(p.Remote))
+	}
+	if p.Relay != "" {
+		b.WriteString("&relay=" + url.QueryEscape(p.Relay) + "&sni=" + url.QueryEscape(p.SNI))
 	}
 	return b.String()
 }

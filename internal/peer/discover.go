@@ -25,6 +25,8 @@ type Nearby struct {
 	FP     string `json:"fp"`
 	Addr   string `json:"addr"` // host:port of its peer port
 	Remote string `json:"remote,omitempty"`
+	// Relay: "<name>@<relay host:port>", a relay entry (pin.go) that also leads to it
+	Relay string `json:"relay,omitempty"`
 	// Paired: the id of the host here it already is (same certificate)
 	Paired string `json:"paired,omitempty"`
 }
@@ -104,6 +106,8 @@ func (m *Manager) Discover(ctx context.Context, ports []int, wait time.Duration)
 			FP     string `json:"fp"`
 			Port   int    `json:"port"`
 			Remote string `json:"remote"`
+			Relay  string `json:"relay"`
+			SNI    string `json:"sni"`
 		}
 		ua, ok := from.(*net.UDPAddr)
 		if !ok || json.Unmarshal(buf[:n], &ans) != nil || ans.Gerdr != 1 || len(ans.FP) < 32 || ans.Port <= 0 || own[ua.IP.String()] {
@@ -116,6 +120,9 @@ func (m *Manager) Discover(ctx context.Context, ports []int, wait time.Duration)
 		nb := Nearby{Name: ans.Name, FP: strings.ToLower(ans.FP), Addr: net.JoinHostPort(ua.IP.String(), strconv.Itoa(ans.Port))}
 		if strings.HasPrefix(ans.Remote, "https://") {
 			nb.Remote = ans.Remote
+		}
+		if ans.Relay != "" && ans.SNI != "" && !strings.ContainsAny(ans.Relay+ans.SNI, "@/") {
+			nb.Relay = ans.SNI + "@" + ans.Relay
 		}
 		for _, h := range m.Hosts() {
 			if h.Pin == nb.FP {
@@ -136,6 +143,9 @@ func (m *Manager) AddNearby(ctx context.Context, nb Nearby, code, name string) (
 		return Info{}, fmt.Errorf("bad nearby computer")
 	}
 	in := Invite{Code: code, Pin: nb.FP, Addrs: []string{nb.Addr}, Name: nb.Name, Typed: true, Base: pinnedURL(nb.FP)}
+	if strings.Contains(nb.Relay, "@") {
+		in.Addrs = append(in.Addrs, nb.Relay)
+	}
 	if nb.Remote != "" {
 		in.Base = nb.Remote
 	}

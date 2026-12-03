@@ -26,6 +26,8 @@ type Nearby struct {
 	FP     string `json:"fp"`
 	Port   int    `json:"port"`
 	Remote string `json:"remote,omitempty"` // its remote access address, the fallback away from home
+	Relay  string `json:"relay,omitempty"`  // a dialhome relay leading to its peer port, and the name to ask it for
+	SNI    string `json:"sni,omitempty"`
 }
 
 // startDiscover answers on udp :port for as long as the peer port runs. Called with s.mu held.
@@ -54,6 +56,7 @@ func (s *Service) startDiscoverLocked(port int) {
 			if cfg.Enabled() {
 				ans.Remote = urlOf(cfg)
 			}
+			ans.Relay, ans.SNI = s.peerRelayAddr()
 			b, _ := json.Marshal(ans)
 			_, _ = pc.WriteTo(b, from)
 		}

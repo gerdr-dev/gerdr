@@ -78,7 +78,10 @@ func (m *Manager) dialHost(ctx context.Context, network, addr string, base *tls.
 		down := time.Since(m.pinDown[t.pin]) < pinDownFor
 		m.mu.Unlock()
 		if !t.fallback || !down {
-			c, err := m.dialPinned(ctx, t, protos)
+			c, viaRelay, err := m.dialPinnedVia(ctx, t, protos)
+			if err == nil && viaRelay {
+				m.track(host, c.(*tls.Conn))
+			}
 			if err == nil || !t.fallback {
 				return c, err
 			}
@@ -141,7 +144,13 @@ func (m *Manager) track(host string, c *tls.Conn) net.Conn {
 func (m *Manager) directAgain(ctx context.Context) {
 	for _, h := range m.Hosts() {
 		hn := strings.TrimPrefix(h.URL, "https://")
-		if h.Pin == "" || len(h.Addrs) == 0 || strings.HasSuffix(hn, pinSuffix) {
+		var direct []string
+		for _, a := range h.Addrs {
+			if !strings.Contains(a, "@") {
+				direct = append(direct, a)
+			}
+		}
+		if h.Pin == "" || len(direct) == 0 {
 			continue
 		}
 		m.mu.Lock()
@@ -150,7 +159,7 @@ func (m *Manager) directAgain(ctx context.Context) {
 		if n == 0 {
 			continue
 		}
-		c, err := m.dialPinned(ctx, pinTarget{h.Pin, h.Addrs, true}, []string{"http/1.1"})
+		c, err := m.dialPinned(ctx, pinTarget{h.Pin, direct, true}, []string{"http/1.1"})
 		if err != nil {
 			continue
 		}
@@ -171,8 +180,22 @@ const probeEvery = 30 * time.Second
 // dialPinned tries the addresses, the one that last worked first, and accepts only the pinned certificate (who issued
 // it and for what name don't matter: the fingerprint came from a person at that computer, in the invite).
 func (m *Manager) dialPinned(ctx context.Context, t pinTarget, protos []string) (net.Conn, error) {
+	c, _, err := m.dialPinnedVia(ctx, t, protos)
+	return c, err
+}
+
+// relayEntry: an address of a pinned host that is a dialhome relay, "<name>@<relay host:port>" (peerrelay.go on the
+// host side): dialled at the relay, asking for name in the TLS handshake, checked against the same pin. Last in the
+// list, so a host on a shared network is reached directly.
+func relayEntry(a string) (sni, addr string, ok bool) {
+	sni, addr, ok = strings.Cut(a, "@")
+	return
+}
+
+// dialPinnedVia is dialPinned that also says whether the connection goes through a relay entry.
+func (m *Manager) dialPinnedVia(ctx context.Context, t pinTarget, protos []string) (net.Conn, bool, error) {
 	if len(t.addrs) == 0 {
-		return nil, errors.New("no address")
+		return nil, false, errors.New("no address")
 	}
 	m.mu.Lock()
 	good := m.lastGood[t.pin]
@@ -184,19 +207,28 @@ func (m *Manager) dialPinned(ctx context.Context, t pinTarget, protos []string) 
 		}
 	}
 	wait := 4 * time.Second
-	if t.fallback {
+	if t.fallback || strings.Contains(addrs[len(addrs)-1], "@") {
 		wait = 2 * time.Second // there's another way: don't hold every request up
 	}
 	var errs []string
 	for _, a := range addrs {
-		dctx, cancel := context.WithTimeout(ctx, wait)
-		raw, err := (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(dctx, "tcp", a)
+		sni, dialAddr, viaRelay := relayEntry(a)
+		if !viaRelay {
+			dialAddr = a
+		}
+		w := wait
+		if viaRelay {
+			w = 10 * time.Second // across the internet, the last way
+		}
+		dctx, cancel := context.WithTimeout(ctx, w)
+		raw, err := (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(dctx, "tcp", dialAddr)
 		if err != nil {
 			cancel()
 			errs = append(errs, err.Error())
 			continue
 		}
 		c := tls.Client(raw, &tls.Config{
+			ServerName:         sni,  // the relay routes by it; "" for a direct address
 			InsecureSkipVerify: true, // replaced by the pin check below
 			MinVersion:         tls.VersionTLS13,
 			NextProtos:         protos,
@@ -218,7 +250,7 @@ func (m *Manager) dialPinned(ctx context.Context, t pinTarget, protos []string) 
 		m.lastGood[t.pin] = a
 		delete(m.pinDown, t.pin)
 		m.mu.Unlock()
-		return c, nil
+		return c, viaRelay, nil
 	}
-	return nil, errors.New(strings.Join(errs, "; "))
+	return nil, false, errors.New(strings.Join(errs, "; "))
 }

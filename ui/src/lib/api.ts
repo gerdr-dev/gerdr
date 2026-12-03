@@ -10,6 +10,7 @@ import type {
   Hello,
   HostInfo,
   NearbyHost,
+  PeerRelayStatus,
   HubEvent,
   WaitView,
   MemoryStore,
@@ -635,7 +636,10 @@ export const api = {
     req<{ exists: Record<string, boolean> }>("POST", `/api/fs/exists${hostQ(host)}`, { paths, cwd: cwd ?? "" }),
 
   // 远程访问（设置 →「远程访问」；passkey 的两段 ceremony 在 lib/passkey.ts）
-  remoteStatus: () => req<{ status: RemoteStatus; remote: boolean }>("GET", "/api/remote/status"),
+  remoteStatus: () => req<{ status: RemoteStatus; remote: boolean; peerRelay?: PeerRelayStatus }>("GET", "/api/remote/status"),
+  /** Let other Gerdrs reach this computer's peer port through a dialhome relay, no domain (remote/peerrelay.go) */
+  peerRelayConnect: (relayURL: string, host: string, invite: string) => req<PeerRelayStatus>("POST", "/api/remote/peer-relay", { relayURL, host, invite }),
+  peerRelayDisconnect: () => req("DELETE", "/api/remote/peer-relay"),
   remoteWhoami: () =>
     req<{
       remote: boolean;

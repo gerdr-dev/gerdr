@@ -65,6 +65,15 @@ type Service struct {
 	peerFP  string
 	// discover answers "Nearby computers" on the local network (discover.go)
 	discover net.PacketConn
+	// The peer port through a dialhome relay (peerrelay.go): its TLS config and handler, the tunnel, its server.
+	peerTLS      *tls.Config
+	peerH        http.Handler
+	peerTunnel   *relay.Tunnel
+	peerRelayHS  *http.Server
+	peerRelayErr string
+	// RelayTLS / RelayDial: tests only, how the peer relay's control plane is reached (relay.HostConfig).
+	RelayTLS  *tls.Config
+	RelayDial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 // Open 准备设备表、passkey 和限速。没开远程也照样打开：设置里要能看设备、踢设备，
@@ -444,6 +453,7 @@ func (s *Service) Close() {
 		_ = s.discover.Close()
 		s.discover = nil
 	}
+	s.stopPeerRelayLocked()
 	s.mu.Unlock()
 	s.Auth.Flush()
 }

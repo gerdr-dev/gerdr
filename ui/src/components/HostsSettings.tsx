@@ -8,7 +8,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import type { NearbyHost } from "@/lib/types";
+import type { NearbyHost, PeerRelayStatus } from "@/lib/types";
 import { useCopied } from "@/lib/useCopied";
 
 /**
@@ -50,6 +50,7 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
             </div>
             <div className="truncate font-mono text-[11px] text-muted-foreground">
               {h.direct && <span className="mr-1.5 font-sans">{t("hostsSettings.direct")}</span>}
+              {h.relay && <span className="mr-1.5 font-sans">{t("hostsSettings.viaRelay")}</span>}
               {h.url}
             </div>
             {h.error && <div className="truncate text-[11px] text-bad">{h.error}</div>}
@@ -99,6 +100,7 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
           <PeerInviteButton />
         </div>
       )}
+      {canInvite && <PeerRelaySetting />}
     </div>
   );
 }
@@ -170,6 +172,90 @@ function NearbyHosts() {
           </Button>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * On the computer to be controlled: reachable by consoles on no shared network, through a dialhome relay, with no
+ * domain (remote/peerrelay.go): the relay routes by a name nothing has to resolve.
+ */
+function PeerRelaySetting() {
+  const [st, setSt] = useState<PeerRelayStatus | null>(null);
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState({ relayURL: "", host: "", invite: "" });
+  const [busy, setBusy] = useState(false);
+  const load = () =>
+    api.remoteStatus().then(
+      (r) => {
+        setSt(r.peerRelay ?? {});
+        setForm((f) => (f.relayURL ? f : { ...f, relayURL: r.peerRelay?.url || r.status.relayURL || "" }));
+      },
+      () => setSt({}),
+    );
+  useEffect(() => {
+    load();
+  }, []);
+  // The tunnel's state changes on its own (connecting → connected): look again while it isn't settled
+  useEffect(() => {
+    if (!st?.url) return;
+    const id = setInterval(load, 3000);
+    return () => clearInterval(id);
+  }, [st?.url]);
+  const connect = async () => {
+    setBusy(true);
+    try {
+      setSt(await api.peerRelayConnect(form.relayURL.trim(), form.host.trim(), form.invite.trim()));
+      setOpen(false);
+    } catch (e: any) {
+      toast.error(e.message ?? String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!st) return null;
+  if (st.url)
+    return (
+      <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-[12px]">
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px]">{t("hostsSettings.relayOn")}</div>
+          <div className="truncate font-mono text-[11px] text-muted-foreground">
+            {st.host} · {st.url.replace(/^https:\/\//, "")} · {st.state || "—"}
+          </div>
+          {st.err && <div className="truncate text-[11px] text-bad">{st.err}</div>}
+        </div>
+        <Button size="sm" variant="ghost" onClick={() => api.peerRelayDisconnect().then(load, (e) => toast.error(e.message))}>
+          {t("hostsSettings.relayOff")}
+        </Button>
+      </div>
+    );
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-[12px] text-muted-foreground">{t("hostsSettings.relayWhy")}</div>
+        {!open && (
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+            {t("hostsSettings.relayAdd")}
+          </Button>
+        )}
+      </div>
+      {open && (
+        <div className="space-y-2 rounded-md border p-3">
+          <Input value={form.relayURL} placeholder={t("hostsSettings.relayURL")} onChange={(e) => setForm({ ...form, relayURL: e.target.value })} />
+          <Input value={form.host} placeholder={t("hostsSettings.relayHost")} onChange={(e) => setForm({ ...form, host: e.target.value })} />
+          <Input value={form.invite} placeholder={t("hostsSettings.relayInvite")} onChange={(e) => setForm({ ...form, invite: e.target.value })} />
+          <div className="text-[11px] text-muted-foreground">{t("hostsSettings.relayHint")}</div>
+          <div className="flex gap-2">
+            <Button size="sm" disabled={busy || !form.relayURL.trim() || !form.host.trim() || !form.invite.trim()} onClick={connect}>
+              {busy && <Loader2 className="size-3.5 animate-spin" />}
+              {t("hostsSettings.add")}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>
+              {t("hostsSettings.relayCancel")}
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

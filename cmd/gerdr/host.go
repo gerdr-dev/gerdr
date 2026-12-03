@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
@@ -124,6 +125,40 @@ func hostCmd() *cobra.Command {
 			return c.do("DELETE", "/api/hosts/"+args[0], nil, nil)
 		},
 	})
+	var off bool
+	rl := &cobra.Command{
+		Use: i18n.S("relay <中继地址> <名字> <邀请码> | relay --off | relay", "relay <relay-url> <name> <invite-code> | relay --off | relay"),
+		Short: i18n.S("在要被控制的这台上：经 dialhome 中继让别的 Gerdr 在外网也连得到，不用域名、不用证书（名字随便起，中继后台出邀请码时填同一个）。不带参数看状态",
+			"On the computer to be controlled: let other Gerdrs reach it from anywhere through a dialhome relay, no domain, no certificate (any name; give the same one when making the invite on the relay). No arguments: show the state"),
+		Args: cobra.RangeArgs(0, 3),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			switch {
+			case off:
+				return c.do("DELETE", "/api/remote/peer-relay", nil, nil)
+			case len(args) == 3:
+				var out map[string]any
+				if err := c.do("POST", "/api/remote/peer-relay", map[string]any{"relayURL": args[0], "host": args[1], "invite": args[2]}, &out); err != nil {
+					return err
+				}
+				printJSON(out)
+				return nil
+			case len(args) == 0:
+				var out map[string]any
+				if err := c.do("GET", "/api/remote/status", nil, &out); err != nil {
+					return err
+				}
+				printJSON(out["peerRelay"])
+				return nil
+			}
+			return errors.New(i18n.S("要三个参数：中继地址、名字、邀请码", "needs three arguments: relay address, name, invite code"))
+		},
+	}
+	rl.Flags().BoolVar(&off, "off", false, i18n.S("断开中继", "disconnect from the relay"))
+	cmd.AddCommand(rl)
 	cmd.AddCommand(hostExecCmd(), hostCpCmd())
 	return cmd
 }

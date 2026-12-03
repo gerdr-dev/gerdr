@@ -3,14 +3,19 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +27,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/zbysir/dialhome/relay"
 
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/hub"
@@ -782,5 +788,82 @@ func TestHostNearby(t *testing.T) {
 	// Used up: no more answers
 	if _, ok := ask(); ok {
 		t.Fatal("still answering after pairing")
+	}
+}
+
+// Through a dialhome relay, no domain: the host registers a name nothing resolves, the relay routes the console's
+// connection by the name in its TLS handshake, and the console pins the peer port's certificate.
+func TestHostThroughPeerRelay(t *testing.T) {
+	// The relay, its control plane on a self-signed certificate the host trusts in this test
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), DNSNames: []string{"relay.test"}, NotBefore: time.Now().Add(-time.Hour),
+		NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, IsCA: true,
+		BasicConstraintsValid: true, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, _ := x509.CreateCertificate(rand.Reader, tpl, tpl, &k.PublicKey, k)
+	leaf, _ := x509.ParseCertificate(der)
+	pool := x509.NewCertPool()
+	pool.AddCert(leaf)
+	rl := &relay.Relay{Domain: "relay.test", TLS: &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: k}}},
+		Store: relay.Store{Dir: t.TempDir()}, Log: t.Logf}
+	rln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { rln.Close() })
+	go rl.Serve(rln)
+	relayAddr := rln.Addr().String()
+	invite, err := rl.Store.NewInvite("mini.h.test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	rm, err := remote.Open(t.TempDir(), config.Remote{DeviceTTL: 24 * time.Hour, PeerPort: port, PeerRelayAddr: relayAddr},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rm.Close)
+	rm.RelayTLS = &tls.Config{RootCAs: pool}
+	rm.RelayDial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, relayAddr)
+	}
+	hostSrv := &Server{Dir: t.TempDir(), Token: "host-token-host-token-host-token-xx", Remote: rm, Hub: reportHub(t), Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
+	hh := hostSrv.Handler()
+	rm.Start(RemoteHandler(hh))
+	w := do(hh, "POST", "/api/remote/peer-relay", strings.NewReader(`{"relayURL":"https://relay.test","host":"mini.h.test","invite":"`+invite+`"}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	if w.Code != 200 {
+		t.Fatalf("peer relay: %d %s", w.Code, w.Body)
+	}
+	for i := 0; i < 50 && !strings.Contains(rm.PeerRelay().State, "连上") && !strings.Contains(rm.PeerRelay().State, "onnected"); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+
+	w = do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"peer":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	var inv struct{ URL, Relay string }
+	if json.Unmarshal(w.Body.Bytes(), &inv); w.Code != 200 || inv.Relay != relayAddr || !strings.Contains(inv.URL, "&sni=mini.h.test") {
+		t.Fatalf("invite: %d %s", w.Code, w.Body)
+	}
+	// Away from home: none of its own addresses answer, only the relay entry is left
+	u, _ := url.Parse(inv.URL)
+	q := u.Query()
+	q.Del("also")
+	away := "gerdr://127.0.0.1:1/?" + q.Encode()
+
+	pm, _ := peer.Open(t.TempDir())
+	console := &Server{Token: "console-token-console-token-console", Hub: reportHub(t), Peers: pm, Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
+	ch := console.Handler()
+	w = do(ch, "POST", "/api/hosts", strings.NewReader(`{"invite":`+mustJSON(away)+`,"name":"mini"}`), hdr("Authorization", "Bearer "+console.Token), csrf)
+	if w.Code != 200 {
+		t.Fatalf("add host through the relay: %d %s", w.Code, w.Body)
+	}
+	w = do(ch, "GET", "/api/sessions", nil, hdr("Authorization", "Bearer "+console.Token))
+	if !strings.Contains(w.Body.String(), `"mini:w1"`) {
+		t.Fatalf("host sessions through the relay: %s", w.Body)
+	}
+	if h, _ := pm.Host("mini"); len(h.Addrs) != 2 || h.Addrs[1] != "mini.h.test@"+relayAddr {
+		t.Fatalf("relay entry not kept: %+v", h.Addrs)
 	}
 }

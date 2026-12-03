@@ -98,7 +98,9 @@ you're home (same origin, same TLS), passkeys inside the app, and background not
 Gerdr on this computer can show and drive the sessions of Gerdr on your other computers (a Mac mini, a server), in
 the same workspaces. The other computers need no remote access, no domain and no certificate setup: only being on the
 same local network as this one, or on the same tailnet. A computer that also has remote access is reached through
-it when you're elsewhere, by itself.
+it when you're elsewhere, by itself. One with neither can join a dialhome relay without a domain: on it, Settings →
+Remote access → **Join a relay** (relay address, any name, an invite code the relay's admin made for that name), or
+`gerdr host relay <relay-url> <name> <invite>`; invites made after that carry the relay.
 
 1. On the computer to be controlled: Settings → Remote access → **Let another Gerdr control this computer** → Copy
    (or `gerdr host invite`). The invite works once, for 5 minutes.
