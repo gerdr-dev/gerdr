@@ -81,7 +81,7 @@ export const zh = {
   "remoteSettings.paired": "配过对的设备",
   "hostsSettings.title": "这台电脑控制的电脑",
   "hostsSettings.desc":
-    "把另一台电脑上的 Gerdr 连进来：它的会话和这台的放在一起，新会话可以选在哪台上跑。在那台电脑的「设置 → 远程访问」里点「让另一台 Gerdr 控制这台」，把复制的配对串贴到下面。两台电脑在同一个局域网、或者都开着 Tailscale 就行，那台不用开远程访问。",
+    "把另一台电脑上的 Gerdr 连进来：它的会话和这台的放在一起，新会话可以选在哪台上跑。在那台电脑的「设置 → 远程访问」里点「让另一台 Gerdr 控制这台」：同一个局域网里，它会出现在下面的「附近的电脑」，输入它显示的配对码就行；不在一个局域网就把它的配对串贴到下面。那台不用开远程访问。",
   "hostsSettings.placeholder": "贴上配对串 gerdr://…",
   "hostsSettings.add": "连上",
   "hostsSettings.added": "连上了 {name}",
@@ -463,7 +463,7 @@ export const en: Record<keyof typeof zh, string> = {
   "remoteSettings.paired": "Paired devices",
   "hostsSettings.title": "Computers this one controls",
   "hostsSettings.desc":
-    'Connect Gerdr on another computer: its sessions show up next to this one\'s, and a new session can run on either. On that computer, Settings → Remote access → "Let another Gerdr control this computer", then paste the invite it copies below. Both computers on the same local network, or both on Tailscale, is all it takes: that one needs no remote access.',
+    'Connect Gerdr on another computer: its sessions show up next to this one\'s, and a new session can run on either. On that computer, Settings → Remote access → "Let another Gerdr control this computer": on the same local network it shows up under Nearby computers below, enter the code it shows; otherwise paste its invite below. That one needs no remote access.',
   "hostsSettings.placeholder": "Paste the invite gerdr://…",
   "hostsSettings.add": "Connect",
   "hostsSettings.added": "Connected {name}",
