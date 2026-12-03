@@ -1646,6 +1646,7 @@ const ComposerImpl = forwardRef<
                 mode={modeGroup}
                 groups={optGroups}
                 short={tight}
+                scrollable
                 onSetDefault={
                   defaults && (() => defaults.setAll(Object.fromEntries((modeGroup ? [modeGroup, ...optGroups] : optGroups).map((g) => [g.id, g.value]))))
                 }
