@@ -106,6 +106,23 @@ const BUILTIN = new Set(["claude", "codex", "native"]);
  * ones, but run by a command; the value is that command.
  */
 const PRESET_CMD: Record<string, string> = { agy: "agy acp" };
+type PresetEngine = { id: string; name: string; command: string[]; installed: boolean };
+let presetCache: PresetEngine[] | null = null;
+/**
+ * The preset external agents (GET /api/agents/presets), shown as engines next to Claude Code / Codex: a card with
+ * whether it's installed, and an engine choice that fills in its command. Read once per page load.
+ */
+function usePresetEngines() {
+  const [list, setList] = useState<PresetEngine[]>(presetCache ?? []);
+  useEffect(() => {
+    if (presetCache) return;
+    api.agentPresets().then(
+      (l) => setList((presetCache = l)),
+      () => {},
+    );
+  }, []);
+  return list;
+}
 /** Built-in or preset: taken off the list rather than deleted, and the id is reserved. */
 const isBuiltin = (id: string) => BUILTIN.has(id) || id in PRESET_CMD;
 const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr Agent", agy: "Antigravity" };
@@ -548,12 +565,13 @@ function roleChips(d: AgentDef, providers: LLMProvider[]) {
 
 /** 「引擎」那块：Claude Code / Codex 是本机装的 CLI（账号在它们自己那边登录），Gerdr 引擎用这里配的模型服务商。 */
 function Engines({ agents }: { agents: AgentInfo[] }) {
-  const cli = (id: string, name: string, how: string) => {
-    const a = agents.find((x) => x.id === id);
+  const presets = usePresetEngines();
+  const cli = (id: string, name: string, how: string, installed?: boolean) => {
+    const a = installed === undefined ? agents.find((x) => x.id === id) : { available: installed, error: undefined };
     return (
       // On phones the one-line description goes to its own row: squeezed into the first row it wrapped the name and
       // pushed the status into one character per line
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-3 py-2">
+      <div key={id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-3 py-2">
         <AgentIcon agent={id} className="size-4" />
         <span className="shrink-0 font-medium whitespace-nowrap">{name}</span>
         <span className="min-w-0 flex-1 text-[12px] text-muted-foreground max-md:order-last max-md:basis-full max-md:pl-6">{how}</span>
@@ -574,6 +592,7 @@ function Engines({ agents }: { agents: AgentInfo[] }) {
       <div className="space-y-1.5">
         {cli("claude", "Claude Code", t("agentSettings.claudeHow"))}
         {cli("codex", "Codex", t("agentSettings.codexHow"))}
+        {presets.map((p) => cli(p.id, p.name, t("agentSettings.presetHow", { cmd: p.command[0] }), p.installed))}
       </div>
       <LLMSettings />
       <ImageModels />
@@ -635,6 +654,27 @@ function Editor({
     set({ command: p.command, env, name });
     runProbe(p.command, env);
   };
+  // A preset engine (Antigravity…) is an external agent whose command is the preset's: the engine list shows it by
+  // name and the command field stays out of the way. Installed ones are offered, plus the one already picked.
+  const presets = usePresetEngines();
+  const preset = d.kind === "command" ? presets.find((p) => p.command.join(" ") === d.command.trim()) : undefined;
+  const pickEngine = (v: string) => {
+    const p = presets.find((x) => "preset:" + x.id === v);
+    if (!p) {
+      // Leaving a preset for a plain external agent: start from an empty command, or it would still read as the preset
+      if (v === "command" && preset) {
+        set({ kind: "command", command: "" });
+        return;
+      }
+      // 换到 Gerdr 引擎时先把服务商全勾上（至少要勾一个，省得人再去点）
+      set({ kind: v as Kind, ...(v === "native" && !d.providers.length ? { providers: allProviders() } : {}) });
+      return;
+    }
+    const command = p.command.join(" ");
+    const name = !d.name.trim() || ACP_PRESETS.some((x) => x.name === d.name) ? p.name : d.name;
+    set({ kind: "command", command, name });
+    runProbe(command, d.env);
+  };
   // Options from a probe of what's in the fields now win over the cached ones (the command may have changed)
   const probed = d.kind === "command" && probe?.state === "done" ? probe.opts : undefined;
   return (
@@ -651,16 +691,12 @@ function Editor({
           {d.builtin ? (
             <>
               <span className="text-muted-foreground">{t("agentSettings.engine")}</span>
-              <span>{kindName(d.kind)}</span>
+              <span>{preset ? preset.name : kindName(d.kind)}</span>
             </>
           ) : (
             <>
               <span className="text-muted-foreground">{t("agentSettings.engine")}</span>
-              <Select
-                value={d.kind}
-                // 换到 Native 时先把服务商全勾上（至少要勾一个，省得人再去点）
-                onValueChange={(v) => set({ kind: v as Kind, ...(v === "native" && !d.providers.length ? { providers: allProviders() } : {}) })}
-              >
+              <Select value={preset ? "preset:" + preset.id : d.kind} onValueChange={pickEngine}>
                 <SelectTrigger size="sm" className="w-56 max-w-full max-md:w-full">
                   <SelectValue />
                 </SelectTrigger>
@@ -668,6 +704,13 @@ function Editor({
                   <SelectItem value="claude">Claude Code</SelectItem>
                   <SelectItem value="codex">Codex</SelectItem>
                   {(providers.length > 0 || d.kind === "native") && <SelectItem value="native">Gerdr</SelectItem>}
+                  {presets
+                    .filter((p) => p.installed || p === preset)
+                    .map((p) => (
+                      <SelectItem key={p.id} value={"preset:" + p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
                   <SelectItem value="command">{t("agentSettings.externalAcp")}</SelectItem>
                 </SelectContent>
               </Select>
@@ -675,33 +718,37 @@ function Editor({
           )}
           {d.kind === "command" && (
             <>
-              <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.command")}</span>
-              <div className="space-y-1.5">
-                <Input
-                  value={d.command}
-                  onChange={(e) => set({ command: e.target.value })}
-                  onBlur={() => runProbe()}
-                  onKeyDown={stop}
-                  className="h-8 font-mono text-[12px]"
-                  placeholder="agy acp"
-                />
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-muted-foreground">{t("agentSettings.presets")}</span>
-                  {ACP_PRESETS.map((p) => (
-                    <button
-                      key={p.name}
-                      title={p.command}
-                      onClick={() => pickPreset(p)}
-                      className={cn(
-                        "rounded-md border px-2 py-0.5 text-[12px] hover:bg-accent",
-                        d.command.trim() === p.command && "border-brand bg-brand/10 text-foreground",
-                      )}
-                    >
-                      {p.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              {!preset && (
+                <>
+                  <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.command")}</span>
+                  <div className="space-y-1.5">
+                    <Input
+                      value={d.command}
+                      onChange={(e) => set({ command: e.target.value })}
+                      onBlur={() => runProbe()}
+                      onKeyDown={stop}
+                      className="h-8 font-mono text-[12px]"
+                      placeholder="agy acp"
+                    />
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-muted-foreground">{t("agentSettings.presets")}</span>
+                      {ACP_PRESETS.map((p) => (
+                        <button
+                          key={p.name}
+                          title={p.command}
+                          onClick={() => pickPreset(p)}
+                          className={cn(
+                            "rounded-md border px-2 py-0.5 text-[12px] hover:bg-accent",
+                            d.command.trim() === p.command && "border-brand bg-brand/10 text-foreground",
+                          )}
+                        >
+                          {p.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
               <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.env")}</span>
               <textarea
                 className="h-20 w-full rounded-md border bg-card p-2 font-mono text-[12px]"

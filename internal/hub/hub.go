@@ -169,6 +169,26 @@ func presetAgent(a AgentDef) (AgentDef, bool) {
 	return a, true
 }
 
+// PresetEngine: a preset ACP agent as Settings shows it among the engines (Claude Code, Codex, Gerdr): its command
+// and whether its program is on this computer. Kept apart from Agents(), which drops a preset a role already runs.
+type PresetEngine struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	Command   []string `json:"command"`
+	Installed bool     `json:"installed"`
+}
+
+// PresetEngines: every preset with whether it is installed, sorted by id.
+func PresetEngines() []PresetEngine {
+	out := make([]PresetEngine, 0, len(presetAgents))
+	for id, p := range presetAgents {
+		_, err := findPresetBin(p.Command[0])
+		out = append(out, PresetEngine{ID: id, Name: p.Name, Command: p.Command, Installed: err == nil})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
 // runsProgram: d is an external agent started by this program (its command's first word, by file name).
 func runsProgram(d AgentDef, prog string) bool {
 	return d.Base == "" && len(d.Command) > 0 && filepath.Base(d.Command[0]) == prog

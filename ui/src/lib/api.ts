@@ -354,6 +354,8 @@ export const api = {
   /** Settings → Agent: start an external ACP agent's command once and read the modes / options (model…) it reports */
   probeAgent: (b: { id: string; command: string[]; env: Record<string, string> }) =>
     req<{ modes?: { availableModes: SessionMode[]; currentModeId: string }; config?: ConfigOption[] }>("POST", "/api/agents/probe", b),
+  /** Settings → Agent: the preset external agents shown among the engines, and whether each is installed */
+  agentPresets: () => req<{ id: string; name: string; command: string[]; installed: boolean }[]>("GET", "/api/agents/presets"),
   llmModels: (p: LLMProvider) => req<{ models: string[] }>("POST", "/api/llm/models", p),
   // 设置 →「记忆」：三家 agent 的长期记忆，只能读写它们记忆目录里的 .md
   memory: () => req<{ stores: MemoryStore[] }>("GET", "/api/memory"),

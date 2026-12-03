@@ -9,6 +9,7 @@ import (
 	"github.com/gerdr-dev/gerdr/agents/native"
 	"github.com/gerdr-dev/gerdr/agents/native/llm"
 	"github.com/gerdr-dev/gerdr/internal/agentwire"
+	"github.com/gerdr-dev/gerdr/internal/hub"
 )
 
 // Gerdr Agent（native）的模型设置页用的探测接口。配置本身走 config.json（PUT /api/config），这里只是帮着填：
@@ -43,6 +44,11 @@ func (s *Server) llmRoutes(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, map[string]any{"reply": reply, "api": api})
+	})
+	// Settings → Agent: the preset external agents shown as engines next to Claude Code / Codex, and whether each is
+	// installed (hub.PresetEngines)
+	mux.HandleFunc("GET /api/agents/presets", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, hub.PresetEngines())
 	})
 	// Settings → Agent: start an external ACP agent's command once to read its modes / models (hub.ProbeAgent), so
 	// a new one gets its new-session defaults before its first session. The command comes from the page (a draft).
