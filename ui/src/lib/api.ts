@@ -9,6 +9,7 @@ import type {
   ExtView,
   Hello,
   HostInfo,
+  NearbyHost,
   HubEvent,
   WaitView,
   MemoryStore,
@@ -612,6 +613,10 @@ export const api = {
   hosts: () => req<HostInfo[]>("GET", "/api/hosts"),
   /** invite: what the other computer gave (its "https://name/?peer=CODE") */
   addHost: (invite: string, name?: string) => req<HostInfo>("POST", "/api/hosts", { invite, name }),
+  /** Computers on this one's local networks waiting to be paired (a live invite there), asked each call (~1.5 s) */
+  nearbyHosts: () => req<NearbyHost[]>("GET", "/api/hosts/nearby"),
+  /** Pair with one of nearbyHosts, code: what that computer's screen shows */
+  addNearbyHost: (nearby: NearbyHost, code: string) => req<HostInfo>("POST", "/api/hosts", { nearby, code }),
   removeHost: (id: string) => req("DELETE", `/api/hosts/${encodeURIComponent(id)}`),
   renameHost: (id: string, name: string) => req("POST", `/api/hosts/${encodeURIComponent(id)}/rename`, { name }),
   /** On the computer to be driven: a one-off invite for another Gerdr to control this one */

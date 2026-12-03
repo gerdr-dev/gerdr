@@ -1,6 +1,9 @@
 package main
 
 import (
+	"fmt"
+	"strings"
+
 	"github.com/spf13/cobra"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -31,9 +34,9 @@ func hostCmd() *cobra.Command {
 			return nil
 		},
 	})
-	var name string
+	var name, code string
 	add := &cobra.Command{
-		Use: i18n.S("add <配对串>", "add <invite>"),
+		Use: i18n.S("add <配对串> | add <附近电脑的名字> --code <配对码>", "add <invite> | add <nearby computer's name> --code <code>"),
 		Short: i18n.S("连上另一台电脑：贴它给的配对串（那台上 `gerdr host invite` 或 设置 → 远程访问 →「让另一台 Gerdr 控制这台」）。同一台再配一次会顶掉旧的、保留 id",
 			"Connect another computer: paste the invite it gave (`gerdr host invite` there, or Settings → Remote access → \"Let another Gerdr control this computer\"). Pairing the same computer again replaces it and keeps its id"),
 		Args: cobra.ExactArgs(1),
@@ -43,6 +46,27 @@ func hostCmd() *cobra.Command {
 				return err
 			}
 			var out map[string]any
+			if code != "" && !strings.Contains(args[0], "://") {
+				// A computer from `host nearby`, by its name (or the start of its fingerprint)
+				var list []map[string]any
+				if err := c.do("GET", "/api/hosts/nearby", nil, &list); err != nil {
+					return err
+				}
+				var hit map[string]any
+				for _, n := range list {
+					if strings.EqualFold(fmt.Sprint(n["name"]), args[0]) || strings.HasPrefix(fmt.Sprint(n["fp"]), strings.ToLower(args[0])) {
+						hit = n
+					}
+				}
+				if hit == nil {
+					return fmt.Errorf(i18n.S("附近没找到 %q：先在那台上 `gerdr host invite`，再用 `gerdr host nearby` 看", "%q isn't nearby: run `gerdr host invite` on it first, then look with `gerdr host nearby`"), args[0])
+				}
+				if err := c.do("POST", "/api/hosts", map[string]any{"nearby": hit, "code": code, "name": name}, &out); err != nil {
+					return err
+				}
+				printJSON(out)
+				return nil
+			}
 			if err := c.do("POST", "/api/hosts", map[string]any{"invite": args[0], "name": name}, &out); err != nil {
 				return err
 			}
@@ -51,7 +75,25 @@ func hostCmd() *cobra.Command {
 		},
 	}
 	add.Flags().StringVar(&name, "name", "", i18n.S("显示的名字（默认用那台电脑的名字）", "the name to show (default: that computer's own)"))
+	add.Flags().StringVar(&code, "code", "", i18n.S("附近电脑屏幕上的 8 位配对码（配 `host nearby` 里的名字用）", "the 8-character code on the nearby computer's screen (with a name from `host nearby`)"))
 	cmd.AddCommand(add)
+	cmd.AddCommand(&cobra.Command{
+		Use:   "nearby",
+		Short: i18n.S("同一个局域网里正在等配对的电脑（那台上有没过期的 `host invite`）；配对用 `host add <名字> --code <码>`", "Computers on the local network waiting to be paired (a live `host invite` there); pair with `host add <name> --code <code>`"),
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			var out []map[string]any
+			if err := c.do("GET", "/api/hosts/nearby", nil, &out); err != nil {
+				return err
+			}
+			printJSON(out)
+			return nil
+		},
+	})
 	cmd.AddCommand(&cobra.Command{
 		Use: "invite",
 		Short: i18n.S("在要被控制的这台上出一个配对串（5 分钟、用一次），贴到控制它的那台的 `gerdr host add`。两台在同一个局域网或 tailnet 就行，不用开远程访问；连上后那台能在这台上做任何事",

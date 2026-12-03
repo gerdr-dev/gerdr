@@ -8,6 +8,7 @@ package peer
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -24,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -211,6 +213,8 @@ type Invite struct {
 	Pin   string
 	Addrs []string
 	Name  string
+	// Typed: Code was typed by a person into "Nearby computers" (Discover): prove it, don't send it (auth.PeerProof)
+	Typed bool
 }
 
 // ParseInvite: what the person pasted: the host's peer port invite "gerdr://<addr>/?peer=CODE&fp=…&also=…&name=…",
@@ -271,6 +275,11 @@ func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, err
 	if err != nil {
 		return Info{}, err
 	}
+	return m.pair(ctx, in, name)
+}
+
+// pair redeems the invite's code and stores the host.
+func (m *Manager) pair(ctx context.Context, in Invite, name string) (Info, error) {
 	base := in.Base
 	if in.Pin != "" {
 		hn := strings.TrimPrefix(base, "https://")
@@ -283,7 +292,12 @@ func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, err
 			m.mu.Unlock()
 		}()
 	}
-	body, _ := json.Marshal(map[string]any{"code": in.Code, "peer": true, "name": m.self})
+	pr := map[string]any{"code": in.Code, "peer": true, "name": m.self}
+	if in.Typed {
+		nonce := rand.Text()
+		pr = map[string]any{"peer": true, "name": m.self, "nonce": nonce, "proof": auth.PeerProof(auth.PeerProofKey(in.Code, in.Pin), nonce)}
+	}
+	body, _ := json.Marshal(pr)
 	req, _ := http.NewRequestWithContext(ctx, "POST", base+"/api/remote/pair", bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("X-Gerdr", "1")

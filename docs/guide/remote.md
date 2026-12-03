@@ -102,7 +102,9 @@ it when you're elsewhere, by itself.
 
 1. On the computer to be controlled: Settings → Remote access → **Let another Gerdr control this computer** → Copy
    (or `gerdr host invite`). The invite works once, for 5 minutes.
-2. On this one: Settings → Remote access → **Computers this one controls** → paste → Connect (or
+2. On this one: Settings → Remote access → **Computers this one controls**. On the same local network that computer
+   shows up under **Nearby computers**: type the code it shows and Connect (or `gerdr host nearby`, then
+   `gerdr host add <name> --code <code>`). Otherwise paste the whole invite into the box and Connect (or
    `gerdr host add '<invite>'`).
 
 That computer then shows in the device list of the first one as "Gerdr · <this computer>"; remove it there to cut the

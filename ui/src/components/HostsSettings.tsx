@@ -1,5 +1,5 @@
-import { Check, Loader2, Monitor, Server, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { Check, Loader2, Monitor, Radar, Server, Trash2 } from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import type { NearbyHost } from "@/lib/types";
 import { useCopied } from "@/lib/useCopied";
 
 /**
@@ -77,6 +78,7 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
           </Button>
         </div>
       ))}
+      <NearbyHosts />
       <div className="flex gap-2">
         <Input
           className="font-mono text-[12px]"
@@ -102,12 +104,83 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
 }
 
 /**
+ * "Nearby computers": the ones on this computer's local networks with a live invite (peer/discover.go), asked every
+ * few seconds while Settings shows this. Pairing takes the 8-character code shown over there, typed here.
+ */
+function NearbyHosts() {
+  const [list, setList] = useState<NearbyHost[] | null>(null);
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState("");
+  useEffect(() => {
+    let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const ask = () =>
+      api
+        .nearbyHosts()
+        .then(
+          (l) => live && setList(l.filter((n) => !n.paired)),
+          () => live && setList([]),
+        )
+        .finally(() => {
+          if (live) timer = setTimeout(ask, 4000);
+        });
+    ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, []);
+  const pair = async (n: NearbyHost) => {
+    const code = (codes[n.fp] ?? "").trim();
+    if (!code || busy) return;
+    setBusy(n.fp);
+    try {
+      const h = await api.addNearbyHost(n, code);
+      setList((l) => l?.filter((x) => x.fp !== n.fp) ?? null);
+      toast.success(t("hostsSettings.added", { name: h.name }));
+    } catch (e: any) {
+      toast.error(e.message ?? String(e));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="space-y-1.5 rounded-md border border-dashed px-3 py-2">
+      <div className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        {list === null ? <Loader2 className="size-3.5 animate-spin" /> : <Radar className="size-3.5" />}
+        {list?.length ? t("hostsSettings.nearby") : t("hostsSettings.nearbyNone")}
+      </div>
+      {list?.map((n) => (
+        <div key={n.fp} className="flex items-center gap-2">
+          <Server className="size-4 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px]">{n.name}</div>
+            <div className="truncate font-mono text-[11px] text-muted-foreground">{n.addr}</div>
+          </div>
+          <Input
+            className="w-32 font-mono text-[12px] uppercase"
+            value={codes[n.fp] ?? ""}
+            placeholder={t("hostsSettings.codePlaceholder")}
+            onChange={(e) => setCodes((c) => ({ ...c, [n.fp]: e.target.value }))}
+            onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && pair(n)}
+          />
+          <Button size="sm" disabled={!!busy || !(codes[n.fp] ?? "").trim()} onClick={() => pair(n)}>
+            {busy === n.fp && <Loader2 className="size-3.5 animate-spin" />}
+            {t("hostsSettings.add")}
+          </Button>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * On the computer to be controlled: a one-off invite (address + peer code) to paste into the other Gerdr. Local only,
  * like pairing codes (server/remoteapi.go): whoever holds a peer device can run anything here.
  */
 export function PeerInviteButton() {
   const [copied, copy] = useCopied();
-  const [inv, setInv] = useState<{ url: string; expires: string; addrs?: string[]; remote?: string } | null>(null);
+  const [inv, setInv] = useState<{ url: string; code: string; expires: string; addrs?: string[]; remote?: string } | null>(null);
   return (
     <Popover
       open={!!inv}
@@ -129,7 +202,9 @@ export function PeerInviteButton() {
       </PopoverTrigger>
       {inv && (
         <PopoverContent align="end" className="w-96 space-y-2 text-[13px]">
-          <div>{t("hostsSettings.inviteHow")}</div>
+          <div>{t("hostsSettings.inviteCodeHow")}</div>
+          <div className="text-center font-mono text-2xl tracking-widest select-all">{inv.code.slice(0, 4) + "-" + inv.code.slice(4)}</div>
+          <div className="text-[12px] text-muted-foreground">{t("hostsSettings.inviteHow")}</div>
           <div className="max-h-24 overflow-hidden rounded-md border bg-muted/40 p-2 font-mono text-[12px] break-all select-all">{inv.url}</div>
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => copy(inv.url)}>

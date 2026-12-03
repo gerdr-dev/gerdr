@@ -15,6 +15,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/gerdr-dev/gerdr/internal/auth"
+	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/peer"
 )
@@ -30,9 +31,11 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 			return
 		}
 		var b struct {
-			Invite string `json:"invite"` // the host's "https://name/?peer=CODE", or just its address
+			Invite string `json:"invite"` // the host's invite ("gerdr://…", or "https://name/?peer=CODE"), or just its address
 			Code   string `json:"code"`
 			Name   string `json:"name"`
+			// Nearby: one of GET /api/hosts/nearby, with Code typed by the person (read off that computer's screen)
+			Nearby *peer.Nearby `json:"nearby"`
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
@@ -40,12 +43,41 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		info, err := s.Peers.Add(ctx, b.Invite, b.Code, b.Name)
+		var info peer.Info
+		var err error
+		if b.Nearby != nil {
+			info, err = s.Peers.AddNearby(ctx, *b.Nearby, b.Code, b.Name)
+		} else {
+			info, err = s.Peers.Add(ctx, b.Invite, b.Code, b.Name)
+		}
 		if err != nil {
 			httpError(w, 400, err.Error())
 			return
 		}
 		writeJSON(w, info)
+	})
+	// The computers on this one's local networks that are ready to be paired (peer/discover.go): asked each time,
+	// about a second and a half.
+	mux.HandleFunc("GET /api/hosts/nearby", func(w http.ResponseWriter, r *http.Request) {
+		if s.Peers == nil {
+			httpError(w, 501, "no hosts here")
+			return
+		}
+		ports := []int{config.DefaultPeerPort}
+		if s.Remote != nil {
+			if p := s.Remote.Config().PeerPort; p > 0 && p != config.DefaultPeerPort {
+				ports = append(ports, p)
+			}
+		}
+		list, err := s.Peers.Discover(r.Context(), ports, 1500*time.Millisecond)
+		if err != nil {
+			httpError(w, 409, err.Error())
+			return
+		}
+		if list == nil {
+			list = []peer.Nearby{}
+		}
+		writeJSON(w, list)
 	})
 	mux.HandleFunc("DELETE /api/hosts/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if s.Peers == nil || !s.Peers.Remove(r.PathValue("id")) {

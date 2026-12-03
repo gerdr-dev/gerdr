@@ -14,6 +14,8 @@
 package auth
 
 import (
+	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -178,21 +180,32 @@ func (s *Store) Flush() {
 //
 // **只能从本机口调**（server 那边把关）：配对码造出来的是一份独立的、不随创造者一起被撤销的凭据，
 // 远程设备能出码的话，手机被人拿去一次就能留下一台你踢不掉的设备（herdr-web SECURITY.md §11）。
-func (s *Store) MintCode() (string, time.Time) { return s.mint(false) }
+func (s *Store) MintCode() (string, time.Time) { return s.mint(false, "") }
 
 // MintPeerCode: a code for another Gerdr to pair as a console (docs/dev/MULTIHOST.md). Same rule as MintCode: local
 // port only. It only redeems through RedeemPeer and a normal code never does, so the pair page (a browser) can't end
 // up holding a peer device, and a console can't be paired with a phone's code.
-func (s *Store) MintPeerCode() (string, time.Time) { return s.mint(true) }
+func (s *Store) MintPeerCode() (string, time.Time) { return s.mint(true, "") }
+
+// MintPeerCodeFor is MintPeerCode for a code that may also be typed by hand into a console that found this computer
+// on the local network (remote/discover.go): the console then proves it knows the code without sending it, bound to
+// the certificate it is talking to (fp), so a look-alike on the network learns nothing it could replay. fp: the peer
+// port certificate's fingerprint.
+func (s *Store) MintPeerCodeFor(fp string) (string, time.Time) { return s.mint(true, fp) }
 
 type pairCode struct {
 	exp  time.Time
 	peer bool
+	key  []byte // PeerProofKey(code, fp), for RedeemPeerProof; nil = the code is only redeemed as is
 }
 
-func (s *Store) mint(peer bool) (string, time.Time) {
+func (s *Store) mint(peer bool, fp string) (string, time.Time) {
 	code := randCode()
 	exp := s.now().Add(CodeTTL)
+	var key []byte
+	if fp != "" {
+		key = PeerProofKey(code, fp) // slow on purpose: outside the lock
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for c, e := range s.codes {
@@ -200,8 +213,58 @@ func (s *Store) mint(peer bool) (string, time.Time) {
 			delete(s.codes, c)
 		}
 	}
-	s.codes[code] = pairCode{exp: exp, peer: peer}
+	s.codes[code] = pairCode{exp: exp, peer: peer, key: key}
 	return code, exp
+}
+
+// PeerProofKey: what a typed peer code becomes, bound to the certificate it is used against. PBKDF2 with many rounds:
+// the code has 40 bits, and whoever sees a proof (a look-alike host the console was fooled into) must not be able to
+// try every code against it offline within the code's 5 minutes.
+func PeerProofKey(code, fp string) []byte {
+	k, _ := pbkdf2.Key(sha256.New, normalizeCode(code), []byte("gerdr-peer-proof:"+fp), 300_000, 32)
+	return k
+}
+
+// PeerProof: HMAC(key, nonce), what the console sends instead of the code.
+func PeerProof(key []byte, nonce string) string {
+	h := hmac.New(sha256.New, key)
+	h.Write([]byte(nonce))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// HasLivePeerCode: a peer code that can be typed by hand is live (discovery answers only then).
+func (s *Store) HasLivePeerCode() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	for _, pc := range s.codes {
+		if pc.peer && pc.key != nil && now.Before(pc.exp) {
+			return true
+		}
+	}
+	return false
+}
+
+// RedeemPeerProof: RedeemPeer for a console that typed the code (MintPeerCodeFor). nonce is the console's, at least
+// 16 characters, so a proof seen once can't be sent again.
+func (s *Store) RedeemPeerProof(nonce, proof, name, ip string) (*Device, string, error) {
+	if len(nonce) < 16 || len(nonce) > 128 {
+		return nil, "", ErrBadCode
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.now()
+	hit := ""
+	for c, pc := range s.codes {
+		if pc.peer && pc.key != nil && now.Before(pc.exp) && hmac.Equal([]byte(PeerProof(pc.key, nonce)), []byte(proof)) {
+			hit = c
+		}
+	}
+	if hit == "" {
+		return nil, "", ErrBadCode
+	}
+	delete(s.codes, hit)
+	return s.newPeerLocked(name, ip)
 }
 
 var ErrBadCode = errors.New(i18n.S("配对码不对或者已经过期了", "wrong or expired pairing code"))
@@ -229,6 +292,10 @@ func (s *Store) RedeemPeer(code, name, ip string) (*Device, string, error) {
 	if !s.takeCodeLocked(code, true) {
 		return nil, "", ErrBadCode
 	}
+	return s.newPeerLocked(name, ip)
+}
+
+func (s *Store) newPeerLocked(name, ip string) (*Device, string, error) {
 	d, token := s.newLocked("", ip, "")
 	name = strings.TrimSpace(name)
 	if r := []rune(name); len(r) > 64 {

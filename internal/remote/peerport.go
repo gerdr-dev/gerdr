@@ -130,6 +130,7 @@ func (s *Service) EnsurePeerPort() error {
 	}
 	tl := tls.NewListener(ln, &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}})
 	s.peerHS, s.peerErr, s.peerFP = hs, "", PeerFingerprint(cert.Certificate[0])
+	s.startDiscoverLocked(port)
 	go func() {
 		if err := hs.Serve(tl); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			s.mu.Lock()

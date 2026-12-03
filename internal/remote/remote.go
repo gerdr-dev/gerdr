@@ -63,6 +63,8 @@ type Service struct {
 	peerHS  *http.Server
 	peerErr string
 	peerFP  string
+	// discover answers "Nearby computers" on the local network (discover.go)
+	discover net.PacketConn
 }
 
 // Open 准备设备表、passkey 和限速。没开远程也照样打开：设置里要能看设备、踢设备，
@@ -437,6 +439,10 @@ func (s *Service) Close() {
 	if s.peerHS != nil {
 		_ = s.peerHS.Close()
 		s.peerHS = nil
+	}
+	if s.discover != nil {
+		_ = s.discover.Close()
+		s.discover = nil
 	}
 	s.mu.Unlock()
 	s.Auth.Flush()

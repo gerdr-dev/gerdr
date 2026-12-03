@@ -115,6 +115,8 @@ export type Hello = {
 /** A paired computer (internal/peer Info). online: the last request to it went through. */
 /** direct: paired through its peer port, url is then its address (host:port) */
 export type HostInfo = { id: string; name: string; url: string; direct?: boolean; addedAt: number; online: boolean; error?: string };
+/** A computer on the local network waiting to be paired (GET /api/hosts/nearby); paired: the id it already has here */
+export type NearbyHost = { name: string; fp: string; addr: string; remote?: string; paired?: string };
 
 /** 正在连着的远程界面（一条远程 /ws 一条；internal/server/remoteconns.go）。since 是 unix 毫秒。 */
 export type RemoteConn = { id: number; device: string; label: string; ip: string; client: string; since: number };

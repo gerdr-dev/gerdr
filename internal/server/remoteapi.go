@@ -338,7 +338,9 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 				httpError(w, http.StatusConflict, err.Error())
 				return
 			}
-			code, exp := rm.Auth.MintPeerCode()
+			// Typeable too: a console that found this computer under "Nearby computers" proves it knows the code
+			// (remote/discover.go)
+			code, exp := rm.Auth.MintPeerCodeFor(inv.FP)
 			// One string to paste into the console's "Add a computer": addresses, certificate and code together
 			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote})
 			return
@@ -661,6 +663,9 @@ func (s *Server) remotePair(w http.ResponseWriter, r *http.Request) {
 		Code string
 		Peer bool   `json:"peer"` // a console pairing with a peer code (docs/dev/MULTIHOST.md)
 		Name string `json:"name"` // the console's name, for the device list
+		// Nonce / Proof: a console that typed the code proves it instead of sending it (auth.RedeemPeerProof)
+		Nonce string `json:"nonce"`
+		Proof string `json:"proof"`
 	}
 	if err := decode(r, &b); err != nil {
 		httpError(w, 400, err.Error())
@@ -677,7 +682,11 @@ func (s *Server) remotePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if b.Peer {
-		dev, token, err := rm.Auth.RedeemPeer(b.Code, b.Name, ip)
+		redeem := func() (*auth.Device, string, error) { return rm.Auth.RedeemPeer(b.Code, b.Name, ip) }
+		if b.Proof != "" {
+			redeem = func() (*auth.Device, string, error) { return rm.Auth.RedeemPeerProof(b.Nonce, b.Proof, b.Name, ip) }
+		}
+		dev, token, err := redeem()
 		if err != nil {
 			rm.Gate.Fail(ip)
 			httpError(w, http.StatusUnauthorized, err.Error())

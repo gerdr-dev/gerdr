@@ -97,6 +97,21 @@ on a port of its own (`internal/remote/peerport.go`, `config.Remote.PeerPort`, d
 - Not for the browser: "open in the system browser" on a pinned host's file can't work (no trusted name).
 - CLI: `gerdr host invite` (on the host), `gerdr host add <invite>`, `gerdr host remove <id>`.
 
+### Nearby computers (typing the code instead of carrying the invite)
+
+Carrying an invite string from one computer to another needs a shared clipboard or a chat. On one local network the
+console can find the host itself (`remote/discover.go`, `peer/discover.go`, `GET /api/hosts/nearby`, `gerdr host
+nearby`): it broadcasts `gerdr-discover/1` over UDP to the peer port's number on every private network it is on, and a
+host answers with its name, port, certificate fingerprint and remote address, **only while a typeable peer code is
+live** (5 minutes after a person asked for one) and only to a local address. The rest of the time it is silent.
+
+The answer is unauthenticated: anyone on the network could answer with their own certificate. So the console never
+sends the typed code. It sends a nonce and `HMAC(PBKDF2(code, "gerdr-peer-proof:" + fp), nonce)` (`auth.PeerProof`)
+over TLS pinned to that fp; the host checks it with its own fp (`RedeemPeerProof`, keys computed when the code is
+minted, `MintPeerCodeFor`). A look-alike gets a proof bound to its own certificate, which the real host refuses, and
+can't recover the 40-bit code from it within its 5 minutes (300k PBKDF2 rounds per guess). Wrong proofs count against
+the pairing gate like wrong codes. Discovery is LAN only (broadcast doesn't cross a tailnet).
+
 - Pairing: on the host, Settings → Remote access → "Let another Gerdr control this computer" mints a code marked
   *peer* (`POST /api/remote/pair-code` with `peer: true`, local port only) and shows it as one string, the peer port
   invite `gerdr://…` (below; `https://<host>/?peer=<code>` is still accepted). On the console, Settings → Remote access → "Computers this one controls": paste it.

@@ -718,3 +718,69 @@ func TestPeerPortOnlyPeers(t *testing.T) {
 		t.Fatalf("wrong pin accepted: %v", err)
 	}
 }
+
+// "Nearby computers": the host answers discovery only while a typeable code is live, and the console pairs with the
+// code typed by hand, proving it rather than sending it.
+func TestHostNearby(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	rm, err := remote.Open(t.TempDir(), config.Remote{DeviceTTL: 24 * time.Hour, PeerPort: port, PeerAddrs: []string{fmt.Sprintf("127.0.0.1:%d", port)}},
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rm.Close)
+	hostSrv := &Server{Dir: t.TempDir(), Token: "host-token-host-token-host-token-xx", Remote: rm, Hub: reportHub(t), Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
+	hh := hostSrv.Handler()
+	rm.Start(RemoteHandler(hh))
+	if err := rm.EnsurePeerPort(); err != nil {
+		t.Fatal(err)
+	}
+	ask := func() (remote.Nearby, bool) {
+		c, err := net.Dial("udp", fmt.Sprintf("127.0.0.1:%d", port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		_, _ = c.Write([]byte(remote.DiscoverHello))
+		_ = c.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		buf := make([]byte, 1024)
+		n, err := c.Read(buf)
+		if err != nil {
+			return remote.Nearby{}, false
+		}
+		var nb remote.Nearby
+		_ = json.Unmarshal(buf[:n], &nb)
+		return nb, true
+	}
+	if _, ok := ask(); ok {
+		t.Fatal("answered discovery with no live code")
+	}
+	w := do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"peer":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	var inv struct{ Code string }
+	if json.Unmarshal(w.Body.Bytes(), &inv); w.Code != 200 || inv.Code == "" {
+		t.Fatalf("peer code: %d %s", w.Code, w.Body)
+	}
+	nb, ok := ask()
+	if !ok || nb.Gerdr != 1 || len(nb.FP) < 32 || nb.Port != port {
+		t.Fatalf("discovery: %v %+v", ok, nb)
+	}
+
+	pm, _ := peer.Open(t.TempDir())
+	near := peer.Nearby{Name: nb.Name, FP: nb.FP, Addr: fmt.Sprintf("127.0.0.1:%d", port)}
+	if _, err := pm.AddNearby(context.Background(), near, "WRONGCDE", "mini"); err == nil {
+		t.Fatal("wrong code accepted")
+	}
+	info, err := pm.AddNearby(context.Background(), near, strings.ToLower(inv.Code[:4])+"-"+inv.Code[4:], "mini")
+	if err != nil || !info.Online {
+		t.Fatalf("pair nearby: %v %+v", err, info)
+	}
+	// Used up: no more answers
+	if _, ok := ask(); ok {
+		t.Fatal("still answering after pairing")
+	}
+}

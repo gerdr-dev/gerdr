@@ -1,0 +1,143 @@
+package peer
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/i18n"
+)
+
+// "Nearby computers": the computers on this one's local networks that are ready to be paired (a live invite there).
+// The host side and why the code is proved rather than sent: internal/remote/discover.go.
+
+// discoverHello matches remote.DiscoverHello (peer mustn't import the host side).
+const discoverHello = "gerdr-discover/1"
+
+// Nearby is one computer that answered.
+type Nearby struct {
+	Name   string `json:"name"`
+	FP     string `json:"fp"`
+	Addr   string `json:"addr"` // host:port of its peer port
+	Remote string `json:"remote,omitempty"`
+	// Paired: the id of the host here it already is (same certificate)
+	Paired string `json:"paired,omitempty"`
+}
+
+// broadcasts: the broadcast address of every private IPv4 network this computer is on (255.255.255.255 alone often
+// goes out of one interface only).
+func broadcasts() []net.IP {
+	out := []net.IP{net.IPv4bcast}
+	ifs, _ := net.Interfaces()
+	for _, ifc := range ifs {
+		if ifc.Flags&net.FlagUp == 0 || ifc.Flags&net.FlagBroadcast == 0 || ifc.Flags&net.FlagLoopback != 0 {
+			continue
+		}
+		addrs, _ := ifc.Addrs()
+		for _, a := range addrs {
+			n, ok := a.(*net.IPNet)
+			if !ok || n.IP.To4() == nil || !n.IP.IsPrivate() {
+				continue
+			}
+			ip, mask := n.IP.To4(), n.Mask
+			if len(mask) == 16 {
+				mask = mask[12:]
+			}
+			b := make(net.IP, 4)
+			for i := range b {
+				b[i] = ip[i] | ^mask[i]
+			}
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+// Discover asks the local networks who is ready to pair, on each of ports (the peer port numbers to try), waiting
+// up to wait for answers. Computers already paired here are marked, and this computer itself is left out.
+func (m *Manager) Discover(ctx context.Context, ports []int, wait time.Duration) ([]Nearby, error) {
+	pc, err := net.ListenPacket("udp4", ":0")
+	if err != nil {
+		return nil, err
+	}
+	defer pc.Close()
+	sent := 0
+	for _, b := range broadcasts() {
+		for _, p := range ports {
+			if _, err := pc.WriteTo([]byte(discoverHello), &net.UDPAddr{IP: b, Port: p}); err == nil {
+				sent++
+			}
+		}
+	}
+	if sent == 0 {
+		return nil, errors.New(i18n.S("这台电脑不在任何局域网里", "This computer isn't on a local network"))
+	}
+	own := map[string]bool{}
+	if as, err := net.InterfaceAddrs(); err == nil {
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok {
+				own[n.IP.String()] = true
+			}
+		}
+	}
+	deadline := time.Now().Add(wait)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = pc.SetReadDeadline(deadline)
+	seen := map[string]bool{}
+	var out []Nearby
+	buf := make([]byte, 2048)
+	for {
+		n, from, err := pc.ReadFrom(buf)
+		if err != nil {
+			break // the deadline
+		}
+		var ans struct {
+			Gerdr  int    `json:"gerdr"`
+			Name   string `json:"name"`
+			FP     string `json:"fp"`
+			Port   int    `json:"port"`
+			Remote string `json:"remote"`
+		}
+		ua, ok := from.(*net.UDPAddr)
+		if !ok || json.Unmarshal(buf[:n], &ans) != nil || ans.Gerdr != 1 || len(ans.FP) < 32 || ans.Port <= 0 || own[ua.IP.String()] {
+			continue
+		}
+		if seen[ans.FP] {
+			continue // the same computer on two networks, or answering two broadcasts
+		}
+		seen[ans.FP] = true
+		nb := Nearby{Name: ans.Name, FP: strings.ToLower(ans.FP), Addr: net.JoinHostPort(ua.IP.String(), strconv.Itoa(ans.Port))}
+		if strings.HasPrefix(ans.Remote, "https://") {
+			nb.Remote = ans.Remote
+		}
+		for _, h := range m.Hosts() {
+			if h.Pin == nb.FP {
+				nb.Paired = h.ID
+			}
+		}
+		out = append(out, nb)
+	}
+	return out, nil
+}
+
+// AddNearby pairs with a computer Discover found, with the code the person read off its screen.
+func (m *Manager) AddNearby(ctx context.Context, nb Nearby, code, name string) (Info, error) {
+	if strings.TrimSpace(code) == "" {
+		return Info{}, errors.New(i18n.S("填那台电脑上显示的配对码", "Enter the pairing code shown on that computer"))
+	}
+	if len(nb.FP) < 32 || nb.Addr == "" {
+		return Info{}, fmt.Errorf("bad nearby computer")
+	}
+	in := Invite{Code: code, Pin: nb.FP, Addrs: []string{nb.Addr}, Name: nb.Name, Typed: true, Base: pinnedURL(nb.FP)}
+	if nb.Remote != "" {
+		in.Base = nb.Remote
+	}
+	return m.pair(ctx, in, name)
+}
