@@ -1760,14 +1760,29 @@ func panelCmd() *cobra.Command {
 			return nil
 		},
 	})
-	cmd.AddCommand(&cobra.Command{
+	var updateAll bool
+	update := &cobra.Command{
 		Use:   "update [panel]",
 		Short: "Pull the panel's repository; the user's own changes are rebased on top (default: the panel of the current directory)",
-		Args:  cobra.MaximumNArgs(1),
+		Long: `Pull a panel's repository; the user's own changes are rebased on top.
+
+  gerdr panel update            the panel of the current directory
+  gerdr panel update board      that panel of this project (or <project>/<panel>)
+  gerdr panel update --all      every panel, in every project, known to have new commits (` + "`gerdr panel check`" + `
+                                refreshes what is known for a project; Gerdr checks by itself every few hours).
+                                The same repository installed in several projects is a clone in each: this
+                                updates them all. One that fails is listed and the rest go on.`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
 			if err != nil {
 				return err
+			}
+			if updateAll {
+				if len(args) > 0 {
+					return fmt.Errorf("%s", i18n.S("--all 不能和面板名一起用", "--all takes no panel"))
+				}
+				return updateAllPanels(c)
 			}
 			key := which()
 			if len(args) == 1 {
@@ -1780,7 +1795,9 @@ func panelCmd() *cobra.Command {
 			printJSON(out)
 			return nil
 		},
-	})
+	}
+	update.Flags().BoolVar(&updateAll, "all", false, "update every panel with new commits, in every project")
+	cmd.AddCommand(update)
 	var renameDir bool
 	rename := &cobra.Command{
 		Use:   "rename <panel> <name>",
@@ -2166,4 +2183,49 @@ func (c *apiClient) reportTarget(ref string) (string, error) {
 		return "", err
 	}
 	return s.ID, nil
+}
+
+// updateAllPanels is `gerdr panel update --all`: every panel the server knows to be behind its repository, in every
+// project (the same repository installed in several projects is a clone in each, updated one by one before). Settings →
+// Projects & panels has the same as its "Update all" bar.
+func updateAllPanels(c *apiClient) error {
+	var list struct {
+		Panels []struct {
+			Key    string `json:"key"`
+			Behind int    `json:"behind"`
+		} `json:"panels"`
+	}
+	if err := c.do("GET", "/api/work/panels/updates", nil, &list); err != nil {
+		return err
+	}
+	type done struct {
+		Key     string `json:"key"`
+		Commits int    `json:"commits"`
+	}
+	type failed struct {
+		Key   string `json:"key"`
+		Error string `json:"error"`
+	}
+	res := struct {
+		Updated []done   `json:"updated"`
+		Failed  []failed `json:"failed,omitempty"`
+	}{Updated: []done{}}
+	for _, p := range list.Panels {
+		if p.Behind <= 0 {
+			continue
+		}
+		var out struct {
+			Commits int `json:"commits"`
+		}
+		if err := c.do("POST", "/api/work/update", map[string]any{"project": p.Key}, &out); err != nil {
+			res.Failed = append(res.Failed, failed{p.Key, err.Error()})
+			continue
+		}
+		res.Updated = append(res.Updated, done{p.Key, out.Commits})
+	}
+	printJSON(res)
+	if len(res.Failed) > 0 {
+		return fmt.Errorf("%s", i18n.S(fmt.Sprintf("%d 个面板没更新成功", len(res.Failed)), fmt.Sprintf("%d panel(s) couldn't be updated", len(res.Failed))))
+	}
+	return nil
 }

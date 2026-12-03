@@ -246,6 +246,7 @@ gerdr panel install owner/repo [--name board]      # clone a published panel (it
 gerdr panel new <name>                             # a blank one, for its agent to build
 gerdr panel check                                  # fetch the panels' repositories, list those with new commits (nothing applied)
 gerdr panel update [<panel>]                       # git pull; the user's own changes stay on top
+gerdr panel update --all                           # every panel with new commits, in every project
 gerdr panel rename <panel> "任务看板"                # the name shown for it, for this person
 gerdr panel rename <panel> tasks --dir             # its directory (and key: <project>/tasks) instead; see below
 gerdr panel icon <panel> kanban [--color blue]     # glyph / line icon key, sprite:<key>, --text 任务, --image f.png; none = default
