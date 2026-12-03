@@ -77,7 +77,11 @@ on a port of its own (`internal/remote/peerport.go`, `config.Remote.PeerPort`, d
   is that address. The console tries the pinned addresses first, and when none answers (another network, no
   Tailscale) dials the remote address as before, through the relay with its real certificate; the same peer device
   credential works on both ports. After a miss it goes straight to the relay for a minute (`pinDownFor`): private
-  addresses of another network cost seconds each to time out.
+  addresses of another network cost seconds each to time out. Back home, nothing would move it off the relay:
+  net/http pools connections by host name and polling keeps the relay one alive. So relayed connections are kept
+  per host name (`track`, as `*tls.Conn`: net/http only speaks HTTP/2 on that type, a wrapper silently broke it) and
+  every 30 s `directAgain` probes the pinned addresses of a host that has some; when one answers they are closed and
+  the next request dials direct. Measured on the first move: still on the relay at 1.7 MB/s after pairing.
 - **h.URL** is otherwise a made-up name (`<fp prefix>.peer.gerdr.invalid`). Either way the transport's
   `DialTLSContext` (`dialTLS` → `dialHost`) recognises it and dials the addresses; requests, the `/h/` proxy and the
   upstream /ws keep using h.URL unchanged.

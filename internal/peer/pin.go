@@ -113,8 +113,60 @@ func (m *Manager) dialHost(ctx context.Context, network, addr string, base *tls.
 		raw.Close()
 		return nil, err
 	}
-	return c, nil
+	return m.track(host, c), nil
 }
+
+// Connections dialled the plain way (through the relay) are kept per host name: net/http pools by host name, so a
+// host whose pinned addresses come back (home again; or just paired with them) would otherwise stay on the relay as
+// long as its pooled connection lives, which with polling is forever. directAgain closes them.
+
+// Kept as *tls.Conn, not wrapped: net/http takes HTTP/2 only from a *tls.Conn. So a closed one isn't noticed; the
+// list keeps the last relayKeep (closing a dead one again is harmless).
+const relayKeep = 16
+
+func (m *Manager) track(host string, c *tls.Conn) net.Conn {
+	m.mu.Lock()
+	l := append(m.relayed[host], c)
+	if len(l) > relayKeep {
+		l = l[len(l)-relayKeep:]
+	}
+	m.relayed[host] = l
+	m.mu.Unlock()
+	return c
+}
+
+// directAgain: every pinned host that has a remote address and connections through it is probed on its pinned
+// addresses; when one answers, those connections are closed, so the next request dials again and goes direct.
+// Run by Open's loop every probeEvery.
+func (m *Manager) directAgain(ctx context.Context) {
+	for _, h := range m.Hosts() {
+		hn := strings.TrimPrefix(h.URL, "https://")
+		if h.Pin == "" || len(h.Addrs) == 0 || strings.HasSuffix(hn, pinSuffix) {
+			continue
+		}
+		m.mu.Lock()
+		n := len(m.relayed[hn])
+		m.mu.Unlock()
+		if n == 0 {
+			continue
+		}
+		c, err := m.dialPinned(ctx, pinTarget{h.Pin, h.Addrs, true}, []string{"http/1.1"})
+		if err != nil {
+			continue
+		}
+		c.Close()
+		m.mu.Lock()
+		delete(m.pinDown, h.Pin)
+		conns := m.relayed[hn]
+		m.relayed[hn] = nil
+		m.mu.Unlock()
+		for _, rc := range conns {
+			_ = rc.Close() // in-flight requests on them fail once; the UI and upstreams retry
+		}
+	}
+}
+
+const probeEvery = 30 * time.Second
 
 // dialPinned tries the addresses, the one that last worked first, and accepts only the pinned certificate (who issued
 // it and for what name don't matter: the fingerprint came from a person at that computer, in the invite).

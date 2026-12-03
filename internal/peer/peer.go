@@ -82,9 +82,10 @@ type Manager struct {
 	tr      *http.Transport
 	tlsBase *tls.Config // Route's TLS config for hosts with a domain (dialTLS)
 
-	pairing  map[string]pinTarget // host name → pin, while Add pairs with a pinned host
-	lastGood map[string]string    // pin → the address that last answered
-	pinDown  map[string]time.Time // pin → when its addresses last all failed (pin.go)
+	pairing  map[string]pinTarget   // host name → pin, while Add pairs with a pinned host
+	lastGood map[string]string      // pin → the address that last answered
+	pinDown  map[string]time.Time   // pin → when its addresses last all failed (pin.go)
+	relayed  map[string][]*tls.Conn // host name → connections dialled the plain way (pin.go)
 
 	mu      sync.Mutex
 	hosts   []Host
@@ -108,7 +109,7 @@ func Open(dir string) (*Manager, error) {
 	name = strings.TrimSuffix(name, ".local")
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	m := &Manager{dir: dir, self: name, state: map[string]*hostState{}, tr: tr,
-		pairing: map[string]pinTarget{}, lastGood: map[string]string{}, pinDown: map[string]time.Time{},
+		pairing: map[string]pinTarget{}, lastGood: map[string]string{}, pinDown: map[string]time.Time{}, relayed: map[string][]*tls.Conn{},
 		// No overall timeout: a proxied video streams for as long as it plays. Each request carries its own context.
 		http: &http.Client{Transport: tr}}
 	tr.DialTLSContext = m.dialTLS
@@ -122,6 +123,13 @@ func Open(dir string) (*Manager, error) {
 		}
 	}
 	m.loadReports()
+	go func() {
+		for range time.Tick(probeEvery) {
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			m.directAgain(ctx)
+			cancel()
+		}
+	}()
 	return m, nil
 }
 
@@ -339,6 +347,10 @@ func (m *Manager) Add(ctx context.Context, invite, code, name string) (Info, err
 	m.mu.Unlock()
 	if err != nil {
 		return Info{}, err
+	}
+	if in.Pin != "" {
+		// Moved from the relay to the peer port: the pooled relay connections would otherwise carry on
+		go m.directAgain(context.Background())
 	}
 	m.refresh(ctx, h)
 	m.hostsChanged()
