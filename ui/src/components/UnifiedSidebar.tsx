@@ -41,8 +41,7 @@ import {
 import {
   addTab,
   basename,
-  closePaneById,
-  closeTab,
+  closeAt,
   closeWorkspace,
   focusPane,
   mergeTab,
@@ -56,6 +55,7 @@ import {
   selectWorkspace,
   tabName,
 } from "@/lib/actions";
+import { hostedClosable } from "@/lib/actions/hosted";
 import { applyWorkspaceLabel } from "@/lib/addons";
 import {
   activeWs,
@@ -1074,12 +1074,14 @@ const Row = memo(function Row({
   // A row is named by what is in its pane, the conversation's title. Tabs had names of their own too, shown before
   // the title and renamed from this row (double click, 重命名 Tab right above 重命名会话): two names for one row, and
   // nobody could say what the tab's was for (the person, 2026-11-25). The row no longer shows or edits it.
-  const close = () => pane && tab && (inSplit ? closePaneById(pane.id) : closeTab(tab.id));
+  // The view's own close, as ⌘W (actions/close.ts): where a panel draws the list, closing means its thing, not Code's
+  const close = () => pane && closeAt(pane.id, !inSplit);
   const onActive = (on: boolean) => s && (on ? addActive([s.id]) : removeActive(s.id));
   const dismiss = top && s ? () => onActive(false) : close;
   // Where a panel draws the whole list its rows are tasks, not tabs: there's nothing to close on one (the person,
-  // 2026-11-25: the × on a task's row, as ⌘W, closed a "window" the list never shows). A part of a split still closes
-  const noClose = !pane || (noActive && !!s && !inSplit);
+  // 2026-11-25: the × on a task's row, as ⌘W, closed a "window" the list never shows). A part of a split and a new
+  // conversation not spoken to yet still close, the same ones ⌘W closes there (hostedClosable)
+  const noClose = !pane || (noActive && !hostedClosable(pane.id, inSplit));
   // Already in the tab on screen (alone or in its split): nothing to put beside it
   const canBeside = pane ? !inActiveTab : !!onBeside;
   const openBeside = () => {

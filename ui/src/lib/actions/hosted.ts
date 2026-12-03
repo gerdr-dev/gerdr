@@ -6,10 +6,10 @@
 // The pane keys (split, ⌘D, focus, zoom…) still act on what is on screen, as in Code.
 import type { KeyAction } from "../keys";
 import { codeCloseFallback } from "../codeMenu";
-import { activeTab, leaves, locateSession } from "../layout";
+import { activeTab, allLeaves, leaves, locateSession } from "../layout";
 import { focusedSession, get, hostOrder, markRead, useStore } from "../store";
 import { toggleOverview } from "../overview";
-import { closeFocusedPane, focusPane } from "./panes";
+import { closePaneAt, focusPane } from "./panes";
 import { addTabForSession, closeTab } from "./tabs";
 
 type Run = () => void;
@@ -47,37 +47,55 @@ function previous() {
 }
 
 /**
- * ⌘W where the list is tasks, not tabs (the person, 2026-11-25: 任务和窗口的概念不应该暴露出来, and a ⌘W that only
- * moved to the next row meant nothing anyone could tell). It acts only where there is something to close that one
- * can see go:
+ * Closing a pane, or its whole tab, where the list is tasks, not tabs (the person, 2026-11-25: 任务和窗口的概念不应该暴露出来,
+ * and a ⌘W that only moved to the next row meant nothing anyone could tell). It acts only where there is something to
+ * close that one can see go:
  *   - a split: that part of it goes, the rest of the tab fills its place (Code's own close);
  *   - a new conversation not spoken to yet (⌘T's, or the new-conversation page): it goes (a panel lists an empty task of
- *     its own only while it's on screen, so ⇧⌘T brings back the same task) and the one shown before it comes back;
+ *     its own only while it's on screen, so ⇧⌘T brings back the same task) and, when it was the one in front, the one
+ *     shown before it comes back. That step is what makes it go from the list: Code keeps a blank tab in every
+ *     workspace, so closing the last one of its workspace only put a new blank one in front, and the row stayed;
  *   - a task alone on screen: Gerdr closes nothing (a task isn't closed; it ends by moving it to 已完成) and hands the key
  *     to the panel (core useCodeCloseFallback): a task board asks where the task goes now (the person, 2026-11-26).
  * Nothing it closes is stopped while working, and there is no second press to confirm.
+ * Every way of closing comes here (⌘W, Ctrl+D, a row's × and 关闭, a pane's ×: actions/close.ts closeAt). The row's
+ * × and menu once went straight to Code's closeTab and did nothing visible on the new-conversation page, while ⌘W
+ * worked (the person, 2026-12-03).
  */
-function close(whole: boolean): Run {
-  return () => {
-    const l = get().layout;
-    const tab = activeTab(l);
-    const split = !whole && leaves(tab.root).length > 1;
-    const id = here();
-    const s = id ? get().sessions[id] : undefined;
-    // An agent's conversation with nothing in it yet (no events, no title): what ⌘T opens. A pane with no
-    // conversation is the new-conversation page itself
-    const empty = !id || (!!s && !s.lastSeq && !s.title);
-    if (!split && !empty) return codeCloseFallback(tab.focus, id);
-    // The one seen before: the new-conversation page has no conversation, so the last one seen is still "now"
-    const back = id ? shown.before : shown.now;
-    if (whole) closeTab(undefined, true);
-    else closeFocusedPane(true);
-    if (split) return;
-    const ids = order();
-    const to = back && back !== id && get().sessions[back] ? back : ids.find((x) => x !== id);
-    if (to) show(to);
-  };
+export function hostedClose(paneId: string, whole: boolean) {
+  const l = get().layout;
+  const at = allLeaves(l).find((x) => x.pane.id === paneId);
+  if (!at) return;
+  const split = !whole && leaves(at.tab.root).length > 1;
+  const id = at.pane.sessionId;
+  if (!split && !hostedEmpty(id)) return codeCloseFallback(paneId, id);
+  const front = activeTab(l).focus === paneId;
+  // The one seen before: the new-conversation page has no conversation, so the last one seen is still "now"
+  const back = id ? shown.before : shown.now;
+  if (whole) closeTab(at.tab.id, true);
+  else closePaneAt(paneId, true);
+  if (split || !front) return;
+  const ids = order();
+  const to = back && back !== id && get().sessions[back] ? back : ids.find((x) => x !== id);
+  if (to) show(to);
 }
+
+/** An agent's conversation with nothing in it yet (no events, no title): what ⌘T opens. No conversation at all is the new-conversation page itself. */
+function hostedEmpty(id?: string) {
+  const s = id ? get().sessions[id] : undefined;
+  return !id || (!!s && !s.lastSeq && !s.title);
+}
+
+/** Whether hostedClose closes pane `paneId` (else it is a task, handed to the panel): a row shows its × only then. */
+export function hostedClosable(paneId: string, inSplit: boolean) {
+  const at = allLeaves(get().layout).find((x) => x.pane.id === paneId);
+  return !!at && (inSplit || hostedEmpty(at.pane.sessionId));
+}
+
+const close =
+  (whole: boolean): Run =>
+  () =>
+    hostedClose(activeTab(get().layout).focus, whole);
 
 const nothing: Run = () => {};
 

@@ -256,18 +256,27 @@ export function openSubagent(sessionId: string, toolCallId: string, title?: stri
 
 /** keepBusy: a conversation still working keeps going (shutdownGone); a panel hosting Code closes this way. */
 export function closeFocusedPane(keepBusy = false) {
-  const l = get().layout;
-  const p = focusedLeaf(l);
-  if (p) rememberPane(activeWs(l), activeTab(l), p);
-  killTerms(p ? [p] : []);
+  const p = focusedLeaf(get().layout);
+  if (p) closePaneAt(p.id, keepBusy);
+}
+
+/**
+ * Close pane `paneId`, focused or not: kept for ⇧⌘T, its terminal killed, the rest of its split fills its place (the
+ * last pane of a tab takes the tab), its agent stopped unless keepBusy and still working. Most callers want
+ * actions/close.ts closeAt instead, which follows the view's rule for what a close means.
+ */
+export function closePaneAt(paneId: string, keepBusy = false) {
+  const at = allLeaves(get().layout).find((x) => x.pane.id === paneId);
+  if (!at) return;
+  rememberPane(at.ws, at.tab, at.pane);
+  killTerms([at.pane]);
   setLayout((l) => {
-    const ws = activeWs(l);
-    const t = activeTab(l);
-    const next = closePane(t, t.focus);
-    if (next) return updateTab(l, t.id, () => next);
-    return removeTab(l, ws, t.id);
+    const at = allLeaves(l).find((x) => x.pane.id === paneId);
+    if (!at) return l;
+    const next = closePane(at.tab, paneId);
+    return next ? updateTab(l, at.tab.id, () => next) : removeTab(l, at.ws, at.tab.id);
   });
-  shutdownGone(p ? [p] : [], keepBusy);
+  shutdownGone([at.pane], keepBusy);
 }
 
 // Closing a pane ends its agent, cancelling a turn in flight, so ⌘W / prefix+x on an agent that is mid-turn (running, or

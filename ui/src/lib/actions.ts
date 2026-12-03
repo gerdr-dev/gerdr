@@ -14,3 +14,4 @@ export * from "./actions/sessions";
 export * from "./actions/runAction";
 export * from "./actions/files";
 export * from "./actions/browser";
+export * from "./actions/close";

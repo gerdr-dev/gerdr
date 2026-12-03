@@ -55,10 +55,11 @@ import {
 import { cardOf } from "@/components/chat/ToolCard";
 import type { GPart } from "@gerdr/chat";
 import type { CodePaneTag } from "@/lib/codeMenu";
+import { hostedClosable } from "@/lib/actions/hosted";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   basename,
-  closeFocusedPane,
+  closeAt,
   closeSession,
   duplicateFocused,
   focusPane,
@@ -808,7 +809,7 @@ function SubPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab
           </button>
         )}
         <PaneCount count={count} />
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => (focusPane(pane.id), closeFocusedPane())}>
+        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
           <X className="size-3.5" />
         </Button>
       </div>
@@ -888,7 +889,7 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
             <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => (focusPane(pane.id), closeFocusedPane())}>
+        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
           <X className="size-3.5" />
         </Button>
       </div>
@@ -1093,7 +1094,7 @@ function PaneMoveItems({ pane, tab, zoomed, count }: { pane: PaneLeaf; tab: Tab;
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => (focusPane(pane.id), closeFocusedPane())}>
+      <DropdownMenuItem onClick={() => closeAt(pane.id)}>
         <X /> {t("panes.closePane")}
         <ActionKeys action="closePane" />
       </DropdownMenuItem>
@@ -1123,7 +1124,7 @@ function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; 
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{f.session ? t("folder.open") : basename(f.path)}</FadeText>
         <div className="flex-1 self-stretch" style={drag.win} />
         <PaneCount count={count} />
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => (focusPane(pane.id), closeFocusedPane())}>
+        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
           <X className="size-3.5" />
         </Button>
       </div>
@@ -1228,7 +1229,7 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), closeFocusedPane())}>
+            <DropdownMenuItem onClick={() => closeAt(pane.id)}>
               <X /> {t("panes.closeTerminal")}
               <ActionKeys action="closePane" />
             </DropdownMenuItem>
@@ -1270,7 +1271,8 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const starting = useStore((s) => !!s.starting[pane.id]);
   const inTodo = useStore((s) => !!pane.sessionId && activeIds(s).includes(pane.sessionId));
   const noActive = useStore((s) => codeHost(s)?.list === "replace");
-  const taskOnly = noActive && !!session && leaves(tab.root).length === 1;
+  // A task alone on screen, which the panel's close doesn't close (hostedClosable: the same rule as ⌘W and the list's ×)
+  const taskOnly = noActive && !!session && !hostedClosable(pane.id, leaves(tab.root).length > 1);
   const agents = useStore((s) => s.agents);
   const home = useStore((s) => s.home);
   // The tab's only pane on a phone: the top bar (PhoneBar) already says its title and status, so this bar says where
@@ -1516,7 +1518,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             {!taskOnly && (
               <>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => (focusPane(pane.id), closeFocusedPane())}>
+                <DropdownMenuItem onClick={() => closeAt(pane.id)}>
                   <X /> {t("panes.closePane")}
                   <ActionKeys action="closePane" />
                 </DropdownMenuItem>
