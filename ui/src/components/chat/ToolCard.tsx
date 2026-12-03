@@ -124,6 +124,10 @@ class CardBoundary extends Component<{ fallback: ReactNode; children: ReactNode 
   }
   componentDidCatch(e: unknown) {
     console.error("[gerdr] card failed, drawing the built-in one", e);
+    // Into gerdr.log too (once per card): the console of the window where it happened is usually gone by the time
+    // someone asks why a card looked wrong
+    if (!this.fails)
+      (window as any).__GERDR_REPORT__?.("card", `card type failed, drawn as the built-in one: ${(e as Error)?.message ?? e}`, (e as Error)?.stack);
     clearTimeout(this.timer);
     this.timer = setTimeout(this.retry, Math.min(60_000, 2000 * 2 ** this.fails++));
   }

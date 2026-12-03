@@ -74,11 +74,27 @@ function loadCards(mounts: Record<string, MountInfo> | undefined) {
   for (const [name, m] of Object.entries(mounts ?? {})) {
     if (!m.cards || loadedCards.has(m.cards)) continue;
     loadedCards.add(m.cards);
-    const url = m.cards;
-    cardQueue = cardQueue.then(() =>
-      loadingPanel(name.replace("~", "/"), () => import(/* @vite-ignore */ url)).catch((e) => console.error(`[gerdr] ${name}'s cards failed to load`, e)),
-    );
+    loadCardsOf(name, m.cards, 0);
   }
+}
+
+/**
+ * Imports one panel's cards file, trying again on failure. A failed load used to be final until the page was
+ * reloaded: the file counted as loaded, so its card types were never registered and every card of that panel drew as
+ * the built-in one, which looks the same but lacks what the type adds (the Superagent questions' ✕: "no close button
+ * until I reload", 2026-12-03). The browser keeps a failed module URL failed, so a retry asks under a new one. Logged
+ * through the page's error report, so gerdr.log says when it happens.
+ */
+function loadCardsOf(name: string, cards: string, attempt: number) {
+  const url = attempt ? `${cards}${cards.includes("?") ? "&" : "?"}retry=${attempt}` : cards;
+  cardQueue = cardQueue.then(() =>
+    loadingPanel(name.replace("~", "/"), () => import(/* @vite-ignore */ url)).catch((e) => {
+      console.error(`[gerdr] ${name}'s cards failed to load`, e);
+      (window as any).__GERDR_REPORT__?.("cards", `${name}'s cards failed to load (attempt ${attempt + 1})`, e?.stack ?? String(e));
+      // Not when a newer version of the file came meanwhile: that one loads on its own
+      if (attempt < 6 && mountInfo(name.replace("~", "/"))?.cards === cards) setTimeout(() => loadCardsOf(name, cards, attempt + 1), 2000 * 2 ** attempt);
+    }),
+  );
 }
 
 let watching = false;
