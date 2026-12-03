@@ -441,6 +441,8 @@ function Lightbox({ items, index, origin }: { items: LightboxItem[]; index: numb
       // pointer-events-auto: an open modal dialog (Settings showing an add-on's screenshots) sets pointer-events: none
       // on <body>, and the lightbox is outside it. data-no-swipe: zoomed in, a drag pans (the pager leaves it alone)
       className="pointer-events-auto fixed inset-0 z-[200] touch-none outline-none select-none"
+      // The desktop title bar's drag region would otherwise intercept clicks through the overlay.
+      style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
       data-no-swipe={zoomed || undefined}
       onPointerDown={onDown}
       onPointerMove={onMove}
