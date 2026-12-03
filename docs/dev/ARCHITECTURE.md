@@ -360,6 +360,7 @@ session's model would lose every tool.
   `skip_behaviors` 省掉扫 7 天本地记录（/usage 的「花在哪」）。没有活着的会话进程时临时起一个、initialize 后问、问完关：
   没说过话的进程不写会话记录，1～2 秒；临时那个不带 skill / MCP 参数。
 - codex：app-server 的 `account/rateLimits/read`，`rateLimitsByLimitId` 每个桶 primary / secondary 两个窗口，`resetsAt` 是秒。
+- agy（Antigravity CLI）：`agy acp` 没有额度 RPC，改跑 `agy usage --json`（`internal/hub/agy_usage.go`），把各模型组（Gemini Models 为主行、其余如 Claude/GPT 为附行）的 `remaining_fraction` 换算成已用百分比。
 
 hub 每家缓存 2 分钟、并发的只真问一次，所以界面几个窗口一起轮询也不会一直起 claude 进程。
 

@@ -31,7 +31,7 @@ import { useComposerBox, useComposerMarks } from "./composerText";
 import { codeBlockRegs, useAddonTurnStat, useCodeBlockVersion } from "./addons";
 import { MessageButtons } from "@/components/chat/MessageActions";
 import { locale, t } from "./i18n";
-import { ContextQuota, UsagePanel } from "@/components/UsageMeter";
+import { ContextQuota, UsagePanel, usageAgentId } from "@/components/UsageMeter";
 import { RunButton } from "@/components/chat/RunButton";
 import { LoginChip } from "@/components/chat/LoginChip";
 import { ScreenChip } from "@/components/chat/ScreenChip";
@@ -78,7 +78,8 @@ function useUsageFor() {
 
 function Overlay({ session }: { session: ChatSession }) {
   const usage = useUsageFor();
-  return <>{usage === session.id && <UsagePanel agent={session.base ?? session.agent} onClose={() => setUsageFor(null)} />}</>;
+  const agents = useStore((s) => s.config.agents);
+  return <>{usage === session.id && <UsagePanel agent={usageAgentId(session.agent, session.base, agents)} onClose={() => setUsageFor(null)} />}</>;
 }
 
 // ---- drafts shared across devices (the same composer on the phone and the computer) ----
@@ -290,7 +291,7 @@ function FeedHint({ id, paneId }: { id: string; paneId: string }) {
   return <>{c?.hint?.(text)}</>;
 }
 
-// /usage only means something for claude / codex (hub.Usage)
+// /usage only means something for claude / codex / agy (hub.Usage)
 const localCommands = (session: ChatSession) =>
   [
     {
@@ -309,7 +310,7 @@ const localCommands = (session: ChatSession) =>
         if (!replayLastTurn(session.id)) toast(t("chatHost.replayNothing"));
       },
     },
-  ].filter((c) => c.name !== "usage" || ["claude", "codex"].includes(session.base ?? session.agent));
+  ].filter((c) => c.name !== "usage" || ["claude", "codex", "agy"].includes(usageAgentId(session.agent, session.base, get().config.agents)));
 
 function useTranscript(sessionId: string, sub?: string) {
   useStore((s) => s.tv[sessionId]); // re-render when the log changes

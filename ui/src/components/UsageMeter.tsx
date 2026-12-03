@@ -7,9 +7,21 @@ import { t } from "@/lib/i18n";
 
 /*
  * The quota panel for /usage in the composer. Data is structured (backend /api/usage → the adapter's _gerdr/usage:
- * claude's get_usage, codex's account/rateLimits/read). The sidebar's always-on meter is an add-on now
- * (gerdr-dev/gerdr-addon: usage-meter), drawn through g.slot("panel").
+ * claude's get_usage, codex's account/rateLimits/read, and agy usage --json). The sidebar's always-on meter is an
+ * add-on now (gerdr-dev/gerdr-addon: usage-meter), drawn through g.slot("panel").
  */
+
+/** Which /api/usage account id a session belongs to (claude / codex / agy, including custom roles running `agy acp`). */
+export function usageAgentId(agent: string, base?: string, defs?: { id: string; command?: string[] }[]): string {
+  const id = base || agent;
+  if (id === "claude" || id === "codex" || id === "agy") return id;
+  const cmd = defs?.find((d) => d.id === id)?.command?.[0];
+  if (cmd) {
+    const bin = cmd.split(/[/\\]/).pop()?.toLowerCase();
+    if (bin === "agy" || bin === "agy.exe") return "agy";
+  }
+  return id;
+}
 
 const POLL = 3 * 60_000;
 
@@ -90,7 +102,7 @@ export function UsagePanel({ agent, onClose }: { agent: string; onClose: () => v
   }, []);
   const u = list?.find((x) => x.agent === agent);
   const limits = u?.data?.limits ?? [];
-  const name = agent === "claude" ? "Claude Code" : agent === "codex" ? "Codex" : agent;
+  const name = u?.name || (agent === "claude" ? "Claude Code" : agent === "codex" ? "Codex" : agent === "agy" ? "Antigravity" : agent);
   const now = Date.now();
   return (
     <div
@@ -155,7 +167,7 @@ function leftShort(ms: number, now: number) {
  */
 export function ContextQuota({ sessionId, agent }: { sessionId: string; agent: string }) {
   // A role (an agent with its own prompt) answers with its base agent's account: the quota is the base's
-  const base = useStore((s) => s.sessions[sessionId]?.base) || agent;
+  const base = useStore((s) => usageAgentId(agent, s.sessions[sessionId]?.base, s.config.agents));
   const [list, setList] = useState(lastUsage);
   useEffect(() => {
     let live = true;

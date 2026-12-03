@@ -41,7 +41,7 @@ func (h *Hub) usageCache() *usageCache {
 	return h.usage
 }
 
-// Usage：claude、codex 两家（本机装了的）各自的额度。只问内置的这两个：变体多半是同一个账号，换账号的变体以后再说。
+// Usage：claude、codex、agy（本机装了的）各自的额度。变体多半是同一个账号，换账号的变体以后再说。
 func (h *Hub) Usage(ctx context.Context, force bool) []UsageInfo {
 	type item struct{ id, name string }
 	var ids []item
@@ -50,6 +50,9 @@ func (h *Hub) Usage(ctx context.Context, force bool) []UsageInfo {
 	}
 	if _, err := sysenv.FindCodex(); err == nil {
 		ids = append(ids, item{"codex", "Codex"})
+	}
+	if _, ok := h.agyUsageTarget(); ok {
+		ids = append(ids, item{"agy", "Antigravity"})
 	}
 	out := make([]UsageInfo, len(ids))
 	var wg sync.WaitGroup
@@ -115,6 +118,9 @@ func (h *Hub) usageOf(ctx context.Context, agent, name string, force bool) Usage
 }
 
 func (h *Hub) queryUsage(ctx context.Context, agent string) (acpx.UsageResponse, error) {
+	if agent == "agy" {
+		return h.agyUsage(ctx)
+	}
 	c, err := h.host(ctx, agent)
 	if err != nil {
 		return acpx.UsageResponse{}, err
