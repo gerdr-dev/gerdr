@@ -1110,7 +1110,10 @@ const Row = memo(function Row({
   const oneLine = !!roomy && !place && !s?.host;
   const term = !!pane?.term;
   const splitSession = splitDrag ? s?.id : undefined;
-  const nativeDrag = !pane && !splitSession ? drag : undefined;
+  // Not on a touch screen: a long press on a draggable element starts the browser's own drag there (Android Chrome),
+  // so a held 待办 row floated a ghost under the long-press menu while a pane's row, dragged by pointer and skipping
+  // touch (TabDrag.tsx), only opened the menu (the person, 2026-12-04: make them the same)
+  const nativeDrag = !pane && !splitSession && !window.matchMedia("(pointer: coarse)").matches ? drag : undefined;
   const time = roomy && (
     <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={s ? new Date(s.updatedAt).toLocaleString() : ""}>
       {/* Nothing said in it yet: no time. It hasn't moved, and one a panel made ahead of use read its age (3h) */}
