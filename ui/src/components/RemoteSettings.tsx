@@ -157,12 +157,6 @@ export function RemoteSettings({ open }: { open: boolean }) {
       {err && <div className="text-bad">{err}</div>}
       {msg && <div className="text-ok">{msg}</div>}
 
-      {/* Other computers driven from here (docs/dev/MULTIHOST.md), first: it needs no remote access on either side
-          (the peer port), so it mustn't sit below the relay form a person without remote access sees. Both directions
-          in one place: this computer controlling others, and others controlling this one (the invite is local only,
-          like pairing codes: it hands out full control) */}
-      <HostsSettings canInvite={!isRemote} />
-
       {!st.enabled ? (
         st.envLocked ? (
           <div className="text-[12px] text-muted-foreground">{t("remoteSettings.envLocked")}</div>
@@ -420,6 +414,11 @@ export function RemoteSettings({ open }: { open: boolean }) {
           {st.lanErr && <span className="text-bad"> {st.lanErr}</span>}
         </div>
       </div>
+
+      {/* Other computers (docs/dev/MULTIHOST.md), last: remote access for this computer is what most people come here
+          for. Needs no remote access on either side (the peer port). Both directions: this computer controlling
+          others, and others controlling this one (the invite is local only, like pairing codes) */}
+      <HostsSettings canInvite={!isRemote} />
 
       {isRemote && (
         <Button
