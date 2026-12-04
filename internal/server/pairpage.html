@@ -116,7 +116,7 @@
   // （device flow，internal/auth/cliapprove.go），批准完写好 cookie，回 login{state:"done"}，这边进去。
   // The iOS App (ios/) injects gerdrIOS with the same shape and messages; it always says webauthn=false
   // (its WKWebView can't use the passkey without an Associated Domains entitlement, docs/dev/IOS.md).
-  var droid = window.gerdrAndroid || window.gerdrIOS, nativeLogin = false;
+  var droid = window.gerdrAndroid || window.gerdrIOS, nativeLogin = false, pinnedPage = false;
   // App key (server appkey.go, ios/Gerdr/AppKey.swift): when re-verifying, an App whose phone can do it (hello appKey)
   // and a device the server says registered a key (whoami appKey) get "verify with Face ID", tried once by itself.
   // The hello reply and whoami land in either order: decide when both are in
@@ -130,7 +130,7 @@
   if (droid) {
     droid.onmessage = function (e) {
       var m; try { m = JSON.parse(e.data); } catch (x) { return; }
-      if (m.t === "hello") { nativeLogin = !m.webauthn; $("scan").hidden = !m.scan; $("safariBox").hidden = m.platform !== "ios"; akShell = !!m.appKey; tempText();
+      if (m.t === "hello") { nativeLogin = !m.webauthn; $("scan").hidden = !m.scan; $("safariBox").hidden = m.platform !== "ios" || pinnedPage; akShell = !!m.appKey; tempText();
         if (m.platform === "android") { $("akBtn").textContent = "用指纹验证"; $("akHint").textContent = "这台手机登记过密钥：验一下指纹 / 人脸就好，不用开浏览器。"; }
         maybeAppKey(); }
       if (m.t === "appkey") {
@@ -282,6 +282,8 @@
   }
   api("GET", "/api/remote/whoami").then(function (who) {
     if (who.authed) return enter(); // cookie 其实在（Strict 在跨站进来那一下没带），直接进
+    // A pinned server's name (the App on the peer port) opens nowhere but in the App: no "open in the browser"
+    if (who.pinned) { pinnedPage = true; $("safariBox").hidden = true; }
     // 配对码进来的设备只是临时的（auth.Device.Temp）：先说清楚，免得半小时后莫名其妙掉线
     pairMinutes = who.pairMinutes;
     tempText();

@@ -3,7 +3,9 @@ package server
 import (
 	"encoding/base64"
 	"errors"
+	"net"
 	"net/http"
+	"strings"
 
 	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -19,7 +21,9 @@ import (
 // Bytes are standard base64. sig is ECDSA P-256 / SHA-256, ASN.1 DER, over auth.AppKeyPayload(host, device, nonce).
 func (s *Server) apiAppKey(w http.ResponseWriter, r *http.Request) {
 	rm := s.Remote
-	if rm == nil || !rm.Config().Enabled() || !auth.FromRemote(r) {
+	// The peer port serves the App without remote access (docs/dev/MULTIHOST.md "Phones without a domain"); there the
+	// App key is the only factor it has, so it must work there too, bound to the name the App uses (appKeyHost)
+	if rm == nil || !auth.FromRemote(r) || (!rm.Config().Enabled() && !auth.FromPeerPort(r)) {
 		httpError(w, http.StatusConflict, i18n.S("App 密钥只在远程访问那条路上用", "The App key is only for remote access"))
 		return
 	}
@@ -58,7 +62,7 @@ func (s *Server) apiAppKey(w http.ResponseWriter, r *http.Request) {
 			writeJSONStatus(w, http.StatusNotFound, map[string]any{"error": err.Error(), "reason": "nokey"})
 			return
 		}
-		writeJSON(w, map[string]any{"nonce": n, "host": rm.Config().Host, "deviceId": id.Device.ID})
+		writeJSON(w, map[string]any{"nonce": n, "host": s.appKeyHost(r), "deviceId": id.Device.ID})
 
 	case "verify":
 		var b struct{ Nonce, Sig string }
@@ -73,7 +77,7 @@ func (s *Server) apiAppKey(w http.ResponseWriter, r *http.Request) {
 		defer release()
 		ip := auth.ClientIP(r)
 		sig, _ := base64.StdEncoding.DecodeString(b.Sig)
-		if err := rm.Auth.VerifyAppKey(id.Device.ID, b.Nonce, sig, rm.Config().Host); err != nil {
+		if err := rm.Auth.VerifyAppKey(id.Device.ID, b.Nonce, sig, s.appKeyHost(r)); err != nil {
 			rm.Gate.Fail(ip)
 			httpError(w, http.StatusForbidden, err.Error())
 			return
@@ -92,4 +96,18 @@ func appKeyReason(err error) string {
 		return "stale"
 	}
 	return "invalid"
+}
+
+// appKeyHost: the name an App key signature is bound to. The remote access name on the relay path; on the peer port
+// the name the App opened (its pinned server's host, docs/dev/MULTIHOST.md "Phones without a domain"), which the App
+// checks against its own origin: there is no configured name there, and a pinned server's name is per phone pairing.
+func (s *Server) appKeyHost(r *http.Request) string {
+	if auth.FromPeerPort(r) {
+		h := r.Host
+		if x, _, err := net.SplitHostPort(h); err == nil {
+			h = x
+		}
+		return strings.ToLower(h)
+	}
+	return s.Remote.Config().Host
 }

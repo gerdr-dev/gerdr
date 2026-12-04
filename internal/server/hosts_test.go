@@ -710,6 +710,20 @@ func TestPeerPortDevices(t *testing.T) {
 	if c := get(phone); c != 200 {
 		t.Fatalf("the phone's device on the peer port: %d", c)
 	}
+	// The App key (Face ID / fingerprint) works there too, bound to the name the App opened: without it a pinned
+	// phone would stay a temporary device and drop out after 30 minutes
+	req, _ = http.NewRequest("POST", base+"/api/remote/appkey/challenge", strings.NewReader(`{}`))
+	req.Host = "abc.gerdr.invalid"
+	req.Header.Set("X-Gerdr", "1")
+	req.Header.Set("Cookie", "gerdr_dev="+phone)
+	if resp, err = insecure.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode == 409 {
+		t.Fatalf("App key refused on the peer port: %s", body)
+	}
 	// Without remote access, the pairing code for a phone is the App's link to the peer port
 	hh := hostSrv.Handler()
 	w := do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)

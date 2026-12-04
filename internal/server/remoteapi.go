@@ -642,6 +642,9 @@ func (s *Server) remoteWhoami(w http.ResponseWriter, r *http.Request) {
 		"passkeys": rm.Passkeys.Count(),
 		// 配对页据此决定要不要显示「用 passkey 登录」。**按当前 origin 算**，见 passkeyOK
 		"passkeyAvailable": s.passkeyOK(r),
+		// On the peer port without a domain (the App's pinned server, docs/dev/MULTIHOST.md "Phones without a
+		// domain"): nothing opens this name outside the App, so the pairing page offers no "open in the browser"
+		"pinned": auth.FromPeerPort(r),
 		"ttlDays":          int(rm.Config().DeviceTTL / (24 * time.Hour)),
 		"pairMinutes":      int(rm.Config().PairTTL / time.Minute), // 配对码进来的设备活几分钟（配对页上说清楚）
 	}
