@@ -148,7 +148,8 @@ the command line: `gerdr host invite` on the computer to be controlled prints an
 On one local network the person can instead read the 8-character code off that screen: `gerdr host nearby` lists the
 computers waiting, `gerdr host add <name> --code <code>` pairs.
 On no shared network and no Tailscale: `gerdr host relay <relay-url> <name> <invite>` on the computer to be controlled
-puts it behind a dialhome relay (no domain); invites made after that carry the relay.
+puts it behind a dialhome relay (no domain; `--addr host:port` when the relay doesn't take TLS on 443); invites made
+after that carry the relay.
 Pairing the same computer again replaces it and keeps its id; `gerdr host remove <id>` forgets one.
 
 **To run a command there, run it yourself with `gerdr host exec`** — don't start or ask an agent there for it (a turn per

@@ -834,7 +834,7 @@ func TestHostThroughPeerRelay(t *testing.T) {
 	hostSrv := &Server{Dir: t.TempDir(), Token: "host-token-host-token-host-token-xx", Remote: rm, Hub: reportHub(t), Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
 	hh := hostSrv.Handler()
 	rm.Start(RemoteHandler(hh))
-	w := do(hh, "POST", "/api/remote/peer-relay", strings.NewReader(`{"relayURL":"https://relay.test","host":"mini.h.test","invite":"`+invite+`"}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	w := do(hh, "POST", "/api/remote/peer-relay", strings.NewReader(`{"relayURL":"https://relay.test","host":"mini.h.test","invite":"`+invite+`","addr":"`+relayAddr+`"}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
 	if w.Code != 200 {
 		t.Fatalf("peer relay: %d %s", w.Code, w.Body)
 	}

@@ -317,6 +317,7 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			RelayURL string `json:"relayURL"`
 			Host     string `json:"host"`
 			Invite   string `json:"invite"`
+			Addr     string `json:"addr"` // the relay's TLS port, when not <relay host>:443
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
@@ -324,7 +325,7 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		if err := s.Remote.ConnectPeerRelay(ctx, b.RelayURL, b.Host, b.Invite); err != nil {
+		if err := s.Remote.ConnectPeerRelay(ctx, b.RelayURL, b.Host, b.Invite, b.Addr); err != nil {
 			httpError(w, 400, err.Error())
 			return
 		}

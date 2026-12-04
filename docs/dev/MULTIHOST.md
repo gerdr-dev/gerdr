@@ -119,7 +119,8 @@ needs one only for browsers (DNS to find the relay, a certificate they trust). d
 name in its TLS handshake and forwards the bytes untouched; it never resolves that name. So the host registers any
 name with a relay (an invite code from the relay's admin made for that name; `remote/peerrelay.go`, Settings →
 "Join a relay", `gerdr host relay <url> <name> <invite>`; remote.json `peerRelayURL` / `peerRelayHost`, and
-`peerRelayAddr` when the relay's TLS port isn't `<relay host>:443`), with its own identity key (`remote/peer/relay`,
+`peerRelayAddr` when the relay's TLS port isn't `<relay host>:443`: the form's "Relay not taking TLS on port 443?",
+`gerdr host relay … --addr host:port`), with its own identity key (`remote/peer/relay`,
 apart from remote access's). The tunnel's connections get the peer port's TLS and handler, so the same pinned
 certificate and peer-only rules hold.
 

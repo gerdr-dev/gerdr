@@ -91,23 +91,32 @@ func (s *Service) stopPeerRelayLocked() {
 type PeerRelayStatus struct {
 	URL   string `json:"url,omitempty"`
 	Host  string `json:"host,omitempty"`
+	Addr  string `json:"addr,omitempty"` // where consoles dial the relay (host:port), as invites say
 	State string `json:"state,omitempty"`
 	Err   string `json:"err,omitempty"`
 }
 
 func (s *Service) PeerRelay() PeerRelayStatus {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	st := PeerRelayStatus{URL: s.cfg.PeerRelayURL, Host: s.cfg.PeerRelayHost, Err: s.peerRelayErr}
 	if s.peerTunnel != nil {
 		st.State = s.peerTunnel.State()
 	}
+	s.mu.Unlock()
+	st.Addr, _ = s.peerRelayAddr()
 	return st
 }
 
 // ConnectPeerRelay registers this computer with a dialhome relay under host (any name: nothing resolves it) and
-// starts the tunnel to the peer port.
-func (s *Service) ConnectPeerRelay(ctx context.Context, relayURL, host, invite string) error {
+// starts the tunnel to the peer port. addr: where the relay takes TLS connections, when it isn't <relay host>:443
+// (a relay behind a proxy on another port); "" = that default.
+func (s *Service) ConnectPeerRelay(ctx context.Context, relayURL, host, invite, addr string) error {
+	addr = strings.TrimSpace(addr)
+	if addr != "" {
+		if h, p, err := net.SplitHostPort(addr); err != nil || h == "" || p == "" {
+			return errors.New(i18n.S("中继端口地址要写成 relay.example.com:8443 这样", "the relay's port address should look like relay.example.com:8443"))
+		}
+	}
 	host, err := relay.CleanHost(host)
 	if err != nil {
 		return err
@@ -126,13 +135,14 @@ func (s *Service) ConnectPeerRelay(ctx context.Context, relayURL, host, invite s
 	if err != nil {
 		return err
 	}
-	f.PeerRelayURL, f.PeerRelayHost = relayURL, host
+	f.PeerRelayURL, f.PeerRelayHost, f.PeerRelayAddr = relayURL, host, addr
 	if err := config.WriteRemoteFile(s.dataDir(), f); err != nil {
 		return fmt.Errorf(i18n.S("注册好了，但配置没写进去：%w", "registered, but couldn't save the config: %w"), err)
 	}
 	s.mu.Lock()
 	s.stopPeerRelayLocked()
 	s.cfg.PeerRelayURL, s.cfg.PeerRelayHost = relayURL, host
+	s.cfg.PeerRelayAddr = addr
 	s.mu.Unlock()
 	if err := s.EnsurePeerPort(); err != nil {
 		return err

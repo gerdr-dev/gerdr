@@ -290,7 +290,8 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
 function PeerRelaySetting() {
   const [st, setSt] = useState<PeerRelayStatus | null>(null);
   const [open, setOpen] = useState(false);
-  const [form, setForm] = useState({ relayURL: "", host: "", invite: "" });
+  const [form, setForm] = useState({ relayURL: "", host: "", invite: "", addr: "" });
+  const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = () =>
     api.remoteStatus().then(
@@ -312,7 +313,7 @@ function PeerRelaySetting() {
   const connect = async () => {
     setBusy(true);
     try {
-      setSt(await api.peerRelayConnect(form.relayURL.trim(), form.host.trim(), form.invite.trim()));
+      setSt(await api.peerRelayConnect(form.relayURL.trim(), form.host.trim(), form.invite.trim(), form.addr.trim()));
       setOpen(false);
     } catch (e: any) {
       toast.error(e.message ?? String(e));
@@ -331,6 +332,7 @@ function PeerRelaySetting() {
           </div>
           <div className="truncate font-mono text-[11px] text-muted-foreground">
             {st.host} · {st.state || "—"}
+            {st.addr && !st.addr.endsWith(":443") && <> · {st.addr}</>}
           </div>
           {st.err && <div className="truncate text-[11px] text-bad">{st.err}</div>}
         </div>
@@ -352,6 +354,13 @@ function PeerRelaySetting() {
       <Input value={form.relayURL} placeholder={t("hostsSettings.relayURL")} onChange={(e) => setForm({ ...form, relayURL: e.target.value })} />
       <Input value={form.host} placeholder={t("hostsSettings.relayHost")} onChange={(e) => setForm({ ...form, host: e.target.value })} />
       <Input value={form.invite} placeholder={t("hostsSettings.relayInvite")} onChange={(e) => setForm({ ...form, invite: e.target.value })} />
+      {more ? (
+        <Input value={form.addr} placeholder={t("hostsSettings.relayAddr")} onChange={(e) => setForm({ ...form, addr: e.target.value })} />
+      ) : (
+        <button type="button" className="text-[11px] text-muted-foreground underline-offset-2 hover:underline" onClick={() => setMore(true)}>
+          {t("hostsSettings.relayAddrMore")}
+        </button>
+      )}
       <div className="text-[11px] text-muted-foreground">{t("hostsSettings.relayHint")}</div>
       <div className="flex gap-2">
         <Button size="sm" disabled={busy || !form.relayURL.trim() || !form.host.trim() || !form.invite.trim()} onClick={connect}>

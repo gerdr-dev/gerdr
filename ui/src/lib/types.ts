@@ -116,7 +116,7 @@ export type Hello = {
 /** direct: paired through its peer port, url is then its address (host:port) */
 export type HostInfo = { id: string; name: string; url: string; direct?: boolean; relay?: boolean; addedAt: number; online: boolean; error?: string };
 /** The peer port through a dialhome relay (GET /api/remote/status peerRelay) */
-export type PeerRelayStatus = { url?: string; host?: string; state?: string; err?: string };
+export type PeerRelayStatus = { url?: string; host?: string; addr?: string; state?: string; err?: string };
 /** A computer on the local network waiting to be paired (GET /api/hosts/nearby); paired: the id it already has here */
 export type NearbyHost = { name: string; fp: string; addr: string; remote?: string; paired?: string };
 

@@ -126,6 +126,7 @@ func hostCmd() *cobra.Command {
 		},
 	})
 	var off bool
+	var relayAddr string
 	rl := &cobra.Command{
 		Use: i18n.S("relay <中继地址> <名字> <邀请码> | relay --off | relay", "relay <relay-url> <name> <invite-code> | relay --off | relay"),
 		Short: i18n.S("在要被控制的这台上：经 dialhome 中继让别的 Gerdr 在外网也连得到，不用域名、不用证书（名字随便起，中继后台出邀请码时填同一个）。不带参数看状态",
@@ -141,7 +142,7 @@ func hostCmd() *cobra.Command {
 				return c.do("DELETE", "/api/remote/peer-relay", nil, nil)
 			case len(args) == 3:
 				var out map[string]any
-				if err := c.do("POST", "/api/remote/peer-relay", map[string]any{"relayURL": args[0], "host": args[1], "invite": args[2]}, &out); err != nil {
+				if err := c.do("POST", "/api/remote/peer-relay", map[string]any{"relayURL": args[0], "host": args[1], "invite": args[2], "addr": relayAddr}, &out); err != nil {
 					return err
 				}
 				printJSON(out)
@@ -158,6 +159,8 @@ func hostCmd() *cobra.Command {
 		},
 	}
 	rl.Flags().BoolVar(&off, "off", false, i18n.S("断开中继", "disconnect from the relay"))
+	rl.Flags().StringVar(&relayAddr, "addr", "", i18n.S("中继收 TLS 连接的地址，不是 <中继域名>:443 时给（比如中继在代理后面、别的端口上）：relay.example.com:8443",
+		"where the relay takes TLS connections, when not <relay host>:443 (a relay behind a proxy on another port): relay.example.com:8443"))
 	cmd.AddCommand(rl)
 	cmd.AddCommand(hostExecCmd(), hostCpCmd())
 	return cmd

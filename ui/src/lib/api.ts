@@ -638,7 +638,8 @@ export const api = {
   // 远程访问（设置 →「远程访问」；passkey 的两段 ceremony 在 lib/passkey.ts）
   remoteStatus: () => req<{ status: RemoteStatus; remote: boolean; peerRelay?: PeerRelayStatus }>("GET", "/api/remote/status"),
   /** Let other Gerdrs reach this computer's peer port through a dialhome relay, no domain (remote/peerrelay.go) */
-  peerRelayConnect: (relayURL: string, host: string, invite: string) => req<PeerRelayStatus>("POST", "/api/remote/peer-relay", { relayURL, host, invite }),
+  peerRelayConnect: (relayURL: string, host: string, invite: string, addr?: string) =>
+    req<PeerRelayStatus>("POST", "/api/remote/peer-relay", { relayURL, host, invite, addr }),
   peerRelayDisconnect: () => req("DELETE", "/api/remote/peer-relay"),
   remoteWhoami: () =>
     req<{
