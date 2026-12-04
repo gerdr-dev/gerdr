@@ -145,9 +145,13 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
             "enroll" -> act.enrollNow()
             "loginCancel" -> act.cancelLogin()
             // 局域网直连口的候选（`https://192.168.x.x:7878`），换路由壳做，不换 origin（LanRoute）
+            // pinned + relay: a server without a domain (Pinned.kt): its peer port's addresses, checked against the
+            // pinned certificate, and the relay to fall back on
             "lan" -> {
-                val a = m.optJSONArray("origins") ?: return
-                LanRoute.setCandidates(origin, (0 until a.length()).map { a.optString(it) })
+                val a = m.optJSONArray("origins")
+                val origins = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
+                val relay = if (m.optBoolean("pinned")) m.optString("relay").ifEmpty { null } else null
+                LanRoute.setCandidates(origin, origins, relay)
             }
             // A video / audio in the page started or stopped playing (android.ts syncMedia)
             "media" -> mediaPlaying = m.optBoolean("playing")

@@ -67,7 +67,8 @@ class NoticeService : Service() {
                 .header("Cookie", "${Login.COOKIE}=$token")
                 .header("User-Agent", ua(this@NoticeService))
                 .build()
-            val call = http.newCall(request)
+            // A pinned server (Pinned.kt) has a name that doesn't resolve: through LanRoute, trusting only its pin
+            val call = Pinned.okhttp(this@NoticeService, http, origin).newCall(request)
             pending.add(call)
             try {
                 if (Thread.currentThread().isInterrupted) throw InterruptedException()

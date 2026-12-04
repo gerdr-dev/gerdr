@@ -16,6 +16,7 @@ android/app/src/main/java/io/github/zbysir/gerdr/
                     和 index.css 的 token 对齐、跟系统明暗走 —— 改 token 时一起改
   Bridge.kt         页面 ↔ 壳 的那条线（另一半 ui/src/lib/android.ts）
   LanRoute.kt       局域网换路：本机 CONNECT 代理 + 探测
+  Pinned.kt         servers without a domain: the pairing link, the pinned certificate, the App's own requests to them
   NativeNet.kt      add-ons' g.socket / g.fetch from the phone itself (bridge `ws` / `http`), not through the computer
   Login.kt          passkey 的退路：device flow
   NoticeService.kt  后台通知：前台服务长轮询 /api/app/*
@@ -100,6 +101,46 @@ and a phone on 5G reached it.
 - **Probes run in parallel** (`probeAll` / `probeFirst`), first one through wins. One by one, every candidate that
   can't answer (the LAN address out of the house, IPv6 behind a firewall) cost 1.5 s before the next, and the first
   probe runs before the page loads.
+
+## Pinned servers: no domain, no CA certificate
+
+A computer with remote access off (no domain, no ACME certificate) still serves the App on its peer port, with a
+self-signed certificate whose fingerprint comes in the pairing link (docs/dev/MULTIHOST.md "Phones without a domain"
+is the protocol). Added 2026-12-04; `Pinned.kt` holds the parts.
+
+- **The link**: `gerdr://<addr>/?pair=<code>&fp=<fingerprint>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>`
+  (`<addr>` may be `-`). Taken wherever a pairing link is: pasted on the Add server screen, scanned there or on the
+  pairing page, or opened from outside (the system camera, a tapped link: an `ACTION_VIEW` filter for `gerdr:`, which
+  asks before adding, since any app can fire it). A console's invite (`peer=` instead of `pair=`) is refused.
+  `Pinned.parseLink` saves a pin (fingerprint, direct addresses, relay, name) under the origin `https://<host>` and the
+  App opens `https://<host>/?pair=<code>`; from there it is the usual flow (the server's `/?pair=` sets the device
+  cookie, then "keep this device" makes the App key).
+- **The origin is a name that doesn't resolve** (`<fp prefix>.gerdr.invalid`, or the relay's name for the computer),
+  never an IP, so cookies and storage stay with one origin whichever way the phone gets there. LanRoute's routing is
+  what makes it reachable: there is no "dial the domain as usual". For `<host>:443` it dials the direct address that
+  passed a probe, else the relay address (plain TCP; the WebView's own TLS carries SNI = host, which the relay routes
+  by), else, only when nothing else answers, the direct addresses nobody probed (the WebView checks the pin, so a
+  wrong machine is an error page). The probe is a TLS handshake whose leaf must match the pin; no name check (the
+  certificate names nothing). LanRoute's other rules stay: parallel probes, drop on network change, close relayed
+  connections once direct works. Direct addresses here may be public ones; only local ones are bound to Wi-Fi.
+- **Candidates**: the page's `lan` message carries `pinned: true` and `relay` (from `/api/remote/lan` on the peer
+  port); they replace the saved ones (`Pinned.update`), which are what the first probe uses before the page loads.
+- **TLS in the WebView**: `onReceivedSslError` proceeds only for a pinned host and only when the leaf's fingerprint
+  equals the pin (`error.certificate.x509Certificate` on API 29+; on 28 the DER from `SslCertificate.saveState`'s
+  `x509-certificate`). Everything else is still cancelled. A wrong fingerprint shows "证书和配对时的不一致".
+- **The App's own requests** (App key register / challenge / verify in `Login`, NoticeService's long polls) go through
+  LanRoute's proxy too (`Pinned.open` / `Pinned.okhttp`, an HTTP proxy at 127.0.0.1, started on demand so NoticeService
+  works in a process no window started), trusting only the pinned leaf.
+- **Passkeys don't work there** (no real domain, no assetlinks), so the WebView's passkey support stays off for a
+  pinned server (hello says `webauthn: false`); the App key is the factor. Downloads aren't supported yet:
+  DownloadManager resolves the name and checks CAs itself, so the App says so instead of failing in a notification.
+- Not covered: a WebView without `PROXY_OVERRIDE` (nothing would route the name), and a project window
+  (WindowActivity) on a pinned server that isn't the selected one (the proxy override follows the selected server).
+
+Tested on the emulator against a throwaway server (`GERDR_PEER_ADDRS=10.0.2.2:<peer port>`; mint the link with
+`POST /api/remote/pair-code`, deliver it with `adb shell am start -a android.intent.action.VIEW -d '<link>'`). For
+the relay path a plain TCP forwarder to the peer port stands in for the relay (`relay=10.0.2.2:<its port>`, `-` as
+the address); the page's candidates then move it to direct, closing the relayed connections.
 
 ## passkey：在 App 里自己刷
 
@@ -229,7 +270,8 @@ version is downloaded into the cache by itself and checked against the sha256; S
 recent server list. “Add server” takes a remote address, a pairing link, or a pairing QR code. The original single
 address becomes the first entry on upgrade. Only the origins are saved, and the WebView keeps the login cookie for
 each host. Give independent servers separate hostnames if both need to stay signed in, since cookies don't use ports
-for isolation. `gerdr remote pair` on each server prints a link to paste on the phone.
+for isolation. `gerdr remote pair` on each server prints a link to paste on the phone. A pinned server (no domain,
+"Pinned servers" above) is listed by its computer's name, with its made-up origin under it.
 
 Background polling and the widget follow the selected server. Project windows keep the server they opened on, and
 the process-wide LAN proxy shortcut follows the selected server.
@@ -303,7 +345,7 @@ below (hello, theme, open, setup, login, copyImage, lan, route, ws, http); keep 
 | `hello` | 页 → 壳 → 页 | 页面起来发一次；回 `platform` / `version` / `webauthn`。壳收到它才有回信的通道 |
 | `back` | 壳 → 页 → 壳 | 返回键：页面收最上面一层（弹窗 → 抽屉 → 键盘），回 `handled`；没东西收壳把 App 退到后台 |
 | `theme` | 页 → 壳 | 系统栏底色（`rgb()` / `#hex` / `oklch()` 都认）和图标深浅 |
-| `lan` | 页 → 壳 | 局域网直连的候选 `origins` |
+| `lan` | 页 → 壳 | 局域网直连的候选 `origins`；`pinned` + `relay`：不用域名的服务器（docs/dev/MULTIHOST.md「Phones without a domain」），候选按指纹验、退路拨 `relay` |
 | `route` | 壳 → 页 | 开着的连接各走哪条路（顶栏的点：绿 = 直连、蓝 = 中继） |
 | `login` | 页 → 壳 → 页 | passkey 退路：`reauth`；回 `state`（done / error / cancel）+ `msg` |
 | `enroll` | 页 → 壳 | Make and register the App key now: sent when the person chooses to keep the device (KeepDevice.tsx, Settings → Remote access) while whoami says `appKeyFresh`, so re-verifying is a fingerprint rather than the browser. No reply: the page polls whoami for `appKey`, then sends `appkey` once so the person sees the fingerprint prompt. The server refuses it outside that window |

@@ -54,6 +54,14 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- A pinned server's pairing link (gerdr://…?pair=…&fp=…, Pinned.kt): the system camera scanning the QR
+                 opens the App with it. MainActivity.offerLink asks before adding the server, since any app can send this -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="gerdr" />
+            </intent-filter>
         </activity>
         <!-- More windows, one project each (WindowActivity): documentLaunchMode=always makes every start its own task in
              the recents list; autoRemoveFromRecents drops the card once the window is closed. Same configChanges and

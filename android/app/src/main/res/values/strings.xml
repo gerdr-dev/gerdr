@@ -12,6 +12,7 @@
     <string name="servers_invalid_address">Enter a valid server address.</string>
     <string name="servers_require_https">Use an HTTPS address.</string>
     <string name="servers_invalid_qr">This isn’t a Gerdr pairing QR code.</string>
+    <string name="servers_pair_ask">Pair this phone with “%1$s”? Only continue if you just made this pairing code on that computer.</string>
     <string name="servers_scan_other_window">To pair with another server, open Switch server and scan its code there.</string>
     <string name="call_title">Gerdr call in progress</string>
     <string name="call_text">Tap to go back to the call</string>

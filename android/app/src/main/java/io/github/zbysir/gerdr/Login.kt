@@ -3,7 +3,6 @@ package io.github.zbysir.gerdr
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 
 /**
  * passkey 登录 / 到期重验的**退路**：WebView 自己做不了 WebAuthn 时（系统 WebView 太旧、不支持
@@ -81,7 +80,8 @@ class Login(private val origin: String, private val ua: String) {
     private fun b64(b: ByteArray) = android.util.Base64.encodeToString(b, android.util.Base64.NO_WRAP)
 
     private fun post(path: String, body: JSONObject, cookie: String?): Pair<Int, JSONObject> {
-        val c = URL(origin + path).openConnection() as HttpURLConnection
+        // Pinned.open: a pinned server (no domain) goes through LanRoute and trusts only its pinned certificate
+        val c = Pinned.open(origin + path)
         try {
             c.requestMethod = "POST"
             c.connectTimeout = 10_000

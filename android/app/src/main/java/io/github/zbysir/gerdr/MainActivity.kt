@@ -164,9 +164,11 @@ open class MainActivity : ComponentActivity() {
      * (remote.PairURL). Same server → hand the code back to the page, which submits it like a typed one.
      * Another server → the person is switching machines: load that link, as if pasted on the setup screen.
      * Never load an arbitrary URL from a QR: only https gerdr pairing links, everything else is an error.
+     * A pinned server's link (`gerdr://…&fp=`, Pinned.kt) counts as one: [pairLink] saves its pin and turns it into
+     * `https://<host>/?pair=…`.
      */
     fun scanPair() = scanQR { raw ->
-        val u = Server.parse(raw)
+        val u = pairLink(raw)
         val code = u?.getQueryParameter("pair")
         when {
             u == null || code.isNullOrEmpty() || u.scheme != "https" ->
@@ -249,6 +251,7 @@ open class MainActivity : ComponentActivity() {
         )
         WebView.setWebContentsDebuggingEnabled(BuildInfo.debuggable(this))
         onBackPressedDispatcher.addCallback(this) { back() }
+        Pinned.init(this)
 
         val saved = initialServer()
         if (saved == null) showAddressSetup() else showWeb(saved)
@@ -269,6 +272,13 @@ open class MainActivity : ComponentActivity() {
      */
     private fun takeFocus(intent: Intent?) {
         if (intent == null) return
+        if (intent.action == Intent.ACTION_VIEW && intent.data?.scheme == "gerdr") {
+            val raw = intent.dataString.orEmpty()
+            intent.action = null
+            intent.data = null
+            offerLink(raw)
+            return
+        }
         if (intent.action == ACTION_CHOOSE_SERVER) {
             intent.action = null
             showSetup()
@@ -290,6 +300,36 @@ open class MainActivity : ComponentActivity() {
     }
 
     protected open fun initialServer(): Uri? = Server.load(this)
+
+    /**
+     * A pasted / scanned pairing link as the address to open: `https://host/?pair=…` as is, or a pinned server's
+     * `gerdr://…?pair=…&fp=…&host=…` (Pinned.kt), whose pin is saved here so the WebView and LanRoute know the
+     * certificate and the addresses before the first request. Null = not a link this App can open.
+     */
+    private fun pairLink(raw: String): Uri? {
+        val link = Pinned.parseLink(raw)
+        if (link != null) {
+            Pinned.save(this, link.origin, link.pin)
+            return link.start
+        }
+        if (raw.trim().startsWith("gerdr:", ignoreCase = true)) return null // a console's invite, or broken
+        return Server.parse(raw)
+    }
+
+    /**
+     * A pinned server's link opened from outside (the system camera scanning the QR, a tapped link): ask first. Any
+     * app or web page can fire this intent, and a server added without the person meaning to would be a page that
+     * looks like Gerdr in here; pasting and scanning in the App are deliberate already.
+     */
+    private fun offerLink(raw: String) {
+        if (this is WindowActivity) return
+        val link = Pinned.parseLink(raw) ?: return Toast.makeText(this, R.string.servers_invalid_qr, Toast.LENGTH_SHORT).show()
+        val name = link.pin.name.ifEmpty { Uri.parse(link.origin).host.orEmpty() }
+        look.dialog(this, getString(R.string.servers_add), look.lead(getString(R.string.servers_pair_ask, name)),
+            getString(R.string.servers_connect)) {
+            pairLink(raw)?.let(::selectServer)
+        }.show()
+    }
 
     /** Where this window's page starts: the server's root (the page picks the last project). [WindowActivity]: its project */
     protected open fun startUri(server: Uri): Uri = server
@@ -492,7 +532,13 @@ open class MainActivity : ComponentActivity() {
         for (server in recent) {
             val current = server == origin
             val label = buildSpannedString {
-                append(server)
+                // A pinned server's origin is a made-up name (….gerdr.invalid): the computer's name says more
+                val pinName = Pinned.forOrigin(server)?.name?.takeIf { it.isNotEmpty() }
+                if (pinName != null) {
+                    append(pinName)
+                    append('\n')
+                    inSpans(ForegroundColorSpan(style.muted), RelativeSizeSpan(0.85f)) { append(server) }
+                } else append(server)
                 if (current) {
                     append('\n')
                     inSpans(ForegroundColorSpan(style.muted), RelativeSizeSpan(0.85f)) {
@@ -550,7 +596,7 @@ open class MainActivity : ComponentActivity() {
         }
 
         val submit = {
-            val u = Server.parse(input.text.toString())
+            val u = pairLink(input.text.toString())
             when {
                 u == null -> {
                     err.setText(R.string.servers_invalid_address)
@@ -571,7 +617,7 @@ open class MainActivity : ComponentActivity() {
         scan.setOnClickListener {
             scanQR { raw ->
                 if (!card.isAttachedToWindow) return@scanQR
-                if (Server.parse(raw)?.getQueryParameter("pair").isNullOrEmpty()) {
+                if (Pinned.parseLink(raw) == null && Server.parse(raw)?.getQueryParameter("pair").isNullOrEmpty()) {
                     err.setText(R.string.servers_invalid_qr)
                     err.visibility = View.VISIBLE
                 } else {
@@ -684,7 +730,9 @@ open class MainActivity : ComponentActivity() {
         // origin，还要在 /.well-known/assetlinks.json 里把这个 App 的签名指纹列出来（RP ID 那个域名
         // 授权给这个 App），两样都由 gerdr 服务端给，见 docs/dev/ANDROID.md。系统 WebView 太旧（没有这个
         // feature）就关着，页面照 hello 里的 webauthn=false 走 device flow 那条退路。
-        webAuthn = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION)
+        // A pinned server (Pinned.kt) has no real domain, so no passkey can be made or used for it (and no
+        // assetlinks to vouch for this App): the App key is the factor there, so the WebView doesn't offer passkeys
+        webAuthn = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_AUTHENTICATION) && Pinned.forOrigin(o) == null
         if (webAuthn) {
             WebSettingsCompat.setWebAuthenticationSupport(w.settings, WebSettingsCompat.WEB_AUTHENTICATION_SUPPORT_FOR_APP)
         }
@@ -868,15 +916,29 @@ open class MainActivity : ComponentActivity() {
         }
 
         /**
-         * **默认拒，绝不无条件 proceed** —— 那等于把 TLS 整个关掉，而这个 WebView 里跑着能操作
-         * 整台机器的 agent。gerdr 的远程访问一定是正式签发的证书（ACME 签的，REMOTE.md），局域网
-         * 直连口也给同一张（按 SNI），所以这里没有「自签要放行」的情形。子资源上的证书错照样拒，
-         * 但不弹整屏。
+         * **Refuse by default, never proceed unconditionally**: that would switch TLS off altogether, and this WebView
+         * runs agents that can drive the whole computer. A server behind a domain always has a properly issued
+         * certificate (ACME, REMOTE.md), and its LAN port serves the same one (by SNI), so there is nothing to wave
+         * through for those.
+         *
+         * The one exception is a pinned server (Pinned.kt, docs/dev/MULTIHOST.md "Phones without a domain"): its
+         * peer port's certificate is self-signed, and the pairing link carried its fingerprint. For that host only,
+         * and only when the leaf's fingerprint equals the pin, the error is accepted; any other certificate there
+         * (another machine on that address, a relay that isn't routing to it) is refused like everywhere else.
+         * Errors on subresources are refused the same way, without the full-screen error.
          */
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
-            handler.cancel()
             val u = Uri.parse(error.url)
-            if (view === web && Server.origin(u) == origin) showError("证书不被这台手机信任", "App 只认正式签发的证书（比如 ACME 签的），自签的不行。")
+            val pin = Pinned.forHost(u.host)
+            if (pin != null && u.scheme == "https" && Pinned.fingerprint(error.certificate) == pin.fp) {
+                handler.proceed()
+                return
+            }
+            handler.cancel()
+            if (view === web && Server.origin(u) == origin) {
+                if (pin != null) showError("证书和配对时的不一致", "这个地址上回应的不是配对的那台电脑（证书指纹对不上）。在电脑上重新出一个配对码再连。")
+                else showError("证书不被这台手机信任", "App 只认正式签发的证书（比如 ACME 签的），自签的不行。")
+            }
         }
 
         /** 系统内存吃紧时会杀掉渲染进程；不接这个，App 会跟着一起崩 */
@@ -1369,6 +1431,12 @@ open class MainActivity : ComponentActivity() {
             return
         }
         if (Server.origin(u) != origin) return openExternal(url)
+        // DownloadManager resolves the name itself and checks the certificate against the system's CAs: neither
+        // works for a pinned server (Pinned.kt). Not done yet; say so rather than fail in a notification
+        if (Pinned.forOrigin(origin) != null) {
+            Toast.makeText(this, "这台电脑没有域名，App 里暂时下载不了文件", Toast.LENGTH_LONG).show()
+            return
+        }
         val name = fileName(url, disposition, mime)
         val req = DownloadManager.Request(u)
             .setTitle(name)

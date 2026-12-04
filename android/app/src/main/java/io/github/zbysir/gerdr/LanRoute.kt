@@ -50,9 +50,18 @@ import javax.net.ssl.SSLSocketFactory
  *    "just switched" forever, even across App restarts. The next connection that does get through the LAN
  *    proves the route works again, so it sweeps those fallbacks too (`LocalProxy.sweepFallbacks`, throttled
  *    so a flapping Wi-Fi doesn't drop the same WebSocket every few seconds).
+ *
+ * Pinned servers (Pinned.kt, docs/dev/MULTIHOST.md "Phones without a domain") use the same machinery with two
+ * differences. The probe checks the leaf against the pinned fingerprint instead of a name (the certificate is
+ * self-signed and names nothing). And there is no "dial the domain as usual": the name never resolves (or is only
+ * the relay's routing key), so the fallback is a plain TCP connection to the relay address, where the WebView's own
+ * TLS carries SNI = the name, which is what the relay routes by. A direct address that wasn't probed comes last, only
+ * when nothing else answers: the WebView checks the pin itself, so a wrong machine is an error page, not a leak.
  */
 object LanRoute {
     private const val TAG = "LanRoute"
+    /** A pinned server's origin has no port: the WebView always CONNECTs to <host>:443 */
+    private const val PINNED_PORT = 443
     /** 局域网 RTT 是个位数毫秒，握手 + 证书验证 1.5 秒绰绰有余；在外面时别让人白等 */
     private const val PROBE_MS = 1500
     private const val LAN_CONNECT_MS = 800
@@ -64,6 +73,8 @@ object LanRoute {
     @Volatile private var host: String? = null
     @Volatile private var port = 443
     private var origin: String? = null
+    /** The pin [install] last saw for [origin] (Pinned.kt); null = not a pinned server */
+    private var installedPin: Pinned.Pin? = null
     /** 页面报来的候选（直连口的 `ip:port`，服务端 `/api/remote/lan` 给的），每次现报 */
     @Volatile private var candidates: List<InetSocketAddress> = emptyList()
     /** 探测通过的那个；null = 走中继（照常拨域名） */
@@ -130,7 +141,9 @@ object LanRoute {
      * So is a global IPv6 one: it is reached from anywhere, out of the house over cellular.
      */
     internal fun bindLan(s: Socket, host: String) {
-        if (Server.isTailnet(host) || Server.isGlobalV6(host)) return
+        // Only addresses on the local network: a pinned server's direct addresses may also be public ones, which
+        // are reached over whatever network is the default, like tailnet / global IPv6 ones
+        if (!Server.isLocalHost(host) || Server.isTailnet(host)) return
         val w = wifi ?: return
         try { w.bindSocket(s) } catch (e: Exception) { Log.i(TAG, "绑 Wi-Fi 失败: $e") }
     }
@@ -151,7 +164,11 @@ object LanRoute {
         }
         // Another window (WindowActivity) on the same server: the proxy is already in place and probed. Installing
         // again would drop the LAN route (lan = null) under the windows already open until the probe came back
-        if (origin == o && proxy != null) return ready()
+        // Unless a pairing link just changed this pinned server's pin / addresses: then probe what the link says
+        Pinned.init(ctx)
+        val pin = Pinned.forHost(h)
+        if (origin == o && proxy != null && pin == installedPin) return ready()
+        installedPin = pin
         origin = o
         lan = null
         candidates = emptyList()
@@ -159,18 +176,19 @@ object LanRoute {
         port = if (server.port > 0) server.port else 443
         counts = Counts()
         gen++
-        val p = proxy ?: LocalProxy(::route).also { proxy = it; it.start() }
-        val b = ProxyConfig.Builder().addProxyRule("127.0.0.1:${p.port}")
+        val pinned = pin != null
+        val b = ProxyConfig.Builder().addProxyRule("127.0.0.1:${proxyPort()}")
         // 「反向绕过」：绕过列表变成**只有这些走代理**。不支持时整个 WebView 都走代理，
         // 代理对别的主机原样直连（route 里只认 host），行为一样，只是多一跳本机转发
         val reverse = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS)
         if (reverse) b.addBypassRule(h).setReverseBypassEnabled(true)
-        Log.i(TAG, "装代理 127.0.0.1:${p.port}，只代理 $h：$reverse")
+        Log.i(TAG, "装代理 127.0.0.1:${proxyPort()}，只代理 $h：$reverse（pinned: $pinned）")
         prefs = ctx.getSharedPreferences("lanroute", Context.MODE_PRIVATE)
         // **加载页面之前先拿上次的候选探一次**（最多 PROBE_MS）。不这么做的话：页面先经中继
         // 加载、终端那条 WebSocket 也先在中继上建好，等页面把候选报上来、探通了，新连接才走
         // 局域网 —— 而终端是条长连接，人在家里它也一直绕着公网（顶栏那个点一直是蓝的）。
-        val cached = loadCached(o)
+        // A pinned server's are the ones saved from its pairing link / the page last time
+        val cached = Pinned.forHost(h)?.direct?.mapNotNull(Pinned::addr) ?: loadCached(o)
         candidates = cached
         changed()
         val go = {
@@ -196,9 +214,17 @@ object LanRoute {
         watchNetwork(ctx)
     }
 
+    /**
+     * The proxy's port for the App's own requests to a pinned server (Pinned.open / okhttp: App key, notices),
+     * started on demand: NoticeService may run in a process where no window installed anything. It routes a pinned
+     * host with no WebView attached too (see [route]).
+     */
+    @Synchronized fun proxyPort(): Int = (proxy ?: LocalProxy(::route).also { proxy = it; it.start() }).port
+
     /** 换服务器 / 回到填地址那一屏：撤掉代理 */
     fun clear() {
         origin = null
+        installedPin = null
         host = null
         lan = null
         candidates = emptyList()
@@ -223,11 +249,24 @@ object LanRoute {
         return InetSocketAddress.createUnresolved(h, u.port)
     }
 
-    /** 页面报来局域网直连口的地址（`https://192.168.1.5:7878` 这种）。 */
-    fun setCandidates(server: String, origins: List<String>) {
+    /**
+     * 页面报来局域网直连口的地址（`https://192.168.1.5:7878` 这种）。
+     * A pinned server also reports its relay (`host:port`, null = none); both are kept with its pin, and any address
+     * is taken (a public one too): the probe checks the pinned certificate, so an address isn't trusted for where it is.
+     */
+    fun setCandidates(server: String, origins: List<String>, pinnedRelay: String? = null) {
         if (server != origin) return
-        prefs?.edit()?.putString(server, origins.joinToString(","))?.apply()
-        val cs = origins.mapNotNull { parse(it) }
+        val pinned = Pinned.forOrigin(server) != null
+        val cs = if (pinned) {
+            val addrs = origins.mapNotNull { o -> Uri.parse(o).takeIf { it.scheme == "https" && it.port > 0 }?.let { "${it.host}:${it.port}" } }
+            Pinned.update(server, addrs, pinnedRelay)
+            // The page's own report: a window opened next doesn't need to install (and drop the route) for it
+            installedPin = Pinned.forOrigin(server)
+            addrs.mapNotNull(Pinned::addr)
+        } else {
+            prefs?.edit()?.putString(server, origins.joinToString(","))?.apply()
+            origins.mapNotNull { parse(it) }
+        }
         // 和手上的一样、而且已经探通了：别作废重探（页面每加载一次都会报一遍，作废的那一瞬
         // 新连接会走中继）
         if (cs == candidates && lan != null) return
@@ -324,14 +363,16 @@ object LanRoute {
      * **不核**，只核链 —— 漏了这一行，任何一张正经证书都能冒充）。
      */
     private fun probe(host: String, addr: InetSocketAddress): Boolean = try {
+        val pin = Pinned.forHost(host)
         Socket().use { raw ->
             bindLan(raw, addr.hostString)
             raw.connect(InetSocketAddress(addr.hostString, addr.port), PROBE_MS)
             raw.soTimeout = PROBE_MS
-            val s = (SSLSocketFactory.getDefault() as SSLSocketFactory)
-                .createSocket(raw, host, addr.port, false) as SSLSocket
+            // A pinned server: only its pinned leaf passes (Pinned.trustManager), no name to check
+            val factory = pin?.let { Pinned.sslFactory(it.fp) } ?: (SSLSocketFactory.getDefault() as SSLSocketFactory)
+            val s = factory.createSocket(raw, host, addr.port, false) as SSLSocket
             s.sslParameters = s.sslParameters.apply {
-                endpointIdentificationAlgorithm = "HTTPS"
+                if (pin == null) endpointIdentificationAlgorithm = "HTTPS"
                 serverNames = listOf(SNIHostName(host))
             }
             s.startHandshake()
@@ -370,12 +411,32 @@ object LanRoute {
 
     /** 代理问「这个 CONNECT 该往哪儿拨」：按顺序试，前面的连不上就下一个 */
     private fun route(h: String, p: Int): List<Target> {
+        val pin = Pinned.forHost(h)
+        if (pin != null && p == PINNED_PORT) return routePinned(h, p, pin)
         val direct = Target(InetSocketAddress(h, p), 10_000, lan = false)
         val l = lan
         if (l != null && h.equals(host, ignoreCase = true) && p == port) {
             return listOf(Target(InetSocketAddress(l.hostString, l.port), LAN_CONNECT_MS, lan = true), direct)
         }
         return listOf(direct)
+    }
+
+    /**
+     * A pinned server: the probed direct address, else the relay, else (nothing else answers) the direct addresses
+     * nobody probed. Also for a pinned host no window has installed (the App's own requests from NoticeService):
+     * then it is the relay first and the direct addresses after it.
+     */
+    private fun routePinned(h: String, p: Int, pin: Pinned.Pin): List<Target> {
+        val out = mutableListOf<Target>()
+        val l = if (isServer(h, p)) lan else null
+        if (l != null) out += Target(InetSocketAddress(l.hostString, l.port), LAN_CONNECT_MS, lan = true)
+        pin.relay?.let(Pinned::addr)?.let { out += Target(InetSocketAddress(it.hostString, it.port), 10_000, lan = false) }
+        if (l == null) {
+            pin.direct.mapNotNull(Pinned::addr).forEach {
+                out += Target(InetSocketAddress(it.hostString, it.port), LAN_CONNECT_MS, lan = true)
+            }
+        }
+        return out
     }
 
     private fun isIp(h: String) = h.contains(':') || h.all { it.isDigit() || it == '.' }
@@ -469,7 +530,7 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
                 out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
                 return
             }
-            val (up, isLan) = hit
+            val (up, isLan, triedLan) = hit
             Log.d("LanRoute", "CONNECT $h:$p → ${up.remoteSocketAddress}${if (isLan) "（局域网）" else ""}")
             val releaseTunnel = LanRoute.tunnel(h, p, isLan)
             val active = releaseTunnel != null
@@ -478,12 +539,12 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
             if (!isLan && active) relayUps[up] = h to p
             if (isLan && active) sweepFallbacks()
             // Tried the LAN and fell back: nothing else may come along to sweep it (see LanRoute.recheckLater)
-            if (!isLan && active && targets.any { it.lan }) LanRoute.recheckLater()
+            if (!isLan && active && triedLan) LanRoute.recheckLater()
             // 拨的那一刻还没有局域网这条路（targets 里压根没有它）、连上时却已经探通了：这条是从
             // 「先作废、再探」那个空档里漏过来的，closeRelay 已经扫过去了，当场补掐。
             // 试过局域网、没拨通才退到中继的那种是正当的退路，不动
             // 补掐之后下面一取 up 的流就抛 Socket is closed —— finally 照样记账，异常由 start 里那层接住
-            if (!isLan && active && targets.none { it.lan } && LanRoute.isServer(h, p) && LanRoute.lan != null) {
+            if (!isLan && active && !triedLan && LanRoute.isServer(h, p) && LanRoute.lan != null) {
                 runCatching { up.close() }
             }
             try { up.use {
@@ -507,16 +568,22 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
         }
     }
 
-    /** 返回连上的 socket 和「是不是局域网那条」 */
-    private fun dial(targets: List<Target>): Pair<Socket, Boolean>? {
+    /**
+     * 返回连上的 socket、「是不是局域网那条」, and whether a LAN target was tried before it (a fallback). Not "any
+     * LAN target in the list": a pinned server lists unprobed direct addresses after its relay, never tried when
+     * the relay answers.
+     */
+    private fun dial(targets: List<Target>): Triple<Socket, Boolean, Boolean>? {
+        var triedLan = false
         for (t in targets) {
             val s = Socket()
             try {
                 if (t.lan) LanRoute.bindLan(s, t.addr.hostString) // 和探测同一个网络，见 LanRoute.wifi
                 s.connect(t.addr, t.timeout)
-                return s to t.lan
+                return Triple(s, t.lan, triedLan)
             } catch (_: Exception) {
                 s.close()
+                if (t.lan) triedLan = true
             }
         }
         return null
