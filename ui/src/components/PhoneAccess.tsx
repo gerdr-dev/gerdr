@@ -144,7 +144,7 @@ function AddDevice({
       <DialogContent className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t("phoneAccess.add")}</DialogTitle>
-          <DialogDescription>{tab === "browser" && browser ? t("remoteSettings.scan", { url: browserUrl }) : t("phoneAccess.how")}</DialogDescription>
+          <DialogDescription>{tab === "browser" && browser ? t("phoneAccess.browserHow", { url: browserUrl }) : t("phoneAccess.how")}</DialogDescription>
         </DialogHeader>
         {browser && (
           <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1 text-[12px]">
@@ -185,13 +185,12 @@ function AddDevice({
             <>
               {/* White background, black modules (a PNG drawn by the server): scanners want the contrast, so not inverted in dark mode */}
               {qr && <img src={qr} alt={t("remoteSettings.qrAlt")} className="size-52 rounded-sm" />}
-              {tab === "browser" && (
-                <div className="font-mono text-[20px] tracking-[.3em]">
-                  {pair.code.slice(0, 4)} {pair.code.slice(4)}
-                </div>
-              )}
+              {/* The code as text under the QR code, in both tabs: typed where scanning isn't possible */}
+              <div className="font-mono text-[20px] tracking-[.3em]">
+                {pair.code.slice(0, 4)} {pair.code.slice(4)}
+              </div>
               <div className="text-[11px] text-muted-foreground">
-                {t(tab === "browser" ? "phoneAccess.qrCodeValid" : "phoneAccess.qrValid", { time: new Date(pair.expires).toLocaleTimeString() })}
+                {t("phoneAccess.qrCodeValid", { time: new Date(pair.expires).toLocaleTimeString() })}
                 {tab === "browser" && !!pairMinutes && t("remoteSettings.tempMinutes", { n: pairMinutes })}
               </div>
             </>
@@ -203,7 +202,7 @@ function AddDevice({
         {tab === "browser" && browser ? (
           // The App on the domain: the address to type, and its other way in (an 8-digit code approved here)
           <div className="flex items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">
-            <span className="min-w-0 break-all">{t("remoteSettings.appHint", { url: browserUrl })}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]">{t("phoneAccess.appApprove", { url: browserUrl })}</span>
             <Button size="sm" variant="outline" onClick={onApproveApp}>
               {t("remoteSettings.approveApp")}
             </Button>
