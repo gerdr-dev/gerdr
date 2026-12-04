@@ -50,7 +50,6 @@ export function PanelSettings() {
   return (
     <div className="space-y-4">
       <p className="text-[12px] text-muted-foreground">{t("panelSettings.intro")}</p>
-      <UpdateAllBar />
       {/* The projects as a row of tabs, not a dropdown (asked for): which one is shown, and the others, at a glance. It
           scrolls sideways when they don't fit */}
       <Tabs value={project} onValueChange={setProject}>
@@ -64,6 +63,8 @@ export function PanelSettings() {
       </Tabs>
       {sp && <ProjectRow sp={sp} />}
       <div className="pt-2 text-[12px] font-medium text-muted-foreground">{t("panelSettings.panels")}</div>
+      {/* Under the panels heading, by the panel list it acts on (asked for; it was over the project tabs) */}
+      <UpdateAllBar />
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="outline" onClick={() => set({ dialog: { kind: "workSource", project, action: "new" } })}>
           <SquarePlus /> {t("workSource.newTitle")}
@@ -315,7 +316,7 @@ function InlineName({ value, save }: { value: string; save: (v: string) => Promi
 }
 
 /**
- * Every project's panels with updates, in one bar over the page: the same repository installed in several projects is a
+ * Every project's panels with updates, in one bar over the panel list: the same repository installed in several projects is a
  * clone in each, and updating them one project tab at a time was a chore (reported). Updates them one after another
  * (a pull each; one that fails, e.g. edited locally, is named and the rest go on).
  */
