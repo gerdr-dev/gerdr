@@ -5,7 +5,6 @@ import { androidCan, biometricName, enrollAppKey, isIOSApp, openInBrowser, shell
 import { Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import type { RemoteConn } from "@/lib/types";
@@ -32,7 +31,6 @@ export function RemoteSettings({ open }: { open: boolean }) {
   const [me, setMe] = useState("");
   const [keys, setKeys] = useState<PasskeyInfo[]>([]);
   const [pkOK, setPkOK] = useState(false);
-  const [pair, setPair] = useState<{ code: string; expires: string; url: string; qr?: string } | null>(null);
   const [err, setErr] = useState("");
   const [msg, setMsg] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
@@ -160,7 +158,7 @@ export function RemoteSettings({ open }: { open: boolean }) {
 
       {/* A phone with the App, by scanning a code: no domain needed (docs/dev/MULTIHOST.md "Phones without a domain").
           First, as the way most people reach this computer; the domain setup below is for browsers */}
-      {!isRemote && <PhoneAccess />}
+      {!isRemote && <PhoneAccess browserUrl={st.enabled ? st.url : undefined} pairMinutes={st.pairMinutes} onApproveApp={approveApp} />}
 
       {!st.enabled ? (
         st.envLocked ? (
@@ -180,7 +178,6 @@ export function RemoteSettings({ open }: { open: boolean }) {
                 onConfirm={() =>
                   run(async () => {
                     const r = await api.remoteDisconnect();
-                    setPair(null);
                     setMsg(
                       r.passkeys
                         ? t("remoteSettings.removedWithKeys", { devices: devices(r.revoked), passkeys: passkeys(r.passkeys) })
@@ -228,40 +225,6 @@ export function RemoteSettings({ open }: { open: boolean }) {
         <div className="flex items-center justify-between">
           <div className="text-[13px] font-medium">{t("remoteSettings.paired")}</div>
           <div className="flex items-center gap-2">
-            {/* Pairing codes only come from the machine itself (see the note at the top). A fresh code each time the
-              popover opens; closing it drops the code from the page. */}
-            {st.enabled && !isRemote && (
-              <Popover open={!!pair} onOpenChange={(o) => (o ? run(async () => setPair(await api.remotePairCode())) : setPair(null))}>
-                {/* The trigger goes on a wrapper: asChild straight on the Button would overwrite its data-slot, and the
-                    settings dialog sizes buttons by [data-slot=button] (SettingsDialog.tsx). */}
-                <PopoverTrigger asChild>
-                  <span className="inline-flex">
-                    <Button size="sm">{t("remoteSettings.addDevice")}</Button>
-                  </span>
-                </PopoverTrigger>
-                {pair && (
-                  <PopoverContent align="end" className="w-80 space-y-2 text-[13px]">
-                    {/* 图本身是白底黑块（服务端画的 PNG）：扫码要对比度，深色模式下也不反色 */}
-                    {pair.qr && <img src={pair.qr} alt={t("remoteSettings.qrAlt")} className="mx-auto size-48 rounded-sm" />}
-                    <div>{t("remoteSettings.scan", { url: st.url ?? "" })}</div>
-                    <div className="text-center font-mono text-[20px] tracking-[.3em]">
-                      {pair.code.slice(0, 4)} {pair.code.slice(4)}
-                    </div>
-                    <div className="text-[12px] text-muted-foreground">
-                      {t("remoteSettings.codeValid", { time: new Date(pair.expires).toLocaleTimeString() })}
-                      {st.pairMinutes > 0 && t("remoteSettings.tempMinutes", { n: st.pairMinutes })}
-                    </div>
-                    {/* The phone Apps: the address to type, and the other way in (an 8-digit code approved here) */}
-                    <div className="space-y-1.5 border-t pt-2 text-[12px] text-muted-foreground">
-                      <div className="break-all">{t("remoteSettings.appHint", { url: st.url ?? "" })}</div>
-                      <Button size="sm" variant="outline" onClick={approveApp}>
-                        {t("remoteSettings.approveApp")}
-                      </Button>
-                    </div>
-                  </PopoverContent>
-                )}
-              </Popover>
-            )}
             {/* On a remote device there's no pairing code to hand out; approving an App's code is the way to add one */}
             {st.enabled && isRemote && (
               <Button size="sm" variant="outline" onClick={approveApp}>
