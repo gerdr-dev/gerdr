@@ -275,9 +275,12 @@ export function BuiltinCard({ card, done, undoMs }: { card: Card; done?: CardDon
             // the card shrank a few pixels when answered or ignored (2026-11-26)
             <div className="grid">
               <ChoiceOther aria-hidden tabIndex={-1} readOnly className="invisible col-start-1 row-start-1" />
-              <div className={cn(row, "col-start-1 row-start-1", extra && (ok ? "bg-ok/10" : "bg-warn/10"))}>
-                {extra && <span className="min-w-0 flex-1 whitespace-pre-wrap">{extra}</span>}
-                <span className={cn("min-w-0 truncate text-[12px]", !extra && "flex-1", waiting || grey ? "text-muted-foreground" : "text-ok")}>
+              {/* With the person's own answer (extra) the row wraps: a long note (a held answer's list of questions left)
+                  sat on one unbreakable line, and flex took all its width from the answer, drawn one character per
+                  line (2026-12-04). Now a note too long to fit goes to its own line below and wraps there. */}
+              <div className={cn(row, "col-start-1 row-start-1", extra && (ok ? "flex-wrap bg-ok/10" : "flex-wrap bg-warn/10"))}>
+                {extra && <span className="min-w-32 flex-1 whitespace-pre-wrap">{extra}</span>}
+                <span className={cn("min-w-0 text-[12px]", extra ? "max-w-full" : "flex-1 truncate", waiting || grey ? "text-muted-foreground" : "text-ok")}>
                   {waiting ? t("toolCard.sending", { n: left }) : settled ? done!.note : t("toolCard.sent")}
                 </span>
                 {waiting && (
