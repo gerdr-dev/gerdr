@@ -130,6 +130,36 @@ only after the direct addresses (which then get 2 s each). Connections that went
 ones (`track`), so `directAgain` moves the host back to a direct address when one answers. The proxy in front of the
 relay (Traefik's HostSNI rules) must let the name through; a wildcard such as `*.h.example.com` covers every host.
 
+### Phones without a domain (the App on the peer port)
+
+The same peer port also serves the phone App, so a phone needs no domain, no certificate and no remote access either
+(decided 2026-12-04; the WebView check that made it possible: Android WebView and WKWebView both treat a page as a
+secure context, with Secure cookies, crypto.subtle, fetch and wss working, once the App accepts the self-signed
+certificate by its fingerprint). Browsers keep the domain path: they can't pin a certificate, and passkeys need a real
+name.
+
+- **Server**: on the peer port `remoteGuard` runs as on the relay path (pairing page, `/?pair=`, device cookies, App
+  key re-verification, local-only routes) minus two checks: remote access being on, and the Host whitelist. A browser
+  can't get through TLS to a certificate it doesn't trust, so it can't be DNS-rebound onto this port; the App and
+  consoles pin it. A phone's pairing code pairs here like on the relay path.
+- **The link / QR** (`POST /api/remote/pair-code`; `url` / `qr` when remote access is off, `appUrl` / `appQr` beside
+  the domain's link when it's on): `gerdr://<addr>/?pair=<code>&fp=<fingerprint>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>`
+  (`remote.PeerInvite.AppLink`). `<addr>` is `-` when the computer has no address of its own, only a relay.
+- **The origin** is `https://<host>/` where host is the name in the link (`AppHost`): the relay name when the computer
+  joined a relay (the relay routes by it), else `<fp prefix>.gerdr.invalid`. The App's WebView loads that origin, its
+  in-App CONNECT proxy (LanRoute) takes CONNECTs to `<host>:443` and dials one of the candidates: the peer port's
+  direct addresses first (probed in parallel with TLS **checked against the pin**, not a name), else the relay address
+  (TCP to it; the WebView's own TLS sends SNI = host, which is what the relay routes by). The WebView's TLS error for
+  that host is accepted only when the leaf's fingerprint equals the pin (`onReceivedSslError` / WKWebView's
+  `didReceive challenge`), never otherwise. Cookies and storage belong to that one origin wherever the phone is.
+- **Candidates** come from the page as before (`GET /api/remote/lan`): on the peer port it answers the peer port's
+  addresses (`https://ip:7877`), `pinned: true` and `relay`.
+- Fingerprint format: base32 (RFC 4648, no padding, lower case) of SHA-256 over the leaf certificate's DER, 52
+  characters; same as consoles (`remote.PeerFingerprint`).
+- iOS before 17 has no WebKit proxy: there the App opens `https://<first direct addr>/` itself (pin still checked), and
+  a changed address means signing in again.
+- Adding a relay later changes the host name: phones paired before must scan again.
+
 ### Staying direct when addresses change (as the Android App does)
 
 Three rules taken from the App's LAN route (docs/dev/ANDROID.md "局域网直连"), measured there first:

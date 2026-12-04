@@ -62,18 +62,20 @@ func (s *Server) remoteGuard(w http.ResponseWriter, r *http.Request, next http.H
 		http.NotFound(w, r)
 		return
 	}
-	if auth.FromPeerPort(r) {
-		s.peerGuard(w, r, next)
-		return
-	}
 	cfg := rm.Config()
-	if !cfg.Enabled() {
+	// The peer port (remote/peerport.go) is reached without a domain: by another Gerdr, or by the phone App under a
+	// name of its own (docs/dev/MULTIHOST.md "Phones without a domain"). Both pin its self-signed certificate. So no
+	// "remote access on" requirement and no Host whitelist there: the whitelist stops DNS rebinding, and a browser
+	// can't get through TLS to a certificate it doesn't trust, so it can't be rebound onto this port. Everything
+	// else below (pairing, device cookies, re-verification, local-only routes) holds as on the relay path.
+	pinned := auth.FromPeerPort(r)
+	if !pinned && !cfg.Enabled() {
 		http.NotFound(w, r)
 		return
 	}
 	// Host 白名单：DNS rebinding 的防线。隧道那头只该有一个名字（中继按 SNI 转过来的就是它）。
 	// A direct address may carry a port (config.Remote.PublicHost): that exact host:port is fine too
-	if !sameHost(r.Host, cfg.Host) && !strings.EqualFold(r.Host, cfg.PublicHost()) {
+	if !pinned && !sameHost(r.Host, cfg.Host) && !strings.EqualFold(r.Host, cfg.PublicHost()) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.WriteHeader(http.StatusMisdirectedRequest)
 		_, _ = w.Write([]byte(i18n.S("Host 不对：这里只服务 ", "Wrong host: this only serves ") + cfg.PublicHost() + "\n"))
@@ -134,31 +136,6 @@ func localOnlyPath(p string) bool {
 	return p == "/auth" || p == "/api/auth/code" || p == "/api/remote/pair-code" || p == "/api/remote/unlock" || p == "/api/remote/cert" || p == "/api/remote/cert/caa" || p == "/api/remote/dns/host" || p == "/api/remote/tailscale" ||
 		p == "/api/remote/connect" || p == "/api/remote/disconnect" || p == "/api/remote/reload" || p == "/api/service" || p == "/api/restart" || p == "/api/restarting" || p == "/api/awake/lid-setup" || p == "/api/screen/request-access" ||
 		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/") || p == "/api/remote/peer-relay"
-}
-
-// peerGuard is remoteGuard for the peer port (remote/peerport.go): a paired console's device and nothing else. No
-// Host check (a console reaches this computer by whatever address it has, and no browser holds a peer credential to
-// be rebound), no pairing page, no passkeys (a console can't touch Face ID: peer devices are exempt from the
-// re-check anyway). Redeeming a peer code is the one thing open without a credential.
-func (s *Server) peerGuard(w http.ResponseWriter, r *http.Request, next http.Handler) {
-	if r.Method != http.MethodGet && r.Method != http.MethodHead && (r.Header.Get("X-Gerdr") != "1" || !originOK(r)) {
-		httpError(w, http.StatusForbidden, i18n.S("跨站请求被拒", "Cross-site request refused"))
-		return
-	}
-	p := r.URL.Path
-	if localOnlyPath(p) {
-		httpError(w, http.StatusForbidden, i18n.S("这个操作只能在跑 Gerdr 的那台机器上做", "This can only be done on the computer running Gerdr"))
-		return
-	}
-	if p == "/api/remote/pair" {
-		next.ServeHTTP(w, r) // remotePair takes only peer codes here
-		return
-	}
-	if id := s.Remote.Auth.Authenticate(r); id == nil || id.Device == nil || !id.Device.Peer {
-		writeJSONStatus(w, http.StatusUnauthorized, map[string]any{"error": i18n.S("这个端口只给配过对的另一台 Gerdr 用", "This port only serves another Gerdr paired with this computer"), "need": "pair"})
-		return
-	}
-	next.ServeHTTP(w, r)
 }
 
 func path0Ext(p string) bool {
@@ -376,15 +353,31 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote, "relay": inv.Relay})
 			return
 		}
+		qr := func(u string) string {
+			if png, err := qrcode.Encode(u, qrcode.Medium, 320); err == nil {
+				return "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+			}
+			return ""
+		}
+		// The phone App's link (the peer port, no domain needed: docs/dev/MULTIHOST.md "Phones without a domain").
+		// Without remote access it is the only way in, so it becomes url / qr too.
+		inv, ierr := rm.PeerInviteInfo()
 		if !rm.Config().Enabled() {
-			httpError(w, http.StatusConflict, i18n.S("还没开远程访问：先在设置 → 远程访问里连上中继", "Remote access isn't on: connect a relay first in Settings → Remote access"))
+			if ierr != nil {
+				httpError(w, http.StatusConflict, ierr.Error())
+				return
+			}
+			code, exp := rm.Auth.MintCode()
+			app := inv.AppLink(code)
+			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": app, "qr": qr(app), "appOnly": true, "appUrl": app})
 			return
 		}
 		code, exp := rm.Auth.MintCode()
 		u := rm.PairURL(code)
-		out := map[string]any{"code": code, "expires": exp, "url": u}
-		if png, err := qrcode.Encode(u, qrcode.Medium, 320); err == nil {
-			out["qr"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(png)
+		out := map[string]any{"code": code, "expires": exp, "url": u, "qr": qr(u)}
+		if ierr == nil {
+			out["appUrl"] = inv.AppLink(code)
+			out["appQr"] = qr(out["appUrl"].(string))
 		}
 		writeJSON(w, out)
 	})
@@ -708,10 +701,6 @@ func (s *Server) remotePair(w http.ResponseWriter, r *http.Request) {
 	}
 	defer release()
 	ip := auth.ClientIP(r)
-	if auth.FromPeerPort(r) && !b.Peer {
-		httpError(w, http.StatusForbidden, i18n.S("这个端口只给另一台 Gerdr 配对", "This port only pairs another Gerdr"))
-		return
-	}
 	if b.Peer {
 		redeem := func() (*auth.Device, string, error) { return rm.Auth.RedeemPeer(b.Code, b.Name, ip) }
 		if b.Proof != "" {

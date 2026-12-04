@@ -658,9 +658,10 @@ func testHostPairRemote(t *testing.T, viaPeerInvite bool) {
 	}
 }
 
-// The peer port serves a paired console and nothing else: no credential → 401, a phone's pairing code → refused,
-// a phone's device → 401, and a console pinning another certificate can't even connect.
-func TestPeerPortOnlyPeers(t *testing.T) {
+// The peer port serves paired consoles and the phone App (both pin its certificate): no credential → 401, a phone's
+// pairing code pairs a device that is then served, local-only routes stay local, and a console pinning another
+// certificate can't even connect.
+func TestPeerPortDevices(t *testing.T) {
 	console, _, hostSrv := hostPair(t)
 	h, _ := console.Peers.Host("mini")
 	if h.Pin == "" || len(h.Addrs) < 2 {
@@ -686,24 +687,54 @@ func TestPeerPortOnlyPeers(t *testing.T) {
 	if c := get(h.Token); c != 200 {
 		t.Fatalf("the console's credential: %d", c)
 	}
-	// A phone's code doesn't pair here, and a phone's device isn't served here
+	// The phone App pairs here with a phone's code (docs/dev/MULTIHOST.md "Phones without a domain"), under a name
+	// of its own (Host isn't checked on this port), and its device is served
 	code, _ := hostSrv.Remote.Auth.MintCode()
 	req, _ := http.NewRequest("POST", base+"/api/remote/pair", strings.NewReader(`{"code":"`+code+`"}`))
+	req.Host = "abc.gerdr.invalid"
 	req.Header.Set("X-Gerdr", "1")
 	resp, err := insecure.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
 	resp.Body.Close()
-	if resp.StatusCode != 403 {
-		t.Fatalf("phone code on the peer port: %d", resp.StatusCode)
+	var phone string
+	for _, c := range resp.Cookies() {
+		if c.Name == "gerdr_dev" {
+			phone = c.Value
+		}
 	}
-	_, tok, err := hostSrv.Remote.Auth.Redeem(func() string { c, _ := hostSrv.Remote.Auth.MintCode(); return c }(), "phone", "1.2.3.4")
-	if err != nil {
+	if resp.StatusCode != 200 || phone == "" {
+		t.Fatalf("phone code on the peer port: %d %v", resp.StatusCode, resp.Cookies())
+	}
+	if c := get(phone); c != 200 {
+		t.Fatalf("the phone's device on the peer port: %d", c)
+	}
+	// Without remote access, the pairing code for a phone is the App's link to the peer port
+	hh := hostSrv.Handler()
+	w := do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	var pc struct {
+		URL, QR string
+		AppOnly bool
+	}
+	if json.Unmarshal(w.Body.Bytes(), &pc); w.Code != 200 || !pc.AppOnly || !strings.Contains(pc.URL, "?") || !strings.Contains(pc.URL, "pair=") ||
+		!strings.Contains(pc.URL, "host="+h.Pin[:20]+".gerdr.invalid") || !strings.HasPrefix(pc.QR, "data:image/png") {
+		t.Fatalf("app pairing code: %d %s", w.Code, w.Body)
+	}
+	// Its candidates are the peer port's addresses
+	req, _ = http.NewRequest("GET", base+"/api/remote/lan", nil)
+	req.Header.Set("Cookie", "gerdr_dev="+phone)
+	if resp, err = insecure.Do(req); err != nil {
 		t.Fatal(err)
 	}
-	if c := get(tok); c != 401 {
-		t.Fatalf("a phone's device on the peer port: %d", c)
+	var lan struct {
+		Origins []string
+		Pinned  bool
+	}
+	_ = json.NewDecoder(resp.Body).Decode(&lan)
+	resp.Body.Close()
+	if !lan.Pinned || len(lan.Origins) == 0 || !strings.HasPrefix(lan.Origins[0], "https://127.0.0.1:") {
+		t.Fatalf("candidates on the peer port: %+v", lan)
 	}
 	// Local-only things stay local even for the console
 	req, _ = http.NewRequest("POST", base+"/api/remote/pair-code", strings.NewReader(`{"peer":true}`))

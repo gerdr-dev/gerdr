@@ -199,6 +199,45 @@ func (s *Service) PeerInviteInfo() (PeerInvite, error) {
 	return inv, nil
 }
 
+// AppHost: the name the phone App gives this computer when it comes in on the peer port without a domain
+// (docs/dev/MULTIHOST.md "Phones without a domain"). The App's WebView opens https://<it>/ and its in-App proxy sends
+// the connection to whichever address answers, so the origin (cookies, storage) stays the same at home, on Tailscale
+// and through the relay. Through a relay it must be the name registered there, since the relay routes by it; else a
+// name under .invalid, which nothing ever resolves.
+func (p PeerInvite) AppHost() string {
+	if p.SNI != "" {
+		return p.SNI
+	}
+	fp := p.FP
+	if len(fp) > 20 {
+		fp = fp[:20]
+	}
+	return fp + ".gerdr.invalid"
+}
+
+// AppLink: the pairing link for the phone App (the QR code): gerdr://<addr>/?pair=<code>&fp=…&host=<AppHost>&also=…
+// &relay=…&name=…. pair= (not peer=) is what tells it from a console's invite.
+func (p PeerInvite) AppLink(code string) string {
+	first, rest := "-", p.Addrs
+	if len(p.Addrs) > 0 {
+		first, rest = p.Addrs[0], p.Addrs[1:]
+	}
+	q := url.Values{}
+	q.Set("pair", code)
+	q.Set("fp", p.FP)
+	q.Set("host", p.AppHost())
+	for _, a := range rest {
+		q.Add("also", a)
+	}
+	if p.Relay != "" {
+		q.Set("relay", p.Relay)
+	}
+	if p.Name != "" {
+		q.Set("name", p.Name)
+	}
+	return "gerdr://" + first + "/?" + q.Encode()
+}
+
 // String: the invite as one line to paste, gerdr://<addr>?also=<addr>&peer=<code>&fp=<fp>&name=<name>.
 func (p PeerInvite) String(code string) string {
 	var b strings.Builder

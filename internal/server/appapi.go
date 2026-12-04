@@ -22,6 +22,18 @@ import (
 func (s *Server) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/assetlinks.json", s.assetLinks)
 	mux.HandleFunc("GET /api/remote/lan", func(w http.ResponseWriter, r *http.Request) {
+		// The App on a pinned server (it came in on the peer port, under its own name): its candidates are the peer
+		// port's addresses, checked against the pinned certificate, and the relay to fall back on (docs/dev/
+		// MULTIHOST.md "Phones without a domain")
+		if auth.FromPeerPort(r) {
+			var origins []string
+			for _, a := range s.Remote.PeerAddrs() {
+				origins = append(origins, "https://"+a)
+			}
+			relay, _ := s.Remote.PeerRelayAddr()
+			writeJSON(w, map[string]any{"origins": origins, "pinned": true, "relay": relay})
+			return
+		}
 		writeJSON(w, map[string]any{"origins": s.Remote.LanOrigins()})
 	})
 	// A console's view of the same thing for the peer port (remote/peerport.go PeerAddrs, peer/pin.go refreshAddrs)

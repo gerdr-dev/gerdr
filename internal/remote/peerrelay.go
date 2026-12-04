@@ -29,6 +29,9 @@ import (
 
 func (s *Service) peerRelayDir() string { return filepath.Join(s.peerDir(), "relay") }
 
+// PeerRelayAddr is peerRelayAddr for the server (the App's candidates).
+func (s *Service) PeerRelayAddr() (addr, sni string) { return s.peerRelayAddr() }
+
 // peerRelayAddr: where consoles dial the relay and the name they ask for; "" when there is none.
 func (s *Service) peerRelayAddr() (addr, sni string) {
 	cfg := s.Config()
