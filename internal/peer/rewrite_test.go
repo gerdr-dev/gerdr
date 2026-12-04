@@ -23,3 +23,21 @@ func TestFromRoundTrip(t *testing.T) {
 		t.Fatalf("back: %s", evs)
 	}
 }
+
+func TestSplitTyped(t *testing.T) {
+	for in, want := range map[string][2]string{
+		"10.20.95.117 DPK4-NH5K":   {"10.20.95.117", "DPK4-NH5K"},
+		" 10.0.0.2  DPK4 NH5K ":    {"10.0.0.2", "DPK4NH5K"},
+		"mini.local:7877/ABCDEFGH": {"mini.local:7877", "ABCDEFGH"},
+	} {
+		a, c, ok := SplitTyped(in)
+		if !ok || a != want[0] || c != want[1] {
+			t.Errorf("SplitTyped(%q) = %q %q %v", in, a, c, ok)
+		}
+	}
+	for _, in := range []string{"gerdr://1.2.3.4/?peer=X", "justone", ""} {
+		if _, _, ok := SplitTyped(in); ok {
+			t.Errorf("SplitTyped(%q) should fail", in)
+		}
+	}
+}

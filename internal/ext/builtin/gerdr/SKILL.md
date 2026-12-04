@@ -147,7 +147,7 @@ the command line: `gerdr host invite` on the computer to be controlled prints an
 `gerdr host add '<invite>'` on this one connects it (same local network or tailnet; no remote access needed there).
 On one local network the person can instead read the 8-character code off that screen: `gerdr host nearby` lists the
 computers waiting, `gerdr host add <name> --code <code>` pairs. Where discovery doesn't get through, the same with the
-address that computer's invite dialog shows: `gerdr host add 192.168.1.5 --code <code>`.
+line that computer's invite dialog shows: `gerdr host add '192.168.1.5 DPK4-NH5K'` (or `--code`).
 On no shared network and no Tailscale: `gerdr host relay <relay-url> <name> <invite>` on the computer to be controlled
 puts it behind a dialhome relay (no domain; `--addr host:port` when the relay doesn't take TLS on 443); invites made
 after that carry the relay.

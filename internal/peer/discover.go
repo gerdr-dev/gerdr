@@ -187,3 +187,17 @@ func (m *Manager) AddByAddress(ctx context.Context, addr, code, name string, def
 	}
 	return m.AddNearby(ctx, Nearby{FP: fp, Addr: addr}, code, name)
 }
+
+// SplitTyped: an invite typed by hand as one line, "<address> <code>" ("10.20.95.117 DPK4-NH5K"; a comma, slash or
+// several spaces between them too), as the invite dialog shows it. Not a gerdr:// link.
+func SplitTyped(s string) (addr, code string, ok bool) {
+	s = strings.TrimSpace(s)
+	if s == "" || strings.Contains(s, "://") {
+		return "", "", false
+	}
+	f := strings.FieldsFunc(s, func(r rune) bool { return r == ' ' || r == '\t' || r == ',' || r == '/' || r == '，' })
+	if len(f) < 2 {
+		return "", "", false
+	}
+	return f[0], strings.Join(f[1:], ""), true
+}

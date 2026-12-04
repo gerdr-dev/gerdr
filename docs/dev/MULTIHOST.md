@@ -111,8 +111,10 @@ over TLS pinned to that fp; the host checks it with its own fp (`RedeemPeerProof
 minted, `MintPeerCodeFor`). A look-alike gets a proof bound to its own certificate, which the real host refuses, and
 can't recover the 40-bit code from it within its 5 minutes (300k PBKDF2 rounds per guess). Wrong proofs count against
 the pairing gate like wrong codes. Discovery is LAN only (broadcast doesn't cross a tailnet). Where the broadcast doesn't get through (client
-isolation, guest Wi-Fi) but connections do, the person types the address the invite dialog shows plus the code
-(`peer.AddByAddress`, `POST /api/hosts {address, code}`, `gerdr host add <addr> --code`): the certificate is read off
+isolation, guest Wi-Fi) but connections do, the person types the one line the invite dialog shows, "<address> <code>", into the same box the copied
+gerdr:// link goes (`peer.SplitTyped` → `peer.AddByAddress`; `POST /api/hosts {invite}` or `{address, code}`;
+`gerdr host add '<addr> <code>'` or `gerdr host add <addr> --code`). The pairing answer carries the host's name, since
+that line has none: the certificate is read off
 that address unverified and the code is proved bound to it, the same protection as discovery's unauthenticated
 answer.
 

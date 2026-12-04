@@ -318,6 +318,7 @@ func (m *Manager) pair(ctx context.Context, in Invite, name string) (Info, error
 		Token  string `json:"token"`
 		Cookie string `json:"cookie"`
 		Error  string `json:"error"`
+		Name   string `json:"name"` // the host's own name (newer hosts)
 	}
 	_ = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out)
 	if resp.StatusCode != 200 || out.Token == "" {
@@ -331,6 +332,9 @@ func (m *Manager) pair(ctx context.Context, in Invite, name string) (Info, error
 	}
 	if strings.TrimSpace(name) == "" {
 		name = in.Name
+	}
+	if strings.TrimSpace(name) == "" {
+		name = out.Name
 	}
 	if strings.TrimSpace(name) == "" {
 		u, _ := url.Parse(base)

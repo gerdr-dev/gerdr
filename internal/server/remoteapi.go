@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -732,7 +733,10 @@ func (s *Server) remotePair(w http.ResponseWriter, r *http.Request) {
 		}
 		rm.Gate.Reset(ip)
 		// In the body: the caller is a Gerdr backend, not a browser, and stores it in its peers.json
-		writeJSON(w, map[string]any{"ok": true, "label": dev.Label, "token": token, "cookie": auth.CookieName})
+		// name: this computer's own, for the console to call it by when the invite didn't say (a typed "<address>
+		// <code>" line carries none)
+		host, _ := os.Hostname()
+		writeJSON(w, map[string]any{"ok": true, "label": dev.Label, "token": token, "cookie": auth.CookieName, "name": strings.TrimSuffix(host, ".local")})
 		return
 	}
 	dev, token, err := rm.Auth.Redeem(b.Code, r.UserAgent(), ip)

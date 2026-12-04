@@ -47,6 +47,12 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 		defer cancel()
 		var info peer.Info
 		var err error
+		// One line typed by hand, "<address> <code>" (what the invite dialog shows): the same as Address + Code
+		if b.Nearby == nil && b.Address == "" && b.Code == "" {
+			if addr, code, ok := peer.SplitTyped(b.Invite); ok {
+				b.Address, b.Code = addr, code
+			}
+		}
 		if b.Nearby != nil {
 			info, err = s.Peers.AddNearby(ctx, *b.Nearby, b.Code, b.Name)
 		} else if b.Address != "" {

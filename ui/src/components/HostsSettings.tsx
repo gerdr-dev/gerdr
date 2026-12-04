@@ -105,9 +105,6 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState("");
   const [invite, setInvite] = useState("");
   const [busy, setBusy] = useState("");
-  // Typed by hand: the address the other computer's invite dialog shows, and its code (discovery's broadcast doesn't
-  // get through every network: client isolation, guest Wi-Fi)
-  const [manual, setManual] = useState({ addr: "", code: "" });
 
   // Asked every few seconds while the dialog is open: the other computer may only now be getting its invite
   useEffect(() => {
@@ -139,17 +136,6 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
     setBusy(n.fp);
     try {
       done((await api.addNearbyHost(n, code.trim())).name);
-    } catch (e: any) {
-      toast.error(e.message ?? String(e));
-    } finally {
-      setBusy("");
-    }
-  };
-  const pairManual = async () => {
-    if (!manual.addr.trim() || !manual.code.trim() || busy) return;
-    setBusy("manual");
-    try {
-      done((await api.addHostByAddress(manual.addr.trim(), manual.code.trim())).name);
     } catch (e: any) {
       toast.error(e.message ?? String(e));
     } finally {
@@ -225,29 +211,6 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="space-y-1.5">
-          <div className="text-[12px] font-medium text-muted-foreground">{t("hostsSettings.manual")}</div>
-          <div className="flex gap-2">
-            <Input
-              className="font-mono text-[12px]"
-              value={manual.addr}
-              placeholder={t("hostsSettings.addrPlaceholder")}
-              onChange={(e) => setManual({ ...manual, addr: e.target.value })}
-            />
-            <Input
-              className="w-32 shrink-0 font-mono text-[12px] tracking-widest uppercase"
-              value={manual.code}
-              placeholder={t("hostsSettings.codePlaceholder")}
-              onChange={(e) => setManual({ ...manual, code: e.target.value })}
-              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && pairManual()}
-            />
-            <Button size="sm" variant="outline" disabled={!!busy || !manual.addr.trim() || !manual.code.trim()} onClick={pairManual}>
-              {busy === "manual" && <Loader2 className="size-3.5 animate-spin" />}
-              {t("hostsSettings.add")}
-            </Button>
-          </div>
-        </div>
-
-        <div className="space-y-1.5">
           <div className="text-[12px] font-medium text-muted-foreground">{t("hostsSettings.orPaste")}</div>
           <div className="flex gap-2">
             <Input
@@ -290,7 +253,9 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
     );
   }, []);
   // The addresses to type on the other computer when it can't find this one: the peer port's is the default, left off
-  const addrs = (inv?.addrs ?? []).map((a) => a.replace(/:7877$/, ""));
+  // The line to type on the other computer: the first address (the peer port's default left off) and the code
+  const addr = (inv?.addrs ?? [])[0]?.replace(/:7877$/, "");
+  const typed = inv && addr ? `${addr} ${inv.code.slice(0, 4)}-${inv.code.slice(4)}` : "";
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -311,18 +276,17 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
               <div className="text-[11px] text-muted-foreground">
                 {t("hostsSettings.inviteValid", { n: Math.max(1, Math.round((new Date(inv.expires).getTime() - mintedAt.current) / 60000)) })}
               </div>
-              {addrs.length > 0 && (
-                <div className="pt-1 text-[12px] text-muted-foreground">
-                  {t("hostsSettings.inviteAddr")} <span className="font-mono text-foreground select-all">{addrs.join(" · ")}</span>
-                </div>
-              )}
             </>
           )}
         </div>
 
+        {/* One pairing string: typed as shown ("<address> <code>") where discovery finds nothing, or copied (the copy
+            is the full gerdr:// link: every address, the certificate, the relay), pasted into the same box */}
         {inv && (
           <div className="flex items-center justify-between gap-3">
-            <div className="text-[12px] text-muted-foreground">{t("hostsSettings.copyWhy")}</div>
+            <div className="min-w-0 text-[12px] text-muted-foreground">
+              {t("hostsSettings.inviteLine")} {typed && <span className="font-mono text-foreground select-all">{typed}</span>}
+            </div>
             <Button size="sm" variant="outline" onClick={() => copy(inv.url)}>
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
               {copied ? t("hostsSettings.copied") : t("hostsSettings.copy")}
