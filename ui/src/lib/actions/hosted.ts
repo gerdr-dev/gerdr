@@ -6,7 +6,7 @@
 // The pane keys (split, ⌘D, focus, zoom…) still act on what is on screen, as in Code.
 import type { KeyAction } from "../keys";
 import { codeCloseFallback } from "../codeMenu";
-import { activeTab, allLeaves, leaves, locateSession } from "../layout";
+import { activeTab, allLeaves, leaves, locateSession, type Tab } from "../layout";
 import { focusedSession, get, hostOrder, markRead, useStore } from "../store";
 import { toggleOverview } from "../overview";
 import { closePaneAt, focusPane } from "./panes";
@@ -50,7 +50,10 @@ function previous() {
  * Closing a pane, or its whole tab, where the list is tasks, not tabs (the person, 2026-11-25: 任务和窗口的概念不应该暴露出来,
  * and a ⌘W that only moved to the next row meant nothing anyone could tell). It acts only where there is something to
  * close that one can see go:
- *   - a split: that part of it goes, the rest of the tab fills its place (Code's own close);
+ *   - a split: that part of it goes, the rest of the tab fills its place (Code's own close). A task's pane goes this way
+ *     only when another task is in the split: beside a Browser pane or a terminal it is still the task on screen, so its
+ *     close is the panel's question as below. Closing it as a pane once let the Browser fill the tab, and closing that
+ *     brought the task back (the person, 2026-12-04: 只有一个任务 pane 就进入这个弹窗);
  *   - a new conversation not spoken to yet (⌘T's, or the new-conversation page): it goes (a panel lists an empty task of
  *     its own only while it's on screen, so ⇧⌘T brings back the same task) and, when it was the one in front, the one
  *     shown before it comes back. That step is what makes it go from the list: Code keeps a blank tab in every
@@ -68,7 +71,7 @@ export function hostedClose(paneId: string, whole: boolean) {
   if (!at) return;
   const split = !whole && leaves(at.tab.root).length > 1;
   const id = at.pane.sessionId;
-  if (!split && !hostedEmpty(id)) return codeCloseFallback(paneId, id);
+  if (!hostedEmpty(id) && (!split || tasksIn(at.tab) < 2)) return codeCloseFallback(paneId, id);
   const front = activeTab(l).focus === paneId;
   // The one seen before: the new-conversation page has no conversation, so the last one seen is still "now"
   const back = id ? shown.before : shown.now;
@@ -86,10 +89,15 @@ function hostedEmpty(id?: string) {
   return !id || (!!s && !s.lastSeq && !s.title);
 }
 
+/** How many of a tab's panes are tasks (not a Browser pane, a terminal or a conversation not spoken to yet). */
+function tasksIn(tab: Tab) {
+  return leaves(tab.root).filter((p) => !hostedEmpty(p.sessionId)).length;
+}
+
 /** Whether hostedClose closes pane `paneId` (else it is a task, handed to the panel): a row shows its × only then. */
-export function hostedClosable(paneId: string, inSplit: boolean) {
+export function hostedClosable(paneId: string) {
   const at = allLeaves(get().layout).find((x) => x.pane.id === paneId);
-  return !!at && (inSplit || hostedEmpty(at.pane.sessionId));
+  return !!at && (hostedEmpty(at.pane.sessionId) || tasksIn(at.tab) > 1);
 }
 
 const close =

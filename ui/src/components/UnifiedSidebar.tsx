@@ -1081,7 +1081,7 @@ const Row = memo(function Row({
   // Where a panel draws the whole list its rows are tasks, not tabs: there's nothing to close on one (the person,
   // 2026-11-25: the × on a task's row, as ⌘W, closed a "window" the list never shows). A part of a split and a new
   // conversation not spoken to yet still close, the same ones ⌘W closes there (hostedClosable)
-  const noClose = !pane || (noActive && !hostedClosable(pane.id, inSplit));
+  const noClose = !pane || (noActive && !hostedClosable(pane.id));
   // Already in the tab on screen (alone or in its split): nothing to put beside it
   const canBeside = pane ? !inActiveTab : !!onBeside;
   const openBeside = () => {
