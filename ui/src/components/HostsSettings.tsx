@@ -46,14 +46,16 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
       ) : (
         <div className="divide-y rounded-md border">
           {hosts.map((h) => (
-            <div key={h.id} className="flex items-center gap-2 px-3 py-2">
+            // On a phone the name and address take the whole line and the buttons go under them (beside them they
+            // squeezed the route label into a vertical column and cut the address off; user report)
+            <div key={h.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2">
               <Server className="size-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 text-[13px]">
-                  {h.name}
-                  <span className={cn("size-1.5 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />
+              <div className="min-w-0 flex-1 max-md:basis-[calc(100%-1.5rem)]">
+                <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
+                  <span className="truncate">{h.name}</span>
+                  <span className={cn("size-1.5 shrink-0 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />
                   {h.online && (h.direct || h.relay) && (
-                    <span className="rounded-sm bg-muted px-1 text-[10px] text-muted-foreground">
+                    <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px] whitespace-nowrap text-muted-foreground">
                       {h.direct ? t("hostsSettings.direct") : t("hostsSettings.viaRelay")}
                     </span>
                   )}

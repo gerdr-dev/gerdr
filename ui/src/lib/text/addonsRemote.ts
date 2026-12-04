@@ -155,7 +155,8 @@ export const zh = {
   "keepDevice.donePasskey": "下次用 Passkey 就能登录。",
   "keepDevice.ok": "好的",
   "remoteSettings.revokeWithKeys": "连同它加的 Passkey 一起删掉",
-  "remoteSettings.reauthHint": "加过 Passkey 或 Face ID / 指纹的设备，超过 {hours} 小时没验证的，下次打开时验证一下；没加的不用。",
+  "remoteSettings.reauthHint":
+    "为什么要加 Passkey 或 Face ID / 指纹：设备丢了、或者登录凭据被人拿走，别人也打不开这台电脑，因为加过的设备超过 {hours} 小时没验证，下次打开要先验证本人。没加的设备不用验证，但丢了只能在这里「踢掉」它。",
   "remoteSettings.bioEnable": "开启 {bio}",
   "remoteSettings.addDevice": "添加设备",
   "remoteSettings.qrAlt": "配对二维码",
@@ -581,7 +582,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keepDevice.ok": "OK",
   "remoteSettings.revokeWithKeys": "Its passkeys are deleted with it",
   "remoteSettings.reauthHint":
-    "A device that added a passkey or Face ID / fingerprint verifies with it when opened after {hours} hours; devices without one aren't asked.",
+    "Why add a passkey or Face ID / fingerprint: if the device is lost or its sign-in is stolen, nobody else can open this computer with it, since a device that has one must verify after {hours} hours. A device without one is never asked, but if it's lost the only way to stop it is to kick it here.",
   "remoteSettings.bioEnable": "Turn on {bio}",
   "remoteSettings.addDevice": "Add device",
   "remoteSettings.qrAlt": "Pairing QR code",
