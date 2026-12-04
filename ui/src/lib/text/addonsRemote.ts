@@ -116,7 +116,9 @@ export const zh = {
   "hostsSettings.nearby": "附近的电脑",
   "hostsSettings.nearbyNone": "正在找同一个局域网里等着配对的电脑…",
   "hostsSettings.codePlaceholder": "配对码",
-  "hostsSettings.inviteLine": "附近找不到这台时，输入配对串：",
+  "hostsSettings.inviteLine": "同一个网络里找不到这台时，在那台输入：",
+  "hostsSettings.copyFar": "不在同一个网络：复制配对串发过去，粘贴进「添加电脑」。里面带着中继 / Tailscale，在外面也能连。",
+  "hostsSettings.copyLan": "复制配对串发过去，粘贴进「添加电脑」。这台没接入中继、也没有 Tailscale，只能在同一个网络里连。",
   "hostsSettings.orPaste": "附近没找到？输入那台电脑上的配对串",
   "hostsSettings.placeholder": "比如 192.168.1.5 DPK4-NH5K，或粘贴复制的 gerdr://…",
   "hostsSettings.add": "连接",
@@ -541,7 +543,11 @@ export const en: Record<keyof typeof zh, string> = {
   "hostsSettings.nearby": "Nearby computers",
   "hostsSettings.nearbyNone": "Looking for computers on this local network waiting to be paired…",
   "hostsSettings.codePlaceholder": "Code",
-  "hostsSettings.inviteLine": "If it can't find this one nearby, enter the pairing string:",
+  "hostsSettings.inviteLine": "On the same network but not found? Enter on that computer:",
+  "hostsSettings.copyFar":
+    "On another network: copy the pairing string, send it over and paste it into Add a computer. It carries the relay / Tailscale, so it works from elsewhere.",
+  "hostsSettings.copyLan":
+    "Copy the pairing string, send it over and paste it into Add a computer. This computer has no relay or Tailscale, so it only works on the same network.",
   "hostsSettings.orPaste": "Not found nearby? Enter the pairing string shown on that computer",
   "hostsSettings.placeholder": "e.g. 192.168.1.5 DPK4-NH5K, or paste the copied gerdr://…",
   "hostsSettings.add": "Connect",

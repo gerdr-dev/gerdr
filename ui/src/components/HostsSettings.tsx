@@ -240,7 +240,7 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
  */
 function InviteDialog({ onClose }: { onClose: () => void }) {
   const [copied, copy] = useCopied();
-  const [inv, setInv] = useState<{ url: string; code: string; expires: string; addrs?: string[] } | null>(null);
+  const [inv, setInv] = useState<{ url: string; code: string; expires: string; addrs?: string[]; lanOnly?: boolean } | null>(null);
   const [err, setErr] = useState("");
   const mintedAt = useRef(Date.now());
   useEffect(() => {
@@ -282,15 +282,23 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
 
         {/* One pairing string: typed as shown ("<address> <code>") where discovery finds nothing, or copied (the copy
             is the full gerdr:// link: every address, the certificate, the relay), pasted into the same box */}
+        {/* Two lines, two uses: the short one is typed on the same network (direct addresses only); the copied one
+            carries everything, the relay too, for another network. One line for both read as "the copy is only the
+            LAN address" (user report). */}
         {inv && (
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 text-[12px] text-muted-foreground">
-              {t("hostsSettings.inviteLine")} {typed && <span className="font-mono text-foreground select-all">{typed}</span>}
+          <div className="space-y-2 text-[12px] text-muted-foreground">
+            {typed && (
+              <div>
+                {t("hostsSettings.inviteLine")} <span className="font-mono text-foreground select-all">{typed}</span>
+              </div>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">{inv.lanOnly ? t("hostsSettings.copyLan") : t("hostsSettings.copyFar")}</div>
+              <Button size="sm" variant="outline" onClick={() => copy(inv.url)}>
+                {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+                {copied ? t("hostsSettings.copied") : t("hostsSettings.copy")}
+              </Button>
             </div>
-            <Button size="sm" variant="outline" onClick={() => copy(inv.url)}>
-              {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-              {copied ? t("hostsSettings.copied") : t("hostsSettings.copy")}
-            </Button>
           </div>
         )}
 

@@ -360,7 +360,10 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			// (remote/discover.go)
 			code, exp := rm.Auth.MintPeerCodeFor(inv.FP)
 			// One string to paste into the console's "Add a computer": addresses, certificate and code together
-			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote, "relay": inv.Relay})
+			// lanOnly: nothing in the invite reaches this computer from another network (no relay, no tailnet
+			// address, no remote access address), so the dialog says the copied string only works on this network
+			lanOnly := inv.Relay == "" && inv.Remote == "" && len(lan.TailnetAddrs()) == 0 && len(rm.Config().PeerAddrs) == 0
+			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": inv.String(code), "addrs": inv.Addrs, "name": inv.Name, "remote": inv.Remote, "relay": inv.Relay, "lanOnly": lanOnly})
 			return
 		}
 		qr := func(u string) string {

@@ -176,7 +176,8 @@ Three rules taken from the App's LAN route (docs/dev/ANDROID.md "局域网直连
 - **Addresses are asked for, not remembered**: every 30 s the console asks each reachable pinned host for its peer
   port's addresses right now (`GET /api/remote/peer-addrs`, worked out each time like the App's `/api/remote/lan`,
   over whatever route it has: direct, relay entry or remote address) and keeps them (`refreshAddrs`); relay entries
-  stay last. Without it a DHCP lease change left the console on the relay for good.
+  stay last. The answer carries the host's relay too (`relay`, `sni`), so a host that joins a relay after pairing is
+  reached through it without pairing again. Without it a DHCP lease change left the console on the relay for good.
 - **Probes run in parallel**: every direct address at once, first through wins; a relay entry joins after 1.5 s or
   when all direct ones failed (`dialPinnedVia`). One by one, each address that can't answer cost its whole timeout.
 - **A network change drops everything**: the console's own addresses are checked every 5 s (`watch`); on a change

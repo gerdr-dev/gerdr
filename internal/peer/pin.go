@@ -179,11 +179,13 @@ func (m *Manager) refreshAddrs(ctx context.Context) {
 		}
 		var out struct {
 			Addrs []string `json:"addrs"`
+			Relay string   `json:"relay"`
+			SNI   string   `json:"sni"`
 		}
 		ok := resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out) == nil
 		resp.Body.Close()
 		cancel()
-		if !ok || len(out.Addrs) == 0 {
+		if !ok || (len(out.Addrs) == 0 && out.Relay == "") {
 			continue
 		}
 		var addrs []string
@@ -192,9 +194,14 @@ func (m *Manager) refreshAddrs(ctx context.Context) {
 				addrs = append(addrs, a)
 			}
 		}
-		for _, a := range h.Addrs {
-			if strings.Contains(a, "@") {
-				addrs = append(addrs, a)
+		if out.Relay != "" && out.SNI != "" && !strings.ContainsAny(out.Relay+out.SNI, "@/") {
+			// The relay it reports now (joined after pairing, or changed): the last way, as from an invite
+			addrs = append(addrs, out.SNI+"@"+out.Relay)
+		} else {
+			for _, a := range h.Addrs {
+				if strings.Contains(a, "@") {
+					addrs = append(addrs, a) // an older host that doesn't report it: keep the one from pairing
+				}
 			}
 		}
 		if slices.Equal(addrs, h.Addrs) {
