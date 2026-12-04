@@ -97,7 +97,9 @@ function add(items: InboxItem[], quiet: boolean, notify = !quiet) {
   // A system notification per item, carrying what it actually is (the command, the question, the error), so it can be
   // judged without opening Gerdr. In a browser the session id is the tag, so a newer one from the same session replaces the older.
   for (const it of items) {
-    const title = it.kind === "battery" ? it.title : `${kindLabel(it.kind)} · ${it.title}`;
+    // A panel's item says what it is itself ("t210 等你：…", "t12 待办：…"), as the inbox list shows it (Inbox.tsx): a
+    // kind label in front said 等你 twice
+    const title = it.kind === "battery" || it.kind === "panel" ? it.title : `${kindLabel(it.kind)} · ${it.title}`;
     // A panel's item without a conversation: the click opens the item (openInboxItemById), not just the window
     systemNotify(title, it.body ?? "", it.sessionId, !it.sessionId && it.panel ? { id: it.id, space: itemSpace(it) } : undefined);
     toastItem(it, title);
