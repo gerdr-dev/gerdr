@@ -16,6 +16,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/lan"
 	"github.com/gerdr-dev/gerdr/internal/portproxy"
 	"github.com/gerdr-dev/gerdr/internal/remote"
 	"github.com/gerdr-dev/gerdr/internal/tailscale"
@@ -377,17 +378,18 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			}
 			code, exp := rm.Auth.MintCodeFor(ttl)
 			app := inv.AppLink(code)
-			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": app, "qr": qr(app), "appOnly": true, "appUrl": app})
+			// lanOnly: no relay and no tailnet address in the link, so a phone reaches it only on this network (the
+			// dialog says so: a phone on mobile data got a bare connection error)
+			lanOnly := inv.Relay == "" && len(lan.TailnetAddrs()) == 0 && len(rm.Config().PeerAddrs) == 0
+			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": app, "qr": qr(app), "appOnly": true, "appUrl": app, "lanOnly": lanOnly})
 			return
 		}
+		// With a domain the App takes the domain's link too: it reaches the computer from anywhere through it (and
+		// goes over the LAN at home on its own), where the peer port link only works where its addresses do. Measured:
+		// a phone on mobile data scanning the peer port link of a computer with a domain but no relay couldn't connect.
 		code, exp := rm.Auth.MintCodeFor(ttl)
 		u := rm.PairURL(code)
-		out := map[string]any{"code": code, "expires": exp, "url": u, "qr": qr(u)}
-		if ierr == nil {
-			out["appUrl"] = inv.AppLink(code)
-			out["appQr"] = qr(out["appUrl"].(string))
-		}
-		writeJSON(w, out)
+		writeJSON(w, map[string]any{"code": code, "expires": exp, "url": u, "qr": qr(u), "appUrl": u, "appQr": qr(u)})
 	})
 	// 证书来源（DNS 服务商 + 凭据，或者两个文件）：读的时候凭据只给名字；改了不用重启，远程那条路当场重来。
 	mux.HandleFunc("GET /api/remote/cert", func(w http.ResponseWriter, r *http.Request) {
@@ -652,9 +654,9 @@ func (s *Server) remoteWhoami(w http.ResponseWriter, r *http.Request) {
 		"passkeyAvailable": s.passkeyOK(r),
 		// On the peer port without a domain (the App's pinned server, docs/dev/MULTIHOST.md "Phones without a
 		// domain"): nothing opens this name outside the App, so the pairing page offers no "open in the browser"
-		"pinned": auth.FromPeerPort(r),
-		"ttlDays":          int(rm.Config().DeviceTTL / (24 * time.Hour)),
-		"pairMinutes":      int(rm.Config().PairTTL / time.Minute), // 配对码进来的设备活几分钟（配对页上说清楚）
+		"pinned":      auth.FromPeerPort(r),
+		"ttlDays":     int(rm.Config().DeviceTTL / (24 * time.Hour)),
+		"pairMinutes": int(rm.Config().PairTTL / time.Minute), // 配对码进来的设备活几分钟（配对页上说清楚）
 	}
 	if !auth.FromRemote(r) {
 		out["authed"] = true // 走到这儿说明令牌那道已经过了

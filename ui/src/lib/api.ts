@@ -665,7 +665,7 @@ export const api = {
   /** 出配对码：只有本机口能调（远程那一侧服务端直接 403） */
   /** ttlMinutes: the device it pairs is only lent for that long; replace: a code minted before, voided */
   remotePairCode: (o?: { ttlMinutes?: number; replace?: string }) =>
-    req<{ code: string; expires: string; url: string; qr?: string; appUrl?: string; appQr?: string; appOnly?: boolean }>(
+    req<{ code: string; expires: string; url: string; qr?: string; appUrl?: string; appQr?: string; appOnly?: boolean; lanOnly?: boolean }>(
       "POST",
       "/api/remote/pair-code",
       o ?? {},

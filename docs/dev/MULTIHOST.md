@@ -142,8 +142,11 @@ name.
   key re-verification, local-only routes) minus two checks: remote access being on, and the Host whitelist. A browser
   can't get through TLS to a certificate it doesn't trust, so it can't be DNS-rebound onto this port; the App and
   consoles pin it. A phone's pairing code pairs here like on the relay path.
-- **The link / QR** (`POST /api/remote/pair-code`; `url` / `qr` when remote access is off, `appUrl` / `appQr` beside
-  the domain's link when it's on): `gerdr://<addr>/?pair=<code>&fp=<fingerprint>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>`
+- **The link / QR** (`POST /api/remote/pair-code`, `url` / `qr`), only when remote access is off. With a domain the
+  App gets the domain's link (`appUrl` = `url`): it reaches the computer from anywhere through it and goes over the
+  LAN at home by itself, while a peer port link only works where its addresses do (a phone on mobile data couldn't
+  connect to a computer with a domain but no relay, measured). `lanOnly`: no relay, no tailnet address, so the dialog
+  warns the code only works on this network. The link: `gerdr://<addr>/?pair=<code>&fp=<fingerprint>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>`
   (`remote.PeerInvite.AppLink`). `<addr>` is `-` when the computer has no address of its own, only a relay.
 - **The origin** is `https://<host>/` where host is the name in the link (`AppHost`): the relay name when the computer
   joined a relay (the relay routes by it), else `<fp prefix>.gerdr.invalid`. The App's WebView loads that origin, its

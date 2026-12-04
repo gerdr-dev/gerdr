@@ -82,7 +82,7 @@ function AddDevice({
       clearInterval(id);
     };
   }, [paired]);
-  const [pair, setPair] = useState<{ code: string; expires: string; qr?: string; appQr?: string; appOnly?: boolean } | null>(null);
+  const [pair, setPair] = useState<{ code: string; expires: string; qr?: string; appQr?: string; appOnly?: boolean; lanOnly?: boolean } | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"app" | "browser">("app");
   // How long the device it pairs may stay: 0 = a device like any other; else it's lent and lapses then (auth.MintCodeFor)
@@ -197,6 +197,9 @@ function AddDevice({
             </>
           )}
         </div>
+        {/* No domain, relay or Tailscale: the code only works on this network. Said here, since a phone on mobile data
+            otherwise just gets a connection error after scanning */}
+        {pair?.lanOnly && tab === "app" && <div className="rounded-md border border-warn/40 px-3 py-2 text-[11px] text-warn">{t("phoneAccess.lanOnly")}</div>}
         {tab === "browser" && browser ? (
           // The App on the domain: the address to type, and its other way in (an 8-digit code approved here)
           <div className="flex items-center justify-between gap-2 border-t pt-2 text-[11px] text-muted-foreground">

@@ -84,6 +84,8 @@ export const zh = {
   "phoneAccess.tabApp": "Gerdr App",
   "phoneAccess.tabBrowser": "浏览器",
   "phoneAccess.validFor": "有效期",
+  "phoneAccess.lanOnly":
+    "这台电脑现在只能在同一个局域网里连：手机要连同一个 Wi-Fi。想在外面（用流量时）也能连，在手机和电脑上都装 Tailscale，或者在「其他电脑 → 让别的电脑控制这台」里接入中继，再重新出码。",
   "phoneAccess.paired": "已连上：{name}",
   "phoneAccess.pairedLong": "这台设备长期有效，在下面「配过对的设备」里能看到它。",
   "phoneAccess.pairedUntil": "这台设备 {time} 自动失效。",
@@ -503,6 +505,8 @@ export const en: Record<keyof typeof zh, string> = {
   "phoneAccess.tabApp": "Gerdr App",
   "phoneAccess.tabBrowser": "Browser",
   "phoneAccess.validFor": "Valid for",
+  "phoneAccess.lanOnly":
+    "Right now this computer can only be reached on the same local network: the phone has to be on the same Wi-Fi. To connect from elsewhere (on mobile data), install Tailscale on both, or join a relay under Other computers → Let another computer control this one, then make a new code.",
   "phoneAccess.paired": "Connected: {name}",
   "phoneAccess.pairedLong": "It stays signed in; it's under Paired devices below.",
   "phoneAccess.pairedUntil": "It stops working at {time}.",
