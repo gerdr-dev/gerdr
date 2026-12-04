@@ -140,8 +140,8 @@ function Installed({ stores }: { stores: AddonStore[] }) {
           </Button>
         )}
       </div>
-      <div className="divide-y rounded-md border">
-        {addonStatus.length === 0 && <div className="p-3 text-[13px] text-muted-foreground">{t("addonSettings.empty")}</div>}
+      <div className="divide-y">
+        {addonStatus.length === 0 && <div className="py-3 text-[13px] text-muted-foreground">{t("addonSettings.empty")}</div>}
         {addonStatus.map((a) => (
           <InstalledRow key={a.id} a={a} newer={newer(a, storeAddon(stores, a))} />
         ))}
@@ -695,9 +695,9 @@ function StoreSection({ store }: { store: AddonStore }) {
         </Button>
       </div>
       {store.error && <div className="rounded-sm bg-bad/10 p-2 text-[12px] text-bad">{store.error}</div>}
-      <div className="divide-y rounded-md border">
+      <div className="divide-y">
         {store.addons.length === 0 && (
-          <div className="p-3 text-[13px] text-muted-foreground">{store.fetchedAt ? t("addonSettings.storeEmpty") : t("addonSettings.storeNotFetched")}</div>
+          <div className="py-3 text-[13px] text-muted-foreground">{store.fetchedAt ? t("addonSettings.storeEmpty") : t("addonSettings.storeNotFetched")}</div>
         )}
         {store.addons.map((a) => (
           <StoreRow key={a.id} source={store.source} a={a} />
@@ -819,7 +819,7 @@ function relinkImages(md: string, file: (path: string) => string) {
 // the icon's top edge with the description right under it (centring the name on the icon pushed the description
 // below the icon and left a gap). The name line has no min height there, so its text starts at the icon's top; the
 // controls (taller than that line) overhang it evenly with -my-1 to stay centred on it. On a phone the icon stays on the name's line and the body takes the full width.
-const rowGrid = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 p-3";
+const rowGrid = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 py-3";
 const rowTitle = "flex min-h-9 min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] leading-5 md:min-h-0";
 const rowBody = "col-span-3 min-w-0 md:col-span-2 md:col-start-2";
 
