@@ -106,8 +106,10 @@ const BUILTIN = new Set(["claude", "codex", "native"]);
  * ones, but run by a command; the value is that command.
  */
 const PRESET_CMD: Record<string, string> = { agy: "agy acp" };
-type PresetEngine = { id: string; name: string; command: string[]; installed: boolean };
+type PresetEngine = { id: string; name: string; command: string[]; installed: boolean; prompt?: string };
 let presetCache: PresetEngine[] | null = null;
+/** The prompt a new external agent starts with (the progress-notes line), from the same request; editable, deletable. */
+let externalPrompt = "";
 /**
  * The preset external agents (GET /api/agents/presets), shown as engines next to Claude Code / Codex: a card with
  * whether it's installed, and an engine choice that fills in its command. Read once per page load.
@@ -117,7 +119,10 @@ function usePresetEngines() {
   useEffect(() => {
     if (presetCache) return;
     api.agentPresets().then(
-      (l) => setList((presetCache = l)),
+      (r) => {
+        externalPrompt = r.defaultPrompt;
+        setList((presetCache = r.engines));
+      },
       () => {},
     );
   }, []);
@@ -362,6 +367,8 @@ export function AgentSettings() {
   const builtinDraft = (id: string, name: string): Draft => ({
     ...blank(BUILTIN.has(id) ? (id as Kind) : "command", name),
     command: PRESET_CMD[id] ?? "",
+    // an untouched preset runs with its default prompt (hub.presetAgents), so that's what editing it starts from
+    prompt: presets.find((p) => p.id === id)?.prompt ?? "",
     id,
     builtin: true,
     defaults: defaultsOf(id),
@@ -465,7 +472,14 @@ export function AgentSettings() {
                                   ...defs,
                                   BUILTIN.has(a.id)
                                     ? { id: a.id, name: a.name, base: a.id as AgentDef["base"], hidden: true }
-                                    : { id: a.id, name: a.name, command: words(PRESET_CMD[a.id]), hidden: true },
+                                    : // the default prompt goes with it, so restoring brings the preset back as it was
+                                      {
+                                        id: a.id,
+                                        name: a.name,
+                                        command: words(PRESET_CMD[a.id]),
+                                        prompt: presets.find((p) => p.id === a.id)?.prompt,
+                                        hidden: true,
+                                      },
                                 ],
                           })
                         }
@@ -688,13 +702,18 @@ function Editor({
         set({ kind: "command", command: "" });
         return;
       }
+      if (v === "command" && !d.prompt.trim()) {
+        set({ kind: "command", prompt: externalPrompt });
+        return;
+      }
       // 换到 Gerdr 引擎时先把服务商全勾上（至少要勾一个，省得人再去点）
       set({ kind: v as Kind, ...(v === "native" && !d.providers.length ? { providers: allProviders() } : {}) });
       return;
     }
     const command = p.command.join(" ");
     const name = !d.name.trim() || ACP_PRESETS.some((x) => x.name === d.name) ? p.name : d.name;
-    set({ kind: "command", command, name });
+    // an empty prompt gets the engine's default (what the built-in engines carry in their own prompts)
+    set({ kind: "command", command, name, ...(d.prompt.trim() ? {} : { prompt: p.prompt ?? externalPrompt }) });
     runProbe(command, d.env);
   };
   // Options from a probe of what's in the fields now win over the cached ones (the command may have changed)

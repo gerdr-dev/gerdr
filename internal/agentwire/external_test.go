@@ -46,7 +46,7 @@ func TestExternalPromptCarriesProjectAndHints(t *testing.T) {
 	m := ext.New(t.TempDir())
 	meta := acpx.Meta(map[string]any{ProjectKey: "lb", acpx.ArtifactsKey: "/tmp/task-x"})
 	p := ExternalPrompt(m, "sid", t.TempDir(), meta, "ROLE")
-	for _, want := range []string{acpx.ProgressHint, acpx.GUIHint, `Gerdr project "lb"`, "/tmp/task-x", "# Skills", "ROLE"} {
+	for _, want := range []string{acpx.GUIHint, `Gerdr project "lb"`, "/tmp/task-x", "# Skills", "ROLE"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("missing %q", want)
 		}

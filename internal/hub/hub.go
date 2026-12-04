@@ -140,9 +140,11 @@ func builtinAgent(id string) bool { return id == "claude" || id == "codex" || id
 
 // presetAgents: external ACP agents listed by themselves, like the built-in ones, once their program is on this
 // computer: nobody has to know the command line and add them in Settings first. They run as any external agent does
-// (Command); a config.json entry with the same id edits one (name, icon, command, env, Hidden), as for claude / codex.
+// (Command); a config.json entry with the same id edits one (name, icon, command, env, prompt, Hidden), as for
+// claude / codex. Prompt is the default until such an entry exists: the progress-notes line the built-in engines carry
+// in their own prompts, here where the person can change or delete it (agentwire.ExternalPrompt).
 var presetAgents = map[string]AgentDef{
-	"agy": {ID: "agy", Name: "Antigravity", Command: []string{"agy", "acp"}, Icon: "spark"},
+	"agy": {ID: "agy", Name: "Antigravity", Command: []string{"agy", "acp"}, Icon: "spark", Prompt: acpx.ProgressHint},
 }
 
 // findPresetBin: whether a preset's program is installed (a variable so tests don't depend on this computer's PATH).
@@ -176,6 +178,8 @@ type PresetEngine struct {
 	Name      string   `json:"name"`
 	Command   []string `json:"command"`
 	Installed bool     `json:"installed"`
+	// Prompt: the default prompt a new agent on this engine starts with (Settings fills it in, editable)
+	Prompt string `json:"prompt,omitempty"`
 }
 
 // PresetEngines: every preset with whether it is installed, sorted by id.
@@ -183,7 +187,7 @@ func PresetEngines() []PresetEngine {
 	out := make([]PresetEngine, 0, len(presetAgents))
 	for id, p := range presetAgents {
 		_, err := findPresetBin(p.Command[0])
-		out = append(out, PresetEngine{ID: id, Name: p.Name, Command: p.Command, Installed: err == nil})
+		out = append(out, PresetEngine{ID: id, Name: p.Name, Command: p.Command, Installed: err == nil, Prompt: p.Prompt})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out

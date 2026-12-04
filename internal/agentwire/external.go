@@ -13,8 +13,12 @@ import (
 )
 
 // ExternalPrompt is what gerdr tells an external ACP agent (a config.json "command", e.g. Antigravity's `agy acp`):
-// the same things claude / codex / native get in their system prompt — how to work, the GUI hint, gerdr's skills, the
-// project's memory, the repository's notes, the task folder, the system file — plus the role's prompt.
+// the same things claude / codex / native get in their system prompt — the GUI hint, gerdr's skills, the project's
+// memory, the repository's notes, the task folder, the system file — plus the role's prompt.
+//
+// The "keep the user posted" line (acpx.ProgressHint) isn't added here: an external agent gets it as its default
+// prompt instead (hub.presetAgents, Settings → Agent fills it in for a new one), where the person can see, change or
+// delete it — a line forced on an agent we don't control is one they can't take back if it reads badly there.
 //
 // claude / codex / native are gerdr's own adapters, so the hub hands them SessionPrompt directly and they put it in
 // their system prompt. An external agent speaks ACP itself, and ACP has no system prompt (session/new takes cwd,
@@ -22,7 +26,7 @@ import (
 // memory or the `gerdr` CLI. The hub puts this text in front of the first message of each agent session instead
 // (hub/context.go).
 func ExternalPrompt(em *ext.Manager, sessionID, cwd string, meta map[string]any, role string) string {
-	parts := []string{"# How to work\n- " + acpx.ProgressHint, acpx.GUIHint}
+	parts := []string{acpx.GUIHint}
 	if em != nil {
 		if s := skillsText(skillsFor(forSession(em, meta), cwd, acpx.SkillRoots(meta))); s != "" {
 			parts = append(parts, s)

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/acpx"
 	"github.com/gerdr-dev/gerdr/agents/native"
 	"github.com/gerdr-dev/gerdr/agents/native/llm"
 	"github.com/gerdr-dev/gerdr/internal/agentwire"
@@ -45,10 +46,11 @@ func (s *Server) llmRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"reply": reply, "api": api})
 	})
-	// Settings → Agent: the preset external agents shown as engines next to Claude Code / Codex, and whether each is
-	// installed (hub.PresetEngines)
+	// Settings → Agent: the preset external agents shown as engines next to Claude Code / Codex, whether each is
+	// installed (hub.PresetEngines), and the prompt a new external agent starts with (the progress-notes line, which
+	// the hub no longer adds to external agents by itself: agentwire.ExternalPrompt)
 	mux.HandleFunc("GET /api/agents/presets", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, hub.PresetEngines())
+		writeJSON(w, map[string]any{"engines": hub.PresetEngines(), "defaultPrompt": acpx.ProgressHint})
 	})
 	// Settings → Agent: start an external ACP agent's command once to read its modes / models (hub.ProbeAgent), so
 	// a new one gets its new-session defaults before its first session. The command comes from the page (a draft).

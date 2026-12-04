@@ -39,7 +39,7 @@ func TestExternalAgentGetsContextOncePerAgentSession(t *testing.T) {
 	}
 	var b struct{ Text string }
 	_ = json.Unmarshal(user.Content[0], &b)
-	for _, want := range []string{contextPrefix, acpx.ProgressHint, acpx.ShellHint, "ROLE PROMPT", "# Task folder", "/tmp/task-folder-x", "</gerdr-context>"} {
+	for _, want := range []string{contextPrefix, acpx.ShellHint, "ROLE PROMPT", "# Task folder", "/tmp/task-folder-x", "</gerdr-context>"} {
 		if !strings.Contains(b.Text, want) {
 			t.Errorf("missing %q in the context", want)
 		}
