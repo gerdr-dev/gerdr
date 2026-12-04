@@ -5,9 +5,12 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"encoding/base32"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"slices"
 	"strings"
 	"time"
 )
@@ -81,6 +84,8 @@ func (m *Manager) dialHost(ctx context.Context, network, addr string, base *tls.
 			c, viaRelay, err := m.dialPinnedVia(ctx, t, protos)
 			if err == nil && viaRelay {
 				m.track(host, c.(*tls.Conn))
+			} else if err == nil {
+				m.trackDirect(host, c.(*tls.Conn))
 			}
 			if err == nil || !t.fallback {
 				return c, err
@@ -138,6 +143,139 @@ func (m *Manager) track(host string, c *tls.Conn) net.Conn {
 	return c
 }
 
+// trackDirect keeps a pinned host's direct connections too: when this computer's network changes they are dead or
+// soon will be (the LAN left behind), and net/http would keep handing out the pooled one until TCP gives up.
+func (m *Manager) trackDirect(host string, c *tls.Conn) {
+	m.mu.Lock()
+	l := append(m.directConns[host], c)
+	if len(l) > relayKeep {
+		l = l[len(l)-relayKeep:]
+	}
+	m.directConns[host] = l
+	m.mu.Unlock()
+}
+
+// refreshAddrs asks every reachable pinned host where its peer port is right now (GET /api/remote/peer-addrs, over
+// whatever route there is) and keeps that instead of the addresses from pairing, like the Android App asks for its
+// LAN candidates each time: a DHCP lease or another Wi-Fi changes them, and a stale list never goes direct again.
+// Relay entries stay, last. An older host (404) keeps what it had.
+func (m *Manager) refreshAddrs(ctx context.Context) {
+	for _, h := range m.Hosts() {
+		if h.Pin == "" {
+			continue
+		}
+		m.mu.Lock()
+		st := m.state[h.ID]
+		up := st != nil && st.online
+		m.mu.Unlock()
+		if !up {
+			continue
+		}
+		rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		resp, err := m.Do(rctx, h.ID, "GET", "/api/remote/peer-addrs", nil, nil)
+		if err != nil {
+			cancel()
+			continue
+		}
+		var out struct {
+			Addrs []string `json:"addrs"`
+		}
+		ok := resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out) == nil
+		resp.Body.Close()
+		cancel()
+		if !ok || len(out.Addrs) == 0 {
+			continue
+		}
+		var addrs []string
+		for _, a := range out.Addrs {
+			if a != "" && !strings.ContainsAny(a, "@/") {
+				addrs = append(addrs, a)
+			}
+		}
+		for _, a := range h.Addrs {
+			if strings.Contains(a, "@") {
+				addrs = append(addrs, a)
+			}
+		}
+		if slices.Equal(addrs, h.Addrs) {
+			continue
+		}
+		m.mu.Lock()
+		for i := range m.hosts {
+			if m.hosts[i].ID == h.ID {
+				m.hosts[i].Addrs = addrs
+			}
+		}
+		_ = m.saveLocked()
+		m.mu.Unlock()
+	}
+}
+
+// netSignature: this computer's addresses, to notice a network change (another Wi-Fi, leaving home, a VPN).
+func netSignature() string {
+	as, _ := net.InterfaceAddrs()
+	var l []string
+	for _, a := range as {
+		l = append(l, a.String())
+	}
+	slices.Sort(l)
+	return strings.Join(l, ",")
+}
+
+// networkChanged: like the Android App, drop everything and look again. Every pinned host's connections are
+// closed (their next request dials afresh: direct first, then the relay), and what worked before is forgotten.
+func (m *Manager) networkChanged() {
+	m.mu.Lock()
+	var conns []*tls.Conn
+	for _, h := range m.hosts {
+		if h.Pin == "" {
+			continue
+		}
+		hn := strings.TrimPrefix(h.URL, "https://")
+		conns = append(conns, m.directConns[hn]...)
+		conns = append(conns, m.relayed[hn]...)
+		m.directConns[hn], m.relayed[hn] = nil, nil
+		delete(m.lastGood, h.Pin)
+		delete(m.pinDown, h.Pin)
+	}
+	m.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
+}
+
+// watch: Open's loop. Every probeEvery the hosts' addresses are refreshed and relayed hosts probed for a way back to
+// direct; a network change does both at once, after dropping every connection.
+func (m *Manager) watch() {
+	sig := netSignature()
+	tick := time.NewTicker(netCheckEvery)
+	defer tick.Stop()
+	last := time.Now()
+	for range tick.C {
+		changed := false
+		if s := netSignature(); s != sig {
+			sig, changed = s, true
+			m.networkChanged()
+		}
+		if !changed && time.Since(last) < probeEvery {
+			continue
+		}
+		last = time.Now()
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		m.refreshAddrs(ctx)
+		m.directAgain(ctx)
+		cancel()
+	}
+}
+
+const netCheckEvery = 5 * time.Second
+
+// Recheck does now what watch does every probeEvery: refresh the hosts' addresses, move relayed ones back to direct.
+func (m *Manager) Recheck(ctx context.Context) {
+	m.refreshAddrs(ctx)
+	m.directAgain(ctx)
+}
+
 // directAgain: every pinned host that has a remote address and connections through it is probed on its pinned
 // addresses; when one answers, those connections are closed, so the next request dials again and goes direct.
 // Run by Open's loop every probeEvery.
@@ -192,65 +330,136 @@ func relayEntry(a string) (sni, addr string, ok bool) {
 	return
 }
 
-// dialPinnedVia is dialPinned that also says whether the connection goes through a relay entry.
+// dialPinnedVia is dialPinned that also says whether the connection goes through a relay entry. Like the Android
+// App's LAN probes (docs/dev/ANDROID.md "Probes run in parallel"): every direct address at once, first through wins,
+// since one by one each address that can't answer (the home LAN seen from elsewhere) cost its whole timeout. A relay
+// entry joins when the direct ones have all failed, or after relayHeadStart, so a host on the same network is
+// reached directly and one away from it isn't held up long.
 func (m *Manager) dialPinnedVia(ctx context.Context, t pinTarget, protos []string) (net.Conn, bool, error) {
 	if len(t.addrs) == 0 {
 		return nil, false, errors.New("no address")
 	}
-	m.mu.Lock()
-	good := m.lastGood[t.pin]
-	m.mu.Unlock()
-	addrs := append([]string(nil), t.addrs...)
-	for i, a := range addrs {
-		if a == good && i > 0 {
-			addrs[0], addrs[i] = addrs[i], addrs[0]
+	var direct, relays []string
+	for _, a := range t.addrs {
+		if strings.Contains(a, "@") {
+			relays = append(relays, a)
+		} else {
+			direct = append(direct, a)
 		}
 	}
-	wait := 4 * time.Second
-	if t.fallback || strings.Contains(addrs[len(addrs)-1], "@") {
-		wait = 2 * time.Second // there's another way: don't hold every request up
+	type result struct {
+		c     *tls.Conn
+		addr  string
+		relay bool
+		err   error
 	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	out := make(chan result, len(t.addrs))
+	try := func(a string) {
+		c, err := m.handshakePinned(ctx, t.pin, a, protos)
+		_, _, relay := relayEntry(a)
+		out <- result{c, a, relay, err}
+	}
+	for _, a := range direct {
+		go try(a)
+	}
+	pending, relaysStarted := len(direct), false
+	startRelays := func() {
+		if relaysStarted {
+			return
+		}
+		relaysStarted = true
+		for _, a := range relays {
+			pending++
+			go try(a)
+		}
+	}
+	if len(direct) == 0 {
+		startRelays()
+	}
+	head := time.NewTimer(relayHeadStart)
+	defer head.Stop()
 	var errs []string
-	for _, a := range addrs {
-		sni, dialAddr, viaRelay := relayEntry(a)
-		if !viaRelay {
-			dialAddr = a
+	var won *result
+	for pending > 0 || !relaysStarted {
+		if pending == 0 {
+			startRelays()
+			if pending == 0 {
+				break
+			}
 		}
-		w := wait
-		if viaRelay {
-			w = 10 * time.Second // across the internet, the last way
+		select {
+		case <-head.C:
+			startRelays()
+		case r := <-out:
+			pending--
+			if r.err != nil {
+				errs = append(errs, fmt.Sprintf("%s: %v", r.addr, r.err))
+				continue
+			}
+			if won != nil {
+				r.c.Close() // a slower one that got through too
+				continue
+			}
+			won = &r
+			cancel() // the rest give up; their results are drained below
 		}
-		dctx, cancel := context.WithTimeout(ctx, w)
-		raw, err := (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(dctx, "tcp", dialAddr)
-		if err != nil {
-			cancel()
-			errs = append(errs, err.Error())
-			continue
+		if won != nil {
+			break
 		}
-		c := tls.Client(raw, &tls.Config{
-			ServerName:         sni,  // the relay routes by it; "" for a direct address
-			InsecureSkipVerify: true, // replaced by the pin check below
-			MinVersion:         tls.VersionTLS13,
-			NextProtos:         protos,
-			VerifyConnection: func(cs tls.ConnectionState) error {
-				if len(cs.PeerCertificates) == 0 || fingerprint(cs.PeerCertificates[0].Raw) != t.pin {
-					return errors.New("not the paired computer (its certificate changed)")
-				}
-				return nil
-			},
-		})
-		err = c.HandshakeContext(dctx)
-		cancel()
-		if err != nil {
-			raw.Close()
-			errs = append(errs, fmt.Sprintf("%s: %v", a, err))
-			continue
-		}
-		m.mu.Lock()
-		m.lastGood[t.pin] = a
-		delete(m.pinDown, t.pin)
-		m.mu.Unlock()
-		return c, viaRelay, nil
 	}
-	return nil, false, errors.New(strings.Join(errs, "; "))
+	if won == nil {
+		return nil, false, errors.New(strings.Join(errs, "; "))
+	}
+	go func(n int) { // close whatever else still finishes
+		for ; n > 0; n-- {
+			if r := <-out; r.c != nil {
+				r.c.Close()
+			}
+		}
+	}(pending)
+	m.mu.Lock()
+	m.lastGood[t.pin] = won.addr
+	delete(m.pinDown, t.pin)
+	m.mu.Unlock()
+	return won.c, won.relay, nil
+}
+
+// relayHeadStart: how long direct addresses have before a relay entry is tried too.
+const relayHeadStart = 1500 * time.Millisecond
+
+// handshakePinned dials one address (direct, or a relay entry) and completes TLS against the pin.
+func (m *Manager) handshakePinned(ctx context.Context, pin, a string, protos []string) (*tls.Conn, error) {
+	sni, dialAddr, viaRelay := relayEntry(a)
+	if !viaRelay {
+		dialAddr = a
+	}
+	w := 4 * time.Second
+	if viaRelay {
+		w = 10 * time.Second // across the internet
+	}
+	dctx, cancel := context.WithTimeout(ctx, w)
+	defer cancel()
+	raw, err := (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(dctx, "tcp", dialAddr)
+	if err != nil {
+		return nil, err
+	}
+	c := tls.Client(raw, &tls.Config{
+		ServerName:         sni,  // the relay routes by it; "" for a direct address
+		InsecureSkipVerify: true, // replaced by the pin check below
+		MinVersion:         tls.VersionTLS13,
+		NextProtos:         protos,
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) == 0 || fingerprint(cs.PeerCertificates[0].Raw) != pin {
+				return errors.New("not the paired computer (its certificate changed)")
+			}
+			return nil
+		},
+	})
+	if err := c.HandshakeContext(dctx); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	return c, nil
 }

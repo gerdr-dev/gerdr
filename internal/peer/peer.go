@@ -89,6 +89,8 @@ type Manager struct {
 	lastGood map[string]string      // pin → the address that last answered
 	pinDown  map[string]time.Time   // pin → when its addresses last all failed (pin.go)
 	relayed  map[string][]*tls.Conn // host name → connections dialled the plain way (pin.go)
+	// directConns: host name → a pinned host's direct connections, closed when the network changes (pin.go)
+	directConns map[string][]*tls.Conn
 
 	mu      sync.Mutex
 	hosts   []Host
@@ -112,7 +114,7 @@ func Open(dir string) (*Manager, error) {
 	name = strings.TrimSuffix(name, ".local")
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	m := &Manager{dir: dir, self: name, state: map[string]*hostState{}, tr: tr,
-		pairing: map[string]pinTarget{}, lastGood: map[string]string{}, pinDown: map[string]time.Time{}, relayed: map[string][]*tls.Conn{},
+		pairing: map[string]pinTarget{}, lastGood: map[string]string{}, pinDown: map[string]time.Time{}, relayed: map[string][]*tls.Conn{}, directConns: map[string][]*tls.Conn{},
 		// No overall timeout: a proxied video streams for as long as it plays. Each request carries its own context.
 		http: &http.Client{Transport: tr}}
 	tr.DialTLSContext = m.dialTLS
@@ -126,13 +128,7 @@ func Open(dir string) (*Manager, error) {
 		}
 	}
 	m.loadReports()
-	go func() {
-		for range time.Tick(probeEvery) {
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			m.directAgain(ctx)
-			cancel()
-		}
-	}()
+	go m.watch()
 	return m, nil
 }
 

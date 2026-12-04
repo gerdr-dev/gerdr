@@ -24,6 +24,10 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/remote/lan", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"origins": s.Remote.LanOrigins()})
 	})
+	// A console's view of the same thing for the peer port (remote/peerport.go PeerAddrs, peer/pin.go refreshAddrs)
+	mux.HandleFunc("GET /api/remote/peer-addrs", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]any{"addrs": s.Remote.PeerAddrs()})
+	})
 	mux.HandleFunc("POST /api/remote/cli/{op}", s.apiCLI)
 	mux.HandleFunc("POST /api/remote/appkey/{op}", s.apiAppKey)
 	mux.HandleFunc("GET /api/app/notices", s.appNotices)

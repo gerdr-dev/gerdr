@@ -161,18 +161,32 @@ type PeerInvite struct {
 	Relay, SNI string
 }
 
+// PeerAddrs: where the peer port can be reached right now (host:port), worked out each time like the Android App's
+// LAN candidates (LanOrigins): addresses change (DHCP, another Wi-Fi), and a list fixed at pairing would one day stop
+// going direct without a word. A console asks for it over whatever route it has (GET /api/remote/peer-addrs).
+func (s *Service) PeerAddrs() []string {
+	s.mu.Lock()
+	port, extra, up := s.cfg.PeerPort, s.cfg.PeerAddrs, s.peerHS != nil
+	s.mu.Unlock()
+	if !up || port <= 0 {
+		return nil
+	}
+	addrs := append([]string(nil), extra...)
+	for _, o := range lan.Origins(port, true, false) {
+		addrs = append(addrs, strings.TrimPrefix(o, "https://"))
+	}
+	return addrs
+}
+
 // PeerInviteInfo starts the peer port if needed and says how to reach it.
 func (s *Service) PeerInviteInfo() (PeerInvite, error) {
 	if err := s.EnsurePeerPort(); err != nil {
 		return PeerInvite{}, err
 	}
 	s.mu.Lock()
-	port, fp, extra := s.cfg.PeerPort, s.peerFP, s.cfg.PeerAddrs
+	fp := s.peerFP
 	s.mu.Unlock()
-	addrs := append([]string(nil), extra...)
-	for _, o := range lan.Origins(port, true, false) {
-		addrs = append(addrs, strings.TrimPrefix(o, "https://"))
-	}
+	addrs := s.PeerAddrs()
 	if len(addrs) == 0 && !s.Config().Enabled() && s.Config().PeerRelayURL == "" {
 		return PeerInvite{}, errors.New(i18n.S("这台电脑没有局域网或 Tailscale 地址：先连上网络", "This computer has no local network or Tailscale address: connect it to a network first"))
 	}

@@ -820,7 +820,8 @@ func TestHostThroughPeerRelay(t *testing.T) {
 	l, _ := net.Listen("tcp", "127.0.0.1:0")
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	rm, err := remote.Open(t.TempDir(), config.Remote{DeviceTTL: 24 * time.Hour, PeerPort: port, PeerRelayAddr: relayAddr},
+	rm, err := remote.Open(t.TempDir(), config.Remote{DeviceTTL: 24 * time.Hour, PeerPort: port, PeerRelayAddr: relayAddr,
+		PeerAddrs: []string{fmt.Sprintf("127.0.0.1:%d", port)}},
 		slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
@@ -865,5 +866,23 @@ func TestHostThroughPeerRelay(t *testing.T) {
 	}
 	if h, _ := pm.Host("mini"); len(h.Addrs) != 2 || h.Addrs[1] != "mini.h.test@"+relayAddr {
 		t.Fatalf("relay entry not kept: %+v", h.Addrs)
+	}
+	if i := pm.Infos()[0]; !i.Relay {
+		t.Fatalf("not shown as through the relay: %+v", i)
+	}
+
+	// Back on the same network: the console asks the host where it is now (its address from pairing was dead),
+	// finds a direct one that answers and drops the relayed connections, like the Android App
+	pm.Recheck(context.Background())
+	h, _ := pm.Host("mini")
+	if h.Addrs[0] != fmt.Sprintf("127.0.0.1:%d", port) || h.Addrs[len(h.Addrs)-1] != "mini.h.test@"+relayAddr {
+		t.Fatalf("addresses not refreshed: %+v", h.Addrs)
+	}
+	w = do(ch, "GET", "/api/sessions", nil, hdr("Authorization", "Bearer "+console.Token))
+	if !strings.Contains(w.Body.String(), `"mini:w1"`) {
+		t.Fatalf("after moving back: %s", w.Body)
+	}
+	if i := pm.Infos()[0]; !i.Direct || i.Relay {
+		t.Fatalf("not direct again: %+v", i)
 	}
 }

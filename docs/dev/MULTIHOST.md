@@ -129,6 +129,21 @@ only after the direct addresses (which then get 2 s each). Connections that went
 ones (`track`), so `directAgain` moves the host back to a direct address when one answers. The proxy in front of the
 relay (Traefik's HostSNI rules) must let the name through; a wildcard such as `*.h.example.com` covers every host.
 
+### Staying direct when addresses change (as the Android App does)
+
+Three rules taken from the App's LAN route (docs/dev/ANDROID.md "局域网直连"), measured there first:
+
+- **Addresses are asked for, not remembered**: every 30 s the console asks each reachable pinned host for its peer
+  port's addresses right now (`GET /api/remote/peer-addrs`, worked out each time like the App's `/api/remote/lan`,
+  over whatever route it has: direct, relay entry or remote address) and keeps them (`refreshAddrs`); relay entries
+  stay last. Without it a DHCP lease change left the console on the relay for good.
+- **Probes run in parallel**: every direct address at once, first through wins; a relay entry joins after 1.5 s or
+  when all direct ones failed (`dialPinnedVia`). One by one, each address that can't answer cost its whole timeout.
+- **A network change drops everything**: the console's own addresses are checked every 5 s (`watch`); on a change
+  every pinned host's connections are closed (direct ones are tracked too, `trackDirect`: the LAN just left would
+  otherwise hold requests until TCP gives up), what worked is forgotten, and addresses / direct routes are looked at
+  again at once.
+
 - Pairing: on the host, Settings → Remote access → "Let another Gerdr control this computer" mints a code marked
   *peer* (`POST /api/remote/pair-code` with `peer: true`, local port only) and shows it as one string, the peer port
   invite `gerdr://…` (below; `https://<host>/?peer=<code>` is still accepted). On the console, Settings → Remote access → "Computers this one controls": paste it.
