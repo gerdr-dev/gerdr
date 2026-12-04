@@ -123,6 +123,7 @@ export const zh = {
   "agentSettings.prompt": "提示词",
   "agentSettings.promptPlaceholder": "这个角色是干什么的、要守什么规矩。比如：你是代码审查员，只读代码、不改文件，按严重程度列出问题。",
   "agentSettings.promptHint": "追加在 Agent 自己的系统提示后面（CLAUDE.md / AGENTS.md 照样读）。",
+  "agentSettings.promptHintExternal": "外部 Agent 没法改系统提示，每个会话的第一条消息前会带上它（AGENTS.md 等它自己照样读）。",
   "agentSettings.advanced": "高级：换账号 / 可执行文件 / 启动参数",
   "agentSettings.command": "启动命令",
   "agentSettings.presets": "常用：",
@@ -432,6 +433,8 @@ export const en: Record<keyof typeof zh, string> = {
   "agentSettings.promptPlaceholder":
     "What this role does and the rules it follows. E.g.: You are a code reviewer. Read code only, never edit files, and list issues by severity.",
   "agentSettings.promptHint": "Appended to the agent's own system prompt (CLAUDE.md / AGENTS.md are still read).",
+  "agentSettings.promptHintExternal":
+    "An external agent's system prompt can't be changed, so this goes in front of each conversation's first message (it still reads its own AGENTS.md and the like).",
   "agentSettings.advanced": "Advanced: other account / executable / launch arguments",
   "agentSettings.command": "Launch command",
   "agentSettings.presets": "Common:",

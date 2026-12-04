@@ -156,7 +156,16 @@ function fromDraft(d: Draft): AgentDef {
   const showThinking = d.showThinking === fallbackShow ? undefined : d.showThinking;
   if (d.kind === "command") {
     if (!d.command.trim()) throw new Error(t("agentSettings.err.commandRequired"));
-    return { id: d.id, name: d.name.trim(), command: words(d.command), env: Object.keys(env).length ? env : undefined, showThinking, ...looks(d) };
+    return {
+      id: d.id,
+      name: d.name.trim(),
+      command: words(d.command),
+      env: Object.keys(env).length ? env : undefined,
+      // an external agent has no system prompt to append to: the hub puts this at the head of each conversation's first message
+      prompt: d.prompt.trim() || undefined,
+      showThinking,
+      ...looks(d),
+    };
   }
   const native = d.kind === "native"; // Native 引擎没有可执行文件，启动参数 / 环境变量用不上
   if (native && !d.providers.length) throw new Error(t("agentSettings.err.providerRequired"));
@@ -789,21 +798,20 @@ function Editor({
               </div>
             </>
           )}
-          {role && (
-            <>
-              <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.prompt")}</span>
-              <div className="space-y-1">
-                <textarea
-                  className="min-h-24 w-full rounded-md border bg-card p-2 text-[12px]"
-                  value={d.prompt}
-                  onChange={(e) => set({ prompt: e.target.value })}
-                  onKeyDown={stop}
-                  placeholder={t("agentSettings.promptPlaceholder")}
-                />
-                <div className="text-[11px] text-muted-foreground">{t("agentSettings.promptHint")}</div>
-              </div>
-            </>
-          )}
+          {/* every engine takes a prompt; an external one gets it with the first message (hub context.go) */}
+          <>
+            <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.prompt")}</span>
+            <div className="space-y-1">
+              <textarea
+                className="min-h-24 w-full rounded-md border bg-card p-2 text-[12px]"
+                value={d.prompt}
+                onChange={(e) => set({ prompt: e.target.value })}
+                onKeyDown={stop}
+                placeholder={t("agentSettings.promptPlaceholder")}
+              />
+              <div className="text-[11px] text-muted-foreground">{t(role ? "agentSettings.promptHint" : "agentSettings.promptHintExternal")}</div>
+            </div>
+          </>
         </div>
 
         {role && <ExtPicker kind={d.kind as "claude" | "codex" | "native"} skills={d.skills} mcp={d.mcp} onChange={(p) => set(p)} />}
