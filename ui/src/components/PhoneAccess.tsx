@@ -123,7 +123,7 @@ function AddDevice({
                 </div>
               )}
               <div className="text-[11px] text-muted-foreground">
-                {t("remoteSettings.codeValid", { time: new Date(pair.expires).toLocaleTimeString() })}
+                {t(tab === "browser" ? "phoneAccess.qrCodeValid" : "phoneAccess.qrValid", { time: new Date(pair.expires).toLocaleTimeString() })}
                 {tab === "browser" && !!pairMinutes && t("remoteSettings.tempMinutes", { n: pairMinutes })}
               </div>
             </>
