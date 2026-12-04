@@ -182,6 +182,12 @@ func (s *Store) ForOwner(projectID, projectName string, o Owner, under, name str
 // Normally that path (or what a rename left a link at) is the owner's own. Conversations started before paths were
 // reserved (2026-11-27) were often given one another task's folder, or one shared by every blank task (新会話_3): for
 // those the owner's own folder is used, or a new one is reserved next to the given path, named title.
+//
+// That last step split tasks in two: the given path was often the task's own folder under an older title, ownerless
+// only because it predates owners, so the agent (its context full of the old path) kept writing there while the
+// panel showed the new, near-empty one. Those were merged by hand on 2026-12-04 (old path left as a symlink to the
+// owner's folder, as Rename does). Every session is resolved by now, so this branch no longer runs; if it ever
+// does again, claim an ownerless given folder that only this session wrote to instead of starting a new one.
 func (s *Store) ForSession(given string, o Owner, title string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
