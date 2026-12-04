@@ -835,6 +835,17 @@ func TestHostNearby(t *testing.T) {
 		t.Fatal("still answering after pairing")
 	}
 
+	// A dialog closed: its code is dropped and discovery stops answering at once
+	w = do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"peer":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	json.Unmarshal(w.Body.Bytes(), &inv)
+	if _, ok := ask(); !ok {
+		t.Fatal("not answering with a live code")
+	}
+	do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"replace":"`+inv.Code+`","drop":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	if _, ok := ask(); ok {
+		t.Fatal("still answering after the dialog dropped its code")
+	}
+
 	// By a typed address (discovery didn't get through): the certificate is read off the address, the code proved
 	// bound to it; the port defaults to the peer port's
 	w = do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"peer":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)

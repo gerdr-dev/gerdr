@@ -201,14 +201,13 @@ func (s *Store) MintCodeFor(ttl time.Duration) (string, time.Time) {
 	return code, exp
 }
 
-// DropCode voids a code before it is used (the Add a device dialog minted another one, e.g. with another validity).
+// DropCode voids a code before it is used: its dialog minted another one (another validity) or was closed. A peer
+// code with it, so discovery stops answering once no typeable code is left (HasLivePeerCode).
 func (s *Store) DropCode(code string) {
 	code = normalizeCode(code)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if pc, ok := s.codes[code]; ok && !pc.peer {
-		delete(s.codes, code)
-	}
+	delete(s.codes, code)
 }
 
 // MintPeerCode: a code for another Gerdr to pair as a console (docs/dev/MULTIHOST.md). Same rule as MintCode: local

@@ -625,6 +625,8 @@ export const api = {
   removeHost: (id: string) => req("DELETE", `/api/hosts/${encodeURIComponent(id)}`),
   renameHost: (id: string, name: string) => req("POST", `/api/hosts/${encodeURIComponent(id)}/rename`, { name }),
   /** On the computer to be driven: a one-off invite for another Gerdr to control this one */
+  /** Void a pairing code its dialog showed (the dialog was closed): it stops working, and discovery stops answering */
+  dropPairCode: (code: string) => req("POST", "/api/remote/pair-code", { replace: code, drop: true }),
   peerInvite: () =>
     req<{ code: string; expires: string; url: string; addrs?: string[]; remote?: string; lanOnly?: boolean }>("POST", "/api/remote/pair-code", { peer: true }),
   /** host: a file on another computer (docs/dev/MULTIHOST.md); the stat comes back marked with it */

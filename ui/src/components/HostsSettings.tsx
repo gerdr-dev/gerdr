@@ -243,10 +243,15 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
   const [inv, setInv] = useState<{ url: string; code: string; expires: string; addrs?: string[]; lanOnly?: boolean } | null>(null);
   const [err, setErr] = useState("");
   const mintedAt = useRef(Date.now());
+  // Closing the dialog voids its code at once (user's call): no pairing with it afterwards, and nearby computers
+  // stop finding this one, rather than for the rest of its 5 minutes
+  const shown = useRef("");
+  useEffect(() => () => void (shown.current && api.dropPairCode(shown.current).catch(() => {})), []);
   useEffect(() => {
     api.peerInvite().then(
       (r) => {
         mintedAt.current = Date.now();
+        shown.current = r.code;
         setInv(r);
       },
       (e) => setErr(e.message ?? String(e)),

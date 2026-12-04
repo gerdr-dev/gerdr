@@ -342,10 +342,17 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			TTLMinutes int `json:"ttlMinutes"`
 			// Replace: a code this dialog minted before (another validity was picked): voided
 			Replace string `json:"replace"`
+			// Drop: only void Replace, mint nothing (the dialog was closed: its code stops working at once, and
+			// discovery stops answering)
+			Drop bool `json:"drop"`
 		}
 		_ = decode(r, &b)
 		if b.Replace != "" {
 			rm.Auth.DropCode(b.Replace)
+		}
+		if b.Drop {
+			writeJSON(w, map[string]any{"ok": true})
+			return
 		}
 		ttl := time.Duration(max(b.TTLMinutes, 0)) * time.Minute
 		if b.Peer {

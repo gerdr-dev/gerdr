@@ -96,6 +96,12 @@ function AddDevice({
       .finally(() => setMinting(false));
   };
   useEffect(() => mint(0), []);
+  // Closing the dialog voids the code it shows at once (user's call), rather than leaving it good for its 5 minutes
+  const shown = useRef("");
+  useEffect(() => {
+    shown.current = pair?.code ?? "";
+  }, [pair]);
+  useEffect(() => () => void (shown.current && api.dropPairCode(shown.current).catch(() => {})), []);
   // When the code was minted (its validity is said as "5 minutes", not a clock time); an expired one is replaced by
   // itself, so a dialog left open still shows a code that works
   const mintedAt = useRef(Date.now());

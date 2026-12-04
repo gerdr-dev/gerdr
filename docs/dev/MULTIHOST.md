@@ -103,7 +103,8 @@ Carrying an invite string from one computer to another needs a shared clipboard 
 console can find the host itself (`remote/discover.go`, `peer/discover.go`, `GET /api/hosts/nearby`, `gerdr host
 nearby`): it broadcasts `gerdr-discover/1` over UDP to the peer port's number on every private network it is on, and a
 host answers with its name, port, certificate fingerprint and remote address, **only while a typeable peer code is
-live** (5 minutes after a person asked for one) and only to a local address. The rest of the time it is silent.
+live** (from a person opening the invite dialog until it is closed, which drops the code, or its 5 minutes pass)
+and only to a local address. The rest of the time it is silent.
 
 The answer is unauthenticated: anyone on the network could answer with their own certificate. So the console never
 sends the typed code. It sends a nonce and `HMAC(PBKDF2(code, "gerdr-peer-proof:" + fp), nonce)` (`auth.PeerProof`)
