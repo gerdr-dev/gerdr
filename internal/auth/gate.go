@@ -35,6 +35,9 @@ type Gate struct {
 	MaxInflight int
 
 	Alert func(string) // 打到终端上，别让攻击悄无声息
+	// OnFail: every failed guess, with the source and how many it has in the window (logged: without it a wrong code
+	// left no trace of who tried, and the per-IP limits couldn't be checked against the real source)
+	OnFail func(ip string, n int)
 
 	mu       sync.Mutex
 	fails    map[string]*gateEntry
@@ -147,6 +150,9 @@ func (g *Gate) Fail(ip string) {
 		g.fails[ip] = e
 	}
 	e.n++
+	if g.OnFail != nil {
+		defer g.OnFail(ip, e.n)
+	}
 
 	if e.n >= g.Threshold {
 		d := g.BlockFor << uint(e.strikes)

@@ -93,6 +93,9 @@ func Open(dataDir string, cfg config.Remote, log *slog.Logger) (*Service, error)
 	g := auth.NewGate()
 	s := &Service{cfg: cfg, Dir: dir, Auth: store, Passkeys: pk, Gate: g, Approvals: auth.NewApprovals(), log: log}
 	g.Alert = s.alert
+	g.OnFail = func(ip string, n int) {
+		log.Warn("remote: wrong pairing code / passkey", "ip", ip, "failsInWindow", n)
+	}
 	return s, nil
 }
 
