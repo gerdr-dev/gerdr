@@ -125,6 +125,7 @@ export const zh = {
   "agentSettings.promptHint": "追加在 Agent 自己的系统提示后面（CLAUDE.md / AGENTS.md 照样读）。",
   "agentSettings.promptHintExternal": "外部 Agent 没法改系统提示，每个会话的第一条消息前会带上它（AGENTS.md 等它自己照样读）。",
   "agentSettings.advanced": "高级：换账号 / 可执行文件 / 启动参数",
+  "agentSettings.advancedPreset": "高级：启动命令 / 环境变量",
   "agentSettings.command": "启动命令",
   "agentSettings.presets": "常用：",
   "agentSettings.probing": "正在启动它，读取它有哪些模式和模型…",
@@ -436,6 +437,7 @@ export const en: Record<keyof typeof zh, string> = {
   "agentSettings.promptHintExternal":
     "An external agent's system prompt can't be changed, so this goes in front of each conversation's first message (it still reads its own AGENTS.md and the like).",
   "agentSettings.advanced": "Advanced: other account / executable / launch arguments",
+  "agentSettings.advancedPreset": "Advanced: launch command / environment variables",
   "agentSettings.command": "Launch command",
   "agentSettings.presets": "Common:",
   "agentSettings.probing": "Starting it to read its modes and models…",

@@ -123,6 +123,15 @@ function usePresetEngines() {
   }, []);
   return list;
 }
+/** An engine's name for a list row: an external agent running a preset's program is that preset (Antigravity). */
+function engineName(kind: string, command: string | undefined, presets: PresetEngine[]) {
+  if (kind === "command" && command) {
+    const prog = command.split(" ")[0].split(/[/\\]/).pop();
+    const p = presets.find((x) => x.command[0] === prog);
+    if (p) return p.name;
+  }
+  return kindName(kind as Kind);
+}
 /** Built-in or preset: taken off the list rather than deleted, and the id is reserved. */
 const isBuiltin = (id: string) => BUILTIN.has(id) || id in PRESET_CMD;
 const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr Agent", agy: "Antigravity" };
@@ -224,6 +233,7 @@ function defaultsSummary(agents: AgentInfo[], id: string, base: string, d: Recor
 }
 
 export function AgentSettings() {
+  const presets = usePresetEngines();
   const agents = useStore((s) => s.agents);
   // Opening the page fetches the list once, so a missed "agents" frame can't leave it stale for good
   useEffect(() => void refreshAgents(), []);
@@ -425,7 +435,9 @@ export function AgentSettings() {
                   {/* The engine label gives way first, the name only past 60% (on phones it got cut to "Claude…") */}
                   <span className="max-w-[60%] shrink-0 truncate font-medium">{a.name}</span>
                   <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
-                    {t("agentSettings.engineOf", { name: kindName((def ? (def.base ?? "command") : BUILTIN.has(a.id) ? a.id : "command") as Kind) })}
+                    {t("agentSettings.engineOf", {
+                      name: engineName(def ? (def.base ?? "command") : BUILTIN.has(a.id) ? a.id : "command", def?.command?.[0] ?? PRESET_CMD[a.id], presets),
+                    })}
                     {isBuiltin(a.id) && t("agentSettings.builtinSuffix")}
                   </span>
                   <span className={cn("shrink-0 text-[12px]", a.available ? "text-ok" : "text-bad")}>
@@ -666,7 +678,8 @@ function Editor({
   // A preset engine (Antigravity…) is an external agent whose command is the preset's: the engine list shows it by
   // name and the command field stays out of the way. Installed ones are offered, plus the one already picked.
   const presets = usePresetEngines();
-  const preset = d.kind === "command" ? presets.find((p) => p.command.join(" ") === d.command.trim()) : undefined;
+  // by program, so extra arguments typed under Advanced keep it the preset engine
+  const preset = d.kind === "command" ? presets.find((p) => p.command[0] === words(d.command)[0]) : undefined;
   const pickEngine = (v: string) => {
     const p = presets.find((x) => "preset:" + x.id === v);
     if (!p) {
@@ -758,16 +771,21 @@ function Editor({
                   </div>
                 </>
               )}
-              <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.env")}</span>
-              <textarea
-                className="h-20 w-full rounded-md border bg-card p-2 font-mono text-[12px]"
-                value={d.env}
-                spellCheck={false}
-                onChange={(e) => set({ env: e.target.value })}
-                onBlur={() => runProbe()}
-                onKeyDown={stop}
-                placeholder={t("agentSettings.envPlaceholder")}
-              />
+              {/* a preset engine keeps its command and env under Advanced, as Claude Code / Codex do */}
+              {!preset && (
+                <>
+                  <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.env")}</span>
+                  <textarea
+                    className="h-20 w-full rounded-md border bg-card p-2 font-mono text-[12px]"
+                    value={d.env}
+                    spellCheck={false}
+                    onChange={(e) => set({ env: e.target.value })}
+                    onBlur={() => runProbe()}
+                    onKeyDown={stop}
+                    placeholder={t("agentSettings.envPlaceholder")}
+                  />
+                </>
+              )}
             </>
           )}
           {d.kind === "native" && (
@@ -844,37 +862,52 @@ function Editor({
           <div className="text-[11px] text-muted-foreground">{t("agentSettings.showThinkingHint")}</div>
         </div>
 
-        {d.kind !== "native" && d.kind !== "command" && (
+        {((d.kind !== "native" && d.kind !== "command") || preset) && (
           <div className="space-y-2.5">
             <button className="text-[12px] text-muted-foreground hover:text-foreground" onClick={() => setAdv(!adv)}>
-              {adv ? "▾" : "▸"} {t("agentSettings.advanced")}
+              {adv ? "▾" : "▸"} {t(preset ? "agentSettings.advancedPreset" : "agentSettings.advanced")}
             </button>
             {adv && (
               <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 max-md:grid-cols-1 gap-y-2.5 max-md:[&>span.text-muted-foreground]:-mb-1.5 max-md:[&>span.text-muted-foreground]:pt-0">
-                <>
-                  <span className="text-muted-foreground">{t("agentSettings.bin")}</span>
-                  <Input
-                    value={d.bin}
-                    onChange={(e) => set({ bin: e.target.value })}
-                    onKeyDown={stop}
-                    className="h-8 font-mono text-[12px]"
-                    placeholder={t("agentSettings.binPlaceholder", { kind: d.kind })}
-                  />
-                  <span className="text-muted-foreground">{t("agentSettings.args")}</span>
-                  <Input
-                    value={d.args}
-                    onChange={(e) => set({ args: e.target.value })}
-                    onKeyDown={stop}
-                    className="h-8 font-mono text-[12px]"
-                    placeholder={t("agentSettings.argsPlaceholder", { example: d.kind === "claude" ? "--settings ~/my-settings.json" : "-c model=o3" })}
-                  />
-                </>
+                {preset ? (
+                  <>
+                    <span className="text-muted-foreground">{t("agentSettings.command")}</span>
+                    <Input
+                      value={d.command}
+                      onChange={(e) => set({ command: e.target.value })}
+                      onBlur={() => runProbe()}
+                      onKeyDown={stop}
+                      className="h-8 font-mono text-[12px]"
+                      placeholder={preset.command.join(" ")}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <span className="text-muted-foreground">{t("agentSettings.bin")}</span>
+                    <Input
+                      value={d.bin}
+                      onChange={(e) => set({ bin: e.target.value })}
+                      onKeyDown={stop}
+                      className="h-8 font-mono text-[12px]"
+                      placeholder={t("agentSettings.binPlaceholder", { kind: d.kind })}
+                    />
+                    <span className="text-muted-foreground">{t("agentSettings.args")}</span>
+                    <Input
+                      value={d.args}
+                      onChange={(e) => set({ args: e.target.value })}
+                      onKeyDown={stop}
+                      className="h-8 font-mono text-[12px]"
+                      placeholder={t("agentSettings.argsPlaceholder", { example: d.kind === "claude" ? "--settings ~/my-settings.json" : "-c model=o3" })}
+                    />
+                  </>
+                )}
                 <span className="self-start pt-1.5 text-muted-foreground">{t("agentSettings.env")}</span>
                 <textarea
                   className="h-24 w-full rounded-md border bg-card p-2 font-mono text-[12px]"
                   value={d.env}
                   spellCheck={false}
                   onChange={(e) => set({ env: e.target.value })}
+                  onBlur={() => preset && runProbe()}
                   onKeyDown={stop}
                   placeholder={t("agentSettings.envPlaceholder")}
                 />
