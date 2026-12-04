@@ -182,6 +182,9 @@ type Session struct {
 	commands  []acp.AvailableCommand
 	pending   map[string]*pending
 	turnMsg   string // 正在跑的那一轮是哪条消息开的
+	// promptGen counts the session/prompt calls of the running turn: a PromptSteer agent ends the earlier prompt as
+	// soon as a later one arrives, and only the latest one's answer ends the turn (runTurn).
+	promptGen int
 	auto      bool   // 正在跑的这一轮是 agent 自己开的（后台任务跑完了在汇报），没有 runTurn 在等
 	// autoNext：「agent 自己开了一轮」先于上一轮 session/prompt 的响应到了（两条路，顺序不保证）。
 	// runTurn 收尾时看到它就直接接上一个 auto 的轮次，不然这一轮在界面上是「闲着」。

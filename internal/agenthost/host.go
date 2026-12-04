@@ -56,6 +56,15 @@ func (h *Host) Steering() bool {
 	return ok && s["supported"] == true
 }
 
+// PromptSteer reports whether the agent takes a second session/prompt while one runs as a steer: Antigravity's
+// `agy acp` (changelog 1.5: "steering a running turn by sending another prompt"; measured 1.5.24). The running
+// prompt answers end_turn at once without stopping anything (a running command goes on), and the new one carries the
+// turn on: the model reads the message after its current step (a reply being written is finished first). It isn't
+// in the initialize response, so it is recognised by name, as prepareAgyInference does.
+func (h *Host) PromptSteer() bool {
+	return h.Info.AgentInfo != nil && h.Info.AgentInfo.Name == "Antigravity ACP Server"
+}
+
 // SteerActiveOnly reports whether a steer is guaranteed to require an active turn, even if it just ended.
 func (h *Host) SteerActiveOnly() bool {
 	s, ok := h.Info.Meta["steering"].(map[string]any)

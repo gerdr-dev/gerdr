@@ -979,6 +979,12 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   timer. Agy accepts `session/cancel` for inferred turns. A message during an inferred turn starts a new prompt
   and carries forward any outstanding work.
   Session replay doesn't start one, and our adapters report their own turns.
+- **Agy steers by a second session/prompt** (`agy acp` 1.5.24, measured 2026-12-04; `agenthost.PromptSteer`). It
+  advertises no steering in initialize, so it is recognised by agentInfo.name. A prompt sent while one runs makes the
+  running one answer end_turn at once without stopping anything (a running command goes on), and the new prompt carries
+  the turn on; the model reads it after its current step (a reply being written is finished first). The hub sends a
+  mid-turn message that way and counts prompts per turn (`promptGen`): only the latest prompt's answer ends the turn.
+  There is no queue state and no withdraw: once sent, agy has it.
 - **A background sub-agent keeps the turn open; a background Bash doesn't** (measured, 2.1.323). The CLI's own schema
   says idle "fires after heldBackResult flushes and the bg-agent do-while exits": while a background Agent runs, the
   CLI holds the result and stays running even after the model has finished talking, so Gerdr keeps spinning and later

@@ -264,6 +264,25 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 				break
 			}
 		}
+	} else if running && c.PromptSteer() {
+		// The agent steers by a second session/prompt (agenthost.PromptSteer): send it as one, and the turn goes on
+		// under it; the earlier prompt's end_turn, which comes at once, is not the turn's end (runTurn).
+		s.mu.Lock()
+		if s.running && s.stopping == nil {
+			s.promptGen++
+			gen, turnID := s.promptGen, s.turnMsg
+			if person {
+				s.byPerson = true
+				s.personSaid = PersonSaid{Text: contentText(raw), At: now()}
+			}
+			s.mu.Unlock()
+			s.emit(&Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, From: from, Fold: fold, InPlace: o.InPlace})
+			s.touchTitle(content)
+			go s.autoTitle()
+			go s.runTurn(c, agentSID, msgID, turnID, gen, content)
+			return SendResult{MessageID: msgID, Steered: true}, nil
+		}
+		s.mu.Unlock() // the turn ended meanwhile: send it as a new one
 	} else if running {
 		return SendResult{}, errors.New(i18n.S("这个 agent 不支持中途插话，等这一轮结束再发", "This agent doesn't take messages mid-turn; send it after this turn ends"))
 	}
@@ -276,6 +295,8 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 	s.running = true
 	s.lastErr = ""
 	s.turnMsg = msgID
+	s.promptGen++
+	gen := s.promptGen
 	s.turnStarted, s.turnTokens = now(), 0
 	s.speed.start(s.turnStarted)
 	s.turnMode = s.turnModeLocked()
@@ -294,7 +315,7 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 	// until then the tab showed the raw first message (users read that as auto-rename not working)
 	go s.autoTitle()
 
-	go s.runTurn(c, agentSID, msgID, content)
+	go s.runTurn(c, agentSID, msgID, msgID, gen, content)
 	return SendResult{MessageID: msgID}, nil
 }
 
@@ -331,11 +352,19 @@ var retryWaits = chatlog.RetryWaits
 
 func retryable(msg string) bool { return chatlog.Retryable(msg) }
 
-func (s *Session) runTurn(c *agenthost.Host, agentSID, msgID string, content []acp.ContentBlock) {
+// runTurn sends one session/prompt and ends the turn when it answers. msgID is the prompt's message, turnID the
+// message that opened the turn (they differ for a PromptSteer steer); gen is the prompt's promptGen: an answer to a
+// prompt a later one superseded is dropped, the later one ends the turn.
+func (s *Session) runTurn(c *agenthost.Host, agentSID, msgID, turnID string, gen int, content []acp.ContentBlock) {
 	s.prepareAgyInference(c)
+	superseded := func() bool {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		return s.promptGen != gen
+	}
 	res, err := c.Conn.Prompt(context.Background(), acp.PromptRequest{SessionId: acp.SessionId(agentSID), MessageId: &msgID, Prompt: content})
 	// 网络出错：等一会儿让 agent 从断的地方接着做（发一句「继续」，不进对话记录 —— 界面上是一行提示）。
-	for attempt := 0; err != nil && attempt < len(retryWaits) && retryable(errText(err)) && !s.isShut(); attempt++ {
+	for attempt := 0; err != nil && attempt < len(retryWaits) && retryable(errText(err)) && !s.isShut() && !superseded(); attempt++ {
 		wait := retryWaits[attempt]
 		s.emit(&Event{Kind: EvNotice, Level: "retry", Until: now() + wait.Milliseconds(),
 			Text: fmt.Sprintf(i18n.S("出错了：%s。%d 秒后自动重试（第 %d/%d 次），按停止可以取消。", "Error: %s — retrying in %ds (attempt %d/%d); press Stop to cancel."), oneLine(errText(err), 200), int(wait.Seconds()), attempt+1, len(retryWaits))})
@@ -355,8 +384,12 @@ func (s *Session) runTurn(c *agenthost.Host, agentSID, msgID string, content []a
 			acp.TextBlock(i18n.S("继续。上一次请求因为网络错误中断了，请从中断的地方接着做。", "Continue. The last request was cut off by a network error; pick up where it stopped.")),
 		}})
 	}
-	ev := &Event{Kind: EvTurnEnd, MessageID: msgID}
+	ev := &Event{Kind: EvTurnEnd, MessageID: turnID}
 	s.mu.Lock()
+	if s.promptGen != gen {
+		s.mu.Unlock()
+		return
+	}
 	ev.DurationMs, ev.OutputTokens = now()-s.turnStarted, s.turnTokens
 	s.mu.Unlock()
 	if err != nil && s.isShut() {
