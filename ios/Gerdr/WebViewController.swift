@@ -10,8 +10,12 @@ import WebKit
 /// colour outside the safe area, and signing in with a passkey through Safari.
 final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
     private weak var root: RootViewController?
+    /// The origin the WebView is on. For a pinned server without WebKit's proxy (before iOS 17, the Simulator) a
+    /// direct address of it instead of its name, which resolves nowhere (init)
     private let server: URL
     private let start: URL
+    /// A server reached on its peer port with a pinned self-signed certificate (Pinned); nil = a domain with a real one
+    private let pinned: Pinned?
     /// `scheme://host[:port]` the bridge answers to (Server.origin)
     let origin: String
 
@@ -27,6 +31,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     /// LAN routing (iOS 17+, an https domain); nil = everything goes the usual way
     private var route: LanRoute?
     private var pendingRoute: [String: Any]?
+    /// A pinned server presented another certificate: the load then fails as "cancelled", which failed() would
+    /// otherwise take for a navigation that was merely replaced and leave the spinner up for good
+    private var pinRefused = false
     /// Add-ons' sockets and requests made from the phone (NativeNet), made on first use. Not `lazy`: deinit must
     /// not create one (a weak reference to an object being deallocated traps)
     private var netMade: NativeNet?
@@ -39,9 +46,21 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     init(root: RootViewController, server: URL, start: URL) {
         self.root = root
-        self.server = server
-        self.start = start
-        self.origin = Server.origin(server)
+        let p = Pinned.load(host: server.host)
+        pinned = p
+        // No WebKit proxy to take `https://<host>` to an address: open the first direct address itself. A
+        // different origin per address, so a new address means signing in again (docs/dev/IOS.md "Pinned servers")
+        if let p, !Pinned.webKitProxy, let d = p.addrs.first.flatMap(Pinned.direct) {
+            var c = URLComponents(url: start, resolvingAgainstBaseURL: false)
+            c?.host = d.host
+            c?.port = d.port
+            self.server = d
+            self.start = c?.url ?? d
+        } else {
+            self.server = server
+            self.start = start
+        }
+        self.origin = Server.origin(self.server)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -114,7 +133,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         showLoading()
         // Back in the foreground: they may have come home meanwhile, probe the LAN again
         NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.willEnterForegroundNotification, object: nil)
-        guard #available(iOS 17.0, *), let r = LanRoute.make(server: server) else {
+        if let p = pinned, !Pinned.webKitProxy, p.addrs.isEmpty {
+            return showError(L("这台电脑只能经中继连接", "This computer can only be reached through its relay"),
+                             L("没有域名时经中继连接要 iOS 17 以上。", "Without a domain, going through the relay needs iOS 17 or later."))
+        }
+        guard #available(iOS 17.0, *), pinned == nil || Pinned.webKitProxy, let r = LanRoute.make(server: server, pinned: pinned) else {
             w.load(URLRequest(url: start))
             return
         }
@@ -137,12 +160,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     /// suspended and its socket with it), WebKit connects directly, which is the relay path anyway. It also covers the
     /// iOS Simulator, where any proxyConfigurations fails with NSURLErrorBadURL (-1000, EINVAL) before connecting
     /// (measured: same code works in a macOS process on the same Mac), so LAN routing only shows on a real device.
+    /// Not for a pinned server: "directly" is DNS for a name that isn't its address (or none at all), so a request
+    /// fails until the listener is back (onProxy) instead; the Simulator never routes those through here (Pinned.webKitProxy).
     @available(iOS 17.0, *)
     private func setProxy(_ port: Int) {
         guard let r = route, let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)), port > 0 else { return }
         var pc = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: p))
         pc.matchDomains = [r.host]
-        pc.allowFailover = true
+        pc.allowFailover = pinned == nil
         web.configuration.websiteDataStore.proxyConfigurations = [pc]
         NSLog("LanRoute: WebKit proxy 127.0.0.1:%d for %@", port, r.host)
     }
@@ -214,7 +239,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                 if let self, let c = await self.cookieToken() { await self.enrollAppKey(cookie: c) }
             }
         case "lan":
-            route?.setCandidates(m["origins"] as? [String] ?? [])
+            let origins = m["origins"] as? [String] ?? []
+            let relay = m["relay"] as? String
+            route?.setCandidates(origins, relay: relay)
+            if m["pinned"] as? Bool == true { refreshPinned(origins, relay: relay) }
         case "copyImage":
             copyImage(m["data"] as? String ?? "", mime: m["mime"] as? String ?? "image/png")
         case "haptic":
@@ -325,6 +353,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     private func failed(_ error: Error) {
         let e = error as NSError
+        if pinRefused {
+            pinRefused = false
+            return showError(L("证书和配对时的不一样", "The certificate isn't the one it was paired with"),
+                             L("这个地址上的不是配对的那台电脑（或者它换了证书）。在电脑上重新配对这台手机。",
+                               "Whatever answers at this address isn't the computer this phone paired with (or it changed its certificate). Pair this phone again on the computer."))
+        }
         // Cancelled (a newer navigation took over) and "frame load interrupted" (a response turned into a download)
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         if e.domain == "WebKitErrorDomain" && e.code == 102 { return }
@@ -337,9 +371,47 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         w.reload()
     }
 
-    // TLS: no didReceive challenge override on purpose. Default handling rejects a bad certificate, and the
-    // remote address always has a real one (ACME, docs/dev/REMOTE.md). Never accept one unconditionally: this page
-    // drives agents that can do anything on the computer.
+    // TLS: default handling for every host but a pinned server's. A remote-access domain always has a real
+    // certificate (ACME, docs/dev/REMOTE.md). Never accept one unconditionally: this page drives agents that can do
+    // anything on the computer.
+
+    /// A pinned server's self-signed certificate: accepted only when the leaf's fingerprint equals the pin saved from
+    /// its pairing link, and only for that server's host (the origin's name, or the direct address it's opened on
+    /// before iOS 17). Everything else, including other hosts in its iframes, is WebKit's default handling.
+    func webView(_ w: WKWebView, didReceive ch: URLAuthenticationChallenge,
+                 completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        let ps = ch.protectionSpace
+        let bare = { (h: String?) in (h ?? "").trimmingCharacters(in: ["[", "]"]).lowercased() }
+        guard ps.authenticationMethod == NSURLAuthenticationMethodServerTrust, let pin = pinned?.fp,
+              let trust = ps.serverTrust, bare(ps.host) == bare(server.host) else {
+            return completionHandler(.performDefaultHandling, nil)
+        }
+        if Pin.fingerprint(trust) == pin {
+            completionHandler(.useCredential, URLCredential(trust: trust))
+        } else {
+            NSLog("Pinned: %@ presented a certificate that isn't the pinned one, refused", ps.host)
+            pinRefused = true
+            completionHandler(.cancelAuthenticationChallenge, nil)
+        }
+    }
+
+    /// The page reported the pinned server's addresses now: keep them, so the next launch probes these (LanRoute
+    /// seeds from them) and, before iOS 17, opens one still there. The address this page is on stays first: moving
+    /// to another would mean another origin, i.e. signing in again.
+    private func refreshPinned(_ origins: [String], relay: String?) {
+        guard var p = Pinned.load(host: pinned?.host) else { return }
+        var addrs = origins.compactMap { o -> String? in
+            guard o.hasPrefix("https://") else { return nil }
+            let a = String(o.dropFirst("https://".count)).trimmingCharacters(in: ["/"])
+            return Pinned.direct(a) == nil ? nil : a
+        }
+        if server.host != p.host, let cur = p.addrs.first, addrs.contains(cur) {
+            addrs = [cur] + addrs.filter { $0 != cur }
+        }
+        if !addrs.isEmpty { p.addrs = addrs }
+        if let relay, !relay.isEmpty { p.relay = relay }
+        if p != Pinned.load(host: p.host) { p.save() }
+    }
 
     // MARK: - UI delegate
 
@@ -439,7 +511,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         cover.backgroundColor = Look.bg
         let spin = UIActivityIndicatorView(style: .medium)
         spin.startAnimating()
-        let text = Look.label(L("正在连接 \(server.host ?? origin)…", "Connecting to \(server.host ?? origin)…"), size: 13, color: Look.muted)
+        let who = pinned?.name ?? server.host ?? origin
+        let text = Look.label(L("正在连接 \(who)…", "Connecting to \(who)…"), size: 13, color: Look.muted)
         text.textAlignment = .center
         let other = Look.button(L("换服务器", "Switch server")) { [weak self] in self?.root?.showSetup() }
         let stack = UIStackView(arrangedSubviews: [spin, text, other])
@@ -502,7 +575,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard login == nil else { return }
         let run = LoginRun(reauth: reauth)
         login = run
-        let api = Login(origin: origin, ua: loginUA)
+        let api = makeLogin()
         run.task = Task { [weak self] in
             do {
                 var cookie: String?
@@ -590,7 +663,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         guard AppKey.available else { return }
         do {
             let pub = try AppKey.create(origin: origin)
-            try await Login(origin: origin, ua: loginUA).registerAppKey(pub: pub, cookie: cookie)
+            try await makeLogin().registerAppKey(pub: pub, cookie: cookie)
         } catch {
             AppKey.delete(origin: origin)
             NSLog("AppKey: not registered: %@", "\(error)")
@@ -610,11 +683,14 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             guard AppKey.exists(origin: self.origin), let cookie = await self.cookieToken() else {
                 return reply("error", L("这台手机上没有登记过的密钥，用浏览器批准一次", "No key on this phone yet; approve in the browser once"))
             }
-            let api = Login(origin: self.origin, ua: self.loginUA)
+            let api = self.makeLogin()
             do {
                 let c = try await api.appKeyChallenge(cookie: cookie)
-                // The host signed is the server's; it must be the one this App was pointed at
-                guard c.host.lowercased() == self.server.host?.lowercased() else {
+                // The host signed is the server's; it must be the one this App was pointed at (a pinned server's
+                // name, or before iOS 17 the address it's opened on, which the server may give with its port)
+                let mine = (self.server.host ?? "").lowercased()
+                let theirs = c.host.lowercased()
+                guard theirs == mine || theirs == "\(mine):\(self.server.port ?? 443)" || theirs == "[\(mine)]:\(self.server.port ?? 443)" else {
                     return reply("error", L("服务器报的地址和 App 里的不一致", "The server's address doesn't match the App's"))
                 }
                 let sig = try AppKey.sign(origin: self.origin, host: c.host, deviceID: c.deviceID, nonce: c.nonce)
@@ -633,6 +709,41 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     private var loginUA: String { ua.isEmpty ? "Mozilla/5.0 (iPhone) GerdrApp/\(appVersion)" : ua }
+
+    /// The App's own requests to the server (device flow, App key). A pinned server's name resolves nowhere and
+    /// its certificate is self-signed, so a URLSession can't reach it; the page can, through whatever route WebKit
+    /// has (LanRoute's proxy, the pin accepted above). So there they're made by the page's own fetch, in an isolated
+    /// script world the page's scripts can't patch, with the device cookie WebKit holds (the same token as `cookie`).
+    private func makeLogin() -> Login {
+        var l = Login(origin: origin, ua: loginUA)
+        if pinned != nil { l.send = { [weak self] path, body in try await self?.pageFetch(path, body) ?? (0, [:]) } }
+        return l
+    }
+
+    private func pageFetch(_ path: String, _ body: [String: Any]) async throws -> (Int, [String: Any]) {
+        guard let u = web.url, Server.origin(u) == origin,
+              let bd = try? JSONSerialization.data(withJSONObject: body), let bs = String(data: bd, encoding: .utf8) else {
+            throw Login.Failure(message: L("页面不在 \(origin) 上", "The page isn't on \(origin)"), offline: true)
+        }
+        let js = """
+        const r = await fetch(path, { method: "POST", credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "X-Gerdr": "1" }, body: body });
+        return [r.status, await r.text()];
+        """
+        let v: Any? = try await withCheckedThrowingContinuation { k in
+            web.callAsyncJavaScript(js, arguments: ["path": path, "body": bs], in: nil, in: .defaultClient) { r in
+                switch r {
+                case .success(let v): k.resume(returning: v)
+                case .failure(let e): k.resume(throwing: e)
+                }
+            }
+        }
+        guard let a = v as? [Any], a.count == 2, let status = (a[0] as? NSNumber)?.intValue, let text = a[1] as? String else {
+            throw Login.Failure(message: L("连不上 \(origin)", "Can't reach \(origin)"), offline: true)
+        }
+        let json = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
+        return (status, json)
+    }
 
     private func cookieToken() async -> String? {
         let host = server.host ?? ""

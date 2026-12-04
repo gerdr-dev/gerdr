@@ -23,6 +23,10 @@ final class SetupViewController: UIViewController, UITextFieldDelegate {
             L("填它的远程访问地址：在跑 Gerdr 的电脑上打开「设置 → 远程访问」，上面那个 https:// 开头的地址。配对链接也可以直接粘进来。",
               "Enter its remote-access address: on the computer running Gerdr, open Settings → Remote access and copy the https:// address. A pairing link works too."),
             size: 13, color: Look.muted)
+        let noDomain = Look.label(
+            L("电脑没有域名也行：在它的「设置 → 远程访问」里配对手机，用相机扫二维码，或把 gerdr:// 开头的配对链接粘进来。",
+              "No domain? Pair a phone in its Settings → Remote access, then scan the QR code with the Camera app or paste the gerdr:// pairing link here."),
+            size: 13, color: Look.muted)
 
         field.placeholder = "gerdr.example.com"
         field.keyboardType = .URL
@@ -45,7 +49,7 @@ final class SetupViewController: UIViewController, UITextFieldDelegate {
 
         let go = Look.button(L("连接", "Connect"), primary: true) { [weak self] in self?.connect() }
         let header = Look.label(heading, size: 17, weight: .semibold)
-        let card = Look.card(navigationController == nil ? [header, lead, field, go, err] : [lead, field, go, err])
+        let card = Look.card(navigationController == nil ? [header, lead, noDomain, field, go, err] : [lead, noDomain, field, go, err])
         Look.center(card, in: view)
         card.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -16).isActive = true
     }
@@ -67,6 +71,11 @@ final class SetupViewController: UIViewController, UITextFieldDelegate {
     }
 
     private func connect() {
+        // A computer without a domain: its pairing link carries the pinned certificate and its addresses
+        if let (p, start) = Pinned.parseLink(field.text ?? "") {
+            p.save()
+            return onConnect(start)
+        }
         guard let u = Server.parse(field.text ?? "") else {
             err.text = L("这不像一个地址", "That doesn't look like an address")
             return
@@ -117,8 +126,15 @@ final class ServerPickerViewController: UITableViewController {
             cell.accessoryType = .disclosureIndicator
         } else {
             let server = servers[indexPath.row]
-            content.text = server
-            content.secondaryText = server == active ? L("当前服务器", "Current server") : nil
+            let current = server == active ? L("当前服务器", "Current server") : nil
+            // A server without a domain: its computer's name, its made-up host below
+            if let p = Pinned.load(host: URL(string: server)?.host) {
+                content.text = p.name ?? p.host
+                content.secondaryText = [p.host, current].compactMap { $0 }.joined(separator: " · ")
+            } else {
+                content.text = server
+                content.secondaryText = current
+            }
             cell.accessoryType = server == active ? .checkmark : .none
         }
         cell.backgroundColor = Look.card

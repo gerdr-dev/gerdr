@@ -16,6 +16,9 @@ import Foundation
 struct Login {
     let origin: String
     let ua: String
+    /// Sends a POST (path, JSON body) another way and returns (status, JSON): the WebView's page for a pinned server,
+    /// which URLSession can't reach (WebViewController.makeLogin). The page's own cookie goes with it there.
+    var send: ((String, [String: Any]) async throws -> (Int, [String: Any]))?
 
     /// Must match the server's `auth.CookieName` exactly: a mismatch shows as "approved, still on the pairing page".
     static let cookie = "gerdr_dev"
@@ -101,6 +104,11 @@ struct Login {
     }
 
     private func post(_ path: String, _ body: [String: Any], cookie: String?) async throws -> (Int, [String: Any]) {
+        if let send {
+            do { return try await send(path, body) } catch let e as Failure { throw e } catch {
+                throw Failure(message: L("连不上 \(origin)：", "Can't reach \(origin): ") + error.localizedDescription, offline: true)
+            }
+        }
         guard let url = URL(string: origin + path) else { throw Failure(message: "bad address \(origin)") }
         var r = URLRequest(url: url, timeoutInterval: 15)
         r.httpMethod = "POST"

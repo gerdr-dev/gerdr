@@ -32,6 +32,11 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
+        # gerdr:// pairing links (a computer without a domain, docs/dev/IOS.md "Pinned servers"): the Camera app's QR
+        # scanner opens the App with them
+        CFBundleURLTypes:
+          - CFBundleURLName: gerdr
+            CFBundleURLSchemes: [gerdr]
         UILaunchScreen:
           UIColorName: Background
         UIApplicationSceneManifest:

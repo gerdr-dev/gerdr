@@ -21,6 +21,13 @@ import WebKit
 /// 3. **The moment the LAN probe passes, close every connection going through the relay** (closeRelay). New
 ///    connections alone aren't enough: the terminal's WebSocket and idle keep-alives stay on the relay forever.
 ///    Closed, WebKit reopens them and they come over the LAN.
+///
+/// A **pinned server** (Pinned, docs/dev/MULTIHOST.md "Phones without a domain") changes what the probe checks and
+/// where "not on the LAN" goes: its name resolves nowhere and its certificate is self-signed, so the probe checks the
+/// leaf's fingerprint against the pin instead of a name, any address the server reports may be a candidate (the pin
+/// is what makes dialing it safe), and the fallback is the relay's address over plain TCP (WebKit's TLS inside asks
+/// for the host by SNI, which the relay routes by), never DNS. WebKit's own check of that certificate is the
+/// WebView's didReceive challenge, against the same pin.
 final class LanRoute {
     /// LAN round trips are milliseconds: handshake + certificate check fit in 1.5 s; don't keep people waiting outside
     private static let probeTimeout: TimeInterval = 1.5
@@ -41,6 +48,12 @@ final class LanRoute {
     /// The server's domain and port; only CONNECTs to exactly this are accepted
     let host: String
     let port: UInt16
+    /// Pinned server: the certificate fingerprint every direct address must present (nil = a CA-signed domain)
+    private let pin: String?
+    /// Pinned server: where to go when no direct address passed, from the link / the page (nil = no relay)
+    private var relay: Cand?
+    /// Pinned server: the addresses saved with it (the link's), probed along with last time's
+    private let seed: [Cand]
     private let q = DispatchQueue(label: "gerdr.lanroute")
     private var listener: NWListener?
     private var monitor: NWPathMonitor?
@@ -67,15 +80,19 @@ final class LanRoute {
     private static let cacheKey = "lanCandidates."
 
     /// nil when there's nothing to route: not https, an IP / local address (a debug instance), or iOS before 17.
-    static func make(server: URL) -> LanRoute? {
+    /// pinned: the server is a Pinned one (its host is server's).
+    static func make(server: URL, pinned: Pinned? = nil) -> LanRoute? {
         guard #available(iOS 17.0, *), server.scheme == "https", let h = server.host?.lowercased(), !h.isEmpty,
               !Server.isLocalHost(h), !isIP(h) else { return nil }
-        return LanRoute(host: h, port: UInt16(server.port ?? 443))
+        return LanRoute(host: h, port: UInt16(server.port ?? 443), pinned: pinned?.host == h ? pinned : nil)
     }
 
-    private init(host: String, port: UInt16) {
+    private init(host: String, port: UInt16, pinned: Pinned?) {
         self.host = host
         self.port = port
+        pin = pinned?.fp
+        relay = pinned?.relay.flatMap(Self.parseAddr)
+        seed = pinned?.addrs.compactMap(Self.parseAddr) ?? []
     }
 
     /// Start the proxy and, **before the page loads**, probe last time's candidates (at most probeTimeout). Without
@@ -110,11 +127,13 @@ final class LanRoute {
         }
     }
 
-    /// The page reported the LAN port's addresses (`https://192.168.1.5:7878`).
-    func setCandidates(_ origins: [String]) {
+    /// The page reported the LAN port's addresses (`https://192.168.1.5:7878`); for a pinned server the peer
+    /// port's (`https://ip:7877`) and the relay's address.
+    func setCandidates(_ origins: [String], relay: String? = nil) {
         q.async {
             UserDefaults.standard.set(origins.joined(separator: ","), forKey: Self.cacheKey + self.host)
-            let cs = origins.compactMap(Self.parse)
+            if self.pin != nil, let r = relay.flatMap(Self.parseAddr) { self.relay = r }
+            let cs = origins.compactMap(self.parse)
             // Same as what we have and already probed: don't drop and re-probe (the page reports on every load,
             // and new connections would go through the relay for that moment)
             if cs == self.candidates && self.lan != nil { return }
@@ -177,22 +196,26 @@ final class LanRoute {
     }
 
     /// LAN addresses are pinned to Wi-Fi; a tailnet address goes through the VPN's interface and a global IPv6 one
-    /// is reached from anywhere (cellular, out of the house), so a Wi-Fi pin would only cut them off.
+    /// is reached from anywhere (cellular, out of the house), so a Wi-Fi pin would only cut them off. So would it
+    /// for a public address, which only a pinned server's candidates can be.
     private static func pinWifi(_ host: String) -> Bool {
-        !Server.isTailnet(host) && !Server.isGlobalV6(host)
+        Server.isLocalHost(host) && !Server.isTailnet(host)
     }
 
     /// A TLS handshake with the domain as SNI (the LAN port picks the real certificate by it) and the chain checked
     /// **for that domain name** (SecPolicyCreateSSL with the host): any valid certificate for another name fails.
     /// Pinned to Wi-Fi: a LAN address is never reachable over cellular, and that's where "Wi-Fi Assist" may send it.
-    /// Not a tailnet or global IPv6 address (pinWifi).
+    /// Not a tailnet or global IPv6 address (pinWifi). A pinned server: the leaf's fingerprint must equal the pin,
+    /// and no name is checked (the certificate is self-signed and names nothing).
     private func probe(_ c: Cand, done: @escaping (Bool) -> Void) {
         let tls = NWProtocolTLS.Options()
         let so = tls.securityProtocolOptions
         let name = host
+        let pin = self.pin
         sec_protocol_options_set_tls_server_name(so, name)
         sec_protocol_options_set_verify_block(so, { _, trust, complete in
             let t = sec_trust_copy_ref(trust).takeRetainedValue()
+            if let pin { return complete(Pin.fingerprint(t) == pin) }
             SecTrustSetPolicies(t, SecPolicyCreateSSL(true, name as CFString))
             var err: CFError?
             complete(SecTrustEvaluateWithError(t, &err))
@@ -316,12 +339,28 @@ final class LanRoute {
         let h = target[..<i].trimmingCharacters(in: ["[", "]"]).lowercased()
         guard h == host, p == port else { return reply(c, "403 Forbidden") }
         NSLog("LanRoute: CONNECT %@:%d, LAN route %@", h, Int(p), lan.map { "\($0.host):\($0.port)" } ?? "none")
-        let direct = Target(host: h, port: p, lan: false)
-        let targets = lan.map { [Target(host: $0.host, port: $0.port, lan: true), direct] } ?? [direct]
+        // Not on the LAN: the domain as usual, or for a pinned server (whose name resolves nowhere) the relay
+        let fallback = pin == nil ? Target(host: h, port: p, lan: false) : relay.map { Target(host: $0.host, port: $0.port, lan: false) }
+        let targets = (lan.map { [Target(host: $0.host, port: $0.port, lan: true)] } ?? []) + (fallback.map { [$0] } ?? [])
+        if targets.isEmpty {
+            // A pinned server with no relay and no address probed yet (the network just changed): probe now
+            // rather than refuse, since there is nothing else to fall back to
+            let g = gen
+            return probeFirst(candidates) { [weak self] hit in
+                guard let self else { return c.cancel() }
+                guard let hit else { return self.reply(c, "502 Bad Gateway") }
+                if g == self.gen && self.lan == nil { self.lan = hit; self.changed() }
+                self.dialTunnel(c, [Target(host: hit.host, port: hit.port, lan: true)], rest: rest)
+            }
+        }
+        dialTunnel(c, targets, rest: rest)
+    }
+
+    private func dialTunnel(_ c: NWConnection, _ targets: [Target], rest: Data) {
         dial(targets, 0) { [weak self] up, isLan in
             guard let self else { return c.cancel() }
             guard let up else {
-                NSLog("LanRoute: CONNECT %@:%d unreachable", h, Int(p))
+                NSLog("LanRoute: CONNECT %@:%d unreachable", self.host, Int(self.port))
                 return self.reply(c, "502 Bad Gateway")
             }
             // Dialed before the LAN route existed, connected after it was found: it slipped through the
@@ -416,16 +455,24 @@ final class LanRoute {
     // MARK: - Helpers
 
     private func loadCached() -> [Cand] {
-        (UserDefaults.standard.string(forKey: Self.cacheKey + host) ?? "").split(separator: ",").compactMap { Self.parse(String($0)) }
+        let cached = (UserDefaults.standard.string(forKey: Self.cacheKey + host) ?? "").split(separator: ",").compactMap { parse(String($0)) }
+        return cached + seed.filter { !cached.contains($0) }
     }
 
     /// Only `https://<LAN address>:<port>`: the page's list is a hint, never a reason to dial a public address.
-    private static func parse(_ o: String) -> Cand? {
+    /// Except for a pinned server, where any address goes: a probe only passes with the pinned certificate.
+    private func parse(_ o: String) -> Cand? {
         guard let u = URL(string: o), u.scheme == "https", let raw = u.host, let p = u.port, p > 0, p <= 65535
         else { return nil }
         let h = raw.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        guard Server.isLocalHost(h) || Server.isGlobalV6(h) else { return nil }
+        guard pin != nil || Server.isLocalHost(h) || Server.isGlobalV6(h) else { return nil }
         return Cand(host: h, port: UInt16(p))
+    }
+
+    /// `host:port` (the link's addresses and relay) → a Cand
+    private static func parseAddr(_ a: String) -> Cand? {
+        guard let u = Pinned.direct(a), let raw = u.host, let p = u.port, p > 0, p <= 65535 else { return nil }
+        return Cand(host: raw.trimmingCharacters(in: CharacterSet(charactersIn: "[]")), port: UInt16(p))
     }
 
     private static func isIP(_ h: String) -> Bool {

@@ -16,7 +16,8 @@ ios/
     Login.swift         the device flow's HTTP (passkey through Safari)
     LanRoute.swift      LAN routing: the in-App CONNECT proxy, probing, network watching (iOS 17+)
     NativeNet.swift     add-ons' g.socket / g.fetch from the phone itself (bridge `ws` / `http`), not through the computer
-    Server.swift        parsing / saving the address, origin format, local hosts
+    Server.swift        parsing / saving the address, origin format, local hosts; Pinned (servers without a
+                        domain, their gerdr:// link) and Pin (certificate fingerprints)
     Css.swift           the page's CSS colours (rgb / oklch / #hex) → UIColor
     Look.swift          native screens' colours (same values as index.css's tokens) and controls; L(zh, en)
 UI side: ui/src/lib/android.ts (isIOSApp / isApp), components/AndroidSettings.tsx (IOSSettings),
@@ -27,7 +28,8 @@ The web UI inside the shell is WebKit, like Safari: what it does differently the
 switches after the slide, style recalc costs) and how to measure on an iPhone is in docs/dev/WEBKIT.md.
 
 “Switch server” opens the phone's saved addresses, including the address already saved on upgrade. “Add server” takes
-an address or the link from `gerdr remote pair`. Each hostname keeps its own login in the persistent WKWebView data
+an address, the link from `gerdr remote pair`, or a `gerdr://` pairing link of a computer without a domain (see
+"Pinned servers"; the Camera app's QR scanner hands those to the App directly). Each hostname keeps its own login in the persistent WKWebView data
 store. Independent servers need separate hostnames to keep both logins, because HTTP cookies ignore port numbers.
 
 ## Building and installing
@@ -58,7 +60,9 @@ What was used to test it (an Intel Mac on macOS 15; any Mac with Xcode works the
 - `cd ios && xcodegen generate`, then `xcrun simctl create … ; xcodebuild -scheme Gerdr -destination id=<udid>
   CODE_SIGNING_ALLOWED=NO build`, `simctl install / launch`, `simctl io <udid> screenshot`. The address can be set
   without typing: `simctl spawn <udid> defaults write io.github.zbysir.gerdr origin https://…` (a `/?pair=CODE` link
-  works there too). Logs: `simctl spawn <udid> log show --predicate 'eventMessage CONTAINS "LanRoute"'`.
+  works there too). A `gerdr://` pairing link: `simctl launch <udid> <bundle id> -pairLink 'gerdr://…'` (Debug
+  builds; `simctl openurl` works too but leaves the system's "Open in Gerdr?" prompt, which nothing on the command
+  line can tap). Logs: `simctl spawn <udid> log show --predicate 'eventMessage CONTAINS "LanRoute"'`.
 - The downloaded iOS 26.3 Simulator runtime has no PingFang (only Hiragino): native screens still draw Chinese, but
   WebKit draws it as boxes. A Simulator quirk; a phone has the font.
 ## The bridge
@@ -188,6 +192,49 @@ name or `.ipv4(.loopback)`, with or without `matchDomains`); the proxy never see
 process works on both the Apple Silicon and the Intel Mac (macOS 26 and 15). With `allowFailover` the App just goes
 through the relay there; the probe itself does run in the Simulator (the log shows `LanRoute: LAN … → …`).
 
+## Pinned servers: a computer without a domain
+
+The protocol is docs/dev/MULTIHOST.md "Phones without a domain (the App on the peer port)"; this is the App's half.
+A computer with no domain and no CA certificate serves the App on its peer port, with a self-signed certificate the
+App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint`, same as `remote.PeerFingerprint`).
+
+- **The link**: `gerdr://<addr>/?pair=<code>&fp=<fp>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>`
+  (`<addr>` = `-` when there is no direct address). `Pinned.parseLink` saves an entry per host (`pinned.<host>` in
+  UserDefaults: pin, direct addresses, relay, name), the origin `https://<host>` goes into the server list as usual,
+  and the App opens `https://<host>/?pair=<code>`: the server's own pairing flow sets the device cookie, then the
+  "keep this device" prompt enrolls the App key. Pasted into "Add server", or opened from outside (the `gerdr` URL
+  scheme in project.yml, so the Camera app's QR scanner opens the App); from outside with a server already on show it
+  asks first, since any App can open a link.
+- **The origin's name resolves nowhere** (`<fp prefix>.gerdr.invalid`, or the relay's name for this computer), so
+  every connection goes through LanRoute (iOS 17+): direct candidates probed in parallel with TLS whose verify block
+  checks the leaf's fingerprint against the pin (no name check; any address goes, the pin is what makes dialing it
+  safe), else plain TCP to the relay address, where WebKit's own TLS sends SNI = host, which the relay routes by.
+  With neither a probed address nor a relay, a CONNECT probes first instead of failing. `allowFailover` is off for
+  these hosts: "directly" would be DNS for a name that isn't the computer's address.
+- **WebKit's TLS**: `webView(_:didReceive:completionHandler:)` accepts the server trust only for that server's host
+  and only when the leaf's fingerprint equals the pin; every other host and every other challenge is default
+  handling. A refused certificate fails the load as "cancelled", which would otherwise read as a replaced navigation:
+  the App shows "the certificate isn't the one it was paired with" instead.
+- **Candidates**: the page's `lan` message carries `{origins, pinned: true, relay}` (`https://ip:7877`, `host:port`);
+  they go to LanRoute and refresh the saved entry, so the next launch probes current addresses first.
+- **The App's own requests** (App key register / challenge / verify, the device flow) can't use URLSession: the name
+  doesn't resolve and the certificate is self-signed. For pinned servers they're made by the page's fetch in an
+  isolated script world (`callAsyncJavaScript` in `.defaultClient`, which the page's scripts can't patch), over
+  whatever route WebKit has, with the cookie WebKit holds (`WebViewController.makeLogin`).
+- **Before iOS 17 and in the Simulator** (no working WebKit proxy, see "LAN routing") the App opens `https://<first
+  direct address>/` itself, pin still checked. That is a different origin per address: a changed address means
+  pairing again, and a computer reachable only through its relay can't be used there (the App says so). The address
+  it's on stays first when the page reports new ones.
+- **Passkeys don't work on these origins** (no real domain, no certificate a browser trusts); the App key (Face ID)
+  is the re-verification factor. Adding a relay later changes the host name: the phone has to pair again.
+- Tested: in the iOS 26.3 Simulator against a throwaway Gerdr (direct path): pairing from the link, the UI loading,
+  still signed in after a relaunch, a wrong fingerprint refused with that message. LanRoute's pinned routing in a
+  macOS program around LanRoute.swift with `openssl s_client -proxy` / `curl --proxy` in WebKit's place: the probe
+  picks the address with the right certificate (a dead one alongside), the leaf through the proxy is the pinned one,
+  a wrong pin and no relay gives no connection, a wrong-certificate address falls to the relay, relay-only works,
+  other hosts are refused. Not tested: WebKit itself on a device going through the proxy to a pinned host (WebSocket
+  included), and the App key over the page's fetch (no Secure Enclave in the Simulator).
+
 ## Other shell duties
 
 - **Safe area**: the UI never pads for notches / the home indicator (no `env(safe-area-inset-*)`), so the web view
@@ -195,8 +242,8 @@ through the relay there; the probe itself does run in the Simulator (the log sho
   sets the window's light / dark style, so the status bar and native sheets match the page, not the phone.
 - **Navigation lock**: main-frame navigations stay on the server's origin (and local hosts, for debugging); anything
   else, `target=_blank` and `window.open` go to Safari / the system. iframes load freely (the bridge ignores them).
-- **TLS**: default handling only, no challenge override. Never accept a certificate unconditionally: this page drives
-  agents with full access to the computer.
+- **TLS**: default handling, except a pinned server's certificate checked against its fingerprint ("Pinned
+  servers"). Never accept a certificate unconditionally: this page drives agents with full access to the computer.
 - **Downloads**: files sit behind the device cookie only this WebView has, so they download here (`WKDownload`, on
   `?download=1` / `Content-Disposition: attachment` or what WebKit can't show) and the file goes to the share sheet
   (Save to Files, AirDrop…). Opening in Safari would be a 401.
@@ -215,4 +262,5 @@ through the relay there; the probe itself does run in the Simulator (the log sho
   without that.
 - **Widgets, self-update**: a widget needs an App Group and a background refresh; updating is reinstalling from Xcode
   (or TestFlight with a paid account).
-- **Scanning the pairing QR in the App**: hello says `scan: false`; the Camera app's scanner opens Safari instead.
+- **Scanning the pairing QR in the App**: hello says `scan: false`. The Camera app's scanner opens Safari for an
+  `https://…/?pair=` link, and the App itself for a `gerdr://` one (the URL scheme).
