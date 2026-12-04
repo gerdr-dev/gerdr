@@ -374,6 +374,7 @@ declare module "@gerdr/core" {
     icon?: ReactNode;
     onPick?: () => void;
     menu?: () => CodeMenuItem[];
+    /** A row with no pane: what it carries to a group of yours (useCodeRowDrop's `drag`). */
     drag?: { type: string; data: string };
   }): ReactNode;
   /** True when CodeRow takes `session` and rows with no conversation (absent in a Gerdr before 2026-12-01). */
@@ -387,8 +388,10 @@ declare module "@gerdr/core" {
    * With CodeView: a place in your list that takes rows dropped on it (a group: a status, a person). Put the returned
    * ref on its element; a CodeRow (or a pane's title bar) dragged over it lights it up as Code's groups do, and
    * dropped, `fn` gets the pane and its conversation. Nothing moves in Code's layout: what it means is yours.
+   * A CodeRow with no pane gives its `drag` instead (pane "", the conversation when it has one); a Gerdr before
+   * 2026-12-04 dragged those as an HTML drag of `drag.type` instead, so take that too while you support one.
    */
-  export function useCodeRowDrop(fn: (row: { pane: string; session?: string }) => void): (el: HTMLElement | null) => void;
+  export function useCodeRowDrop(fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void): (el: HTMLElement | null) => void;
   /**
    * With CodeView: your own items for a pane's menus (its ⋯ menu and its row's right-click menu): a task's status
    * and the like. `fn` is asked each time a menu is drawn; return [] for none. On a phone the ⋯ menu is the only

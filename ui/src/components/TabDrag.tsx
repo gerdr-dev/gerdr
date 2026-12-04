@@ -61,7 +61,7 @@ type Target =
    * group of rows — a task's status, a person. Nothing moves in the layout; the element is told (ROW_DROP) and does
    * what a row landing there means to it.
    */
-  | { kind: "drop"; el: HTMLElement; pane: string; session?: string; rect: Box }
+  | { kind: "drop"; el: HTMLElement; pane: string; session?: string; carry?: Carry; rect: Box }
   /** A sidebar group (workspace) put before the `to`-th group of its session, counted without it (actions.moveWorkspace). */
   | { kind: "wsorder"; to: number; line: Box }
   /** The pointer within EDGE px of the window's `side` edge: the dragged pane of a split leaves as a new tab. `rect`: that pane. */
@@ -70,6 +70,9 @@ type Target =
 type Box = { left: number; top: number; width: number; height: number };
 
 export type TabGhost = { label: string; agent?: string; term?: boolean };
+
+/** What a row with no pane carries to a panel's group (CodeRow `drag`, e.g. a task not handed out): its type and data. */
+export type Carry = { type: string; data: string };
 
 type Drag = {
   tabId?: string;
@@ -90,7 +93,10 @@ type Drag = {
   spring?: string;
 };
 
-/** The event a data-row-drop element gets when a row is dropped on it: detail { pane, session? }. */
+/**
+ * The event a data-row-drop element gets when a row is dropped on it: detail { pane, session?, drag? }. A row with no
+ * pane (startLooseDrag) has pane "" and its caller's `drag`.
+ */
 export const ROW_DROP = "gerdr:rowdrop";
 
 const SPRING_MS = 600;
@@ -144,9 +150,21 @@ export function startPaneDrag(e: React.PointerEvent<HTMLElement>, paneId: string
   startDrag(e, owner.tab.id, only ? owner.ws.tabs.indexOf(owner.tab) : -1, only ? undefined : paneId, ghost);
 }
 
-/** A session row that can only be dropped onto a pane, even when the session has no pane open yet. */
-export function startSessionSplitDrag(e: React.PointerEvent<HTMLElement>, session: string, ghost: TabGhost) {
-  startDrag(e, undefined, -1, undefined, ghost, session);
+/**
+ * A session row that can only be dropped onto a pane, even when the session has no pane open yet; with `carry`, onto
+ * a panel's group too.
+ */
+export function startSessionSplitDrag(e: React.PointerEvent<HTMLElement>, session: string, ghost: TabGhost, carry?: Carry) {
+  startDrag(e, undefined, -1, undefined, ghost, session, carry);
+}
+
+/**
+ * A row with no pane and no conversation (a panel's task not handed out): onto a panel's group only. The same pointer
+ * drag as a pane's row instead of an HTML one, so every row of a list drags alike: the same ghost and the same lit
+ * group on a computer, and a long press on a phone is the menu, not a browser drag (the person, 2026-12-04).
+ */
+export function startLooseDrag(e: React.PointerEvent<HTMLElement>, carry: Carry, ghost: TabGhost) {
+  startDrag(e, undefined, -1, undefined, ghost, undefined, carry);
 }
 
 function paneTarget(hit: Element | null, x: number, y: number): Extract<Target, { kind: "pane" }> | null {
@@ -181,6 +199,7 @@ function startDrag(
   paneId: string | undefined,
   ghost: TabGhost,
   splitSession?: string,
+  carry?: Carry,
 ) {
   // 只认鼠标 / 触控笔左键；手指在 tab 栏上划是横向滚动，不抢。点按钮（关闭、⋯ 菜单）不算拖。
   if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
@@ -219,8 +238,11 @@ function startDrag(
   const detach = !!paneId && !sideRow;
 
   const locate = (x: number, y: number): Target | null => {
-    if (splitSession) {
-      const target = paneTarget(document.elementFromPoint(x, y), x, y);
+    if (splitSession || carry) {
+      const hit = document.elementFromPoint(x, y);
+      const dropEl = carry ? hit?.closest<HTMLElement>("[data-row-drop]") : null;
+      if (dropEl) return { kind: "drop", el: dropEl, pane: "", session: splitSession, carry, rect: box(dropEl.getBoundingClientRect()) };
+      const target = splitSession ? paneTarget(hit, x, y) : null;
       return target && target.paneId !== splitSource ? target : null;
     }
     // The window's edges: a pane of a split leaves as a new tab (a tab of one pane already is one)
@@ -360,6 +382,7 @@ function startDrag(
     const t0 = commit ? d.target : null;
     if (!tabId) {
       if (splitSession && t0?.kind === "pane") splitWithSession(splitSession, t0);
+      else if (t0?.kind === "drop") t0.el.dispatchEvent(new CustomEvent(ROW_DROP, { detail: { pane: "", session: t0.session, drag: t0.carry } }));
       update(null);
       return;
     }

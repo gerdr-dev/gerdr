@@ -110,7 +110,7 @@ import { HostTag } from "./HostTag";
 import { Elapsed } from "./Elapsed";
 import { ListHeader, SidebarBottom, SidebarEdge, SidebarHeader } from "./SidebarChrome";
 import { WsDot } from "./WsDot";
-import { TabDragLayer, startPaneDrag, startSessionSplitDrag, startWsDrag, useDrag } from "./TabDrag";
+import { TabDragLayer, startLooseDrag, startPaneDrag, startSessionSplitDrag, startWsDrag, useDrag } from "./TabDrag";
 import { t } from "@/lib/i18n";
 import { useWorkProject } from "@/lib/work";
 import { usePhone } from "@/lib/phone";
@@ -1060,7 +1060,7 @@ const Row = memo(function Row({
   onBeside?: () => void;
   /** LooseRow: the menu's own items when there is no conversation for the hosting panel's useCodeRowMenu to go by. */
   menu?: () => CodeMenuItem[];
-  /** LooseRow: an HTML drag of the caller's (a panel's groups take it); a pane's row is dragged as a pane instead. */
+  /** LooseRow: what it carries to a panel's group (useCodeRowDrop's `drag`); a pane's row is dragged as a pane instead. */
   drag?: { type: string; data: string };
   splitDrag?: boolean;
 }) {
@@ -1110,10 +1110,6 @@ const Row = memo(function Row({
   const oneLine = !!roomy && !place && !s?.host;
   const term = !!pane?.term;
   const splitSession = splitDrag ? s?.id : undefined;
-  // Not on a touch screen: a long press on a draggable element starts the browser's own drag there (Android Chrome),
-  // so a held 待办 row floated a ghost under the long-press menu while a pane's row, dragged by pointer and skipping
-  // touch (TabDrag.tsx), only opened the menu (the person, 2026-12-04: make them the same)
-  const nativeDrag = !pane && !splitSession && !window.matchMedia("(pointer: coarse)").matches ? drag : undefined;
   const time = roomy && (
     <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={s ? new Date(s.updatedAt).toLocaleString() : ""}>
       {/* Nothing said in it yet: no time. It hasn't moved, and one a panel made ahead of use read its age (3h) */}
@@ -1143,11 +1139,10 @@ const Row = memo(function Row({
           // Drag onto a pane (split beside it) or onto another group (move the tab there): TabDrag.tsx
           onPointerDown={(e) => {
             down.current = roomy && e.pointerType !== "mouse" ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
-            if (splitSession) startSessionSplitDrag(e, splitSession, { label: title, agent: s?.agent });
+            if (splitSession) startSessionSplitDrag(e, splitSession, { label: title, agent: s?.agent }, pane ? undefined : drag);
             else if (pane) startPaneDrag(e, pane.id, { label: title, agent: s?.agent, term });
+            else if (drag) startLooseDrag(e, drag, { label: title, agent: s?.agent });
           }}
-          draggable={!!nativeDrag}
-          onDragStart={nativeDrag ? (e) => (e.dataTransfer.setData(nativeDrag.type, nativeDrag.data), (e.dataTransfer.effectAllowed = "move")) : undefined}
           onPointerCancel={() => (down.current = null)}
           onPointerUp={(e) => {
             const d = down.current;

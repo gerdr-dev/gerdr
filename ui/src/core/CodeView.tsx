@@ -206,10 +206,11 @@ export function useCodeSession(): string | undefined {
 /**
  * A place in the panel's list that takes rows dropped on it (a group: a status, a person): put the returned ref on
  * its element. While a row of Code (CodeRow, a pane's title bar) is dragged over it, it lights up as Code's own
- * groups do; dropped, `fn` gets the pane and its conversation. Nothing moves in Code's layout: what landing there
+ * groups do; dropped, `fn` gets the pane and its conversation. A CodeRow with no pane gives its `drag` instead
+ * (pane "", the conversation when it has one). Nothing moves in Code's layout: what landing there
  * means is the panel's (a task changes status).
  */
-export function useCodeRowDrop(fn: (row: { pane: string; session?: string }) => void): (el: HTMLElement | null) => void {
+export function useCodeRowDrop(fn: (row: { pane: string; session?: string; drag?: { type: string; data: string } }) => void): (el: HTMLElement | null) => void {
   const f = useRef(fn);
   f.current = fn;
   const at = useRef<HTMLElement | null>(null);
