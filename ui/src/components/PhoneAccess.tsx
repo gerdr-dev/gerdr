@@ -138,9 +138,14 @@ function AddDevice({
             </Button>
           </div>
         ) : ttl > 0 ? (
-          <div className="text-[11px] text-muted-foreground">{t("phoneAccess.lent")}</div>
+          <div className="text-[11px] text-muted-foreground">
+            {t("phoneAccess.lent", { d: t(VALIDITY.find(([m]) => m === ttl)?.[1] ?? "phoneAccess.valid1d") })}
+          </div>
         ) : (
-          <div className="text-[11px] text-muted-foreground">{pairMinutes ? t("phoneAccess.afterTemp", { n: pairMinutes }) : t("phoneAccess.after")}</div>
+          <div className="space-y-1 text-[11px] text-muted-foreground">
+            <div>{pairMinutes ? t("phoneAccess.afterTemp", { n: pairMinutes }) : t("phoneAccess.after")}</div>
+            <div>{t("phoneAccess.lendHint")}</div>
+          </div>
         )}
       </DialogContent>
     </Dialog>

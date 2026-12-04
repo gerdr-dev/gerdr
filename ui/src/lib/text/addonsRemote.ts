@@ -89,7 +89,9 @@ export const zh = {
   "phoneAccess.validLong": "长期",
   "phoneAccess.valid1d": "1 天",
   "phoneAccess.valid30m": "30 分钟",
-  "phoneAccess.lent": "借给别人临时用：到点自动失效，对方加 Face ID / Passkey 也不会变成长期的。想提前收回，在「配过对的设备」里踢掉。",
+  "phoneAccess.lent":
+    "这台设备只借出 {d}：配上后 {d} 内能用，到点自动退出，要再用得重新扫码配对；期间用了也不会延长。对方就算在设备上开启 Face ID / 指纹或加了 Passkey，也不会变成长期设备。想提前收回，在「配过对的设备」里点「踢掉」。",
+  "phoneAccess.lendHint": "要把这台电脑临时借给别人用？把上面的有效期选成「1 天」或「30 分钟」，到点对方就自动失去访问。",
   "phoneAccess.desc": "用 Gerdr App 扫码就能连，不用域名和证书：同一个局域网直连，在外面走 Tailscale 或中继。",
   "phoneAccess.how": "在手机上打开 Gerdr App，添加服务器，扫这个码。",
   "phoneAccess.after":
@@ -502,7 +504,8 @@ export const en: Record<keyof typeof zh, string> = {
   "phoneAccess.valid1d": "1 day",
   "phoneAccess.valid30m": "30 minutes",
   "phoneAccess.lent":
-    "For lending to someone: it stops working at that time, and adding Face ID or a passkey on it won't keep it. Kick it under Paired devices to end it sooner.",
+    "This device is only lent for {d}: it works for {d} after pairing, then signs out and has to scan a new code to come back; using it doesn't extend that. Turning on Face ID / fingerprint or adding a passkey on it won't make it a permanent device either. To end it sooner, kick it under Paired devices.",
+  "phoneAccess.lendHint": 'Lending this computer to someone for a while? Pick "1 day" or "30 minutes" above and their access ends by itself then.',
   "phoneAccess.desc":
     "Scan a code with the Gerdr App, no domain or certificate needed: direct on the same local network, through Tailscale or a relay elsewhere.",
   "phoneAccess.how": "Open the Gerdr App on your phone, add a server, and scan this code.",
