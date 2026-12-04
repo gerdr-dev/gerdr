@@ -286,7 +286,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
               </div>
               <Button size="sm" variant="outline" className="shrink-0" onClick={() => copy(inv.url)}>
                 {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                {copied ? t("hostsSettings.copied") : t("hostsSettings.copy")}
+                {t("hostsSettings.copy")}
               </Button>
             </div>
             <div className="text-[11px] text-muted-foreground">
