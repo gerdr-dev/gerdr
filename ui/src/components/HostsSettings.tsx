@@ -257,10 +257,10 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
       (e) => setErr(e.message ?? String(e)),
     );
   }, []);
-  // The addresses to type on the other computer when it can't find this one: the peer port's is the default, left off
-  // The line to type on the other computer: the first address (the peer port's default left off) and the code
+  // The line to type on the other computer on the same network: the first address (the peer port's default left off)
   const addr = (inv?.addrs ?? [])[0]?.replace(/:7877$/, "");
-  const typed = inv && addr ? `${addr} ${inv.code.slice(0, 4)}-${inv.code.slice(4)}` : "";
+  const code = inv ? `${inv.code.slice(0, 4)}-${inv.code.slice(4)}` : "";
+  const minutes = inv ? Math.max(1, Math.round((new Date(inv.expires).getTime() - mintedAt.current) / 60000)) : 5;
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -270,40 +270,43 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
           <DialogDescription>{t("hostsSettings.inviteHow")}</DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-2 rounded-md border bg-muted/30 px-4 py-4 text-center">
-          {err ? (
-            <div className="text-[12px] text-bad">{err}</div>
-          ) : !inv ? (
-            <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
-          ) : (
-            <>
-              <div className="font-mono text-3xl tracking-[0.2em] select-all">{inv.code.slice(0, 4) + "-" + inv.code.slice(4)}</div>
-              <div className="text-[11px] text-muted-foreground">
-                {t("hostsSettings.inviteValid", { n: Math.max(1, Math.round((new Date(inv.expires).getTime() - mintedAt.current) / 60000)) })}
+        {/* One pairing string, copied whole (every address, the certificate, the relay) and pasted into Add a computer
+            over there. The code shown big and the typed line beside it read as three things to pick from (user's
+            call): the string is the default, the same-network shortcuts are a note under it. */}
+        {err ? (
+          <div className="text-[12px] text-bad">{err}</div>
+        ) : !inv ? (
+          <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
+        ) : (
+          <div className="space-y-1.5">
+            <div className="flex items-stretch gap-2">
+              <div className="line-clamp-2 min-w-0 flex-1 rounded-md border bg-muted/30 px-3 py-2 font-mono text-[11px] break-all text-muted-foreground select-all">
+                {inv.url}
               </div>
-            </>
-          )}
-        </div>
-
-        {/* One pairing string: typed as shown ("<address> <code>") where discovery finds nothing, or copied (the copy
-            is the full gerdr:// link: every address, the certificate, the relay), pasted into the same box */}
-        {/* Two lines, two uses: the short one is typed on the same network (direct addresses only); the copied one
-            carries everything, the relay too, for another network. One line for both read as "the copy is only the
-            LAN address" (user report). */}
-        {inv && (
-          <div className="space-y-2 text-[12px] text-muted-foreground">
-            {typed && (
-              <div>
-                {t("hostsSettings.inviteLine")} <span className="font-mono text-foreground select-all">{typed}</span>
-              </div>
-            )}
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">{inv.lanOnly ? t("hostsSettings.copyLan") : t("hostsSettings.copyFar")}</div>
-              <Button size="sm" variant="outline" onClick={() => copy(inv.url)}>
+              <Button size="sm" className="h-auto" onClick={() => copy(inv.url)}>
                 {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 {copied ? t("hostsSettings.copied") : t("hostsSettings.copy")}
               </Button>
             </div>
+            <div className="text-[11px] text-muted-foreground">
+              {t("hostsSettings.inviteValid", { n: minutes })}
+              {inv.lanOnly && t("hostsSettings.inviteLanOnly")}
+            </div>
+          </div>
+        )}
+
+        {inv && (
+          <div className="rounded-md bg-muted/40 px-3 py-2 text-[12px] text-muted-foreground">
+            {t("hostsSettings.inviteSameNet")} <span className="font-mono text-foreground select-all">{code}</span>
+            {addr && (
+              <>
+                {t("hostsSettings.inviteSameNetTyped")}{" "}
+                <span className="font-mono text-foreground select-all">
+                  {addr} {code}
+                </span>
+                {t("hostsSettings.inviteSameNetEnd")}
+              </>
+            )}
           </div>
         )}
 
