@@ -96,6 +96,16 @@ function AddDevice({
       .finally(() => setMinting(false));
   };
   useEffect(() => mint(0), []);
+  // When the code was minted (its validity is said as "5 minutes", not a clock time); an expired one is replaced by
+  // itself, so a dialog left open still shows a code that works
+  const mintedAt = useRef(Date.now());
+  useEffect(() => {
+    if (!pair) return;
+    mintedAt.current = Date.now();
+    const left = new Date(pair.expires).getTime() - Date.now();
+    const id = setTimeout(() => mint(ttl, pair.code), Math.max(left, 1000));
+    return () => clearTimeout(id);
+  }, [pair]);
   const pick = (minutes: number) => {
     if (minutes === ttl) return;
     setTtl(minutes);
@@ -190,7 +200,7 @@ function AddDevice({
                 {pair.code.slice(0, 4)} {pair.code.slice(4)}
               </div>
               <div className="text-[11px] text-muted-foreground">
-                {t("phoneAccess.qrCodeValid", { time: new Date(pair.expires).toLocaleTimeString() })}
+                {t("phoneAccess.qrCodeValid", { n: Math.max(1, Math.round((new Date(pair.expires).getTime() - mintedAt.current) / 60000)) })}
                 {tab === "browser" && !!pairMinutes && t("remoteSettings.tempMinutes", { n: pairMinutes })}
               </div>
             </>
