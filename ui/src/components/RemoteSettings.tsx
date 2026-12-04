@@ -158,7 +158,7 @@ export function RemoteSettings({ open }: { open: boolean }) {
 
       {/* A phone with the App, by scanning a code: no domain needed (docs/dev/MULTIHOST.md "Phones without a domain").
           First, as the way most people reach this computer; the domain setup below is for browsers */}
-      {!isRemote && <PhoneAccess browserUrl={st.enabled ? st.url : undefined} pairMinutes={st.pairMinutes} onApproveApp={approveApp} />}
+      {!isRemote && <PhoneAccess browserUrl={st.enabled ? st.url : undefined} pairMinutes={st.pairMinutes} onApproveApp={approveApp} onPaired={load} />}
 
       {!st.enabled ? (
         st.envLocked ? (

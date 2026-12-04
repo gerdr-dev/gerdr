@@ -1,8 +1,8 @@
-import { Loader2, Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { CircleCheck, Loader2, Plus } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { api } from "@/lib/api";
+import { api, type RemoteDevice } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
  * same dialog. There used to be a separate "Add device" by the paired devices doing the browser half: two buttons
  * for one thing. Codes are minted here only (pairing codes are local-only), a fresh one each time the dialog opens.
  */
-export function PhoneAccess(props: { browserUrl?: string; pairMinutes?: number; onApproveApp: () => void }) {
+/** onPaired: a device came in through the dialog (the page reloads its device list) */
+export function PhoneAccess(props: { browserUrl?: string; pairMinutes?: number; onApproveApp: () => void; onPaired?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="space-y-1.5">
@@ -41,13 +42,46 @@ function AddDevice({
   browserUrl,
   pairMinutes,
   onApproveApp,
+  onPaired,
   onClose,
 }: {
   browserUrl?: string;
   pairMinutes?: number;
   onApproveApp: () => void;
+  onPaired?: () => void;
   onClose: () => void;
 }) {
+  // Telling when the code was used: the device list is watched while the dialog is open, and a device that wasn't
+  // there when it opened is the one that just paired. Without this the QR code stayed up after the phone was in,
+  // and nothing said it had worked (user report).
+  const [paired, setPaired] = useState<RemoteDevice | null>(null);
+  const known = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (paired) return;
+    let live = true;
+    const look = () =>
+      api.remoteDevices().then(
+        ({ devices }) => {
+          if (!live) return;
+          if (!known.current) {
+            known.current = new Set(devices.map((d) => d.id));
+            return;
+          }
+          const d = devices.find((d) => !d.peer && !known.current!.has(d.id));
+          if (d) {
+            setPaired(d);
+            onPaired?.();
+          }
+        },
+        () => {},
+      );
+    look();
+    const id = setInterval(look, 2000);
+    return () => {
+      live = false;
+      clearInterval(id);
+    };
+  }, [paired]);
   const [pair, setPair] = useState<{ code: string; expires: string; qr?: string; appQr?: string; appOnly?: boolean } | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"app" | "browser">("app");
@@ -71,6 +105,40 @@ function AddDevice({
   // browser tab. Both tabs show the same code (one code, redeemable either way).
   const browser = !!pair && !pair.appOnly && !!browserUrl;
   const qr = tab === "browser" && browser ? pair?.qr : pair?.appQr || pair?.qr;
+  const another = () => {
+    if (paired) known.current?.add(paired.id);
+    setPaired(null);
+    mint(ttl); // the code that was just used is gone; a fresh one with the same validity
+  };
+  if (paired)
+    return (
+      <Dialog open onOpenChange={(o) => !o && onClose()}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{t("phoneAccess.add")}</DialogTitle>
+          </DialogHeader>
+          <div className="flex min-h-48 flex-col items-center justify-center gap-2 text-center">
+            <CircleCheck className="size-10 text-ok" />
+            <div className="text-[15px] font-medium">{t("phoneAccess.paired", { name: paired.note || paired.label })}</div>
+            <div className="text-[12px] text-muted-foreground">
+              {paired.temp
+                ? t("phoneAccess.pairedUntil", {
+                    time: new Date(paired.expires).toLocaleString([], { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }),
+                  })
+                : t("phoneAccess.pairedLong")}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button size="sm" variant="outline" onClick={another}>
+              {t("phoneAccess.another")}
+            </Button>
+            <Button size="sm" onClick={onClose}>
+              {t("phoneAccess.done")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    );
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
