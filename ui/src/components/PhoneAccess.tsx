@@ -1,4 +1,4 @@
-import { Loader2, Smartphone } from "lucide-react";
+import { Loader2, Plus } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -20,7 +20,7 @@ export function PhoneAccess(props: { browserUrl?: string; pairMinutes?: number; 
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] font-medium">{t("phoneAccess.title")}</div>
         <Button size="sm" onClick={() => setOpen(true)}>
-          <Smartphone className="size-3.5" />
+          <Plus className="size-3.5" />
           {t("phoneAccess.add")}
         </Button>
       </div>
