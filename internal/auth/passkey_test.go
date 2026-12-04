@@ -368,3 +368,20 @@ func TestRevokeDeviceTakesItsPasskeys(t *testing.T) {
 		t.Fatal("the user handle must survive the migration")
 	}
 }
+
+// Passkeys are optional: re-verification counts only the passkeys a device itself has (CountFor), so one registered
+// on a phone doesn't make a laptop that never added one drop out every day.
+func TestCountForDevice(t *testing.T) {
+	p := newPasskeys(t, "localhost")
+	p.keys = append(p.keys, &Passkey{ID: "k1", Device: "phone"}, &Passkey{ID: "k2", Device: "tablet", UsedBy: []string{"laptop"}})
+	for dev, want := range map[string]int{"phone": 1, "tablet": 1, "laptop": 1, "desktop": 0, "": 0} {
+		if got := p.CountFor(dev); got != want {
+			t.Errorf("CountFor(%q) = %d, want %d", dev, got, want)
+		}
+	}
+	now := time.Now()
+	old := &Ident{Device: &Device{ID: "desktop", Created: now.Add(-72 * time.Hour)}}
+	if ReauthNeeded(old, 24*time.Hour, p.CountFor("desktop"), now) {
+		t.Error("a device without a passkey of its own was asked to re-verify")
+	}
+}

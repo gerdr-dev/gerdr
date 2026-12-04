@@ -156,10 +156,13 @@ npm 包的代理 —— 都不该对没配过对的人开放。
 就能给外面的人出一个码，每次都要过人的眼。agent 拿令牌直接 curl 那个口也一样要审批 —— 这一条挡不住
 `bypassPermissions` 模式下的 agent，能挡住的只有「别让它悄悄地做」。
 
-**配对码进来的设备只是临时的**（`auth.Device.Temp`）：从配对那一刻起 30 分钟到期（`GERDR_PAIR_TTL_MINUTES` /
-remote.json 的 `pairTTLMinutes`，0 = 和别的设备一样），用了也不续期。It becomes permanent when it binds a factor:
-a passkey (`MarkVerified`) or the phone App's key behind Face ID / a fingerprint (`SetAppKey`). Devices from a passkey
-sign-in or an App sign-in approval are never temporary.
+**A paired device is a device like any other** (since 2026-12-04, the user's call: passkeys and Face ID are
+optional, extra protection added when wanted). It used to be temporary (`auth.Device.Temp`): 30 minutes from the
+pairing, not renewed, until it bound a factor, which forced a passkey or Face ID on every phone and browser. That is
+still there, off by default: `GERDR_PAIR_TTL_MINUTES` / remote.json `pairTTLMinutes` > 0 brings it back, and then a
+device becomes permanent when it binds a passkey (`MarkVerified`) or the phone App's key behind Face ID / a
+fingerprint (`SetAppKey`). What still bounds a code: it lasts 5 minutes, works once, and only the computer mints it;
+a device lasts `deviceTTLDays` (90) unused and can be kicked from the device list.
 
 **The pairing itself is the step-up** (since 2026-11-16, the user's call): the code is minted by the person at the
 computer, so `Redeem` writes `PasskeyAt` as well as `VerifiedAt`, and for `StepUpWindow` (5 min) the new device may
@@ -182,9 +185,10 @@ signs Safari in as a new device exactly as fresh as the App, and opens Settings 
 **Re-verification waits for a break** (`auth.ReauthNeeded`). `reauthHours` (24) is soft: once it has passed, a
 device in use carries on, and is asked when it comes back after a break (`ReauthIdle`, 30 min with no request and
 no open remote UI; the /ws closing counts as the last use, `Store.Touch`). Twice that (48 h) is hard, asked even
-mid-use. Before, the deadline fell at the same hour each day, in the middle of work (user report). A device with an
-App key re-verifies (with Face ID / a fingerprint) even when no passkey is registered; one with neither factor
-still isn't asked, since it would have nothing to do it with.
+mid-use. Before, the deadline fell at the same hour each day, in the middle of work (user report). **Only a device's
+own factors count** (`Passkeys.CountFor`: passkeys it registered or signed in with, and its App key): a device with
+one re-verifies with it; one with neither isn't asked, since passkeys are optional and it would have nothing to do
+it with. Before, any passkey registered anywhere made every device without one of its own drop out after a day.
 
 ## 远程起不来不拦启动
 

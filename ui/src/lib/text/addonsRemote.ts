@@ -85,7 +85,8 @@ export const zh = {
   "phoneAccess.tabBrowser": "浏览器",
   "phoneAccess.desc": "用 Gerdr App 扫码就能连，不用域名和证书：同一个局域网直连，在外面走 Tailscale 或中继。",
   "phoneAccess.how": "在手机上打开 Gerdr App，添加服务器，扫这个码。",
-  "phoneAccess.after": "扫完按一次 Face ID / 指纹，这台设备就长期有效。不要了就在「配过对的设备」里踢掉。",
+  "phoneAccess.after":
+    "配上后这台设备长期有效（90 天不用才过期）。想更安全，可以在那台设备上开启 Face ID / 指纹或加一把 Passkey，之后每天验证一次。不要了就在「配过对的设备」里踢掉。",
   "phoneAccess.afterTemp": "扫完要按一次 Face ID / 指纹，这台设备才长期有效；不按的话 {n} 分钟后就得重新配对。不要了就在「配过对的设备」里踢掉。",
   "phoneAccess.browserTitle": "在浏览器里访问",
   "phoneAccess.browserSetUp": "设置",
@@ -137,7 +138,7 @@ export const zh = {
   "keepDevice.ok": "好的",
   "remoteSettings.appHint": "手机 App 里填 {url}。App 显示 8 位码时点这里：",
   "remoteSettings.revokeWithKeys": "连同它加的 Passkey 一起删掉",
-  "remoteSettings.reauthHint": "超过 {hours} 小时没验证的设备，下次打开时用 Passkey 或 Face ID / 指纹验证一下。",
+  "remoteSettings.reauthHint": "加过 Passkey 或 Face ID / 指纹的设备，超过 {hours} 小时没验证的，下次打开时验证一下；没加的不用。",
   "remoteSettings.bioEnable": "开启 {bio}",
   "remoteSettings.addDevice": "添加设备",
   "remoteSettings.qrAlt": "配对二维码",
@@ -491,7 +492,7 @@ export const en: Record<keyof typeof zh, string> = {
     "Scan a code with the Gerdr App, no domain or certificate needed: direct on the same local network, through Tailscale or a relay elsewhere.",
   "phoneAccess.how": "Open the Gerdr App on your phone, add a server, and scan this code.",
   "phoneAccess.after":
-    "After scanning, confirm once with Face ID / fingerprint and the device stays signed in. Remove it under Paired devices when it's no longer needed.",
+    "Once paired, the device stays signed in (it expires after 90 days unused). For more protection, turn on Face ID / fingerprint or add a passkey on it; it then verifies once a day. Remove it under Paired devices when it's no longer needed.",
   "phoneAccess.afterTemp":
     "After scanning, confirm once with Face ID / fingerprint on the device to keep it signed in; otherwise it has to pair again in {n} minutes. Remove it under Paired devices when it's no longer needed.",
   "phoneAccess.browserTitle": "From a browser",
@@ -544,7 +545,8 @@ export const en: Record<keyof typeof zh, string> = {
   "keepDevice.ok": "OK",
   "remoteSettings.appHint": "In the phone app, enter {url}. If the app shows an 8-digit code:",
   "remoteSettings.revokeWithKeys": "Its passkeys are deleted with it",
-  "remoteSettings.reauthHint": "A device not verified for {hours} hours verifies with a passkey or Face ID / fingerprint when next opened.",
+  "remoteSettings.reauthHint":
+    "A device that added a passkey or Face ID / fingerprint verifies with it when opened after {hours} hours; devices without one aren't asked.",
   "remoteSettings.bioEnable": "Turn on {bio}",
   "remoteSettings.addDevice": "Add device",
   "remoteSettings.qrAlt": "Pairing QR code",

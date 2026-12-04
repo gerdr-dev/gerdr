@@ -198,6 +198,22 @@ func UsableOn(rpid, host string) bool {
 	return host == rpid || strings.HasSuffix(host, "."+rpid)
 }
 
+// CountFor: the passkeys that belong to a device (registered on it, or used to sign in / verify there).
+func (p *Passkeys) CountFor(device string) int {
+	if p == nil || device == "" {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	n := 0
+	for _, k := range p.keys {
+		if k.belongsTo(device) {
+			n++
+		}
+	}
+	return n
+}
+
 func (p *Passkeys) Count() int {
 	if p == nil {
 		return 0

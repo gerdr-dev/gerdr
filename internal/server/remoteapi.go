@@ -748,7 +748,14 @@ func (s *Server) reauthNeeded(id *auth.Ident) bool {
 		c.Active = true // its UI is open somewhere right now: in use, though its last request may be a while ago
 		id = &c
 	}
-	return auth.ReauthNeeded(id, s.Remote.Config().ReauthAfter, s.Remote.Passkeys.Count(), time.Now())
+	// Only a device's own factors count: passkeys and Face ID are optional (config.Remote.PairTTL), so a device
+	// that never added one isn't asked for one every day because some other device registered a passkey. Before,
+	// any passkey anywhere made every device without one drop out after ReauthAfter.
+	own := 0
+	if id != nil && id.Device != nil {
+		own = s.Remote.Passkeys.CountFor(id.Device.ID)
+	}
+	return auth.ReauthNeeded(id, s.Remote.Config().ReauthAfter, own, time.Now())
 }
 
 func (s *Server) remotePasskey(w http.ResponseWriter, r *http.Request) {

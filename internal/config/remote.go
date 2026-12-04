@@ -59,7 +59,10 @@ type Remote struct {
 	// URLPort: the port in the address phones open, in direct access. 0 = the LAN port (Tailscale: phones reach
 	// this Mac's port as is); 443 = none (frp / a port forward facing the internet on 443). remote.json `urlPort`.
 	URLPort int
-	// PairTTL：配对码换来的设备只活这么久、不续期（绑上 passkey 或 App 密钥就转正），GERDR_PAIR_TTL_MINUTES，默认 30，0 = 和别的设备一样。
+	// PairTTL: a device paired with a code lives only this long, not renewed, until it binds a passkey or an App key.
+	// GERDR_PAIR_TTL_MINUTES / remote.json pairTTLMinutes. Default 0 = a paired device is a device like any other
+	// (sliding DeviceTTL): passkeys and Face ID are optional, extra protection a person adds when they want it (user
+	// decision 2026-12-04; it was 30 minutes, which forced one on every phone and browser). Set it to bring that back.
 	PairTTL time.Duration
 	// AndroidCerts：认哪些安卓 App 的签名证书（SHA-256 指纹，冒号分隔的十六进制）—— 它们能在 App 的 WebView 里
 	// 用这个域名的 passkey（assetlinks.json + android:apk-key-hash origin）。官方那把（OfficialAndroidCert）总在；
@@ -197,7 +200,7 @@ func LoadRemote(dir string) (Remote, error) {
 	if h := num("GERDR_REAUTH_HOURS", f.ReauthHours, 24); h > 0 {
 		r.ReauthAfter = time.Duration(h) * time.Hour
 	}
-	if m := num("GERDR_PAIR_TTL_MINUTES", f.PairMinutes, 30); m > 0 {
+	if m := num("GERDR_PAIR_TTL_MINUTES", f.PairMinutes, 0); m > 0 {
 		r.PairTTL = time.Duration(m) * time.Minute
 	}
 	if p := num("GERDR_LAN_PORT", f.LanPort, DefaultLanPort); p > 0 && p < 65536 {
