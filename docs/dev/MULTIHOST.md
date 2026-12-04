@@ -110,7 +110,11 @@ sends the typed code. It sends a nonce and `HMAC(PBKDF2(code, "gerdr-peer-proof:
 over TLS pinned to that fp; the host checks it with its own fp (`RedeemPeerProof`, keys computed when the code is
 minted, `MintPeerCodeFor`). A look-alike gets a proof bound to its own certificate, which the real host refuses, and
 can't recover the 40-bit code from it within its 5 minutes (300k PBKDF2 rounds per guess). Wrong proofs count against
-the pairing gate like wrong codes. Discovery is LAN only (broadcast doesn't cross a tailnet).
+the pairing gate like wrong codes. Discovery is LAN only (broadcast doesn't cross a tailnet). Where the broadcast doesn't get through (client
+isolation, guest Wi-Fi) but connections do, the person types the address the invite dialog shows plus the code
+(`peer.AddByAddress`, `POST /api/hosts {address, code}`, `gerdr host add <addr> --code`): the certificate is read off
+that address unverified and the code is proved bound to it, the same protection as discovery's unauthenticated
+answer.
 
 ### Through a relay, without a domain
 

@@ -2,6 +2,7 @@ package peer
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -150,4 +151,39 @@ func (m *Manager) AddNearby(ctx context.Context, nb Nearby, code, name string) (
 		in.Base = nb.Remote
 	}
 	return m.pair(ctx, in, name)
+}
+
+// AddByAddress pairs with a computer at an address the person typed (its IP or name, port optional: the peer port's
+// default), with the code shown on it. For networks where discovery's broadcast doesn't get through (client
+// isolation, guest Wi-Fi) but connections do. The certificate isn't known beforehand, so it is read off the address
+// (unverified) and the code is proved bound to it, as for a nearby computer: a look-alike at that address gets a
+// proof for its own certificate, which the real computer refuses, and can't recover the code from it in time.
+func (m *Manager) AddByAddress(ctx context.Context, addr, code, name string, defaultPort int) (Info, error) {
+	addr = strings.TrimSpace(addr)
+	if addr == "" || strings.Contains(addr, "/") {
+		return Info{}, errors.New(i18n.S("填那台电脑的地址，比如 192.168.1.5", "Enter that computer's address, like 192.168.1.5"))
+	}
+	if _, _, err := net.SplitHostPort(addr); err != nil {
+		addr = net.JoinHostPort(strings.Trim(addr, "[]"), strconv.Itoa(defaultPort))
+	}
+	dctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	var fp string
+	raw, err := (&net.Dialer{}).DialContext(dctx, "tcp", addr)
+	if err != nil {
+		return Info{}, fmt.Errorf(i18n.S("连不上 %s：%v（两台电脑之间可能不通，试试 Tailscale 或中继）", "Can't reach %s: %v (the two computers may not reach each other; try Tailscale or a relay)"), addr, err)
+	}
+	c := tls.Client(raw, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13, // read, not trusted: the proof binds to it
+		VerifyConnection: func(cs tls.ConnectionState) error {
+			if len(cs.PeerCertificates) > 0 {
+				fp = fingerprint(cs.PeerCertificates[0].Raw)
+			}
+			return nil
+		}})
+	err = c.HandshakeContext(dctx)
+	c.Close()
+	if err != nil || fp == "" {
+		return Info{}, fmt.Errorf(i18n.S("%s 上不是 Gerdr（或者版本太旧）：%v", "%s isn't a Gerdr (or too old): %v"), addr, err)
+	}
+	return m.AddNearby(ctx, Nearby{FP: fp, Addr: addr}, code, name)
 }

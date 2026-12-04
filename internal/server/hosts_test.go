@@ -834,6 +834,18 @@ func TestHostNearby(t *testing.T) {
 	if _, ok := ask(); ok {
 		t.Fatal("still answering after pairing")
 	}
+
+	// By a typed address (discovery didn't get through): the certificate is read off the address, the code proved
+	// bound to it; the port defaults to the peer port's
+	w = do(hh, "POST", "/api/remote/pair-code", strings.NewReader(`{"peer":true}`), hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	json.Unmarshal(w.Body.Bytes(), &inv)
+	pm2, _ := peer.Open(t.TempDir())
+	if _, err := pm2.AddByAddress(context.Background(), "127.0.0.1", inv.Code, "mini", port); err != nil {
+		t.Fatalf("pair by address: %v", err)
+	}
+	if _, err := pm2.AddByAddress(context.Background(), "127.0.0.1", "WRNGCDE2", "mini", port); err == nil {
+		t.Fatal("wrong code accepted by address")
+	}
 }
 
 // Through a dialhome relay, no domain: the host registers a name nothing resolves, the relay routes the console's

@@ -1,5 +1,5 @@
 import { Check, ChevronRight, Copy, Loader2, Monitor, Plus, Radar, Server, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -105,6 +105,9 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState("");
   const [invite, setInvite] = useState("");
   const [busy, setBusy] = useState("");
+  // Typed by hand: the address the other computer's invite dialog shows, and its code (discovery's broadcast doesn't
+  // get through every network: client isolation, guest Wi-Fi)
+  const [manual, setManual] = useState({ addr: "", code: "" });
 
   // Asked every few seconds while the dialog is open: the other computer may only now be getting its invite
   useEffect(() => {
@@ -136,6 +139,17 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
     setBusy(n.fp);
     try {
       done((await api.addNearbyHost(n, code.trim())).name);
+    } catch (e: any) {
+      toast.error(e.message ?? String(e));
+    } finally {
+      setBusy("");
+    }
+  };
+  const pairManual = async () => {
+    if (!manual.addr.trim() || !manual.code.trim() || busy) return;
+    setBusy("manual");
+    try {
+      done((await api.addHostByAddress(manual.addr.trim(), manual.code.trim())).name);
     } catch (e: any) {
       toast.error(e.message ?? String(e));
     } finally {
@@ -211,6 +225,29 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="space-y-1.5">
+          <div className="text-[12px] font-medium text-muted-foreground">{t("hostsSettings.manual")}</div>
+          <div className="flex gap-2">
+            <Input
+              className="font-mono text-[12px]"
+              value={manual.addr}
+              placeholder={t("hostsSettings.addrPlaceholder")}
+              onChange={(e) => setManual({ ...manual, addr: e.target.value })}
+            />
+            <Input
+              className="w-32 shrink-0 font-mono text-[12px] tracking-widest uppercase"
+              value={manual.code}
+              placeholder={t("hostsSettings.codePlaceholder")}
+              onChange={(e) => setManual({ ...manual, code: e.target.value })}
+              onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && pairManual()}
+            />
+            <Button size="sm" variant="outline" disabled={!!busy || !manual.addr.trim() || !manual.code.trim()} onClick={pairManual}>
+              {busy === "manual" && <Loader2 className="size-3.5 animate-spin" />}
+              {t("hostsSettings.add")}
+            </Button>
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
           <div className="text-[12px] font-medium text-muted-foreground">{t("hostsSettings.orPaste")}</div>
           <div className="flex gap-2">
             <Input
@@ -240,11 +277,20 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
  */
 function InviteDialog({ onClose }: { onClose: () => void }) {
   const [copied, copy] = useCopied();
-  const [inv, setInv] = useState<{ url: string; code: string; expires: string } | null>(null);
+  const [inv, setInv] = useState<{ url: string; code: string; expires: string; addrs?: string[] } | null>(null);
   const [err, setErr] = useState("");
+  const mintedAt = useRef(Date.now());
   useEffect(() => {
-    api.peerInvite().then(setInv, (e) => setErr(e.message ?? String(e)));
+    api.peerInvite().then(
+      (r) => {
+        mintedAt.current = Date.now();
+        setInv(r);
+      },
+      (e) => setErr(e.message ?? String(e)),
+    );
   }, []);
+  // The addresses to type on the other computer when it can't find this one: the peer port's is the default, left off
+  const addrs = (inv?.addrs ?? []).map((a) => a.replace(/:7877$/, ""));
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -262,7 +308,14 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
           ) : (
             <>
               <div className="font-mono text-3xl tracking-[0.2em] select-all">{inv.code.slice(0, 4) + "-" + inv.code.slice(4)}</div>
-              <div className="text-[11px] text-muted-foreground">{t("hostsSettings.inviteValid", { time: new Date(inv.expires).toLocaleTimeString() })}</div>
+              <div className="text-[11px] text-muted-foreground">
+                {t("hostsSettings.inviteValid", { n: Math.max(1, Math.round((new Date(inv.expires).getTime() - mintedAt.current) / 60000)) })}
+              </div>
+              {addrs.length > 0 && (
+                <div className="pt-1 text-[12px] text-muted-foreground">
+                  {t("hostsSettings.inviteAddr")} <span className="font-mono text-foreground select-all">{addrs.join(" · ")}</span>
+                </div>
+              )}
             </>
           )}
         </div>

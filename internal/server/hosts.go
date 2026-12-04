@@ -36,6 +36,8 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 			Name   string `json:"name"`
 			// Nearby: one of GET /api/hosts/nearby, with Code typed by the person (read off that computer's screen)
 			Nearby *peer.Nearby `json:"nearby"`
+			// Address: typed by the person (where discovery doesn't get through), with Code (peer.AddByAddress)
+			Address string `json:"address"`
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
@@ -47,6 +49,8 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 		var err error
 		if b.Nearby != nil {
 			info, err = s.Peers.AddNearby(ctx, *b.Nearby, b.Code, b.Name)
+		} else if b.Address != "" {
+			info, err = s.Peers.AddByAddress(ctx, b.Address, b.Code, b.Name, config.DefaultPeerPort)
 		} else {
 			info, err = s.Peers.Add(ctx, b.Invite, b.Code, b.Name)
 		}

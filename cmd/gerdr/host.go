@@ -37,7 +37,7 @@ func hostCmd() *cobra.Command {
 	})
 	var name, code string
 	add := &cobra.Command{
-		Use: i18n.S("add <配对串> | add <附近电脑的名字> --code <配对码>", "add <invite> | add <nearby computer's name> --code <code>"),
+		Use: i18n.S("add <配对串> | add <附近电脑的名字或地址> --code <配对码>", "add <invite> | add <nearby computer's name, or its address> --code <code>"),
 		Short: i18n.S("连上另一台电脑：贴它给的配对串（那台上 `gerdr host invite` 或 设置 → 远程访问 →「让另一台 Gerdr 控制这台」）。同一台再配一次会顶掉旧的、保留 id",
 			"Connect another computer: paste the invite it gave (`gerdr host invite` there, or Settings → Remote access → \"Let another Gerdr control this computer\"). Pairing the same computer again replaces it and keeps its id"),
 		Args: cobra.ExactArgs(1),
@@ -59,10 +59,12 @@ func hostCmd() *cobra.Command {
 						hit = n
 					}
 				}
+				req := map[string]any{"nearby": hit, "code": code, "name": name}
 				if hit == nil {
-					return fmt.Errorf(i18n.S("附近没找到 %q：先在那台上 `gerdr host invite`，再用 `gerdr host nearby` 看", "%q isn't nearby: run `gerdr host invite` on it first, then look with `gerdr host nearby`"), args[0])
+					// Not among the nearby ones (discovery may not get through this network): an address typed by hand
+					req = map[string]any{"address": args[0], "code": code, "name": name}
 				}
-				if err := c.do("POST", "/api/hosts", map[string]any{"nearby": hit, "code": code, "name": name}, &out); err != nil {
+				if err := c.do("POST", "/api/hosts", req, &out); err != nil {
 					return err
 				}
 				printJSON(out)
@@ -76,7 +78,7 @@ func hostCmd() *cobra.Command {
 		},
 	}
 	add.Flags().StringVar(&name, "name", "", i18n.S("显示的名字（默认用那台电脑的名字）", "the name to show (default: that computer's own)"))
-	add.Flags().StringVar(&code, "code", "", i18n.S("附近电脑屏幕上的 8 位配对码（配 `host nearby` 里的名字用）", "the 8-character code on the nearby computer's screen (with a name from `host nearby`)"))
+	add.Flags().StringVar(&code, "code", "", i18n.S("那台电脑屏幕上的 8 位配对码（配 `host nearby` 里的名字或它的地址用，比如 add 192.168.1.5 --code …）", "the 8-character code on that computer's screen (with a name from `host nearby` or its address, e.g. add 192.168.1.5 --code …)"))
 	cmd.AddCommand(add)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "nearby",

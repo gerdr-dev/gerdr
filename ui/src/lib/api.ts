@@ -622,6 +622,8 @@ export const api = {
   nearbyHosts: () => req<NearbyHost[]>("GET", "/api/hosts/nearby"),
   /** Pair with one of nearbyHosts, code: what that computer's screen shows */
   addNearbyHost: (nearby: NearbyHost, code: string) => req<HostInfo>("POST", "/api/hosts", { nearby, code }),
+  /** Pair with a computer at a typed address (discovery didn't find it), code: what its screen shows */
+  addHostByAddress: (address: string, code: string) => req<HostInfo>("POST", "/api/hosts", { address, code }),
   removeHost: (id: string) => req("DELETE", `/api/hosts/${encodeURIComponent(id)}`),
   renameHost: (id: string, name: string) => req("POST", `/api/hosts/${encodeURIComponent(id)}/rename`, { name }),
   /** On the computer to be driven: a one-off invite for another Gerdr to control this one */
