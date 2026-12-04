@@ -316,6 +316,13 @@ declare global {
     slot(name: "paneTitle", component: Component<{ pane: PaneInfo; tab: TabInfo }>, opts?: { order?: number }): Dispose;
     slot(name: "settings", component: Component<SettingsSlotProps>): Dispose;
     /**
+     * A command in the composer's "/" menu: picking it, or sending "/name" alone, calls run with that composer's ctx
+     * instead of sending anything to the agent. name: no slash, no spaces. Gerdr's own (/resume, /fork…) win a clash.
+     * The way to reach a feature whose composer button the person chose to hide.
+     */
+    slashCommand(cmd: { name: string; description: string; run(ctx: ComposerContext): void | Promise<void> }): Dispose;
+
+    /**
      * Drawn over the composer's text field, in a relative box its size: position what you draw absolutely and leave
      * the rest of the field alone (a "hold to talk" spot in the middle of an empty field; its sides keep the system's
      * long-press paste menu). focus() puts the caret in the field, for a tap on your spot that should type after all.

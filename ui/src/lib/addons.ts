@@ -122,6 +122,9 @@ export type ComposerCtx = {
   send(): Promise<void>;
 };
 export const composerActions: ComposerAction[] = [];
+/** g.slashCommand: a /name in the composer's slash menu, run by gerdr itself (never sent to the agent). */
+export type SlashCommand = { addon: string; name: string; description: string; run: (ctx: ComposerCtx) => void | Promise<void> };
+export const slashCommands: SlashCommand[] = [];
 export type MenuItem = { addon: string; id: string; title: string; when?: (ctx: MenuCtx) => boolean; run: (ctx: MenuCtx) => void | Promise<void> };
 export type MenuCtx = { selection: string; sessionId?: string };
 export const menuItems: MenuItem[] = [];
@@ -662,6 +665,20 @@ function makeApi(id: string, hash: string) {
         bump();
       };
     },
+    slashCommand: (c: Omit<SlashCommand, "addon">) => {
+      const name = String(c?.name ?? "")
+        .trim()
+        .replace(/^\//, "");
+      if (!name || /\s/.test(name) || typeof c.run !== "function") throw new Error("g.slashCommand: a name without spaces and run() are required");
+      const r: SlashCommand = { ...c, name, description: c.description ?? "", addon: id };
+      slashCommands.push(r);
+      bump();
+      return () => {
+        const i = slashCommands.indexOf(r);
+        if (i >= 0) slashCommands.splice(i, 1);
+        bump();
+      };
+    },
     contextMenu: (m: Omit<MenuItem, "addon">) => {
       const r = { ...m, addon: id };
       menuItems.push(r);
@@ -895,6 +912,7 @@ function unload(id: string) {
   remove(serviceListeners, id);
   for (const k of Object.keys(slots) as SlotName[]) remove(slots[k], id);
   remove(composerActions, id);
+  remove(slashCommands, id);
   remove(turnStats, id);
   remove(markdownPluginFns, id);
   if (codeBlockRegs.some((r) => r.addon === id)) {

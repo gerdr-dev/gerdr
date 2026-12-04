@@ -26,9 +26,9 @@ import {
   type SharedDraft,
 } from "./store";
 import { pushDraft, sameDraft } from "./sync";
-import { AddonCodeBlock, AddonComposerActions, AddonComposerOverlay, AddonLoader } from "@/components/AddonSlot";
+import { AddonCodeBlock, AddonComposerActions, AddonComposerOverlay, AddonLoader, composerCtx } from "@/components/AddonSlot";
 import { useComposerBox, useComposerMarks } from "./composerText";
-import { codeBlockRegs, useAddonTurnStat, useCodeBlockVersion } from "./addons";
+import { codeBlockRegs, fail, slashCommands, useAddonTurnStat, useCodeBlockVersion } from "./addons";
 import { MessageButtons } from "@/components/chat/MessageActions";
 import { locale, t } from "./i18n";
 import { ContextQuota, UsagePanel, usageAgentId } from "@/components/UsageMeter";
@@ -292,7 +292,7 @@ function FeedHint({ id, paneId }: { id: string; paneId: string }) {
 }
 
 // /usage only means something for claude / codex / agy (hub.Usage)
-const localCommands = (session: ChatSession) =>
+const gerdrCommands = (session: ChatSession) =>
   [
     {
       name: "resume",
@@ -311,6 +311,23 @@ const localCommands = (session: ChatSession) =>
       },
     },
   ].filter((c) => c.name !== "usage" || ["claude", "codex", "agy"].includes(usageAgentId(session.agent, session.base, get().config.agents)));
+
+// gerdr's own above, then add-ons' (g.slashCommand); on a clash of names the first one wins, so gerdr's do
+const localCommands = (session: ChatSession) => {
+  const out: { name: string; description: string; run(paneId: string): void }[] = gerdrCommands(session);
+  for (const c of slashCommands) {
+    if (out.some((o) => o.name === c.name)) continue;
+    out.push({
+      name: c.name,
+      description: c.description,
+      run: (paneId) =>
+        void Promise.resolve()
+          .then(() => c.run(composerCtx(session.id, paneId)))
+          .catch((e) => fail(c.addon, e)),
+    });
+  }
+  return out;
+};
 
 function useTranscript(sessionId: string, sub?: string) {
   useStore((s) => s.tv[sessionId]); // re-render when the log changes

@@ -209,7 +209,7 @@ export class AddonGuard extends Component<{ addon: string; children: ReactNode; 
 }
 
 // The ctx a composer's add-ons get: this composer's draft (drafts are kept per pane), its session.
-function composerCtx(sessionId: string, paneId: string) {
+export function composerCtx(sessionId: string, paneId: string) {
   return {
     sessionId,
     get text() {
