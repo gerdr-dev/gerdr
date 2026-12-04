@@ -84,6 +84,11 @@
 //                                                         g.agents() lists them) narrows it. You forward to from. to:
 //                                                         http on 127.0.0.1 / localhost. A new line replaces the list;
 //                                                         [] or exiting ends the routing
+//     {"type":"scopes","scopes":[{"kind":"mail","key":"me@example.com/*","title":"me@example.com"}]}
+//                                                         the parts of what you emit a subscriber may take alone (one
+//                                                         mailbox of several): key patterns panels offer as choices
+//                                                         beside your events (ctx.events.catalog). kind: one of your
+//                                                         "emits" ("" = all). A new line replaces them; a restart clears
 //
 // Other stdout lines go to gerdr's log; stderr goes to ~/.gerdr/logs/addons/<id>.log.
 // stdin closing means gerdr is stopping it (quitting, add-on removed): clean up (let go of the device) and exit.
@@ -971,6 +976,8 @@ declare global {
     links?: Record<string, string>;
     /** The API addresses it serves for agents now ({"type":"routes"}; needs "routes": true in its addon.json). */
     routes?: { from: string; to: string; agents?: string[] }[];
+    /** Key patterns of its events to pick from ({"type":"scopes"}). */
+    scopes?: { kind?: string; key: string; title?: string }[];
     /** Why it isn't running: command not found, or how it last exited plus the end of its stderr. */
     error?: string;
     restarts?: number;

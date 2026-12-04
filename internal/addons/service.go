@@ -39,6 +39,11 @@ package addons
 //	  {"type":"error","id":"…","reason":"…","retry":false}
 //	                                                    a get it can't answer: retry false = a person has to act
 //	                                                    (not logged in, no such thing), true = try again soon
+//	  {"type":"scopes","scopes":[{"kind":"mail","key":"me@example.com/*","title":"me@example.com"}]}
+//	                                                    the parts of what it emits a subscriber may want alone (one
+//	                                                    mailbox of several): key patterns offered next to its events
+//	                                                    in ctx.events.catalog. Each line replaces the last; a restart
+//	                                                    clears them. kind empty = all its kinds (Scoped)
 //	  {"type":"routes","routes":[{"from":"https://api.example.com","to":"http://127.0.0.1:7861"}]}
 //	                                                    only with "routes": true — agents whose API address starts
 //	                                                    with from talk to to instead while this run lasts (routes.go)
@@ -64,6 +69,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/events"
 )
 
 type ServiceSpec struct {
@@ -93,6 +100,7 @@ type ServiceStatus struct {
 	Text     string            `json:"text,omitempty"`   // the service's own one-liner ({"type":"status"})
 	Links    map[string]string `json:"links,omitempty"`  // "link" settings' addresses, by key ({"type":"status","links"})
 	Routes   []Route           `json:"routes,omitempty"` // API addresses it serves for agents now ({"type":"routes"})
+	Scopes   []Scope           `json:"scopes,omitempty"` // key patterns of its events to pick from ({"type":"scopes"})
 	Error    string            `json:"error,omitempty"`  // why it is not running: command not found, last exit + stderr tail
 	Restarts int               `json:"restarts,omitempty"`
 	Since    int64             `json:"since"` // unix ms of the last state change
@@ -534,7 +542,7 @@ func (s *Services) runOnce(p *svcProc) error {
 	p.in = in
 	s.mu.Unlock()
 	s.setStatus(p, func(st *ServiceStatus) {
-		st.State, st.PID, st.Error, st.Text, st.Links, st.Routes, st.Since = "running", cmd.Process.Pid, "", "", nil, nil, time.Now().UnixMilli()
+		st.State, st.PID, st.Error, st.Text, st.Links, st.Routes, st.Scopes, st.Since = "running", cmd.Process.Pid, "", "", nil, nil, nil, time.Now().UnixMilli()
 	})
 	s.log.Info("addon service started", "addon", p.id, "cmd", bin, "pid", cmd.Process.Pid)
 
@@ -651,6 +659,7 @@ func (s *Services) readStdout(p *svcProc, r io.Reader) {
 			ReqID  string            `json:"reqId"`
 			ID     string            `json:"id"`
 			Routes []Route           `json:"routes"`
+			Scopes []Scope           `json:"scopes"`
 		}
 		if json.Unmarshal(line, &m) != nil || m.Type == "" {
 			s.log.Info("addon service", "addon", p.id, "stdout", string(line))
@@ -701,6 +710,9 @@ func (s *Services) readStdout(p *svcProc, r io.Reader) {
 			} else if m.Type == "state" && s.OnState != nil {
 				s.OnState(p.id, append(json.RawMessage(nil), line...))
 			}
+		case "scopes":
+			sc := cleanScopes(m.Scopes)
+			s.setStatus(p, func(st *ServiceStatus) { st.Scopes = sc })
 		case "routes":
 			if !p.spec.Routes {
 				s.log.Warn("addon service: routes refused, its addon.json service has no \"routes\": true", "addon", p.id)
@@ -777,4 +789,46 @@ func openRotated(path string) (*os.File, error) {
 		_ = os.Rename(path, path+".1")
 	}
 	return os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+}
+
+// Scope is one part of what an add-on emits that a subscriber may take alone: a key pattern, and what to call it.
+// The email add-on's are its mailboxes ("me@example.com/*"), so a project's panel offers "only this mailbox" as a
+// choice instead of asking the person to write a pattern. The service knows them (they live in its settings), so it
+// reports them at run time rather than in addon.json.
+type Scope struct {
+	Kind  string `json:"kind,omitempty"` // which of its emitted kinds; "" = all of them
+	Key   string `json:"key"`            // a key pattern, * allowed (events.MatchKey)
+	Title string `json:"title,omitempty"`
+}
+
+func cleanScopes(in []Scope) []Scope {
+	var out []Scope
+	for _, sc := range in {
+		sc.Kind, sc.Key, sc.Title = strings.TrimSpace(sc.Kind), strings.TrimSpace(sc.Key), strings.TrimSpace(sc.Title)
+		if sc.Key == "" || len(sc.Key) > 500 || len(sc.Kind) > 64 || len(sc.Title) > 200 || len(out) >= 100 {
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out
+}
+
+// Scoped adds the scopes each add-on's service reported to the sources it declares (Manager.Emits), for the catalog.
+func Scoped(list []events.Source, status func(id string) *ServiceStatus) []events.Source {
+	for i := range list {
+		if list[i].Addon == "" {
+			continue
+		}
+		st := status(list[i].Addon)
+		if st == nil {
+			continue
+		}
+		_, kind, _ := strings.Cut(list[i].On, "/")
+		for _, sc := range st.Scopes {
+			if sc.Kind == "" || sc.Kind == kind {
+				list[i].Scopes = append(list[i].Scopes, events.Scope{Key: sc.Key, Title: sc.Title})
+			}
+		}
+	}
+	return list
 }

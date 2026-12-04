@@ -187,6 +187,11 @@ Many users have no Slack; others have Feishu. So a panel never lists sources in 
   `ctx.events.catalog()` / `GET /api/events/catalog` merges the switched-on add-ons' declarations with source/kinds
   seen in the last 30 days (a panel's own poller needs no declaration to show up), minus answers (kinds some event
   names as its reply). The task board's "触发器" settings page is a list of that.
+- An add-on whose events come from several places a subscriber may want apart (the email add-on's mailboxes: a
+  personal project takes only the personal one) starts each event's key with the place and reports the places from
+  its service, `{"type":"scopes","scopes":[{kind, key: "me@x.com/*", title}]}`; the catalog carries them as
+  `scopes`, and a panel offers them as choices for its trigger's `key`. Reported at run time, not in addon.json,
+  because only the service knows them (they live in its settings).
 - An event carries its own reply address, `reply: {kind, data}`, filled by the source. `ctx.events.reply(event, text)`
   emits `{kind: reply.kind, data: reply.data + text}` under the panel's name, and the source, subscribed to that kind,
   posts it. Slack and Feishu answer the same way for the panel; only the add-on knows channels and threads.

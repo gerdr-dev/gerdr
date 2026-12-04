@@ -71,6 +71,14 @@ type Source struct {
 	CanReply    bool   `json:"canReply,omitempty"`
 	// Seen: unix ms of the latest one in the log (0 = none yet in the last 30 days)
 	Seen int64 `json:"seen,omitempty"`
+	// Scopes: key patterns its add-on offers for taking part of it (one mailbox of several), to pick from
+	Scopes []Scope `json:"scopes,omitempty"`
+}
+
+// Scope is a key pattern a subscriber can narrow a source to, with a name for it (addons.Scope).
+type Scope struct {
+	Key   string `json:"key"`
+	Title string `json:"title,omitempty"`
 }
 
 // MaxDepth: an event emitted by a trigger run is one deeper than the event that started the run.

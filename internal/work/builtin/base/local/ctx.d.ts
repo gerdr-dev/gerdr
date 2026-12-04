@@ -377,7 +377,20 @@ interface Ctx {
      * emit, then source/kinds seen in the last 30 days. Never list sources by name in code: whoever has no Slack
      * add-on sees no Slack.
      */
-    catalog(): { on: string; title?: string; description?: string; addon?: string; canReply?: boolean; /** ms, latest seen */ seen?: number }[];
+    catalog(): {
+      on: string;
+      title?: string;
+      description?: string;
+      addon?: string;
+      canReply?: boolean;
+      /** ms, latest seen */
+      seen?: number;
+      /**
+       * Parts of it its add-on says a subscriber may take alone (the email add-on: one per mailbox), as key patterns
+       * to offer as choices for a trigger's `key` — rather than asking the person to write one.
+       */
+      scopes?: { key: string; title?: string }[];
+    }[];
     /**
      * Answers an event through its own reply address (`event.reply`, set by the source: a chat message's thread),
      * the same way for every source. `data` adds fields the source understands. Throws when the event has none.

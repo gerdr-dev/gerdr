@@ -193,6 +193,8 @@ for themselves, e.g. from a settings page: `user/triggers/<id>.json`, AGENTS.md 
   A trigger's runs go one after another, in the order the events came.
 - Offering events to subscribe to (a settings page's "which events make a task"): `ctx.events.catalog()` — what the
   installed add-ons emit and what came lately. Don't name sources in code: a user without the Slack add-on has no Slack.
+  A source with `scopes` (the email add-on's mailboxes) can be taken in part: offer them as choices for the trigger's
+  `key` (one mailbox for this project) instead of a key-pattern box the person has to fill in.
 - `"off": true` keeps a trigger file but stops it. Switching off one the panel ships is a copy in `user/triggers/`
   with `"off": true`.
 - Answering: `ctx.events.reply(event, text)` goes back where the event came from (a chat's thread), whatever the

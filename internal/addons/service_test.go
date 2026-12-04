@@ -11,12 +11,15 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/events"
 )
 
 // echoService: says it is up, then sends every stdin line back as a message's data. Exits when stdin closes and
 // leaves a marker, so the test can tell it was asked to stop rather than killed.
 const echoService = `#!/bin/sh
 echo '{"type":"status","text":"starting","links":{"panel":"http://127.0.0.1:7858","bad":"javascript:alert(1)"}}'
+echo '{"type":"scopes","scopes":[{"kind":"mail","key":"a@x.com/*","title":"a"},{"key":""}]}'
 echo '{"type":"status","text":"up"}'
 echo 'not json, goes to the log'
 echo '{"type":"event","event":{"kind":"ping","key":"k"}}'
@@ -124,7 +127,8 @@ func TestService(t *testing.T) {
 		st := s.Status("band")
 		// a status line without "links" keeps the last ones; a non-http address is dropped
 		return st != nil && st.Text == "up" && st.State == "running" &&
-			len(st.Links) == 1 && st.Links["panel"] == "http://127.0.0.1:7858"
+			len(st.Links) == 1 && st.Links["panel"] == "http://127.0.0.1:7858" &&
+			len(st.Scopes) == 1 && st.Scopes[0].Key == "a@x.com/*"
 	})
 	if err := s.Send("band", []byte(`{"type":"message","data":{"n":1}}`)); err != nil {
 		t.Fatal(err)
@@ -298,5 +302,22 @@ func TestServiceGet(t *testing.T) {
 	}
 	if rs := s.Reporters("jira"); len(rs) != 0 {
 		t.Fatalf("reporters of another source %+v", rs)
+	}
+}
+
+func TestScoped(t *testing.T) {
+	sts := map[string]*ServiceStatus{"email": {Scopes: cleanScopes([]Scope{
+		{Kind: "mail", Key: "a@x.com/*", Title: "a@x.com"},
+		{Key: " b@y.com/* ", Title: "b@y.com"},
+		{Kind: "other", Key: "c/*"},
+		{Key: ""},
+	})}}
+	list := Scoped([]events.Source{{On: "email/mail", Addon: "email"}, {On: "slack/dm", Addon: "slack"}, {On: "gitlab/mr.note"}},
+		func(id string) *ServiceStatus { return sts[id] })
+	if got := list[0].Scopes; len(got) != 2 || got[0].Key != "a@x.com/*" || got[1].Key != "b@y.com/*" || got[1].Title != "b@y.com" {
+		t.Fatalf("email scopes: %+v", got)
+	}
+	if list[1].Scopes != nil || list[2].Scopes != nil {
+		t.Fatalf("others got scopes: %+v", list)
 	}
 }

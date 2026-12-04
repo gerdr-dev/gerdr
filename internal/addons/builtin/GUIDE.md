@@ -628,6 +628,18 @@ If someone can answer, put the address in each event: `"reply": { "kind": "slack
 "threadTs": "…" } }`, and list `"*/slack.send"` in `service.events`. A panel answers with `ctx.events.reply(event, text)`
 and your service gets `{ "kind": "slack.send", "data": { "channel": "D1", "threadTs": "…", "text": "…" } }`.
 
+When one add-on's events come from several places a subscriber may want apart — the email add-on's several mailboxes,
+a project taking only the personal one — start every event's `key` with the place (`me@example.com/<thread>`) and say
+what the places are, so a panel offers them as choices instead of asking for a key pattern:
+
+```
+{"type":"scopes","scopes":[{"kind":"mail","key":"me@example.com/*","title":"me@example.com"}]}
+```
+
+`kind` is one of your `emits` (left out: all of them), `key` a key pattern (`*` matches anything), `title` what the
+choice is called. Send the whole list whenever it changes (a mailbox added); a restart clears it. They show up in
+`ctx.events.catalog()` as `scopes` on your sources.
+
 #### Reporting states
 
 Some things outside are in a state rather than happening: an MR is open or merged, its pipeline failed, it has N

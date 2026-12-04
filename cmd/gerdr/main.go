@@ -504,7 +504,8 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 		log.Warn("events", "err", err)
 		evs = nil
 	} else {
-		evs.Declared = am.Emits // what the add-ons say they emit, for ctx.events.catalog
+		// What the add-ons say they emit, with the scopes their services report now, for ctx.events.catalog
+		evs.Declared = func() []events.Source { return addons.Scoped(am.Emits(), asvc.Status) }
 		wr.Events = evs
 	}
 	// Waiting for a state (docs/dev/EVENTS.md): a broken file only turns waits off
