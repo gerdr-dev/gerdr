@@ -121,7 +121,7 @@ export const zh = {
   "hostsSettings.inviteAddr": "这台电脑的地址：",
   "hostsSettings.orPaste": "不在同一个局域网：粘贴那台复制的配对串",
   "hostsSettings.placeholder": "gerdr://…",
-  "hostsSettings.add": "连上",
+  "hostsSettings.add": "连接",
   "hostsSettings.added": "连上了 {name}",
   "hostsSettings.remove": "移除这台电脑",
   "hostsSettings.removeConfirm": "确认移除",
