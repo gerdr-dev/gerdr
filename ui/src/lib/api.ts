@@ -659,10 +659,17 @@ export const api = {
       /** a temporary device (pairing code) and when it lapses */
       temp?: boolean;
       expires?: string;
+      /** Lent (a validity was picked when it was added): stays temporary, nothing to keep */
+      fixed?: boolean;
     }>("GET", "/api/remote/whoami"),
   /** 出配对码：只有本机口能调（远程那一侧服务端直接 403） */
-  remotePairCode: () =>
-    req<{ code: string; expires: string; url: string; qr?: string; appUrl?: string; appQr?: string; appOnly?: boolean }>("POST", "/api/remote/pair-code", {}),
+  /** ttlMinutes: the device it pairs is only lent for that long; replace: a code minted before, voided */
+  remotePairCode: (o?: { ttlMinutes?: number; replace?: string }) =>
+    req<{ code: string; expires: string; url: string; qr?: string; appUrl?: string; appQr?: string; appOnly?: boolean }>(
+      "POST",
+      "/api/remote/pair-code",
+      o ?? {},
+    ),
   remoteDevices: () => req<{ devices: RemoteDevice[]; me: string }>("GET", "/api/remote/devices"),
   remoteRevoke: (id: string) => req<{ revoked: number; label: string }>("DELETE", `/api/remote/devices/${encodeURIComponent(id)}`),
   remoteSetNote: (id: string, note: string) => req<{ label: string }>("PUT", `/api/remote/devices/${encodeURIComponent(id)}/note`, { note }),

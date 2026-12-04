@@ -76,6 +76,9 @@ type Device struct {
 	// 在这台设备上过一次 passkey（MarkVerified）就转正，按 TTL 滑动。配对码只是「让新设备进门」，
 	// 要长期留下就得绑一把 passkey —— 码被拍走 / 设备丢了，最多半小时的口子。
 	Temp bool `json:"temp,omitempty"`
+	// Fixed: a lent device (MintCodeFor): temporary until Expires whatever it binds, so a passkey or Face ID added on
+	// it doesn't keep it.
+	Fixed bool `json:"fixed,omitempty"`
 	// Peer: another Gerdr (a console, docs/dev/MULTIHOST.md) that drives this computer, paired with a peer code.
 	// Never temporary and never asked for a passkey again (ReauthNeeded): a machine can't touch Face ID, and a
 	// link that drops every day is useless. Only a peer code minted here by a person makes one.
@@ -182,6 +185,32 @@ func (s *Store) Flush() {
 // 远程设备能出码的话，手机被人拿去一次就能留下一台你踢不掉的设备（herdr-web SECURITY.md §11）。
 func (s *Store) MintCode() (string, time.Time) { return s.mint(false, "") }
 
+// MintCodeFor is MintCode for a device that is only lent (Settings → Add a device → valid for 1 day / 30 minutes):
+// the device it pairs lapses after ttl, not renewed, and stays temporary even if it binds a passkey or Face ID
+// (Device.Fixed), so handing a phone to someone for an afternoon doesn't leave it signed in. ttl 0 = MintCode.
+func (s *Store) MintCodeFor(ttl time.Duration) (string, time.Time) {
+	code, exp := s.mint(false, "")
+	if ttl > 0 {
+		s.mu.Lock()
+		if pc, ok := s.codes[code]; ok {
+			pc.ttl = ttl
+			s.codes[code] = pc
+		}
+		s.mu.Unlock()
+	}
+	return code, exp
+}
+
+// DropCode voids a code before it is used (the Add a device dialog minted another one, e.g. with another validity).
+func (s *Store) DropCode(code string) {
+	code = normalizeCode(code)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if pc, ok := s.codes[code]; ok && !pc.peer {
+		delete(s.codes, code)
+	}
+}
+
 // MintPeerCode: a code for another Gerdr to pair as a console (docs/dev/MULTIHOST.md). Same rule as MintCode: local
 // port only. It only redeems through RedeemPeer and a normal code never does, so the pair page (a browser) can't end
 // up holding a peer device, and a console can't be paired with a phone's code.
@@ -196,6 +225,7 @@ func (s *Store) MintPeerCodeFor(fp string) (string, time.Time) { return s.mint(t
 type pairCode struct {
 	exp  time.Time
 	peer bool
+	ttl  time.Duration // MintCodeFor: the paired device lapses after this, fixed (0 = Config.PairTTL)
 	key  []byte // PeerProofKey(code, fp), for RedeemPeerProof; nil = the code is only redeemed as is
 }
 
@@ -273,12 +303,17 @@ var ErrBadCode = errors.New(i18n.S("配对码不对或者已经过期了", "wron
 func (s *Store) Redeem(code, ua, ip string) (*Device, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.takeCodeLocked(code, false) {
+	pc, ok := s.takeCodeLocked(code, false)
+	if !ok {
 		return nil, "", ErrBadCode
 	}
 	d, token := s.newLocked(ua, ip, "")
 	d.PasskeyAt = d.VerifiedAt // the code is the person at the computer: adding a passkey next needs no approval
-	if s.cfg.PairTTL > 0 {
+	switch {
+	case pc.ttl > 0: // lent: lapses at the chosen time whatever it binds
+		d.Temp, d.Fixed, d.Expires = true, true, s.now().Add(pc.ttl)
+		s.flushLocked()
+	case s.cfg.PairTTL > 0:
 		d.Temp, d.Expires = true, s.now().Add(s.cfg.PairTTL)
 		s.flushLocked()
 	}
@@ -289,7 +324,7 @@ func (s *Store) Redeem(code, ua, ip string) (*Device, string, error) {
 func (s *Store) RedeemPeer(code, name, ip string) (*Device, string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.takeCodeLocked(code, true) {
+	if _, ok := s.takeCodeLocked(code, true); !ok {
 		return nil, "", ErrBadCode
 	}
 	return s.newPeerLocked(name, ip)
@@ -307,10 +342,10 @@ func (s *Store) newPeerLocked(name, ip string) (*Device, string, error) {
 }
 
 // takeCodeLocked: is code a live code of this kind; used up if so.
-func (s *Store) takeCodeLocked(code string, peer bool) bool {
+func (s *Store) takeCodeLocked(code string, peer bool) (pairCode, bool) {
 	code = normalizeCode(code)
 	if code == "" {
-		return false
+		return pairCode{}, false
 	}
 	// 遍历比对而不是直接查 map：码只有 40 位，别把「猜对了几位」这种信息泄在时间里
 	var hit string
@@ -321,10 +356,11 @@ func (s *Store) takeCodeLocked(code string, peer bool) bool {
 		}
 	}
 	if hit == "" {
-		return false
+		return pairCode{}, false
 	}
+	pc := s.codes[hit]
 	delete(s.codes, hit) // 用一次就废
-	return true
+	return pc, true
 }
 
 // NewDevice 不走配对码直接签一台设备。只给 passkey 登录用（新设备过了 passkey 就直接换一份凭据，
@@ -551,7 +587,7 @@ func (s *Store) MarkVerified(id string) {
 			now := s.now()
 			d.VerifiedAt = now
 			d.PasskeyAt = now
-			if d.Temp { // 过了 passkey：配对码进来的临时设备转正
+			if d.Temp && !d.Fixed { // 过了 passkey：配对码进来的临时设备转正（借出去的不转）
 				d.Temp, d.Expires = false, time.Time{}
 				if s.cfg.TTL > 0 {
 					d.Expires = now.Add(s.cfg.TTL)

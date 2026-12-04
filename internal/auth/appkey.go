@@ -104,7 +104,7 @@ func (s *Store) SetAppKey(deviceID string, pub []byte) error {
 			return ErrAppKeyStale
 		}
 		d.AppKey = &AppKey{Pub: append([]byte(nil), pub...), Added: now}
-		if d.Temp { // a hardware key behind Face ID / a fingerprint binds the device like a passkey (MarkVerified)
+		if d.Temp && !d.Fixed { // a hardware key behind Face ID / a fingerprint binds the device like a passkey (MarkVerified); a lent one stays lent
 			d.Temp, d.Expires = false, time.Time{}
 			if s.cfg.TTL > 0 {
 				d.Expires = now.Add(s.cfg.TTL)

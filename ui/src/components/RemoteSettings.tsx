@@ -291,11 +291,7 @@ export function RemoteSettings({ open }: { open: boolean }) {
                       {/* 配对码进来的临时设备：到点就掉，在那台设备上过一次 passkey 才转正（auth.Device.Temp） */}
                       {keyCount(d.id) > 0 && <span className="ml-2 text-[11px] text-muted-foreground">Passkey</span>}
                       {d.appKey && <span className="ml-2 text-[11px] text-muted-foreground">{t("remoteSettings.appKey")}</span>}
-                      {d.temp && (
-                        <span className="ml-2 text-[11px] text-warn">
-                          {t("remoteSettings.temp", { time: new Date(d.expires).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) })}
-                        </span>
-                      )}
+                      {d.temp && <span className="ml-2 text-[11px] text-warn">{t("remoteSettings.temp", { time: untilText(d.expires) })}</span>}
                     </div>
                     {/* The person's own name for it (auth.Device.Note): several phones all pair as "Android · App" */}
                     <button
@@ -473,4 +469,11 @@ function BrowserAccess({ st, onDone }: { st: RemoteStatus; onDone: () => void })
       </div>
     );
   return <RemoteConnect relayURL={st.relayURL} tailnet={st.tailnetAddrs} lanPort={st.directPort} onDone={onDone} />;
+}
+
+/** When a temporary device lapses: the time today, else the date too (a device lent for a day). */
+function untilText(iso: string) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { month: "numeric", day: "numeric" }) + " " + time;
 }

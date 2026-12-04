@@ -164,6 +164,13 @@ device becomes permanent when it binds a passkey (`MarkVerified`) or the phone A
 fingerprint (`SetAppKey`). What still bounds a code: it lasts 5 minutes, works once, and only the computer mints it;
 a device lasts `deviceTTLDays` (90) unused and can be kicked from the device list.
 
+**Lending a device** (2026-12-04, the user's ask: hand a phone to someone for a while): "Add a device" picks a
+validity (until removed / 1 day / 30 minutes; `gerdr remote pair --for 1d`). The code carries it
+(`auth.MintCodeFor`, `pairCode.ttl`) and the device it pairs is temporary until then, not renewed, and `Fixed`: a
+passkey or an App key bound on it doesn't make it permanent (`MarkVerified` / `SetAppKey` skip it), so the person it
+was lent to can't keep it. The UI doesn't offer to keep it (whoami `fixed`). Picking another validity mints a new
+code and voids the previous one (`replace`, `DropCode`).
+
 **The pairing itself is the step-up** (since 2026-11-16, the user's call): the code is minted by the person at the
 computer, so `Redeem` writes `PasskeyAt` as well as `VerifiedAt`, and for `StepUpWindow` (5 min) the new device may
 add a passkey or register an App key without asking the computer again. Before, a phone that had just paired was

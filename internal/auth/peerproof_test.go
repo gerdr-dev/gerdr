@@ -38,3 +38,31 @@ func TestPeerProof(t *testing.T) {
 		t.Fatal("plain peer code redeemed by proof")
 	}
 }
+
+// A lent device (a code with a validity): temporary until then, not renewed, and binding a passkey or an App key
+// doesn't keep it. DropCode voids a code before use.
+func TestLentDevice(t *testing.T) {
+	s, err := New(Config{Dir: t.TempDir(), TTL: 90 * 24 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := s.MintCodeFor(24 * time.Hour)
+	d, _, err := s.Redeem(code, "phone", "1.2.3.4")
+	if err != nil || !d.Temp || !d.Fixed || d.Expires.Sub(time.Now()) > 24*time.Hour+time.Minute {
+		t.Fatalf("lent device: %v %+v", err, d)
+	}
+	s.MarkVerified(d.ID)
+	if !d.Temp || d.Expires.Sub(time.Now()) > 24*time.Hour+time.Minute {
+		t.Fatalf("a passkey kept a lent device: %+v", d)
+	}
+	// An ordinary code pairs an ordinary device (PairTTL 0)
+	c2, _ := s.MintCode()
+	if d2, _, err := s.Redeem(c2, "laptop", "1.2.3.4"); err != nil || d2.Temp {
+		t.Fatalf("ordinary device: %v %+v", err, d2)
+	}
+	c3, _ := s.MintCodeFor(30 * time.Minute)
+	s.DropCode(c3)
+	if _, _, err := s.Redeem(c3, "x", "1.2.3.4"); err == nil {
+		t.Fatal("a dropped code still pairs")
+	}
+}

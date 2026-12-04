@@ -336,8 +336,16 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 		rm := s.Remote
 		var b struct {
 			Peer bool `json:"peer"` // for another Gerdr to control this one (docs/dev/MULTIHOST.md)
+			// TTLMinutes: the device it pairs is only lent, for this long (auth.MintCodeFor); 0 = a device like any other
+			TTLMinutes int `json:"ttlMinutes"`
+			// Replace: a code this dialog minted before (another validity was picked): voided
+			Replace string `json:"replace"`
 		}
 		_ = decode(r, &b)
+		if b.Replace != "" {
+			rm.Auth.DropCode(b.Replace)
+		}
+		ttl := time.Duration(max(b.TTLMinutes, 0)) * time.Minute
 		if b.Peer {
 			// Needs no remote access: the console comes in on the peer port (remote/peerport.go), pinning its
 			// certificate from this invite
@@ -367,12 +375,12 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 				httpError(w, http.StatusConflict, ierr.Error())
 				return
 			}
-			code, exp := rm.Auth.MintCode()
+			code, exp := rm.Auth.MintCodeFor(ttl)
 			app := inv.AppLink(code)
 			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": app, "qr": qr(app), "appOnly": true, "appUrl": app})
 			return
 		}
-		code, exp := rm.Auth.MintCode()
+		code, exp := rm.Auth.MintCodeFor(ttl)
 		u := rm.PairURL(code)
 		out := map[string]any{"code": code, "expires": exp, "url": u, "qr": qr(u)}
 		if ierr == nil {
@@ -667,6 +675,8 @@ func (s *Server) remoteWhoami(w http.ResponseWriter, r *http.Request) {
 		// let it lapse at expires — the person may only want it for this one job
 		if id.Device.Temp {
 			out["temp"], out["expires"] = true, id.Device.Expires
+			// Lent (a validity was picked when adding it): nothing to keep, the UI doesn't offer to
+			out["fixed"] = id.Device.Fixed
 		}
 		if s.reauthNeeded(id) {
 			out["need"] = "passkey"

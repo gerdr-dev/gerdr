@@ -30,6 +30,13 @@ export function PhoneAccess(props: { browserUrl?: string; pairMinutes?: number; 
   );
 }
 
+// The validities offered: minutes (0 = until removed) and their label
+const VALIDITY = [
+  [0, "phoneAccess.validLong"],
+  [24 * 60, "phoneAccess.valid1d"],
+  [30, "phoneAccess.valid30m"],
+] as const;
+
 function AddDevice({
   browserUrl,
   pairMinutes,
@@ -44,9 +51,22 @@ function AddDevice({
   const [pair, setPair] = useState<{ code: string; expires: string; qr?: string; appQr?: string; appOnly?: boolean } | null>(null);
   const [err, setErr] = useState("");
   const [tab, setTab] = useState<"app" | "browser">("app");
-  useEffect(() => {
-    api.remotePairCode().then(setPair, (e) => setErr(e.message ?? String(e)));
-  }, []);
+  // How long the device it pairs may stay: 0 = a device like any other; else it's lent and lapses then (auth.MintCodeFor)
+  const [ttl, setTtl] = useState(0);
+  const [minting, setMinting] = useState(true);
+  const mint = (minutes: number, replace?: string) => {
+    setMinting(true);
+    api
+      .remotePairCode({ ttlMinutes: minutes, replace })
+      .then(setPair, (e) => setErr(e.message ?? String(e)))
+      .finally(() => setMinting(false));
+  };
+  useEffect(() => mint(0), []);
+  const pick = (minutes: number) => {
+    if (minutes === ttl) return;
+    setTtl(minutes);
+    mint(minutes, pair?.code); // a new code for the new validity; the old one is voided
+  };
   // With remote access on, qr is the browser's link and appQr the App's; without it qr is the App's and there is no
   // browser tab. Both tabs show the same code (one code, redeemable either way).
   const browser = !!pair && !pair.appOnly && !!browserUrl;
@@ -72,7 +92,23 @@ function AddDevice({
             ))}
           </div>
         )}
-        <div className="flex min-h-48 flex-col items-center justify-center gap-2">
+        {/* The validity, for lending a device to someone for a while */}
+        <div className="flex items-center justify-between gap-2 text-[12px]">
+          <span className="text-muted-foreground">{t("phoneAccess.validFor")}</span>
+          <div className="flex gap-1 rounded-md bg-muted p-1">
+            {VALIDITY.map(([minutes, key]) => (
+              <button
+                key={minutes}
+                type="button"
+                className={cn("rounded-sm px-2 py-0.5", ttl === minutes ? "bg-background font-medium shadow-sm" : "text-muted-foreground")}
+                onClick={() => pick(minutes)}
+              >
+                {t(key)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className={cn("flex min-h-48 flex-col items-center justify-center gap-2", minting && pair && "opacity-40")}>
           {err ? (
             <div className="text-[12px] text-bad">{err}</div>
           ) : !pair ? (
@@ -101,6 +137,8 @@ function AddDevice({
               {t("remoteSettings.approveApp")}
             </Button>
           </div>
+        ) : ttl > 0 ? (
+          <div className="text-[11px] text-muted-foreground">{t("phoneAccess.lent")}</div>
         ) : (
           <div className="text-[11px] text-muted-foreground">{pairMinutes ? t("phoneAccess.afterTemp", { n: pairMinutes }) : t("phoneAccess.after")}</div>
         )}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,7 +88,8 @@ func remoteCmd() *cobra.Command {
 	})
 	cmd.AddCommand(joinCmd())
 	cmd.AddCommand(directCmd())
-	cmd.AddCommand(&cobra.Command{
+	var lend string
+	pairCmd := &cobra.Command{
 		Use:   "pair",
 		Short: i18n.S("出一个配对码（5 分钟、一次性）和二维码：新设备扫一下就进来了。没开远程访问时出的是 Gerdr App 用的链接（不用域名）", "Show a one-time pairing code (valid 5 minutes) and QR code: scan it on the new device to get in. Without remote access it is the Gerdr App's link (no domain needed)"),
 		RunE: func(*cobra.Command, []string) error {
@@ -102,10 +104,21 @@ func remoteCmd() *cobra.Command {
 				AppURL  string `json:"appUrl"`
 				AppOnly bool   `json:"appOnly"`
 			}
-			if err := c.do("POST", "/api/remote/pair-code", nil, &out); err != nil {
+			body := map[string]any{}
+			if lend != "" {
+				d, err := parseLend(lend)
+				if err != nil {
+					return err
+				}
+				body["ttlMinutes"] = int(d / time.Minute)
+			}
+			if err := c.do("POST", "/api/remote/pair-code", body, &out); err != nil {
 				return err
 			}
 			fmt.Println()
+			if lend != "" {
+				fmt.Printf(i18n.S("  配进来的设备 %s 后自动失效（借给别人临时用）。\n\n", "  The device it pairs stops working after %s (lent to someone for a while).\n\n"), lend)
+			}
 			if out.AppOnly {
 				// No remote access: the phone App's link to the peer port is the only way in (docs/dev/MULTIHOST.md
 				// "Phones without a domain"); a browser can't use it
@@ -127,7 +140,9 @@ func remoteCmd() *cobra.Command {
 				base, out.Code[:4], out.Code[4:], out.Expires.Format("15:04"))
 			return nil
 		},
-	})
+	}
+	pairCmd.Flags().StringVar(&lend, "for", "", i18n.S("只借出这么久：配进来的设备到点自动失效，绑 Face ID / passkey 也不会变成长期的（30m、2h、1d）", "lend it only this long: the device it pairs stops working then, even if it adds Face ID / a passkey (30m, 2h, 1d)"))
+	cmd.AddCommand(pairCmd)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "devices",
 		Short: i18n.S("列出配过对的设备", "List paired devices"),
@@ -645,4 +660,18 @@ func printRelayDNS(dir, host string) {
      once a name has any record of its own, the wildcard no longer applies to it.
 
 `), host, acct, host, zone, host)
+}
+
+// parseLend: a lending time for `remote pair --for`: Go durations plus days ("1d", "2d12h" is not needed).
+func parseLend(v string) (time.Duration, error) {
+	if n, ok := strings.CutSuffix(v, "d"); ok {
+		if d, err := strconv.Atoi(n); err == nil && d > 0 {
+			return time.Duration(d) * 24 * time.Hour, nil
+		}
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d < time.Minute {
+		return 0, fmt.Errorf(i18n.S("--for %q 不对：写成 30m、2h、1d 这样", "--for %q isn't a valid time: like 30m, 2h, 1d"), v)
+	}
+	return d, nil
 }

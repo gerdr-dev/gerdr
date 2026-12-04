@@ -42,7 +42,8 @@ export function KeepDevicePrompt() {
     let dead = false;
     (async () => {
       const w = await api.remoteWhoami().catch(() => null);
-      if (!w?.remote || !w.authed || !w.temp || !w.appKeyFresh || !w.deviceId) return;
+      // A lent device (fixed) lapses at the chosen time whatever it binds: nothing to offer
+      if (!w?.remote || !w.authed || !w.temp || w.fixed || !w.appKeyFresh || !w.deviceId) return;
       if (localStorage.getItem(askedKey(w.deviceId))) return;
       const method = await keepMethod(w.passkeyAvailable);
       if (!method || dead) return;

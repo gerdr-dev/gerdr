@@ -81,7 +81,7 @@ func (s *Store) RedeemHandoff(tok, ua, ip string) (*Device, string, error) {
 	d, token := s.newLocked(ua, ip, "")
 	d.VerifiedAt, d.PasskeyAt = src.VerifiedAt, src.PasskeyAt
 	if src.Temp {
-		d.Temp, d.Expires = true, src.Expires
+		d.Temp, d.Fixed, d.Expires = true, src.Fixed, src.Expires
 	}
 	s.flushLocked()
 	return d, token, nil

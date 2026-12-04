@@ -292,6 +292,7 @@ browser**, which needs a domain and a certificate. To turn that on, pick by what
   forward) or `gerdr remote join <relay-url> <host> <invite>` (a dialhome relay). `gerdr remote direct --help` explains.
 
 These aren't auto-approved, and a pairing code (`gerdr remote pair`) lets a new device in: leave issuing one to the user.
+`gerdr remote pair --for 1d` (or 30m, 2h) lends the device only that long: it stops working then, whatever it binds.
 `gerdr remote devices` lists the paired devices; `gerdr remote note <device-id> <note>` gives one the user's own name
 ("my Pixel", shown in Settings too; no note clears it).
 
