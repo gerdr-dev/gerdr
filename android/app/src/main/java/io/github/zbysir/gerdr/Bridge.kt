@@ -150,7 +150,11 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
             "lan" -> {
                 val a = m.optJSONArray("origins")
                 val origins = if (a == null) emptyList() else (0 until a.length()).map { a.optString(it) }
-                val relay = if (m.optBoolean("pinned")) m.optString("relay").ifEmpty { null } else null
+                // A page that doesn't say `pinned` (an older Gerdr UI on that computer) says nothing about the relay
+                // either: keep the one saved from the pairing link. Taking its silence for "no relay" erased it, and
+                // away from home the App was left with direct addresses only (measured: stuck on a LAN address the
+                // office network accepted and never answered)
+                val relay = if (m.optBoolean("pinned")) m.optString("relay").ifEmpty { null } else Pinned.forOrigin(origin)?.relay
                 LanRoute.setCandidates(origin, origins, relay)
             }
             // A video / audio in the page started or stopped playing (android.ts syncMedia)
