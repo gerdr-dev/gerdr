@@ -261,12 +261,13 @@ export const MessageView = memo(function MessageView({
                   return f.mediaType?.startsWith("video/") ? (
                     // Fixed height on the thumbnail itself, same reason as the images below. The wrapper takes max-w-full
                     // instead of the thumbnail, so its width doesn't depend on itself.
-                    <div key={i} onClick={open} className="relative max-w-full cursor-zoom-in overflow-hidden rounded-xl border bg-muted">
+                    <div key={i} onClick={open} className="relative max-w-full cursor-zoom-in overflow-hidden rounded-xl bg-muted">
                       <VideoThumb url={f.url} />
                       <PlayBadge />
                     </div>
                   ) : (
-                    <SizedImg key={i} src={f.url} onClick={open} heightRem={10} className="rounded-xl" />
+                    // No border inside the user's bubble: on the brand colour it drew a light ring round every image.
+                    <SizedImg key={i} src={f.url} onClick={open} heightRem={10} bare className="rounded-xl" />
                   );
                 })}
               </div>
@@ -744,11 +745,14 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
 function SizedImg({
   src,
   heightRem,
+  bare,
   className,
   onClick,
 }: {
   src: string;
   heightRem: number;
+  /** no 1px border (the user's bubble, whose colour already frames the image) */
+  bare?: boolean;
   className?: string;
   onClick: (e: React.MouseEvent<HTMLElement>) => void;
 }) {
@@ -769,10 +773,15 @@ function SizedImg({
       // empty strips at both sides. max-width then has to leave room for the 1px border on each side.
       style={
         ratio
-          ? { aspectRatio: ratio, width: `${(heightRem * ratio).toFixed(3)}rem`, boxSizing: "content-box", maxWidth: "calc(100% - 2px)" }
+          ? {
+              aspectRatio: ratio,
+              width: `${(heightRem * ratio).toFixed(3)}rem`,
+              boxSizing: "content-box",
+              maxWidth: bare ? "100%" : "calc(100% - 2px)",
+            }
           : { height: `${heightRem}rem` }
       }
-      className={cn("cursor-zoom-in border object-contain", ratio ? "h-auto" : "w-auto max-w-full", className)}
+      className={cn("cursor-zoom-in object-contain", !bare && "border", ratio ? "h-auto" : "w-auto max-w-full", className)}
     />
   );
 }
