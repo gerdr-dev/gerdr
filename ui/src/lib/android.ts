@@ -340,8 +340,10 @@ async function sendLan() {
   try {
     const r = await fetch("/api/remote/lan", { credentials: "same-origin" });
     if (!r.ok) return;
-    const { origins } = (await r.json()) as { origins?: string[] };
-    if (origins?.length) postAndroid({ t: "lan", origins });
+    // pinned / relay: a server reached without a domain, on its peer port (docs/dev/MULTIHOST.md "Phones without a
+    // domain"): the shell checks these against the pinned certificate and falls back to the relay address
+    const { origins, pinned, relay } = (await r.json()) as { origins?: string[]; pinned?: boolean; relay?: string };
+    if (origins?.length || relay) postAndroid({ t: "lan", origins: origins ?? [], pinned: !!pinned, relay: relay || undefined });
   } catch {
     /* 拿不到就不直连，照走中继 */
   }

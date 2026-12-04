@@ -10,6 +10,7 @@ import { t } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import type { RemoteConn } from "@/lib/types";
 import { HostsSettings } from "@/components/HostsSettings";
+import { PhoneAccess } from "@/components/PhoneAccess";
 import { RemoteCert } from "@/components/RemoteCert";
 import { RemoteConnect } from "@/components/RemoteConnect";
 import { RemoteScreenSetting } from "@/components/RemoteScreen";
@@ -157,11 +158,15 @@ export function RemoteSettings({ open }: { open: boolean }) {
       {err && <div className="text-bad">{err}</div>}
       {msg && <div className="text-ok">{msg}</div>}
 
+      {/* A phone with the App, by scanning a code: no domain needed (docs/dev/MULTIHOST.md "Phones without a domain").
+          First, as the way most people reach this computer; the domain setup below is for browsers */}
+      {!isRemote && <PhoneAccess />}
+
       {!st.enabled ? (
         st.envLocked ? (
           <div className="text-[12px] text-muted-foreground">{t("remoteSettings.envLocked")}</div>
         ) : (
-          !isRemote && <RemoteConnect relayURL={st.relayURL} tailnet={st.tailnetAddrs} lanPort={st.directPort} onDone={load} />
+          !isRemote && <BrowserAccess st={st} onDone={load} />
         )
       ) : (
         <div className="space-y-1.5">
@@ -484,4 +489,25 @@ function RemoteConns({ me }: { me: string }) {
       </div>
     </div>
   );
+}
+
+/**
+ * Remote access for browsers (a domain and a certificate: browsers can't pin one, and passkeys need a real name),
+ * folded away while it's off: the App's code above needs none of it.
+ */
+function BrowserAccess({ st, onDone }: { st: RemoteStatus; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="text-[13px] font-medium">{t("phoneAccess.browserTitle")}</div>
+          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+            {t("phoneAccess.browserSetUp")}
+          </Button>
+        </div>
+        <div className="text-[12px] text-muted-foreground">{t("phoneAccess.browserDesc")}</div>
+      </div>
+    );
+  return <RemoteConnect relayURL={st.relayURL} tailnet={st.tailnetAddrs} lanPort={st.directPort} onDone={onDone} />;
 }

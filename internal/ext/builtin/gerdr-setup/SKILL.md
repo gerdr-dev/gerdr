@@ -278,7 +278,12 @@ old name stays as a symlink, the old key leads to the new one). Refused while on
 ## Remote access: `gerdr remote`
 
 Opening this Gerdr from a phone or another computer (the same is in Settings → Remote access).
-`gerdr remote status` shows whether it's on. To turn it on, pick by what the user has:
+`gerdr remote status` shows whether it's on.
+
+**A phone with the Gerdr App needs none of this**: Settings → Remote access → "Add a phone" (or `gerdr remote pair`
+without remote access) shows a code the App scans; it reaches this computer on its own port without a domain (direct
+at home, Tailscale or a relay joined with `gerdr host relay` elsewhere). What follows is for opening it **in a
+browser**, which needs a domain and a certificate. To turn that on, pick by what the user has:
 
 - **Tailscale, no domain** (simplest): `gerdr remote direct --tailscale`. Uses this machine's tailnet name
   (`<machine>.<tailnet>.ts.net`) and gets its certificate from Tailscale; phones need Tailscale on the same tailnet.

@@ -657,7 +657,8 @@ export const api = {
       expires?: string;
     }>("GET", "/api/remote/whoami"),
   /** 出配对码：只有本机口能调（远程那一侧服务端直接 403） */
-  remotePairCode: () => req<{ code: string; expires: string; url: string; qr?: string }>("POST", "/api/remote/pair-code", {}),
+  remotePairCode: () =>
+    req<{ code: string; expires: string; url: string; qr?: string; appUrl?: string; appQr?: string; appOnly?: boolean }>("POST", "/api/remote/pair-code", {}),
   remoteDevices: () => req<{ devices: RemoteDevice[]; me: string }>("GET", "/api/remote/devices"),
   remoteRevoke: (id: string) => req<{ revoked: number; label: string }>("DELETE", `/api/remote/devices/${encodeURIComponent(id)}`),
   remoteSetNote: (id: string, note: string) => req<{ label: string }>("PUT", `/api/remote/devices/${encodeURIComponent(id)}/note`, { note }),

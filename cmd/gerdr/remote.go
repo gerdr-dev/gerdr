@@ -89,7 +89,7 @@ func remoteCmd() *cobra.Command {
 	cmd.AddCommand(directCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use:   "pair",
-		Short: i18n.S("出一个配对码（5 分钟、一次性）和二维码：新设备扫一下就进来了", "Show a one-time pairing code (valid 5 minutes) and QR code: scan it on the new device to get in"),
+		Short: i18n.S("出一个配对码（5 分钟、一次性）和二维码：新设备扫一下就进来了。没开远程访问时出的是 Gerdr App 用的链接（不用域名）", "Show a one-time pairing code (valid 5 minutes) and QR code: scan it on the new device to get in. Without remote access it is the Gerdr App's link (no domain needed)"),
 		RunE: func(*cobra.Command, []string) error {
 			c, err := newAPIClient()
 			if err != nil {
@@ -99,13 +99,28 @@ func remoteCmd() *cobra.Command {
 				Code    string
 				Expires time.Time
 				URL     string
+				AppURL  string `json:"appUrl"`
+				AppOnly bool   `json:"appOnly"`
 			}
 			if err := c.do("POST", "/api/remote/pair-code", nil, &out); err != nil {
 				return err
 			}
 			fmt.Println()
+			if out.AppOnly {
+				// No remote access: the phone App's link to the peer port is the only way in (docs/dev/MULTIHOST.md
+				// "Phones without a domain"); a browser can't use it
+				for _, l := range qr.Render(out.URL) {
+					fmt.Println("    " + l)
+				}
+				fmt.Printf(i18n.S("\n  用 Gerdr App 扫码（添加服务器），或者把这个链接粘贴进 App：\n\n      %s\n\n  %s 前有效，用一次就废。\n\n", "\n  Scan with the Gerdr App (Add server), or paste this link into it:\n\n      %s\n\n  Valid until %s, single use.\n\n"),
+					out.URL, out.Expires.Format("15:04"))
+				return nil
+			}
 			for _, l := range qr.Render(out.URL) {
 				fmt.Println("    " + l)
+			}
+			if out.AppURL != "" {
+				defer fmt.Printf(i18n.S("  Gerdr App 也可以粘贴这个链接（不走域名，直连这台的专用端口）：\n\n      %s\n\n", "  The Gerdr App can also take this link (no domain, straight to this computer's own port):\n\n      %s\n\n"), out.AppURL)
 			}
 			base := strings.TrimSuffix(strings.SplitN(out.URL, "?", 2)[0], "/")
 			fmt.Printf(i18n.S("\n  扫码，或者打开 %s 输入配对码：\n\n      %s %s\n\n  %s 前有效，用一次就废。\n\n", "\n  Scan the code, or open %s and enter the pairing code:\n\n      %s %s\n\n  Valid until %s, single use.\n\n"),
