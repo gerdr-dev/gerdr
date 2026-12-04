@@ -40,7 +40,6 @@ var configKeys = map[string]configKey{
 	"notifications":   {kind: "bool", desc: "system notifications when a turn finishes or needs you (a device that picked its own in Settings keeps that; this is the value for the others)"},
 	"notifyDone":      {kind: "bool", desc: "notify when a session you can't see finishes a turn, on computers and in the phone Apps (default on); off still notifies when one waits for you or fails"},
 	"keepTabs":        {kind: "number", desc: "how many tabs stay mounted after you switch away (keeps scroll and expanded state); 1 = none (a device that picked its own in Settings keeps that; this is the value for the others)"},
-	"gridTiles":       {kind: "number", desc: "how many agents the overview grid lays out at most, 4 to 8; the rest wait in its \"more\" row (a device that picked its own in Settings keeps that; this is the value for the others)"},
 	"expandEdits":     {kind: "bool", desc: "show file edits' diffs expanded by default"},
 	"confirmLinks":    {kind: "bool", desc: "ask before opening an external link from a chat (default on)"},
 	"skillUpdates":    {kind: "bool", desc: "when a session's skill files (a panel's, a project's) change, its next message starts with the files changed so the agent reads them again; a one-line notice in the chat (default on). One session: gerdr session set <session> --skill-updates on|off|default"},

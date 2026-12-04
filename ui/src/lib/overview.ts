@@ -429,15 +429,6 @@ export function arrange(
 }
 
 /**
- * How many tiles the grid lays out at most, however big the window (the rest of the MAX_TILES wait in "more"): the
- * per-device setting gridTiles, 4 to 8. Past that each chat is too small to follow.
- */
-export const GRID_TILES = [4, 5, 6, 7, 8];
-export function gridMax(n: number | undefined) {
-  return Math.min(8, Math.max(4, Math.round(n ?? 4)));
-}
-
-/**
  * The tiles that fit in a w×h grid without any going under MIN_TILE_W × MIN_TILE_H (equal split), at most `max`,
  * in `ids` order; the rest wait behind "more" (OverviewGrid.tsx). A landscape phone takes two (asked for: four stacked
  * 80px strips were unusable). The main tile is always among them. Unmeasured (0×0): the first `max`.

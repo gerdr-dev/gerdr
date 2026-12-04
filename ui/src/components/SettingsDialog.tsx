@@ -1,5 +1,4 @@
 import { PanelSettings } from "./PanelSettings";
-import { GRID_TILES, gridMax } from "@/lib/overview";
 import {
   Activity,
   Bell,
@@ -121,7 +120,6 @@ const INDEX: [Page, MessageKey, MessageKey?][] = [
   ["general", "settings.autoSendShell", "settings.autoSendShell.hint"],
   ["general", "settings.confirmLinks", "settings.confirmLinks.hint"],
   ["general", "settings.keepTabs", "settings.keepTabs.hint"],
-  ["general", "settings.gridTiles", "settings.gridTiles.hint"],
   ["general", "settings.import.herdr", "settings.import.herdr.hint"],
   ["general", "settings.import.claudeDesktop", "settings.import.claudeDesktop.hint"],
   ["notify", "settings.notify.system", "settings.notify.system.hint"],
@@ -433,22 +431,6 @@ export function SettingsDialog({ open }: { open: boolean }) {
                     {[1, 3, 6, 10, 20].map((n) => (
                       <SelectItem key={n} value={String(n)}>
                         {n === 1 ? t("settings.keepTabs.none") : t("settings.keepTabs.recent", { n })}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Row>
-            </Section>
-            <Section title={t("settings.grid")}>
-              <Row label={t("settings.gridTiles")} hint={t("settings.gridTiles.hint")} local>
-                <Select value={String(gridMax(dev.gridTiles))} onValueChange={(v) => setPref({ gridTiles: Number(v) })}>
-                  <SelectTrigger className="w-36">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {GRID_TILES.map((n) => (
-                      <SelectItem key={n} value={String(n)}>
-                        {t("settings.gridTiles.n", { n })}
                       </SelectItem>
                     ))}
                   </SelectContent>

@@ -36,8 +36,6 @@ export type Config = {
   /** Per project: which agent (engine or role from Settings → Agent) new Work conversations use; missing = workAgent, then defaultAgent. */
   workAgents?: Record<string, string>;
   workAgent?: string;
-  /** The overview grid lays out at most this many tiles (4–8); the rest wait in its "more" row (lib/overview gridMax). */
-  gridTiles?: number;
   keepTabs: number; // 切走之后还留在页面里的 tab 数（展开状态、滚动位置都保住）；1 = 不留
   /** Expand file-edit diffs by default; when off, edits fold into tool call groups like other tool calls. */
   expandEdits?: boolean;
@@ -173,7 +171,6 @@ export const DEFAULT_CONFIG: Config = {
   notifications: true,
   sendKey: "enter",
   keepTabs: 6,
-  gridTiles: 4,
   expandEdits: true,
   virtualList: false,
   readFromTop: false,
