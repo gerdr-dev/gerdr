@@ -149,6 +149,13 @@ declare module "@gerdr/core" {
   export function onShowInboxItem(key: string, fn: (id: string) => void): () => void;
 
   /**
+   * Say that this panel's inbox item `id` (one put there without a `session`) is on screen now, opened from the page
+   * itself rather than through gerdr's card: its card goes, in every window. Call it when the page opens that thing
+   * (a board's to-do card). The item stays in the inbox until ctx.inbox.set drops it. `key`: this panel's.
+   */
+  export function inboxItemShown(key: string, id: string): void;
+
+  /**
    * Open a file on this computer (an absolute or `~/` path) in gerdr's viewer, the way a path clicked in the chat opens:
    * images, videos, PDFs, Markdown, code. Use it for links to local files (what an agent produced): a `file://` link
    * opens nothing from gerdr's page, and nothing at all on a phone. `cwd` resolves a relative path.

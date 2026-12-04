@@ -314,6 +314,20 @@ function dropSeenCards() {
   userClosedMany(gone);
 }
 
+/**
+ * core inboxItemShown: a panel shows one of its own items on screen (a to-do from outside opened from its own list, not
+ * through the card): the card has done its job, here and in the other windows. Only items without a conversation need
+ * this; one with a conversation goes when that comes on screen (dropSeenCards). The item stays in the inbox until the
+ * panel takes it back (user report: a to-do's card stayed up after the person opened that to-do on the board).
+ */
+export function inboxItemShown(panel: string, id: string) {
+  const item = get().items.find((x) => x.id === `pan:${panel}:${id}`);
+  if (!item) return;
+  dropCards((k) => k !== item.id);
+  // Sent even when this window has no card up: another window may (each shows the cards, one per project)
+  userClosed(cardId(item));
+}
+
 export function dismiss(id: string) {
   const it = get().items.find((x) => x.id === id);
   useInbox.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
