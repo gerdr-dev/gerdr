@@ -129,6 +129,19 @@ func (w *appWatch) resync(list []hub.Summary) {
 	}
 }
 
+// notifyDone reads Settings → Notifications → "Session finished" (config.json notifyDone, missing = on) at each
+// turn end, so the phone Apps stop getting "done" notices the moment it is switched off.
+func (s *Server) notifyDone() bool {
+	if s.Config == nil {
+		return true
+	}
+	var c struct {
+		NotifyDone *bool `json:"notifyDone"`
+	}
+	_ = json.Unmarshal(s.Config.Get(), &c)
+	return c.NotifyDone == nil || *c.NotifyDone
+}
+
 func (s *Server) onSession(sum hub.Summary) {
 	w := &s.appWatch
 	w.mu.Lock()
@@ -154,7 +167,7 @@ func (s *Server) onSession(sum hub.Summary) {
 		case (old.status == hub.StRunning || old.status == hub.StWaiting) && (sum.Status == hub.StIdle || sum.Status == hub.StError):
 			if sum.Status == hub.StError {
 				n = &appNotice{Status: "error", Text: sum.Error}
-			} else if !sum.Quiet { // a turn that was only a /clear: nothing to read
+			} else if !sum.Quiet && s.notifyDone() { // a turn that was only a /clear: nothing to read
 				n = &appNotice{Status: "done"}
 			}
 		}

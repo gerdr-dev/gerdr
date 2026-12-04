@@ -82,6 +82,9 @@ export type Config = {
   batteryAlert?: { on: boolean; percent: number };
   /** Inbox: which kinds of item go in (Settings → General → Inbox). Missing field = on, the old behaviour. */
   inbox?: { permission?: boolean; ask?: boolean; error?: boolean };
+  /** Notify when a session finishes a turn (Settings → Notifications). Missing = on. Shared, as the backend reads it
+   *  too: the phone Apps' "done" notices (server/appwatch.go) follow it. */
+  notifyDone?: boolean;
   /** Gerdr Agent（native）用的模型服务商，后端读（cmd/gerdr 的 cfgLLM），设置 → Agent 里编辑。 */
   llm?: LLMConfig;
   /** What draws the working indicator (Settings → General → Loading 动画; components/AddonSlot.tsx AddonLoader). Missing = the first

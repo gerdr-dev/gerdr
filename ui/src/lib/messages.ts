@@ -73,6 +73,8 @@ const settingsZh = {
   "settings.notify": "通知",
   "settings.notify.system": "系统通知",
   "settings.notify.system.hint": "看不见的会话跑完了，或收件箱来了新消息时",
+  "settings.notify.done": "会话跑完",
+  "settings.notify.done.hint": "看不见的会话跑完一轮时通知，电脑和手机 App 都按这个；关掉后等你、出错照常通知",
   "settings.inbox": "收件箱",
   "settings.inbox.permission": "等你批准",
   "settings.inbox.permission.hint": "Agent 要运行命令、改文件，在等你点允许",
@@ -195,6 +197,9 @@ const settingsEn: Record<keyof typeof settingsZh, string> = {
   "settings.notify": "Notifications",
   "settings.notify.system": "System notifications",
   "settings.notify.system.hint": "When a session you can't see finishes, or the inbox gets something new",
+  "settings.notify.done": "Session finished",
+  "settings.notify.done.hint":
+    "Notify when a session you can't see finishes a turn, on computers and the phone App; off still notifies when one waits for you or fails",
   "settings.inbox": "Inbox",
   "settings.inbox.permission": "Waiting for your approval",
   "settings.inbox.permission.hint": "The agent wants to run a command or change a file and waits for you to allow it",

@@ -97,6 +97,7 @@ function useAttention() {
       // (a session waiting doesn't say on what: only skip when the inbox takes both kinds, a duplicate beats a miss)
       const inboxWaits = inbox.permission !== false && inbox.ask !== false;
       const inboxErrors = inbox.error !== false;
+      const notifyDone = s.config.notifyDone !== false;
       for (const cur of Object.values(s.sessions)) {
         const old = before[cur.id];
         // A push replaces one summary and keeps the others' objects: skip the unchanged ones before anything costly
@@ -114,8 +115,9 @@ function useAttention() {
         if (ended && !seen && !(cur.status === "idle" && cur.quiet)) {
           markUnread(cur.id);
           if (quiet) continue;
-          if (cur.status === "idle") systemNotify(t("app.notifyDone", { name }), "", cur.id);
-          else if (!inboxErrors) systemNotify(t("app.notifyError", { name }), cur.error ?? "", cur.id);
+          if (cur.status === "idle") {
+            if (notifyDone) systemNotify(t("app.notifyDone", { name }), "", cur.id);
+          } else if (!inboxErrors) systemNotify(t("app.notifyError", { name }), cur.error ?? "", cur.id);
         }
       }
       nativeBadge(Object.values(s.sessions).filter((x) => x.status === "waiting" && !x.muted && !mutedSession(s.layout, x.id)).length);

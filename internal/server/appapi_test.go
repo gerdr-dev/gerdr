@@ -209,6 +209,24 @@ func TestAppNotices(t *testing.T) {
 	}
 }
 
+// Settings → Notifications → "Session finished" off: a turn ending sends the phones nothing, waiting / errors still do.
+func TestAppNoticesDoneOff(t *testing.T) {
+	s := &Server{Config: config.NewStore(filepath.Join(t.TempDir(), "config.json"), `{"notifyDone":false}`)}
+	w := &s.appWatch
+	w.last = map[string]watchState{"s1": {status: hub.StIdle}}
+	w.bell = make(chan struct{})
+	w.once.Do(func() {})
+	sum := func(st string) hub.Summary {
+		return hub.Summary{Record: hub.Record{ID: "s1", Agent: "claude", Cwd: "/x/proj"}, Status: st}
+	}
+	for _, st := range []string{hub.StRunning, hub.StIdle, hub.StRunning, hub.StWaiting, hub.StRunning, hub.StError} {
+		s.onSession(sum(st))
+	}
+	if len(w.notices) != 2 || w.notices[0].Status != "waiting" || w.notices[1].Status != "error" {
+		t.Fatalf("got %+v", w.notices)
+	}
+}
+
 func TestLastAgentText(t *testing.T) {
 	ev := func(kind, u string) *hub.Event { return &hub.Event{Kind: kind, Update: json.RawMessage(u)} }
 	chunk := func(s string) *hub.Event {

@@ -125,6 +125,7 @@ const INDEX: [Page, MessageKey, MessageKey?][] = [
   ["general", "settings.import.herdr", "settings.import.herdr.hint"],
   ["general", "settings.import.claudeDesktop", "settings.import.claudeDesktop.hint"],
   ["notify", "settings.notify.system", "settings.notify.system.hint"],
+  ["notify", "settings.notify.done", "settings.notify.done.hint"],
   ["notify", "settings.inbox.permission", "settings.inbox.permission.hint"],
   ["notify", "settings.inbox.ask", "settings.inbox.ask.hint"],
   ["notify", "settings.inbox.error", "settings.inbox.error.hint"],
@@ -480,6 +481,9 @@ export function SettingsDialog({ open }: { open: boolean }) {
             <Section title={t("settings.notify")}>
               <Row label={t("settings.notify.system")} hint={t("settings.notify.system.hint")} local>
                 <Switch checked={dev.notifications} onCheckedChange={(v) => setPref({ notifications: v })} />
+              </Row>
+              <Row label={t("settings.notify.done")} hint={t("settings.notify.done.hint")}>
+                <Switch checked={cfg.notifyDone !== false} onCheckedChange={(v) => setConfig({ notifyDone: v })} />
               </Row>
             </Section>
             <Section title={t("settings.inbox")} id="settings-inbox">
