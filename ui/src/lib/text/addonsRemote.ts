@@ -86,6 +86,7 @@ export const zh = {
   "phoneAccess.desc": "用 Gerdr App 扫码就能连，不用域名和证书：同一个局域网直连，在外面走 Tailscale 或中继。",
   "phoneAccess.how": "在手机上打开 Gerdr App，添加服务器，扫这个码。",
   "phoneAccess.after": "扫完按一次 Face ID / 指纹，这台手机就长期有效。不要了就在「配过对的设备」里踢掉。",
+  "phoneAccess.afterTemp": "扫完要在手机上按一次 Face ID / 指纹，这台手机才长期有效；不按的话 {n} 分钟后就得重新配对。不要了就在「配过对的设备」里踢掉。",
   "phoneAccess.browserTitle": "在浏览器里访问",
   "phoneAccess.browserSetUp": "设置",
   "phoneAccess.browserDesc": "想在任何浏览器里打开这台电脑，需要一个域名（或 Tailscale 名字）和证书。",
@@ -491,6 +492,8 @@ export const en: Record<keyof typeof zh, string> = {
   "phoneAccess.how": "Open the Gerdr App on your phone, add a server, and scan this code.",
   "phoneAccess.after":
     "After scanning, confirm once with Face ID / fingerprint and the phone stays signed in. Remove it under Paired devices when it's no longer needed.",
+  "phoneAccess.afterTemp":
+    "After scanning, confirm once with Face ID / fingerprint on the phone to keep it signed in; otherwise it has to pair again in {n} minutes. Remove it under Paired devices when it's no longer needed.",
   "phoneAccess.browserTitle": "From a browser",
   "phoneAccess.browserSetUp": "Set up",
   "phoneAccess.browserDesc": "To open this computer in any browser you need a domain (or a Tailscale name) and a certificate.",

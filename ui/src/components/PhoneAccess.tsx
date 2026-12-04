@@ -102,7 +102,7 @@ function AddDevice({
             </Button>
           </div>
         ) : (
-          <div className="text-[11px] text-muted-foreground">{t("phoneAccess.after")}</div>
+          <div className="text-[11px] text-muted-foreground">{pairMinutes ? t("phoneAccess.afterTemp", { n: pairMinutes }) : t("phoneAccess.after")}</div>
         )}
       </DialogContent>
     </Dialog>
