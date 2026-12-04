@@ -7,8 +7,8 @@ import { isCancel, isStepUp, passkeySupported, registerPasskey } from "@/lib/pas
 import { set } from "@/lib/store";
 
 /**
- * Right after a device comes in with a pairing code it is temporary (auth.Device.Temp, gone after pairMinutes).
- * Ask once whether to keep it: a passkey in a browser, the App's Face ID / fingerprint key in the phone Apps. Both
+ * Right after a device comes in with a pairing code, ask once whether to add a factor to it (it may be temporary,
+ * auth.Device.Temp, when pairTTLMinutes is set; by default it stays either way and the factor is extra protection): a passkey in a browser, the App's Face ID / fingerprint key in the phone Apps. Both
  * are optional — the person may only want this device for the job at hand, which is why the Apps no longer turn
  * Face ID on by themselves after pairing (user decision, 2026-11-17). Declining just closes it; Settings →
  * Remote access can do it later (with an approval on the computer once the minutes after pairing are over).
@@ -42,8 +42,10 @@ export function KeepDevicePrompt() {
     let dead = false;
     (async () => {
       const w = await api.remoteWhoami().catch(() => null);
-      // A lent device (fixed) lapses at the chosen time whatever it binds: nothing to offer
-      if (!w?.remote || !w.authed || !w.temp || w.fixed || !w.appKeyFresh || !w.deviceId) return;
+      // Offered to every device that just paired and has no factor of its own: since paired devices are no longer
+      // temporary (factors are optional, server config.Remote.PairTTL) this used to stop showing at all (user
+      // report). A lent device (fixed) lapses at the chosen time whatever it binds: nothing to offer.
+      if (!w?.remote || !w.authed || w.fixed || !w.appKeyFresh || !w.deviceId || w.appKey || (w.ownPasskeys ?? 0) > 0) return;
       if (localStorage.getItem(askedKey(w.deviceId))) return;
       const method = await keepMethod(w.passkeyAvailable);
       if (!method || dead) return;
@@ -62,7 +64,7 @@ function askToast(method: KeepMethod, expires?: string, err?: string) {
   const what = bio ? biometricName() : "Passkey";
   // Minutes left on the temporary device, as the person reads them ("expires in 28 minutes")
   const n = expires ? Math.max(1, Math.ceil((new Date(expires).getTime() - Date.now()) / 60000)) : 0;
-  const lines = [n > 0 ? t("keepDevice.body", { n }) : "", t("keepDevice.later"), err ?? ""].filter(Boolean);
+  const lines = [n > 0 ? t("keepDevice.body", { n }) : t("keepDevice.why", { what }), t("keepDevice.later"), err ?? ""].filter(Boolean);
   const toSettings = () => {
     toast.dismiss(ID);
     set({ dialog: { kind: "settings", tab: "remote" } });

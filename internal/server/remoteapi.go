@@ -669,6 +669,9 @@ func (s *Server) remoteWhoami(w http.ResponseWriter, r *http.Request) {
 		out["label"], out["deviceId"] = id.Label, id.Device.ID
 		// The App can re-verify this device with Face ID (appkey.go): the pairing page offers that before the browser
 		out["appKey"] = id.Device.AppKey != nil
+		// Its own passkeys (Passkeys.CountFor): with none and no App key it has no factor, so the UI offers one once
+		// after pairing (KeepDevice.tsx); factors are optional, so it's an offer, not a requirement
+		out["ownPasskeys"] = rm.Passkeys.CountFor(id.Device.ID)
 		// The App may register its key right now (fresh presence: auth.SetAppKey's rule; a temporary device then
 		// becomes permanent), so
 		// the page asks the shell to (`enroll`) after a pairing instead of waiting for a browser approval

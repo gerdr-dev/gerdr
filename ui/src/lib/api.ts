@@ -661,6 +661,8 @@ export const api = {
       expires?: string;
       /** Lent (a validity was picked when it was added): stays temporary, nothing to keep */
       fixed?: boolean;
+      /** Passkeys this device registered or signed in with */
+      ownPasskeys?: number;
     }>("GET", "/api/remote/whoami"),
   /** 出配对码：只有本机口能调（远程那一侧服务端直接 403） */
   /** ttlMinutes: the device it pairs is only lent for that long; replace: a code minted before, voided */
