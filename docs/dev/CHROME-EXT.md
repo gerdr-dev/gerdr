@@ -80,7 +80,7 @@ Emulation, Log, Inspector, CSS, Network, Accessibility, Overlay, DOMSnapshot, Pe
 
 ## Showing which window is Gerdr's
 
-Like Claude in Chrome: the tab goes into a blue "Gerdr" tab group, and the page gets a glowing frame plus a cursor
+Like Claude in Chrome, the page gets a glowing frame plus a cursor
 that glides to each mouse event before the extension forwards it, with a ripple on a press (overlay.js, sent in with
 `Runtime.evaluate` now and `Page.addScriptToEvaluateOnNewDocument` for later pages). It is drawn by the extension, not
 by Gerdr, so the fake CDP endpoint's clients get it too. A `cdp` request with `quiet: true` (next to `tab` /
@@ -92,8 +92,12 @@ agent had finished, telling the user nothing. Kept out of the agent's way: `poin
 shadow root (snapshot walks only open ones), appended to `<html>` (not in `body.innerText`), hidden during
 `Page.captureScreenshot`; built with the CSSOM and Web Animations only, since `innerHTML` / `<style>` fail on pages with
 Trusted Types or a strict `style-src` (tested). Every overlay call gives up after 700 ms, since a page paused on an
-alert never answers. When the debugger goes (release, the user's Cancel, a blocked site) the group is removed and a
-content script takes the overlay off the current page (needs `scripting`; fails silently on a site not allowed).
+alert never answers. When the debugger goes (release, the user's Cancel, a blocked site) a content script takes the overlay off the current page (needs `scripting`; fails silently on a site not allowed).
+
+No tab group (dropped in 0.3.5, 2026-12-05): each tab used to go into a blue "Gerdr" group, but Chrome now saves every
+group, and closing a window keeps its saved group in the bookmarks bar, so every closed window left one more "Gerdr"
+there. Ungrouping before Gerdr's own `close` fixes only that path; a window the user closes is gone before the
+extension hears of it, and no extension API deletes a saved group.
 
 ## How the actions work (and what was measured)
 

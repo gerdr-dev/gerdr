@@ -71,20 +71,15 @@ async function sites() {
 }
 
 // ---------- showing which tab is Gerdr's ----------
-// The tab sits in a "Gerdr" tab group, and the page gets a glowing frame plus a cursor that moves to each click
-// (overlay.js). Nothing here may make an action fail: every call swallows its errors, and the page-side ones give up
+// The page gets a glowing frame plus a cursor that moves to each click (overlay.js). No tab group: Chrome saves
+// every group, so each closed window left a "Gerdr" group in the bookmarks bar, and an extension can't delete one
+// (2026-12-05). Nothing here may make an action fail: every call swallows its errors, and the page-side ones give up
 // after a moment because a page paused on an alert never answers.
 
 const BRAND = '#3b7be0' // Gerdr's brand blue (ui/src/index.css --brand)
 const OVERLAY = `(${overlay})(${JSON.stringify(BRAND)})`
 
 async function markTab(tabId) {
-  try {
-    const group = await chrome.tabs.group({ tabIds: [tabId] })
-    await chrome.tabGroups.update(group, { title: 'Gerdr', color: 'blue' })
-  } catch (e) {
-    console.warn('gerdr: tab group', e)
-  }
   const target = { tabId }
   await chrome.debugger.sendCommand(target, 'Page.addScriptToEvaluateOnNewDocument', { source: OVERLAY }).catch(() => {})
   await chrome.debugger.sendCommand(target, 'Runtime.evaluate', { expression: OVERLAY }).catch(() => {})
@@ -93,7 +88,6 @@ async function markTab(tabId) {
 // After the debugger is gone (released, or the user cancelled it) its new-document script goes with it, but the
 // current page keeps the overlay: take it off with a plain content script (works on the sites the user allowed).
 function unmarkTab(tabId) {
-  chrome.tabs.ungroup(tabId).catch(() => {})
   chrome.scripting
     .executeScript({ target: { tabId }, world: 'MAIN', func: () => window.__gerdrOverlay?.remove() })
     .catch(() => {})

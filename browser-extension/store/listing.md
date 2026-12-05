@@ -1,7 +1,8 @@
 # Chrome Web Store listing
 
 Modelled on the Annulo extension's listing, which passed review (same native-messaging + `chrome.debugger` design,
-same limits). Gerdr asks for two permissions Annulo doesn't: `tabGroups` and `scripting` (justified below).
+same limits). Gerdr asks for one permission Annulo doesn't: `scripting` (justified below). Versions up to 0.3.4 also asked for
+`tabGroups`; 0.3.5 dropped it with the "Gerdr" tab group (Chrome saved every group, so closed windows piled up).
 
 Upload the zip from `scripts/pack.sh` (`dist/gerdr-extension-<version>.zip`, the manifest without `key`) in the
 developer console (https://chrome.google.com/webstore/devconsole) and paste the sections below. Listing languages:
@@ -27,7 +28,7 @@ Sometimes an agent needs a website where you are already signed in: checking a c
 How it stays limited:
 • It only works with the Gerdr app running on the same computer. It talks to it through Chrome's native messaging; nothing goes through our servers.
 • Gerdr asks before it uses a website for the first time. You allow sites one by one, and you can see and remove them from the toolbar menu at any time.
-• It only operates tabs it opened itself. They sit in a tab group named "Gerdr" and the page gets a blue frame, so you always see which tabs an agent is using. It never touches your other tabs.
+• It only operates tabs it opened itself. Each opens in a window of its own and the page gets a blue frame while an agent works on it, so you always see which tabs an agent is using. It never touches your other tabs.
 • If a page leaves the sites you allowed, the extension stops controlling it.
 • It never reads or changes your cookies, and never reads data from other sites.
 
@@ -80,7 +81,6 @@ Let the Gerdr desktop app on the same computer operate web pages in the user's o
 | debugger | Gerdr operates pages for the user's coding agents (click, type, read page content, take a screenshot) through the Chrome DevTools Protocol. The extension only attaches to tabs it opened itself, only while they are on sites the user allowed, and forwards only an allow-list of commands; cookie, storage and browser-wide commands are always refused. |
 | nativeMessaging | The only way the extension talks to the Gerdr desktop app on the same computer (native host com.gerdr.browser). No remote server is involved. |
 | tabs | To open, find, focus and close the extension's own tabs and windows, and to stop controlling a tab when it navigates away from the allowed sites. |
-| tabGroups | To put the tabs the extension opened into a tab group named "Gerdr", so the user can always see which tabs are being operated. |
 | scripting | When the extension stops controlling a tab, to remove the frame and cursor it drew on the page (marking the tab as operated by Gerdr). Only runs on tabs the extension opened, on sites the user allowed. |
 | storage | To keep a random installation ID (so Gerdr can tell several Chrome profiles apart), the name the user gives this profile, and which tabs the extension opened, across service worker restarts. |
 | alarms | To reconnect to the Gerdr desktop app periodically, since Chrome can stop the service worker. |

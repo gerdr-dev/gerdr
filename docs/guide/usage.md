@@ -105,7 +105,7 @@ Agents use it when you ask (`gerdr browser open --chrome`). It stays limited:
 
 - the first time an agent needs a site, the extension asks you to allow that one site; the extension's toolbar icon
   lists the allowed sites and removes them;
-- it only works in tabs it opened itself, grouped as "Gerdr" in Chrome's tab strip with a blue frame on the page; a
+- it only works in tabs it opened itself, in a window of its own with a blue frame on the page while an agent works; a
   page that leaves the allowed sites stops being controlled;
 - it never reads or changes cookies or site storage, and it only talks to Gerdr on the same computer.
 
