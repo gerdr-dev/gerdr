@@ -16,10 +16,10 @@ func TestListModelInfo(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/v1beta/models"):
-			fmt.Fprint(w, `{"models":[{"name":"models/gemini-4-neon","supportedGenerationMethods":["generateContent"],"reasoning":{"efforts":["low","medium","high","xhigh"],"default":"medium"},"architecture":{"output_modalities":["text"]}},
+			fmt.Fprint(w, `{"models":[{"name":"models/gemini-4-neon","supportedGenerationMethods":["generateContent"],"inputTokenLimit":1048576,"reasoning":{"efforts":["low","medium","high","xhigh"],"default":"medium"},"architecture":{"output_modalities":["text"]}},
 				{"name":"models/gemini-x-image","architecture":{"output_modalities":["image"]}},{"name":"models/embed","supportedGenerationMethods":["embedContent"]}]}`)
 		case strings.HasSuffix(r.URL.Path, "/v1/models"):
-			fmt.Fprint(w, `{"data":[{"id":"gpt-6.1-sol","reasoning":{"efforts":["low","high"],"default":"high"}},{"id":"plain"}]}`)
+			fmt.Fprint(w, `{"data":[{"id":"gpt-6.1-sol","reasoning":{"efforts":["low","high"],"default":"high"},"context_length":400000},{"id":"plain"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -29,23 +29,23 @@ func TestListModelInfo(t *testing.T) {
 	if err != nil || len(g) != 2 {
 		t.Fatalf("gemini list %+v %v (embed left out)", g, err)
 	}
-	if g[0].ID != "gemini-4-neon" || fmt.Sprint(g[0].Efforts) != "[low medium high xhigh]" || g[0].DefaultEffort != "medium" || fmt.Sprint(g[1].Output) != "[image]" {
+	if g[0].ID != "gemini-4-neon" || fmt.Sprint(g[0].Efforts) != "[low medium high xhigh]" || g[0].DefaultEffort != "medium" || g[0].Window != 1048576 || fmt.Sprint(g[1].Output) != "[image]" {
 		t.Errorf("gemini %+v", g)
 	}
 	o, err := ListModelInfo(context.Background(), Provider{ID: "o", BaseURL: srv.URL + "/v1"})
-	if err != nil || len(o) != 2 || fmt.Sprint(o[0].Efforts) != "[low high]" || o[1].Efforts != nil {
+	if err != nil || len(o) != 2 || fmt.Sprint(o[0].Efforts) != "[low high]" || o[0].Window != 400000 || o[1].Efforts != nil || o[1].Window != 0 {
 		t.Errorf("openai list %+v %v", o, err)
 	}
 }
 
 func TestFromList(t *testing.T) {
 	cfg := Config{Providers: []Provider{{ID: "g", API: "gemini", BaseURL: "https://x", Models: []Model{
-		{ID: "gemini-4-neon"}, {ID: "gemini-4-argon", Efforts: []string{"high"}}, {ID: "mystery"}, {ID: "pic"},
+		{ID: "gemini-4-neon"}, {ID: "gemini-4-argon", Efforts: []string{"high"}, Window: 200000}, {ID: "mystery"}, {ID: "pic"},
 	}}}}
 	cfg.listed = map[string]map[string]ModelInfo{"g": {
 		"gemini-4-neon":  {ID: "gemini-4-neon", Efforts: []string{"low", "medium", "high", "xhigh"}, DefaultEffort: "medium"},
-		"gemini-4-argon": {ID: "gemini-4-argon", Efforts: []string{"low", "medium"}, DefaultEffort: "medium"},
-		"mystery":        {ID: "mystery", Efforts: []string{"low", "high"}},
+		"gemini-4-argon": {ID: "gemini-4-argon", Efforts: []string{"low", "medium"}, DefaultEffort: "medium", Window: 1000000},
+		"mystery":        {ID: "mystery", Efforts: []string{"low", "high"}, Window: 1000000},
 		"pic":            {ID: "pic", Output: []string{"text", "image"}},
 	}}
 	ms := map[string]resolved{}
@@ -60,6 +60,12 @@ func TestFromList(t *testing.T) {
 	}
 	if m := ms["mystery"]; m.Thinking != "gemini" || fmt.Sprint(m.Efforts) != "[low high]" {
 		t.Errorf("mystery %+v: an id the guess doesn't know still gets the list's levels, sent as thinkingConfig", m.Model)
+	}
+	if w := ms["mystery"].Window; w != 1000000 {
+		t.Errorf("mystery window %d: the list's context window should beat the 128k guess", w)
+	}
+	if w := ms["gemini-4-argon"].Window; w != 200000 {
+		t.Errorf("argon window %d: the config should beat the list", w)
 	}
 	if ms["pic"].Kind != "image" {
 		t.Error("output_modalities with image should make it an image model")

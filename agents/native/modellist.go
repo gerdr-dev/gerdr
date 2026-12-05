@@ -8,7 +8,8 @@ import (
 )
 
 // What providers' model lists say about their models (ModelInfo: thinking levels and the default one, output
-// modalities), used where the config doesn't say: a model's own efforts / defaultEffort / kind in config.json come
+// modalities, context window), used where the config doesn't say: a model's own efforts / defaultEffort / kind /
+// window in config.json come
 // first, then the list, then the guess from the id. Lets a gateway that knows (subhub: the levels each upstream
 // account really has) drive the effort picker, instead of Gerdr guessing per id and getting it wrong — gemini-4-neon
 // was guessed low / medium / high while it takes xhigh too.
@@ -112,6 +113,9 @@ func (c Config) fromList(p Provider, m Model) Model {
 		if m.Thinking == "" && p.API == "gemini" {
 			m.Thinking = "gemini" // levels go out as thinkingConfig; the id guess would leave a model it doesn't know without
 		}
+	}
+	if m.Window == 0 {
+		m.Window = mi.Window
 	}
 	if m.Kind == "" {
 		for _, o := range mi.Output {

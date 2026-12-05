@@ -22,6 +22,7 @@ import (
 //
 //	"reasoning": {"efforts": ["low", "medium", "high", "xhigh"], "default": "medium"}
 //	"architecture": {"output_modalities": ["text"]}   // or ["image"], ["text", "image"]
+//	"context_length": 1000000                         // OpenRouter's field; Gemini's own list says inputTokenLimit
 //
 // Efforts are the values to send as they are, low to high; Default the one used when none is sent.
 type ModelInfo struct {
@@ -29,6 +30,9 @@ type ModelInfo struct {
 	Efforts       []string
 	DefaultEffort string
 	Output        []string // output modalities; empty = not said
+	// Window is the context window in tokens; 0 = not said. Without it a model the id guess doesn't know got 128k,
+	// and minimax-m4 (1M) showed a full context bar at an eighth of its size (2026-12).
+	Window int
 }
 
 // listModel is the fields both list shapes share per model.
@@ -40,6 +44,8 @@ type listModel struct {
 	Architecture *struct {
 		Output []string `json:"output_modalities"`
 	} `json:"architecture"`
+	ContextLength   int `json:"context_length"`
+	InputTokenLimit int `json:"inputTokenLimit"`
 }
 
 func (l listModel) info(id string) ModelInfo {
@@ -49,6 +55,10 @@ func (l listModel) info(id string) ModelInfo {
 	}
 	if l.Architecture != nil {
 		mi.Output = l.Architecture.Output
+	}
+	mi.Window = l.ContextLength
+	if mi.Window == 0 {
+		mi.Window = l.InputTokenLimit
 	}
 	return mi
 }
