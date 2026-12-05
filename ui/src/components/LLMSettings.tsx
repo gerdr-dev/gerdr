@@ -1,9 +1,10 @@
-import { Brain, Check, Download, Image as ImageIcon, Loader2, Pencil, Plus, Tag, X } from "lucide-react";
+import { Brain, Check, Download, Image as ImageIcon, Loader2, Pencil, Play, Plus, Tag, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { AgentIcon } from "@/components/AgentIcon";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -179,21 +180,39 @@ export function LLMSettings() {
         </div>
       ))}
 
-      {!edit && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            setIsNew(true);
-            const taken = new Set(providers.map((p) => p.id));
-            setEdit({ id: slug("provider", taken), name: "", api: "openai", baseUrl: "", keyMode: "key", apiKey: "", apiKeyEnv: "", models: [] });
-          }}
-        >
-          <Plus className="size-3.5" /> {t("llmSettings.addProvider")}
-        </Button>
-      )}
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => {
+          setIsNew(true);
+          const taken = new Set(providers.map((p) => p.id));
+          setEdit({ id: slug("provider", taken), name: "", api: "openai", baseUrl: "", keyMode: "key", apiKey: "", apiKeyEnv: "", models: [] });
+        }}
+      >
+        <Plus className="size-3.5" /> {t("llmSettings.addProvider")}
+      </Button>
 
-      {edit && <Editor d={edit} isNew={isNew} taken={new Set(providers.map((p) => p.id))} onChange={setEdit} onSave={onSave} onCancel={() => setEdit(null)} />}
+      {/* Adding and editing open in their own dialog over Settings, as agents do: inline, the form pushed the
+          providers apart and its model chips crowded the narrow settings column (user report, 2026-12-05) */}
+      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
+        {/* Width inline, not sm:max-w-2xl: a class first seen when the dialog opens is styled a frame late (docs/dev/TAILWIND.md) */}
+        <DialogContent
+          className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
+          style={{ maxWidth: "min(40rem, calc(100% - 2rem))" }}
+          onInteractOutside={(e) => e.preventDefault()}
+          // Editing one: no focus on the name field, which on a phone raised the keyboard over the form it opened
+          onOpenAutoFocus={(e) => !isNew && e.preventDefault()}
+        >
+          <DialogHeader className="min-w-0 shrink-0 border-b px-6 pt-5 pr-12 pb-4 text-left max-md:px-4 max-md:pt-3 max-md:pb-3">
+            <DialogTitle className="truncate leading-normal max-md:text-[15px]">
+              {!edit ? "" : isNew ? t("llmSettings.titleNew") : t("llmSettings.titleEdit", { name: edit.name || edit.id })}
+            </DialogTitle>
+          </DialogHeader>
+          {edit && (
+            <Editor d={edit} isNew={isNew} taken={new Set(providers.map((p) => p.id))} onChange={setEdit} onSave={onSave} onCancel={() => setEdit(null)} />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -225,6 +244,15 @@ function Editor({
   const addModel = (id: string) => {
     id = id.trim();
     if (id && !has(id)) set({ models: [...d.models, { id }] });
+  };
+  // For rendering: whether the draft makes a provider yet (no toast, unlike draftProvider)
+  const draftOk = () => {
+    try {
+      fromDraft(d);
+      return true;
+    } catch {
+      return false;
+    }
   };
   const draftProvider = (): LLMProvider | null => {
     try {
@@ -265,213 +293,237 @@ function Editor({
   const shown = (fetched ?? []).filter((id) => !filter || id.toLowerCase().includes(filter.toLowerCase()));
 
   return (
-    <div className="space-y-3 rounded-lg border bg-muted/30 p-3">
-      {/* Phones: one column, each label pulled up against the field under it (a label column left the fields too narrow) */}
-      <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 max-md:grid-cols-1 gap-y-2.5 max-md:[&>span.text-muted-foreground]:-mb-1.5 max-md:[&>span.text-muted-foreground]:pt-0">
-        <span className="text-muted-foreground">{t("llmSettings.name")}</span>
-        <Input
-          value={d.name}
-          onChange={(e) => set(isNew ? { name: e.target.value, id: slug(e.target.value, taken) } : { name: e.target.value })}
-          onKeyDown={stop}
-          className="h-8"
-          placeholder={t("llmSettings.namePlaceholder")}
-        />
-        <span className="text-muted-foreground">{t("llmSettings.protocol")}</span>
-        <Select value={d.api} onValueChange={(v) => set({ api: v as Protocol })}>
-          <SelectTrigger size="sm" className="w-40 max-w-full max-md:w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(PROTOCOLS) as Protocol[]).map((k) => (
-              <SelectItem key={k} value={k}>
-                {PROTOCOLS[k].label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <span className="text-muted-foreground">{t("llmSettings.baseUrl")}</span>
-        <Input
-          value={d.baseUrl}
-          onChange={(e) => set({ baseUrl: e.target.value })}
-          onKeyDown={stop}
-          className="h-8 font-mono text-[12px]"
-          placeholder={PROTOCOLS[d.api].baseUrl}
-        />
-        <span className="text-muted-foreground">API key</span>
-        <div className="flex items-center gap-2">
-          <Select value={d.keyMode} onValueChange={(v) => set({ keyMode: v as Draft["keyMode"] })}>
-            <SelectTrigger size="sm" className="w-32 shrink-0">
+    <>
+      {/* Only the form scrolls: the title above and Save below stay put */}
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4 max-md:px-4">
+        {/* Phones: one column, each label pulled up against the field under it (a label column left the fields too narrow) */}
+        <div className="grid grid-cols-[88px_minmax(0,1fr)] items-center gap-x-3 max-md:grid-cols-1 gap-y-2.5 max-md:[&>span.text-muted-foreground]:-mb-1.5 max-md:[&>span.text-muted-foreground]:pt-0">
+          <span className="text-muted-foreground">{t("llmSettings.name")}</span>
+          <Input
+            value={d.name}
+            onChange={(e) => set(isNew ? { name: e.target.value, id: slug(e.target.value, taken) } : { name: e.target.value })}
+            onKeyDown={stop}
+            className="h-8"
+            placeholder={t("llmSettings.namePlaceholder")}
+          />
+          <span className="text-muted-foreground">{t("llmSettings.protocol")}</span>
+          <Select value={d.api} onValueChange={(v) => set({ api: v as Protocol })}>
+            <SelectTrigger size="sm" className="w-40 max-w-full max-md:w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="key">{t("llmSettings.keyDirect")}</SelectItem>
-              <SelectItem value="env">{t("llmSettings.keyEnv")}</SelectItem>
+              {(Object.keys(PROTOCOLS) as Protocol[]).map((k) => (
+                <SelectItem key={k} value={k}>
+                  {PROTOCOLS[k].label}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
-          {d.keyMode === "key" ? (
-            <Input
-              type="password"
-              autoComplete="off"
-              value={d.apiKey}
-              onChange={(e) => set({ apiKey: e.target.value })}
-              onKeyDown={stop}
-              className="h-8 font-mono text-[12px]"
-              placeholder={t("llmSettings.keyPlaceholder", { example: PROTOCOLS[d.api].key })}
-            />
-          ) : (
-            <Input
-              value={d.apiKeyEnv}
-              onChange={(e) => set({ apiKeyEnv: e.target.value })}
-              onKeyDown={stop}
-              className="h-8 font-mono text-[12px]"
-              placeholder={t("llmSettings.envPlaceholder")}
-            />
-          )}
-        </div>
-        <span className="self-start pt-1.5 text-muted-foreground">{t("llmSettings.models")}</span>
-        <div className="space-y-2">
-          <div className="flex flex-wrap gap-1">
-            {d.models.map((m) => (
-              <span key={m.id} className="flex items-center gap-1 rounded-sm bg-card py-0.5 pr-0.5 pl-1.5 font-mono text-[12px] ring-1 ring-border">
-                {m.id}
-                <button
-                  className="flex items-center gap-0.5 rounded-sm px-1 font-sans text-muted-foreground hover:bg-muted hover:text-foreground data-[on=true]:bg-muted data-[on=true]:text-foreground data-[own=true]:text-brand"
-                  data-on={naming === m.id}
-                  data-own={!!m.name}
-                  title={t("llmSettings.nameTitle")}
-                  onClick={() => {
-                    setNaming(naming === m.id ? null : m.id);
-                    setLevels(null);
-                  }}
-                >
-                  <Tag className="size-3" />
-                  {m.name && <span className="max-w-32 truncate">{m.name}</span>}
-                </button>
-                <button
-                  className="flex items-center gap-0.5 rounded-sm px-1 text-muted-foreground hover:bg-muted hover:text-foreground data-[on=true]:text-brand"
-                  data-on={isImageModel(m)}
-                  title={t("llmSettings.imageToggle")}
-                  onClick={() => {
-                    const kind = isImageModel(m) ? "chat" : "image";
-                    // Stored only when it differs from the guess, so config.json stays just the id
-                    const next = { ...m, kind: kind === (imageId(m.id) ? "image" : "chat") ? undefined : kind } as LLMModel;
-                    if (!next.kind) delete next.kind;
-                    set({ models: d.models.map((x) => (x.id === m.id ? next : x)) });
-                  }}
-                >
-                  <ImageIcon className="size-3" />
-                  {isImageModel(m) && <span className="font-sans">{t("llmSettings.imageTag")}</span>}
-                </button>
-                {!isImageModel(m) && (
-                  <button
-                    className="flex items-center gap-0.5 rounded-sm px-1 text-muted-foreground hover:bg-muted hover:text-foreground data-[on=true]:bg-muted data-[on=true]:text-foreground data-[own=true]:text-brand"
-                    data-on={levels === m.id}
-                    data-own={!!m.efforts?.length}
-                    title={t("llmSettings.levelsTitle")}
-                    onClick={() => {
-                      setLevels(levels === m.id ? null : m.id);
-                      setNaming(null);
-                    }}
-                  >
-                    <Brain className="size-3" />
-                    {m.efforts?.length ? <span className="font-sans">{m.efforts.length}</span> : null}
-                  </button>
-                )}
-                <button
-                  className="rounded-sm px-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  title={t("llmSettings.testTitle")}
-                  onClick={() => test(m)}
-                >
-                  {testing === m.id ? <Loader2 className="size-3 animate-spin" /> : t("llmSettings.test")}
-                </button>
-                <button
-                  className="rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  title={t("llmSettings.removeModel")}
-                  onClick={() => set({ models: d.models.filter((x) => x.id !== m.id) })}
-                >
-                  <X className="size-3" />
-                </button>
-              </span>
-            ))}
-            {!d.models.length && <span className="text-[12px] text-muted-foreground">{t("llmSettings.modelsEmpty")}</span>}
-          </div>
-          {(() => {
-            const m = d.models.find((x) => x.id === naming);
-            return m ? (
-              <NameEditor
-                key={m.id}
-                model={m}
-                onChange={(next) => set({ models: d.models.map((x) => (x.id === m.id ? next : x)) })}
-                onClose={() => setNaming(null)}
-              />
-            ) : null;
-          })()}
-          {(() => {
-            const m = d.models.find((x) => x.id === levels);
-            const p = m && draftProvider();
-            return m && p ? (
-              <LevelEditor
-                key={m.id}
-                provider={p}
-                model={m}
-                onChange={(next) => set({ models: d.models.map((x) => (x.id === m.id ? next : x)) })}
-                onClose={() => setLevels(null)}
-              />
-            ) : null;
-          })()}
+          <span className="text-muted-foreground">{t("llmSettings.baseUrl")}</span>
+          <Input
+            value={d.baseUrl}
+            onChange={(e) => set({ baseUrl: e.target.value })}
+            onKeyDown={stop}
+            className="h-8 font-mono text-[12px]"
+            placeholder={PROTOCOLS[d.api].baseUrl}
+          />
+          <span className="text-muted-foreground">API key</span>
           <div className="flex items-center gap-2">
-            <Input
-              value={adding}
-              onChange={(e) => setAdding(e.target.value)}
-              onKeyDown={(e) => {
-                stop(e);
-                if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                  addModel(adding);
-                  setAdding("");
-                }
-              }}
-              className="h-8 font-mono text-[12px]"
-              placeholder={t("llmSettings.modelPlaceholder", { example: PROTOCOLS[d.api].model })}
-            />
-            <Button size="sm" variant="outline" className="shrink-0" onClick={fetchModels} disabled={busy}>
-              {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />} {t("llmSettings.fetch")}
-            </Button>
-          </div>
-          {fetched && fetched.length > 0 && (
-            <div className="space-y-1.5 rounded-md border bg-card p-2">
+            <Select value={d.keyMode} onValueChange={(v) => set({ keyMode: v as Draft["keyMode"] })}>
+              <SelectTrigger size="sm" className="w-32 shrink-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="key">{t("llmSettings.keyDirect")}</SelectItem>
+                <SelectItem value="env">{t("llmSettings.keyEnv")}</SelectItem>
+              </SelectContent>
+            </Select>
+            {d.keyMode === "key" ? (
               <Input
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
+                type="password"
+                autoComplete="off"
+                value={d.apiKey}
+                onChange={(e) => set({ apiKey: e.target.value })}
                 onKeyDown={stop}
-                className="h-7 text-[12px]"
-                placeholder={t("llmSettings.filter", { n: fetched.length })}
+                className="h-8 font-mono text-[12px]"
+                placeholder={t("llmSettings.keyPlaceholder", { example: PROTOCOLS[d.api].key })}
               />
-              <div className="flex max-h-40 flex-wrap gap-1 overflow-auto">
-                {shown.map((id) => (
-                  <button
-                    key={id}
-                    className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[12px] hover:bg-muted data-[on=true]:bg-brand/10 data-[on=true]:text-brand"
-                    data-on={has(id)}
-                    onClick={() => (has(id) ? set({ models: d.models.filter((x) => x.id !== id) }) : addModel(id))}
-                  >
-                    {has(id) && <Check className="size-3" />}
-                    {id}
-                  </button>
-                ))}
+            ) : (
+              <Input
+                value={d.apiKeyEnv}
+                onChange={(e) => set({ apiKeyEnv: e.target.value })}
+                onKeyDown={stop}
+                className="h-8 font-mono text-[12px]"
+                placeholder={t("llmSettings.envPlaceholder")}
+              />
+            )}
+          </div>
+          <span className="self-start pt-1.5 text-muted-foreground">{t("llmSettings.models")}</span>
+          <div className="space-y-2">
+            {/* One row per model, the actions lined up on the right: as wrapping chips each was a different width,
+              long ids broke in two and the buttons zig-zagged down the column */}
+            {d.models.length ? (
+              <div className="divide-y rounded-md border">
+                {d.models.map((m) => {
+                  const image = isImageModel(m);
+                  const act = "size-7 text-muted-foreground data-[on=true]:bg-muted data-[on=true]:text-foreground data-[own=true]:text-brand";
+                  return (
+                    <div key={m.id}>
+                      <div className="flex min-w-0 items-center gap-1 py-1 pr-1 pl-2.5">
+                        <span className="min-w-0 truncate font-mono text-[12px]">{m.id}</span>
+                        {m.name && <span className="min-w-0 shrink truncate text-[12px] text-muted-foreground">{m.name}</span>}
+                        {image && <span className="shrink-0 rounded-sm bg-brand/10 px-1 text-[11px] text-brand">{t("llmSettings.imageTag")}</span>}
+                        <span className="flex-1" />
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className={act}
+                          data-on={naming === m.id}
+                          data-own={!!m.name}
+                          title={t("llmSettings.nameTitle")}
+                          onClick={() => {
+                            setNaming(naming === m.id ? null : m.id);
+                            setLevels(null);
+                          }}
+                        >
+                          <Tag className="size-3.5" />
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className={act}
+                          data-own={image}
+                          title={t("llmSettings.imageToggle")}
+                          onClick={() => {
+                            const kind = image ? "chat" : "image";
+                            // Stored only when it differs from the guess, so config.json stays just the id
+                            const next = { ...m, kind: kind === (imageId(m.id) ? "image" : "chat") ? undefined : kind } as LLMModel;
+                            if (!next.kind) delete next.kind;
+                            set({ models: d.models.map((x) => (x.id === m.id ? next : x)) });
+                          }}
+                        >
+                          <ImageIcon className="size-3.5" />
+                        </Button>
+                        {/* Kept as an empty slot on image models so every row's buttons stay in the same columns */}
+                        {image ? (
+                          <span className="size-7 shrink-0" />
+                        ) : (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className={act}
+                            data-on={levels === m.id}
+                            data-own={!!m.efforts?.length}
+                            title={t("llmSettings.levelsTitle")}
+                            onClick={() => {
+                              setLevels(levels === m.id ? null : m.id);
+                              setNaming(null);
+                            }}
+                          >
+                            <Brain className="size-3.5" />
+                          </Button>
+                        )}
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className={act}
+                          title={t("llmSettings.testTitle")}
+                          disabled={testing === m.id}
+                          onClick={() => test(m)}
+                        >
+                          {testing === m.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                        </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className={act}
+                          title={t("llmSettings.removeModel")}
+                          onClick={() => set({ models: d.models.filter((x) => x.id !== m.id) })}
+                        >
+                          <X className="size-3.5" />
+                        </Button>
+                      </div>
+                      {/* The open editor sits under its own row, not at the bottom of the list */}
+                      {naming === m.id && (
+                        <div className="px-2 pb-2">
+                          <NameEditor
+                            model={m}
+                            onChange={(next) => set({ models: d.models.map((x) => (x.id === m.id ? next : x)) })}
+                            onClose={() => setNaming(null)}
+                          />
+                        </div>
+                      )}
+                      {levels === m.id && draftOk() && (
+                        <div className="px-2 pb-2">
+                          <LevelEditor
+                            provider={fromDraft(d)}
+                            model={m}
+                            onChange={(next) => set({ models: d.models.map((x) => (x.id === m.id ? next : x)) })}
+                            onClose={() => setLevels(null)}
+                          />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
+            ) : (
+              <div className="text-[12px] text-muted-foreground">{t("llmSettings.modelsEmpty")}</div>
+            )}
+            <div className="flex items-center gap-2">
+              <Input
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+                onKeyDown={(e) => {
+                  stop(e);
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    addModel(adding);
+                    setAdding("");
+                  }
+                }}
+                className="h-8 font-mono text-[12px]"
+                placeholder={t("llmSettings.modelPlaceholder", { example: PROTOCOLS[d.api].model })}
+              />
+              <Button size="sm" variant="outline" className="shrink-0" onClick={fetchModels} disabled={busy}>
+                {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Download className="size-3.5" />} {t("llmSettings.fetch")}
+              </Button>
             </div>
-          )}
+            {fetched && fetched.length > 0 && (
+              <div className="space-y-1.5 rounded-md border bg-card p-2">
+                <Input
+                  value={filter}
+                  onChange={(e) => setFilter(e.target.value)}
+                  onKeyDown={stop}
+                  className="h-7 text-[12px]"
+                  placeholder={t("llmSettings.filter", { n: fetched.length })}
+                />
+                <div className="flex max-h-40 flex-wrap gap-1 overflow-auto">
+                  {shown.map((id) => (
+                    <button
+                      key={id}
+                      className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[12px] hover:bg-muted data-[on=true]:bg-brand/10 data-[on=true]:text-brand"
+                      data-on={has(id)}
+                      onClick={() => (has(id) ? set({ models: d.models.filter((x) => x.id !== id) }) : addModel(id))}
+                    >
+                      {has(id) && <Check className="size-3" />}
+                      {id}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="text-[12px] text-muted-foreground">
+          {rich(t(HINTS[d.api]), {
+            api: <code className="font-mono">api</code>,
+            efforts: <code className="font-mono">efforts</code>,
+            window: <code className="font-mono">window</code>,
+            maxOutput: <code className="font-mono">maxOutput</code>,
+          })}
         </div>
       </div>
-      <div className="text-[12px] text-muted-foreground">
-        {rich(t(HINTS[d.api]), {
-          api: <code className="font-mono">api</code>,
-          efforts: <code className="font-mono">efforts</code>,
-          window: <code className="font-mono">window</code>,
-          maxOutput: <code className="font-mono">maxOutput</code>,
-        })}
-      </div>
-      <div className="flex justify-end gap-2">
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t px-6 py-3 max-md:px-4">
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
@@ -479,7 +531,7 @@ function Editor({
           {t("common.save")}
         </Button>
       </div>
-    </div>
+    </>
   );
 }
 

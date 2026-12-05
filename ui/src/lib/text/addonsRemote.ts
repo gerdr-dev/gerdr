@@ -260,6 +260,8 @@ export const zh = {
   "llmSettings.deleteTitle": "删除（用它的 Agent 会没有可用的模型）",
   "llmSettings.noModels": "还没加模型",
   "llmSettings.addProvider": "加一个模型服务商",
+  "llmSettings.titleNew": "加模型服务商",
+  "llmSettings.titleEdit": "编辑「{name}」",
   "llmSettings.noModelsFetched": "接口没返回模型，手动填 ID",
   "llmSettings.fetchFailed": "拉不到模型列表：{error}",
   "llmSettings.testOk": "{id} 能用（{proto}）：{reply}",
@@ -277,7 +279,7 @@ export const zh = {
   "llmSettings.test": "试",
   "llmSettings.removeModel": "去掉",
   "llmSettings.modelsEmpty": "还没加，手动填 ID 或者从接口拉",
-  "llmSettings.modelPlaceholder": "模型 ID，回车加上（比如 {example}）",
+  "llmSettings.modelPlaceholder": "模型 ID，回车添加",
   "llmSettings.fetch": "从接口拉",
   "llmSettings.filter": "在 {n} 个里找",
   "llmSettings.anthropicHint":
@@ -285,7 +287,7 @@ export const zh = {
   "llmSettings.geminiHint":
     "每个模型都走 Gemini 原生接口（/v1beta/models/…:streamGenerateContent，地址带不带 /v1beta 都行，key 是 Google AI Studio 的）。Gemini 2.5 及以后自动开思考：3 Pro 是 low / high，Flash 是 minimal → high，别的 low → high（2.5 换成思考预算）；窗口 1M。思考档位点模型上的 🧠 看来源、自己改（服务商的模型列表给了档位就用它的）；窗口猜错了在 config.json 的模型上写 {window}、{maxOutput}。",
   "llmSettings.openaiHint":
-    "协议、思考档位、上下文窗口按模型 ID 猜：gpt / o 系列走 Responses，别的走 Chat Completions；DeepSeek 是纯文本模型、思考档位 关 / 高 / 最高。 思考档位点模型上的 🧠 看来源、自己改（服务商的模型列表给了档位就用它的）；协议、窗口猜错了在 config.json 的模型上写 {api}、{window}。",
+    "gpt / o 系列走 Responses，别的走 Chat Completions。思考档位和上下文窗口先用服务商模型列表给的，没给就按模型 ID 猜。点 🧠 看档位从哪来、自己改；协议、窗口不对，在 config.json 的模型上写 {api}、{window}。",
 
   // RemoteCert
   "remoteCert.title": "证书",
@@ -692,6 +694,8 @@ export const en: Record<keyof typeof zh, string> = {
   "llmSettings.deleteTitle": "Delete (agents using it will have no models left)",
   "llmSettings.noModels": "No models yet",
   "llmSettings.addProvider": "Add a model provider",
+  "llmSettings.titleNew": "Add a model provider",
+  "llmSettings.titleEdit": "Edit “{name}”",
   "llmSettings.noModelsFetched": "The API returned no models; enter IDs by hand",
   "llmSettings.fetchFailed": "Couldn't fetch the model list: {error}",
   "llmSettings.testOk": "{id} works ({proto}): {reply}",
@@ -709,7 +713,7 @@ export const en: Record<keyof typeof zh, string> = {
   "llmSettings.test": "Test",
   "llmSettings.removeModel": "Remove",
   "llmSettings.modelsEmpty": "None yet. Enter an ID or fetch from the API",
-  "llmSettings.modelPlaceholder": "Model ID, Enter to add (e.g. {example})",
+  "llmSettings.modelPlaceholder": "Model ID, Enter to add",
   "llmSettings.fetch": "Fetch from API",
   "llmSettings.filter": "Search {n} models",
   "llmSettings.anthropicHint":
@@ -717,7 +721,7 @@ export const en: Record<keyof typeof zh, string> = {
   "llmSettings.geminiHint":
     "Every model goes through Gemini's native API (/v1beta/models/…:streamGenerateContent; the URL works with or without /v1beta; the key is a Google AI Studio one). Gemini 2.5 and later think automatically: 3 Pro takes low / high, Flash minimal → high, others low → high (a thinking budget on 2.5); 1M window. Thinking levels: the 🧠 on a model shows where they come from and lets you set your own (the provider's model list wins over the guess when it gives them); a wrong window guess is fixed with {window} or {maxOutput} on the model in config.json.",
   "llmSettings.openaiHint":
-    "Protocol, thinking levels and context window are guessed from the model ID: gpt / o models use Responses, others Chat Completions; DeepSeek is text-only, with thinking off / high / max. Thinking levels: the 🧠 on a model shows where they come from and lets you set your own (the provider's model list wins over the guess when it gives them); a wrong protocol or window guess is fixed with {api} or {window} on the model in config.json.",
+    "gpt / o models use Responses, others Chat Completions. Thinking levels and the context window come from the provider's model list when it gives them, else are guessed from the model ID. The 🧠 shows where the levels come from and lets you set your own; a wrong protocol or window is fixed with {api} or {window} on the model in config.json.",
 
   // RemoteCert
   "remoteCert.title": "Certificate",
