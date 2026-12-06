@@ -171,6 +171,13 @@ open]_&]:…` for a deeper descendant), never `group-data-[state=…]:`. Other `
 don't change after mount (orientation, size, variant) are harmless. To find such a rule next time: toggle the attribute
 in a loop, then switch candidate rules off one by one through the CSSOM (`rule.selectorText = ":not(*)"`) and time again.
 
+Closing by tapping a task in the drawer still dropped frames after that: the chat tapped renders while the drawer
+closes (40–85ms on the phone), and the slide ran on the main thread. A trace (`gerdr browser trace`, then the
+`Animation` events' `compositeFailed` arg) showed every `enter` / `exit` animation failing to composite with 4096,
+"unsupported CSS property": tw-animate's keyframes animate `filter: blur(var(--tw-enter-blur, 0))` for its blur-in /
+blur-out utilities. animate.css drops the filter (and those utilities, unused), so dialogs, sheets and the drawer
+animate on the compositor and a busy main thread no longer stutters them.
+
 ## CSS that silently does nothing
 
 The browser build compiles a stylesheet, not a project: it can't follow `@import` (except `tailwindcss`, bundled) or

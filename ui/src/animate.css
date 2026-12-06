@@ -41,12 +41,6 @@
   initial-value: 1;
 }
 
-@property --tw-enter-blur {
-  syntax: "*";
-  inherits: false;
-  initial-value: 0;
-}
-
 @property --tw-enter-opacity {
   syntax: "*";
   inherits: false;
@@ -72,12 +66,6 @@
 }
 
 @property --tw-enter-translate-y {
-  syntax: "*";
-  inherits: false;
-  initial-value: 0;
-}
-
-@property --tw-exit-blur {
   syntax: "*";
   inherits: false;
   initial-value: 0;
@@ -178,13 +166,16 @@
     var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1)
     var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
 
+  /* No `filter: blur(...)` in enter / exit (tw-animate has one, for blur-in / blur-out, which nothing here used): with
+     it Chromium can't run the animation on the compositor (compositeFailed 4096, "unsupported CSS property"), so every
+     dialog and the phone drawer slid on the main thread and dropped frames whenever the main thread was busy, e.g.
+     the chat you tapped in the drawer rendering while the drawer closed. Measured with gerdr browser trace. */
   @keyframes enter {
     from {
       opacity: var(--tw-enter-opacity, 1);
       transform: translate3d(var(--tw-enter-translate-x, 0), var(--tw-enter-translate-y, 0), 0)
         scale3d(var(--tw-enter-scale, 1), var(--tw-enter-scale, 1), var(--tw-enter-scale, 1))
         rotate(var(--tw-enter-rotate, 0));
-      filter: blur(var(--tw-enter-blur, 0));
     }
   }
 
@@ -194,7 +185,6 @@
       transform: translate3d(var(--tw-exit-translate-x, 0), var(--tw-exit-translate-y, 0), 0)
         scale3d(var(--tw-exit-scale, 1), var(--tw-exit-scale, 1), var(--tw-exit-scale, 1))
         rotate(var(--tw-exit-rotate, 0));
-      filter: blur(var(--tw-exit-blur, 0));
     }
   }
 
@@ -328,22 +318,6 @@
 }
 @utility play-state-* {
   animation-play-state: --value("initial", [*]);
-}
-
-@utility blur-in {
-  --tw-enter-blur: 20px;
-}
-@utility blur-in-* {
-  --tw-enter-blur: calc(--value(number) * 1px);
-  --tw-enter-blur: --value(--blur-*, [*]);
-}
-
-@utility blur-out {
-  --tw-exit-blur: 20px;
-}
-@utility blur-out-* {
-  --tw-exit-blur: calc(--value(number) * 1px);
-  --tw-exit-blur: --value(--blur-*, [*]);
 }
 
 @utility fade-in {
