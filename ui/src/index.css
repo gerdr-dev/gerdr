@@ -179,6 +179,17 @@
 
 /* 全局样式必须放在 layer 里：未分层的样式会压过所有 layer（包括 Tailwind 的工具类），
    一条 `* { ... }` 就能让某个工具类「看着在元素上却不生效」。 */
+/* TEMPORARY, until the running backend has hostGlobalCSS (ab448633): a backend from before it lets mounted panels' stale
+   animate.css win, whose --animate-in ends in var(--tw-animation-fill-mode, none) with that property's initial value
+   none, so an enter animation's first frame can show the element fully open (docs/dev/TAILWIND.md). Setting the
+   variable on the element makes it backwards whatever the definitions say. In base, so a fill-mode-* utility still
+   wins. Remove once every backend serving this UI has hostGlobalCSS. */
+@layer base {
+  [class*="animate-in"] {
+    --tw-animation-fill-mode: backwards;
+  }
+}
+
 @layer base {
   /* Two rules, not one `@apply border-border outline-ring/50`: an opacity modifier makes Tailwind nest an
      `@supports (color: color-mix(…))` block in the rule, and Safari 16.5–16.x (the first CSS nesting) drops the
