@@ -8,9 +8,20 @@ import { useRoute } from "./AndroidSettings";
 import { t } from "@/lib/i18n";
 
 /**
+ * How long a lost connection stays silent before the UI says so. Blips shorter than this show nothing: a phone that
+ * flips its default network between Wi-Fi and cellular loses /ws for a second or two and is back at once (measured on
+ * a Xiaomi 15: the LAN tunnels drop, the page reconnects over the relay ~2s later, and once the LAN answers again the
+ * relay connections are swept and it reconnects once more), and every one of those showed "reconnecting" with the old
+ * one-second grace. Something that is really wrong still says so after five seconds, which is when the backoff
+ * (300ms, 600ms, 1.2s…) has had a few tries.
+ */
+const GRACE_MS = 5000;
+
+/**
  * The connection status while disconnected from the gerdr backend. Used to be a bare red "offline", which read as "broken" while
  * sync.ts was in fact retrying with backoff (a backend restart takes a few seconds): now it says it's reconnecting, counts down
- * to the next try, and offers to try now. Blips under a second (sleep / wake, a dropped stale socket) show nothing.
+ * to the next try, and offers to try now. Blips under [GRACE_MS] (sleep / wake, a dropped stale socket, a phone changing
+ * networks) show nothing.
  */
 export function ConnStatus() {
   const connected = useStore((s) => s.connected);
@@ -20,7 +31,7 @@ export function ConnStatus() {
   useEffect(() => {
     setShown(false);
     if (connected) return;
-    const t = setTimeout(() => setShown(true), 1000);
+    const t = setTimeout(() => setShown(true), GRACE_MS);
     return () => clearTimeout(t);
   }, [connected]);
   useEffect(() => {
@@ -68,7 +79,7 @@ export function ConnStatus() {
 /**
  * The connection status as a toast, on every screen: a phone's top bar has no room for ConnStatus (it got squeezed out by
  * the tab name) and Work mode covers it entirely; wider screens lost the bottom row it sat in to the rail (Rail.tsx).
- * Same timing as ConnStatus (blips under a second show nothing); the toast stays until the connection is back.
+ * Same timing as ConnStatus (blips under [GRACE_MS] show nothing); the toast stays until the connection is back.
  */
 export function ConnToast() {
   const connected = useStore((s) => s.connected);
@@ -78,7 +89,7 @@ export function ConnToast() {
   useEffect(() => {
     setShown(false);
     if (connected) return;
-    const t = setTimeout(() => setShown(true), 1000);
+    const t = setTimeout(() => setShown(true), GRACE_MS);
     return () => clearTimeout(t);
   }, [connected]);
   useEffect(() => {
