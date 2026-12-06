@@ -1,5 +1,5 @@
 import { KeyRound } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConnToast } from "./components/ConnStatus";
@@ -123,6 +123,53 @@ function useAttention() {
       nativeBadge(Object.values(s.sessions).filter((x) => x.status === "waiting" && !x.muted && !mutedSession(s.layout, x.id)).length);
     });
   }, []);
+}
+
+/**
+ * The phone's sidebar as a drawer over the page, sliding in from the left and back out. Short and decisive on purpose
+ * (asked for): ~180ms in, ~140ms out. It stays mounted until the slide out ends. Web Animations rather than a Tailwind
+ * transition: classes are compiled in the browser and a freshly mounted box can miss its start state for a frame
+ * (docs/dev/TAILWIND.md), which would show the drawer already open before it slides.
+ */
+function PhoneDrawer({ open }: { open: boolean }) {
+  const [mounted, setMounted] = useState(open);
+  const panel = useRef<HTMLDivElement>(null);
+  const shade = useRef<HTMLDivElement>(null);
+  const anims = useRef<Animation[]>([]);
+  if (open && !mounted) setMounted(true);
+  useLayoutEffect(() => {
+    const p = panel.current;
+    const s = shade.current;
+    if (!mounted || !p || !s) return;
+    // Interrupted halfway (tapped shut while still sliding in): turn the running slide around from where it is
+    const running = anims.current.filter((a) => a.playState === "running");
+    if (running.length) running.forEach((a) => a.reverse());
+    else {
+      const timing: KeyframeAnimationOptions = open
+        ? { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" }
+        : { duration: 140, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both" };
+      const slide = [{ transform: "translateX(-100%)" }, { transform: "translateX(0)" }];
+      const fade = [{ opacity: 0 }, { opacity: 1 }];
+      anims.current = [p.animate(open ? slide : slide.reverse(), timing), s.animate(open ? fade : fade.reverse(), timing)];
+    }
+    const [a] = anims.current;
+    a.onfinish = () => {
+      // Open: drop the finished animation, so no held transform lingers (it would make the drawer the containing block
+      // of fixed things inside it). Closed: unmount.
+      if (open) anims.current.forEach((x) => x.cancel());
+      else setMounted(false);
+      anims.current = [];
+    };
+  }, [open, mounted]);
+  if (!mounted) return null;
+  return (
+    <div role="dialog" aria-modal="true" className={cn("fixed inset-0 z-40 flex", !open && "pointer-events-none")}>
+      <div ref={panel} className="flex shrink-0">
+        <UnifiedSidebar className="w-[min(20rem,88vw)] shadow-xl" />
+      </div>
+      <div ref={shade} className="flex-1 bg-background/50" onClick={() => set({ drawer: false })} />
+    </div>
+  );
 }
 
 export default function App() {
@@ -322,12 +369,7 @@ export default function App() {
           {!phone && <RailCorner />}
           {sidebar && !phone && codeOn && <UnifiedSidebar />}
           {/* 手机上侧栏是盖在上面的抽屉（并排放的话对话只剩一百多 px 宽） */}
-          {phone && drawer && (
-            <div role="dialog" aria-modal="true" className="fixed inset-0 z-40 flex">
-              <UnifiedSidebar className="w-[min(20rem,88vw)] shadow-xl" />
-              <div className="flex-1 bg-background/50" onClick={() => set({ drawer: false })} />
-            </div>
-          )}
+          {phone && <PhoneDrawer open={drawer} />}
           <div className="relative flex min-w-0 flex-1 flex-col">
             {/* Work mode covers the agent tabs instead of unmounting them: back in Code mode everything is where it was.
                 The same the other way: once opened the Work view stays mounted, only hidden in Code mode — unmounting it
