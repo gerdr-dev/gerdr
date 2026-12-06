@@ -129,9 +129,9 @@ function useAttention() {
 /**
  * The phone's sidebar as a drawer over the page: shadcn's Sheet from the left (a Radix Dialog), so it slides in and out
  * like the add-ons' sheets. Timed after MiniMax Agent's phone menu, which the person pointed to: 200ms in on cubic-bezier(0.4, 0, 0.2, 1) (theirs is
- * 270ms; asked for quicker); closing has no animation for now, the person is trying it out (before that: 200ms on cubic-bezier(0.4, 0, 1, 1); 220ms on the standard curve felt too fast; 280ms, 240ms too slow;
- * asked for slow then fast), the drawer fading as it slides and the backdrop fading with it, rather than the Sheet's
- * own 500ms / 300ms. These classes are precompiled in index.css, or the first frame would show it already open.
+ * 270ms; asked for quicker), the drawer fading as it slides and the backdrop fading with it, rather than the Sheet's 500ms.
+ * Closing is the Sheet's own (300ms ease-in-out, the backdrop 150ms), which the person chose after trying 200–280ms
+ * curves and no animation. These classes are precompiled in index.css, or the first frame would show it already open.
  */
 function PhoneDrawer() {
   // Read here, not in App: App re-rendering on every open / close re-rendered the whole page under it (the open chat's
@@ -154,7 +154,7 @@ function PhoneDrawer() {
     </Sheet>
   );
 }
-const DRAWER_TIMING = "data-[state=open]:ease-[cubic-bezier(0.4,0,0.2,1)] data-[state=open]:duration-[200ms] data-[state=closed]:animate-none!";
+const DRAWER_TIMING = "data-[state=open]:ease-[cubic-bezier(0.4,0,0.2,1)] data-[state=open]:duration-[200ms]";
 
 export default function App() {
   const ready = useStore((s) => s.ready);
