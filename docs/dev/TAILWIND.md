@@ -131,26 +131,6 @@ How it was found, and what didn't work:
   other); blaming Tailwind's stylesheet rewrite restarting the composited fade (never measured, and the timing is
   wrong).
 
-### The same at the start: one fully open frame before the enter animation (phone, rare)
-
-A user's recording of the phone drawer (a Sheet) opening: one frame showed the drawer at its final place at full
-opacity, then two empty frames, then the normal slide and fade from 0. They had seen the same, rarely, on Settings and
-elsewhere. Read for what's missing: the drawer's list text and its header icons were drawn (the composited sub-layers:
-the list's scroll box), its background was not (the chat's text showed through between the rows), nor the overlay.
-So the compositor drew the new child layers before the animated parent's layer and effect (opacity 0, translate) were
-in place: the mirror of the end-of-animation frame above, and again layers, not late CSS.
-
-Not reproduced: a minimal page (fixed overlay + animated box + scroll content, same keyframes) and the real UI, opened
-~30 times each on the Mi 8 SE (Cromite 153) with `adb shell screenrecord`, showed nothing; that phone records at
-~25fps, so a one-frame flash can slip through, and the user's phone is far faster.
-
-Fix (`useHoldFirstFrames`, components/ui/dialog.tsx, used by DialogContent and SheetContent): the content is
-`visibility: hidden` for its first two frames. visibility paints nothing at all, so whatever the layers do in that
-frame, none has anything to show; opacity, transform or clip-path wouldn't help, they are the very ancestor effects that
-frame dropped. visibility also refuses focus, so Radix's autofocus on open is held back and done when it shows (checked:
-an input still gets focus; a dialog that prevents autofocus still gets none). The first ~33ms of a 200ms fade are
-near-transparent anyway. If a phone still shows it, update this.
-
 ## CSS that silently does nothing
 
 The browser build compiles a stylesheet, not a project: it can't follow `@import` (except `tailwindcss`, bundled) or
