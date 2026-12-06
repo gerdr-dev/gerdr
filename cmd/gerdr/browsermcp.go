@@ -97,6 +97,10 @@ func browserTools() []mcpTool {
 		tool("dialog", "dialog", "Answer the alert / confirm / prompt the page opened (the page is paused until then).", map[string]any{"accept": boolean("OK (true) or Cancel (false)"), "text": str("Text for a prompt")}, "accept"),
 		tool("cdp", "cdp", "Send one raw DevTools command to the page (Page, Runtime, DOM, Input, Emulation, CSS, Network, Accessibility… ; cookies and storage are refused by the extension).",
 			map[string]any{"method": str("Like DOM.getDocument"), "params": map[string]any{"type": "object", "description": "The command's parameters"}}, "method"),
+		tool("trace_start", "trace_start", "Start recording a performance trace of the page (what DevTools' Performance panel records: main thread with JS stacks, frames, layout, the CPU profile). Then do what you want to measure (click, type, scroll…) and call trace_stop. One recording per page; the project's browser only (not pages opened with chrome).",
+			map[string]any{"cpu": num("Slow the CPU down this many times while recording: 4 ≈ a mid-tier phone, 6 ≈ a low-end one; undone at stop"), "reload": boolean("Reload the page once recording runs, to measure the page load")}),
+		tool("trace_stop", "trace_stop", "Stop the recording, save it as Chrome trace JSON (default ~/.gerdr/traces/; DevTools' Performance panel and ui.perfetto.dev open it) and return its path with a summary: frames over 16.7 / 33 ms, long tasks, layout / style forced synchronously by script (by the line that forced it), JS functions by self time.",
+			map[string]any{"file": str("Write the trace to this file (absolute path)")}),
 	}
 }
 
@@ -214,6 +218,13 @@ func callBrowserTool(byName map[string]mcpTool, name string, raw json.RawMessage
 	var a chromeext.ActArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
 		return fail(err)
+	}
+	if name == "trace_stop" {
+		file, err := traceFile(a.File)
+		if err != nil {
+			return fail(err)
+		}
+		a.File = file
 	}
 	res, err := browserAct(common.Tab, t.action, a)
 	if err != nil {

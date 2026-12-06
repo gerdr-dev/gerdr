@@ -66,6 +66,7 @@ type Tab struct {
 	// phone layout for remote viewers of an App page (phone.go)
 	phoneOnce *sync.Once
 	phoneL    *phoneLayout
+	trace     *recording // its running performance trace (trace.go); Bridge.mu
 }
 
 // watchers get a tab's DevTools events (the Browser pane's screencast, view.go).

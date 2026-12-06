@@ -41,7 +41,8 @@ func browserCmd() *cobra.Command {
 典型流程：open 开页面 → snapshot 看页面上有什么（每个可操作的东西带一个 ref，如 e12）→ click / type / fill / key / scroll 按 ref 操作
 → 再 snapshot 或 screenshot 看结果 → 用完 close。操作用真实的鼠标键盘事件，富文本输入框也认。
 不加 -t 时操作最后打开的那个页面。同样的操作也有 MCP 版：gerdr browser mcp。
-要登录的网站：先 open，如果页面要登录，请用户在浏览器面板里登录（在 Gerdr 里看得到），登完再继续；以后这个项目里就一直是登录的。`,
+要登录的网站：先 open，如果页面要登录，请用户在浏览器面板里登录（在 Gerdr 里看得到），登完再继续；以后这个项目里就一直是登录的。
+卡顿、慢：trace start → 做那个操作 → trace stop，录性能 trace 并打印摘要（gerdr browser trace --help）。`,
 			`Open web pages and work on them. Two browsers, the same actions on both:
 
 - The project's browser (default): a Chrome Gerdr runs in the background, with a profile per project, so a site signed
@@ -57,7 +58,8 @@ The usual loop: open a page → snapshot to see what is on it (everything you ca
 Actions are real mouse and keyboard events, which rich text editors accept. Without -t they act on the page opened
 last. The same actions as MCP tools: gerdr browser mcp.
 Sites that need a sign-in: open the page; if it asks to sign in, ask the user to do it in the Browser pane (they see it
-in Gerdr), then carry on. The project stays signed in from then on.`),
+in Gerdr), then carry on. The project stays signed in from then on.
+Janky or slow: trace start → do it → trace stop records a performance trace and prints a summary (gerdr browser trace --help).`),
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error { return browserStatus(asJSON) },
 	}
@@ -413,6 +415,7 @@ Chrome, left in their way until closed). For a second page on the same site (to 
 			return "cdp", a, nil
 		}))
 
+	cmd.AddCommand(browserTraceCmd(act, show))
 	cmd.AddCommand(browserMCPCmd())
 	return cmd
 }

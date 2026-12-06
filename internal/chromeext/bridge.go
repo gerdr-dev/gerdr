@@ -53,6 +53,7 @@ type Bridge struct {
 	appKind    string // "electron": the desktop App on Electron, whose program is also the projects' browser while the App is closed
 	appOnly    bool   // the connected one is that browser (desktop/main.js --gerdr-browser), not the App
 	orphans    []orphan
+	traces     map[int]*recording // running performance traces by page (trace.go)
 }
 
 // orphan: one of the App's pages that went with its browser (the browser-only one quitting for the App): the App opens

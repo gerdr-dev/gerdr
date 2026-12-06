@@ -1,6 +1,6 @@
 ---
 name: gerdr-browser
-description: "Working on web pages from inside Gerdr (`gerdr browser`, also as MCP): open a page in the project's own browser, shown to the user in the Browser pane beside the chat and signed in per project, or in the user's own Chrome through the Gerdr browser extension (`--chrome`); an outline of the page with refs, clicking / typing / filling forms with real input, waiting, screenshots, its console and network requests. Use to check a web app or dev server you changed, use a site that needs signing in, or show the user a page. Requires GERDR_ENV=1."
+description: "Working on web pages from inside Gerdr (`gerdr browser`, also as MCP): open a page in the project's own browser, shown to the user in the Browser pane beside the chat and signed in per project, or in the user's own Chrome through the Gerdr browser extension (`--chrome`); an outline of the page with refs, clicking / typing / filling forms with real input, waiting, screenshots, its console and network requests, performance traces (jank, forced layout, slow JS; `trace start / stop`). Use to check a web app or dev server you changed, use a site that needs signing in, or show the user a page. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: web pages
@@ -74,6 +74,21 @@ gerdr browser close                        # its Browser pane closes too; --keep
   to 10 minutes). Tell the user to look at Chrome. Going to a site that isn't allowed stops the window. Cookies and
   storage are refused by the extension, by design, and tabs the page opens by itself aren't taken over (in the
   project's browser they are: they show up in `status` as new pages).
+- **Performance traces** (something janky or slow: a sheet that stutters opening, a slow list, a page load), as
+  DevTools' Performance panel records them, project's browser only:
+
+  ```bash
+  gerdr browser resize 390x844 --mobile      # a phone-sized page, if that's where it stutters
+  gerdr browser trace start --cpu 4          # --cpu 4 ≈ a mid-tier phone's CPU (6: low-end); --reload records a load
+  gerdr browser click e12                    # do exactly what's slow, nothing else
+  gerdr browser trace stop                   # prints the JSON's path (~/.gerdr/traces/) and a summary
+  ```
+
+  Read the summary first: frames over 16.7 / 33 ms, long tasks (>50 ms, with the event and function behind each),
+  **forced style / layout** grouped by the `file:line:col` that forced it (a layout read such as `offsetHeight` /
+  `getBoundingClientRect` after a DOM or style change: fix those lines), and JS functions by self time. Measure again
+  after the fix to compare. For the full picture the user can drop the JSON on Chrome DevTools' Performance panel or
+  https://ui.perfetto.dev. One recording per page at a time.
 - The same actions as MCP tools (images come back as images): `gerdr mcp add browser -- gerdr browser mcp`.
 - **Close the pages you opened when you're done** (`gerdr browser close`, `-t` for each one), unless the user is
   meant to look at them; then say so. Nothing closes them for you when your turn ends.

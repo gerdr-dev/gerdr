@@ -315,7 +315,16 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 		}
 		// an agent drives its project's pages only; without a number, the last one it opened, else its project's
 		// last (browserscope.go)
-		tab, err := s.scopedTab(b, s.browserScope(in.Caller), in.Caller.Session, in.Tab)
+		scope := s.browserScope(in.Caller)
+		tab, err := s.scopedTab(b, scope, in.Caller.Session, in.Tab)
+		// a trace whose page closed mid-recording: the page is out of the list, so "no page" / another page's "not
+		// recording" would hide what happened (chromeext trace.go)
+		if in.Action == "trace_stop" && (err != nil || !b.Tracing(tab)) {
+			if why := b.LostTrace(in.Tab, in.Caller.Session, scope); why != "" {
+				httpError(w, http.StatusBadGateway, why)
+				return
+			}
+		}
 		if err != nil {
 			httpError(w, http.StatusNotFound, err.Error())
 			return
