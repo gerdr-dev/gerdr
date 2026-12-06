@@ -131,6 +131,28 @@ How it was found, and what didn't work:
   other); blaming Tailwind's stylesheet rewrite restarting the composited fade (never measured, and the timing is
   wrong).
 
+## Looks like compositing, isn't: one fully open frame before an enter animation (phone)
+
+The phone drawer (a Sheet), Settings and other dialogs sometimes drew one frame fully open, then two empty frames, then
+the normal fade / slide from 0; more often right after an interrupted open / close. In the recordings the frame looked
+like the compositing case above (the list's text drawn, its background and the overlay missing), and two guesses were
+wrong: hiding the first two frames (patched over it, reverted) and Tailwind's sheet rewrite (the perf probe showed no
+rewrite for hours around the flashes; forcing one at mount on a phone never flashed).
+
+The cause, caught by the perf probe on the user's phone (`k:"dlg"`: each mounted dialog / sheet's computed style per
+frame): between two frames at opacity 0, one frame read `opacity 1`, `transform none`, animation `enter:running:0`.
+When a pending CSS animation starts, Chromium can set its start time a hair after the frame's time, so for that frame
+its current time is slightly negative: the before phase. tw-animate's `animate-in` had `animation-fill-mode: none`,
+which in the before phase shows the element's own style, i.e. fully open. Reproduce on desktop by setting
+`el.getAnimations()[0].currentTime = -0.3` on an opening sheet.
+
+Fix: `animate-in` defaults to `backwards` (src/animate.css), so the first keyframe holds until the animation really
+starts. It first did nothing: every installed panel ships its own copy of animate.css, mounted panels' CSS is appended
+after the host's, and `@theme` / `@property` are global, so their stale `--animate-in` and `@property
+--tw-animation-fill-mode { initial-value: none }` won. The backend now writes the host's `@theme`, `@property` and
+`@keyframes` again after the mounts (`hostGlobalCSS`, internal/uisite/mounts.go): a panel adds tokens, it no longer
+changes the host's.
+
 ## CSS that silently does nothing
 
 The browser build compiles a stylesheet, not a project: it can't follow `@import` (except `tailwindcss`, bundled) or

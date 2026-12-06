@@ -250,6 +250,29 @@ func scopeCSS(css, sel string) string {
 	return out.String()
 }
 
+// hostGlobalCSS is the host's own @theme, @property and @keyframes, written again after the mounts' CSS so the host's
+// definitions are the ones in force. Those at-rules stay global (scopeCSS), and of two definitions the later wins, so
+// any mount carrying an older copy of a shared file silently replaced the host's: every panel ships its own copy of
+// tw-animate (src/animate.css), and their stale `--animate-in` / `@property --tw-animation-fill-mode` undid the host's
+// fill-mode fix, bringing back a phone frame that showed a dialog fully open before its enter animation
+// (src/animate.css). A mount still adds tokens and keyframes of its own; it no longer changes the host's.
+func hostGlobalCSS(css string) string {
+	var out strings.Builder
+	for _, st := range cssStatements(css) {
+		if st.block == nil || !strings.HasPrefix(st.prelude, "@") {
+			continue
+		}
+		switch strings.ToLower(strings.Fields(st.prelude + " ")[0]) {
+		case "@theme", "@property", "@keyframes":
+			out.WriteString(st.prelude + " {" + *st.block + "}\n")
+		}
+	}
+	if out.Len() == 0 {
+		return ""
+	}
+	return "\n/* host's global definitions again: they win over the mounts' (hostGlobalCSS) */\n" + out.String()
+}
+
 // scopeSelectors rewrites a selector list's document-level starts (see scopeCSS).
 func scopeSelectors(list string) string {
 	parts := splitTop(list, ',')

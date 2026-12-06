@@ -141,3 +141,37 @@ func TestScopeSelectors(t *testing.T) {
 		}
 	}
 }
+
+// The host's @theme / @property / @keyframes are the ones in force: a mount carrying an older copy of a shared file
+// (every panel ships its own tw-animate) must not override them, as later definitions win.
+func TestHostGlobalsWinOverMounts(t *testing.T) {
+	host, work := t.TempDir(), t.TempDir()
+	writeFiles(t, host, map[string]string{
+		"package.json":        `{"dependencies":{"react":"19.3.1","react-dom":"19.3.1","react-router":"7.18.5","react-refresh":"0.19.0"}}`,
+		"src/index.css":       "@theme inline { --animate-in: enter 1s backwards; }\n@property --fm { syntax: \"*\"; inherits: false; }\n.h { color: red; }",
+		"src/pages/index.tsx": `export default function P() { return null }`,
+	})
+	writeFiles(t, work, map[string]string{
+		"package.json":        `{"dependencies":{}}`,
+		"src/index.css":       "@theme inline { --animate-in: enter 1s none; --color-own: red; }\n@property --fm { syntax: \"*\"; inherits: false; initial-value: none; }",
+		"src/pages/index.tsx": `export default function P() { return null }`,
+	})
+	r := New(host, t.TempDir(), nil)
+	r.Mount("p", work)
+	b := r.ensure()
+	if b.fatal != "" {
+		t.Fatalf("host fatal: %s", b.fatal)
+	}
+	if strings.LastIndex(b.css, "backwards") < strings.LastIndex(b.css, "enter 1s none") {
+		t.Errorf("the mount's --animate-in comes last:\n%s", b.css)
+	}
+	if strings.LastIndex(b.css, "@property --fm { syntax: \"*\"; inherits: false; }") < strings.LastIndex(b.css, "initial-value: none") {
+		t.Errorf("the mount's @property comes last:\n%s", b.css)
+	}
+	if !strings.Contains(b.css, "--color-own: red") {
+		t.Error("a mount still adds its own tokens")
+	}
+	if strings.Count(b.css, ".h {") != 1 {
+		t.Errorf("only the global at-rules are written again:\n%s", b.css)
+	}
+}

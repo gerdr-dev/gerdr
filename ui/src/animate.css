@@ -32,7 +32,7 @@
 @property --tw-animation-fill-mode {
   syntax: "*";
   inherits: false;
-  initial-value: none;
+  /* no initial value (tw-animate has none), so each animation's own default applies: backwards for animate-in */
 }
 
 @property --tw-animation-iteration-count {
@@ -165,9 +165,15 @@
 
   /* Animations and keyframes */
 
+  /* backwards, not tw-animate's none: an enter animation must show its first keyframe until it really starts. When a
+     pending animation starts, Chromium can set its start time a hair after the frame's time, so for one frame its
+     current time is slightly negative: the before phase, where fill-mode none shows the element's own style, i.e. a
+     dialog / sheet fully open. Caught on the user's Android phone by the perf probe (opacity 1, transform none,
+     "enter:running:0" between two frames at opacity 0), and seen in their recordings as the drawer flashing open for
+     one frame, more often after an interrupted open / close. Keep this when updating tw-animate-css. */
   --animate-in: enter var(--tw-animation-duration, var(--tw-duration, 150ms)) var(--tw-ease, ease)
     var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1)
-    var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);
+    var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, backwards);
   --animate-out: exit var(--tw-animation-duration, var(--tw-duration, 150ms)) var(--tw-ease, ease)
     var(--tw-animation-delay, 0s) var(--tw-animation-iteration-count, 1)
     var(--tw-animation-direction, normal) var(--tw-animation-fill-mode, none);

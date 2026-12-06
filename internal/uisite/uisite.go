@@ -294,6 +294,9 @@ func (r *Renderer) build(files []string, sig string) *build {
 	for _, m := range mounts {
 		b.css += m.css
 	}
+	if len(mounts) > 0 {
+		b.css += hostGlobalCSS(css)
+	}
 	var compileErrs []string
 	for p, m := range g.mods {
 		if m != nil && m.Error != "" && !strings.HasPrefix(p, mountPrefix) {
