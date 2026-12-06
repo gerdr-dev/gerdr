@@ -72,6 +72,7 @@ type Info struct {
 	AddedAt int64  `json:"addedAt"`
 	Direct  bool   `json:"direct,omitempty"` // paired through its peer port (URL is then its address)
 	Relay   bool   `json:"relay,omitempty"`  // ... and reached through a dialhome relay right now (URL is its name there)
+	Connect bool   `json:"connect,omitempty"` // ... and reached through Gerdr Connect right now (URL is its name)
 	Online  bool   `json:"online"`
 	Error   string `json:"error,omitempty"`
 }
@@ -84,6 +85,9 @@ type Manager struct {
 	// server; LAN direct (not done) would dial the host's LAN address here, keeping its name for TLS.
 	tr      *http.Transport
 	tlsBase *tls.Config // Route's TLS config for hosts with a domain (dialTLS)
+	// ConnectDial opens a byte stream to a device of this computer's Gerdr Connect account (internal/remote
+	// connect.go); set when signed in. Addresses "connect:<device>" go through it (pin.go connectEntry).
+	ConnectDial func(ctx context.Context, device string) (net.Conn, error)
 
 	pairing  map[string]pinTarget   // host name → pin, while Add pairs with a pinned host
 	lastGood map[string]string      // pin → the address that last answered
@@ -177,6 +181,9 @@ func (m *Manager) Infos() []Info {
 			if sni, _, ok := relayEntry(i.URL); ok {
 				i.URL, i.Direct, i.Relay = sni, false, true
 			}
+			if _, ok := connectEntry(i.URL); ok {
+				i.URL, i.Direct, i.Connect = h.Name, false, true
+			}
 		}
 		if st := m.state[h.ID]; st != nil {
 			i.Online, i.Error = st.online, st.err
@@ -229,9 +236,13 @@ func ParseInvite(invite, code string) (Invite, error) {
 		q := u.Query()
 		in := Invite{Code: strings.TrimSpace(q.Get("peer")), Pin: strings.ToLower(q.Get("fp")), Name: q.Get("name")}
 		for _, a := range append([]string{u.Host}, q["also"]...) {
-			if a != "" && a != "-" && !strings.Contains(a, "@") { // "-": the host has only its remote / relay address
+			// "-": the host has only its remote / relay / Connect address
+			if a != "" && a != "-" && !strings.Contains(a, "@") && !strings.HasPrefix(a, connectPrefix) {
 				in.Addrs = append(in.Addrs, a)
 			}
+		}
+		if d := q.Get("connect"); validDevice(d) {
+			in.Addrs = append(in.Addrs, connectPrefix+d) // after the direct ones, before a relay (pin.go)
 		}
 		if r, sni := q.Get("relay"), q.Get("sni"); r != "" && sni != "" && !strings.ContainsAny(r+sni, "@/") {
 			in.Addrs = append(in.Addrs, sni+"@"+r) // last: a relay entry (pin.go relayEntry)

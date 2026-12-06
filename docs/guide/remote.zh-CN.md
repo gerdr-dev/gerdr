@@ -89,5 +89,11 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 2. 在这台：设置 → 远程访问 →「这台电脑控制的电脑」。在同一个局域网里，那台会出现在「附近的电脑」下面：输入它显示的配对码、连上
    （或者 `gerdr host nearby` 再 `gerdr host add <名字> --code <码>`）。不在一个局域网就把整串贴进输入框、连上（或者 `gerdr host add '<配对串>'`）。
 
+不在同一个网络、也不想管中继的话，用 **Gerdr Connect**：两台都在「设置 → 远程访问 → Gerdr Connect」用同一个 Google 账号登录
+（或者 `gerdr connect login`）。要被控制的那台点「显示配对码」（`gerdr connect code`），在这台的账号设备列表里对着它点「连接」、
+输入那 6 位码（`gerdr connect pair <名字> <码>`）。之后两台打洞直连，打不通就经中继转，中继只看得到密文。
+登了同一个账号不等于能互相控制：每台新设备都要配对一次，Google 账号或 Connect 服务器被人拿下也进不了你的电脑。
+设计见 [docs/dev/CONNECT.md](../dev/CONNECT.md)。
+
 连上后，那台的设备列表里会多一台「Gerdr · <这台电脑>」，在那里踢掉就断开。这台电脑上读得到文件的东西（包括 agent）都能在它控制的电脑上跑命令；
 反过来不行。设计见 [docs/dev/MULTIHOST.md](../dev/MULTIHOST.md)。

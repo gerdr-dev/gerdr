@@ -54,9 +54,9 @@ export function HostsSettings({ canInvite }: { canInvite?: boolean }) {
                 <div className="flex min-w-0 items-center gap-1.5 text-[13px]">
                   <span className="truncate">{h.name}</span>
                   <span className={cn("size-1.5 shrink-0 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />
-                  {h.online && (h.direct || h.relay) && (
+                  {h.online && (h.direct || h.relay || h.connect) && (
                     <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px] whitespace-nowrap text-muted-foreground">
-                      {h.direct ? t("hostsSettings.direct") : t("hostsSettings.viaRelay")}
+                      {h.direct ? t("hostsSettings.direct") : h.connect ? t("hostsSettings.viaConnect") : t("hostsSettings.viaRelay")}
                     </span>
                   )}
                 </div>

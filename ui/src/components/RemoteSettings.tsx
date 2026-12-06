@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { t } from "@/lib/i18n";
 import { useStore } from "@/lib/store";
 import type { RemoteConn } from "@/lib/types";
+import { ConnectSettings } from "@/components/ConnectSettings";
 import { HostsSettings } from "@/components/HostsSettings";
 import { PhoneAccess } from "@/components/PhoneAccess";
 import { RemoteCert } from "@/components/RemoteCert";
@@ -382,6 +383,8 @@ export function RemoteSettings({ open }: { open: boolean }) {
       {/* Other computers (docs/dev/MULTIHOST.md), last: remote access for this computer is what most people come here
           for. Needs no remote access on either side (the peer port). Both directions: this computer controlling
           others, and others controlling this one (the invite is local only, like pairing codes) */}
+      {/* Gerdr Connect (docs/dev/CONNECT.md): local only, like its API */}
+      {!isRemote && <ConnectSettings />}
       <HostsSettings canInvite={!isRemote} />
 
       {isRemote && (

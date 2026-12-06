@@ -178,21 +178,25 @@ func (m *Manager) refreshAddrs(ctx context.Context) {
 			continue
 		}
 		var out struct {
-			Addrs []string `json:"addrs"`
-			Relay string   `json:"relay"`
-			SNI   string   `json:"sni"`
+			Addrs   []string `json:"addrs"`
+			Relay   string   `json:"relay"`
+			SNI     string   `json:"sni"`
+			Connect string   `json:"connect"`
 		}
 		ok := resp.StatusCode == 200 && json.NewDecoder(io.LimitReader(resp.Body, 1<<16)).Decode(&out) == nil
 		resp.Body.Close()
 		cancel()
-		if !ok || (len(out.Addrs) == 0 && out.Relay == "") {
+		if !ok || (len(out.Addrs) == 0 && out.Relay == "" && out.Connect == "") {
 			continue
 		}
 		var addrs []string
 		for _, a := range out.Addrs {
-			if a != "" && !strings.ContainsAny(a, "@/") {
+			if a != "" && !strings.ContainsAny(a, "@/") && !strings.HasPrefix(a, connectPrefix) {
 				addrs = append(addrs, a)
 			}
+		}
+		if validDevice(out.Connect) {
+			addrs = append(addrs, connectPrefix+out.Connect) // signed in to Connect now: before a relay, as in invites
 		}
 		if out.Relay != "" && out.SNI != "" && !strings.ContainsAny(out.Relay+out.SNI, "@/") {
 			// The relay it reports now (joined after pairing, or changed): the last way, as from an invite
@@ -329,6 +333,40 @@ func (m *Manager) dialPinned(ctx context.Context, t pinTarget, protos []string) 
 	return c, err
 }
 
+// connectEntry: an address of a pinned host that is a device of the same Gerdr Connect account, "connect:<device>"
+// (docs/dev/CONNECT.md): dialled through Manager.ConnectDial (ICE hole punching, else the connector's TURN relay),
+// with the same pinned TLS inside. Tried like a relay entry: after the direct addresses, and moved off by
+// directAgain when one answers.
+const connectPrefix = "connect:"
+
+func connectEntry(a string) (device string, ok bool) {
+	device, ok = strings.CutPrefix(a, connectPrefix)
+	return device, ok && validDevice(device)
+}
+
+// ConnectDevice: the Connect device a host is reached through, "" for none.
+func ConnectDevice(h Host) string {
+	for _, a := range h.Addrs {
+		if d, ok := connectEntry(a); ok {
+			return d
+		}
+	}
+	return ""
+}
+
+// validDevice: a Connect device id as the control plane makes them (lower-case base32).
+func validDevice(d string) bool {
+	if len(d) < 8 || len(d) > 64 {
+		return false
+	}
+	for _, c := range d {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return true
+}
+
 // relayEntry: an address of a pinned host that is a dialhome relay, "<name>@<relay host:port>" (peerrelay.go on the
 // host side): dialled at the relay, asking for name in the TLS handshake, checked against the same pin. Last in the
 // list, so a host on a shared network is reached directly.
@@ -348,7 +386,11 @@ func (m *Manager) dialPinnedVia(ctx context.Context, t pinTarget, protos []strin
 	}
 	var direct, relays []string
 	for _, a := range t.addrs {
-		if strings.Contains(a, "@") {
+		if _, ok := connectEntry(a); ok {
+			if m.ConnectDial != nil {
+				relays = append(relays, a)
+			}
+		} else if strings.Contains(a, "@") {
 			relays = append(relays, a)
 		} else {
 			direct = append(direct, a)
@@ -366,6 +408,9 @@ func (m *Manager) dialPinnedVia(ctx context.Context, t pinTarget, protos []strin
 	try := func(a string) {
 		c, err := m.handshakePinned(ctx, t.pin, a, protos)
 		_, _, relay := relayEntry(a)
+		if _, ok := connectEntry(a); ok {
+			relay = true
+		}
 		out <- result{c, a, relay, err}
 	}
 	for _, a := range direct {
@@ -439,6 +484,7 @@ const relayHeadStart = 1500 * time.Millisecond
 // handshakePinned dials one address (direct, or a relay entry) and completes TLS against the pin.
 func (m *Manager) handshakePinned(ctx context.Context, pin, a string, protos []string) (*tls.Conn, error) {
 	sni, dialAddr, viaRelay := relayEntry(a)
+	device, viaConnect := connectEntry(a)
 	if !viaRelay {
 		dialAddr = a
 	}
@@ -446,9 +492,21 @@ func (m *Manager) handshakePinned(ctx context.Context, pin, a string, protos []s
 	if viaRelay {
 		w = 10 * time.Second // across the internet
 	}
+	if viaConnect {
+		w = 40 * time.Second // the first dial gathers candidates and punches through (or falls back to TURN), maybe twice (dialhome connect: attempts)
+	}
 	dctx, cancel := context.WithTimeout(ctx, w)
 	defer cancel()
-	raw, err := (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(dctx, "tcp", dialAddr)
+	var raw net.Conn
+	var err error
+	if viaConnect {
+		if m.ConnectDial == nil {
+			return nil, errors.New("not signed in to Gerdr Connect")
+		}
+		raw, err = m.ConnectDial(dctx, device)
+	} else {
+		raw, err = (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(dctx, "tcp", dialAddr)
+	}
 	if err != nil {
 		return nil, err
 	}

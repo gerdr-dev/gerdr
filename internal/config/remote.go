@@ -84,6 +84,18 @@ type Remote struct {
 	PeerRelayURL, PeerRelayHost, PeerRelayAddr string
 }
 
+// DefaultConnectServer: the Gerdr Connect control plane (sign in with Google; devices of one account reach each
+// other through NAT hole punching, docs/dev/CONNECT.md). GERDR_CONNECT_SERVER overrides it, e.g. for one's own.
+const DefaultConnectServer = "https://connect.gerdr.dev"
+
+// ConnectServer: where `gerdr connect login` signs in when not told otherwise.
+func ConnectServer() string {
+	if v := strings.TrimSpace(os.Getenv("GERDR_CONNECT_SERVER")); v != "" {
+		return strings.TrimRight(v, "/")
+	}
+	return DefaultConnectServer
+}
+
 // DefaultPeerPort: next to the LAN port (7878); 7879 and up are often taken by debug instances.
 const DefaultPeerPort = 7877
 

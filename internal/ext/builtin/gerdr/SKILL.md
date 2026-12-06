@@ -1,6 +1,6 @@
 ---
 name: gerdr
-description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one next to you and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again. Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one: run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
+description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one next to you and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again. Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
 ---
 
 # Gerdr：和其他会话协作
@@ -151,6 +151,11 @@ line that computer's invite dialog shows: `gerdr host add '192.168.1.5 DPK4-NH5K
 On no shared network and no Tailscale: `gerdr host relay <relay-url> <name> <invite>` on the computer to be controlled
 puts it behind a dialhome relay (no domain; `--addr host:port` when the relay doesn't take TLS on 443); invites made
 after that carry the relay.
+Simplest from anywhere: **Gerdr Connect** (`gerdr connect`). Both computers sign in with the same Google account
+(`gerdr connect login`, the person finishes it in the browser), then `gerdr connect code` on the one to be controlled
+shows a 6-digit code and `gerdr connect pair <its name or id> <code>` here connects it, through NAT hole punching or a
+relay that only sees ciphertext. `gerdr connect devices` lists the account's computers. Signing in and the codes need
+the person: the code is read off the other screen, leave it to them.
 Pairing the same computer again replaces it and keeps its id; `gerdr host remove <id>` forgets one.
 
 **To run a command there, run it yourself with `gerdr host exec`** — don't start or ask an agent there for it (a turn per

@@ -272,6 +272,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Remote != nil {
 		s.remoteRoutes(mux)
 		s.appRoutes(mux)
+		s.connectRoutes(mux)
 	}
 	if s.Service != nil {
 		s.serviceRoutes(mux)

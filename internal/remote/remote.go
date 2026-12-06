@@ -71,6 +71,9 @@ type Service struct {
 	peerTunnel   *relay.Tunnel
 	peerRelayHS  *http.Server
 	peerRelayErr string
+	// Gerdr Connect (connect.go). OnCloudChange: its sign-in, connection or device list changed (the UI refreshes).
+	cloud         cloudState
+	OnCloudChange func()
 	// RelayTLS / RelayDial: tests only, how the peer relay's control plane is reached (relay.HostConfig).
 	RelayTLS  *tls.Config
 	RelayDial func(ctx context.Context, network, addr string) (net.Conn, error)
@@ -160,6 +163,7 @@ func (s *Service) Start(h http.Handler) {
 	s.h = h
 	s.mu.Unlock()
 	s.startPeerIfPaired()
+	s.startCloud()
 	s.run()
 }
 
@@ -457,6 +461,7 @@ func (s *Service) Close() {
 		s.discover = nil
 	}
 	s.stopPeerRelayLocked()
+	s.stopCloudLocked()
 	s.mu.Unlock()
 	s.Auth.Flush()
 }

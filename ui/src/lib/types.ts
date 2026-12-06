@@ -114,7 +114,38 @@ export type Hello = {
 
 /** A paired computer (internal/peer Info). online: the last request to it went through. */
 /** direct: paired through its peer port, url is then its address (host:port) */
-export type HostInfo = { id: string; name: string; url: string; direct?: boolean; relay?: boolean; addedAt: number; online: boolean; error?: string };
+export type HostInfo = {
+  id: string;
+  name: string;
+  url: string;
+  direct?: boolean;
+  relay?: boolean;
+  /** reached through Gerdr Connect right now (docs/dev/CONNECT.md) */
+  connect?: boolean;
+  addedAt: number;
+  online: boolean;
+  error?: string;
+};
+
+/** A device of this computer's Gerdr Connect account (internal/remote/connect.go) */
+export type ConnectDevice = { id: string; name: string; kind: string; online: boolean; self?: boolean; created: number; lastSeen?: number };
+
+export type ConnectStatus = {
+  server: string;
+  signedIn: boolean;
+  email?: string;
+  device?: string;
+  connected: boolean;
+  error?: string;
+  devices: ConnectDevice[];
+  /** device id → "direct" / "relay", for devices with a live session */
+  paths?: Record<string, string>;
+  loggingIn?: boolean;
+  loginURL?: string;
+  loginErr?: string;
+  code?: string;
+  codeExpires?: string;
+};
 /** The peer port through a dialhome relay (GET /api/remote/status peerRelay) */
 export type PeerRelayStatus = { url?: string; host?: string; addr?: string; state?: string; err?: string };
 /** A computer on the local network waiting to be paired (GET /api/hosts/nearby); paired: the id it already has here */

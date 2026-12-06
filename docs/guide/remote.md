@@ -109,6 +109,13 @@ Remote access → **Join a relay** (relay address, any name, an invite code the 
    `gerdr host add <name> --code <code>`). Otherwise paste the whole invite into the box and Connect (or
    `gerdr host add '<invite>'`).
 
+Not on one network and no relay to look after: **Gerdr Connect**. Sign both computers in with the same Google
+account (Settings → Remote access → Gerdr Connect, or `gerdr connect login`). On the one to be controlled, **Show a
+pairing code** (`gerdr connect code`); on this one, Connect to it in the account's device list and type the 6 digits
+(`gerdr connect pair <name> <code>`). The two then talk directly through NAT hole punching, or through a relay that only
+sees ciphertext. Being on one account doesn't let a computer in: each new device pairs once, so a taken Google account
+or Connect server still can't get into your computers. Design: [docs/dev/CONNECT.md](../dev/CONNECT.md).
+
 That computer then shows in the device list of the first one as "Gerdr · <this computer>"; remove it there to cut the
 link. Anything that can read this computer's files (its agents included) can run commands on the computers it
 controls; they can't control this one back. Design: [docs/dev/MULTIHOST.md](../dev/MULTIHOST.md).

@@ -40,7 +40,8 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/remote/peer-addrs", func(w http.ResponseWriter, r *http.Request) {
 		// relay / sni: joined after this console paired (or since it last asked), it learns the way through it too
 		relay, sni := s.Remote.PeerRelayAddr()
-		writeJSON(w, map[string]any{"addrs": s.Remote.PeerAddrs(), "relay": relay, "sni": sni})
+		// connect: signed in to Gerdr Connect since, the console reaches it through that too (peer/pin.go)
+		writeJSON(w, map[string]any{"addrs": s.Remote.PeerAddrs(), "relay": relay, "sni": sni, "connect": s.Remote.CloudDeviceID()})
 	})
 	mux.HandleFunc("POST /api/remote/cli/{op}", s.apiCLI)
 	mux.HandleFunc("POST /api/remote/appkey/{op}", s.apiAppKey)

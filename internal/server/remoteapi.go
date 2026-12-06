@@ -137,7 +137,8 @@ func (s *Server) remoteGuard(w http.ResponseWriter, r *http.Request, next http.H
 func localOnlyPath(p string) bool {
 	return p == "/auth" || p == "/api/auth/code" || p == "/api/remote/pair-code" || p == "/api/remote/unlock" || p == "/api/remote/cert" || p == "/api/remote/cert/caa" || p == "/api/remote/dns/host" || p == "/api/remote/tailscale" ||
 		p == "/api/remote/connect" || p == "/api/remote/disconnect" || p == "/api/remote/reload" || p == "/api/service" || p == "/api/restart" || p == "/api/restarting" || p == "/api/awake/lid-setup" || p == "/api/screen/request-access" ||
-		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/") || p == "/api/remote/peer-relay"
+		p == "/api/remote/stepup/pending" || strings.HasPrefix(p, "/api/remote/stepup/approve/") || p == "/api/remote/peer-relay" ||
+		p == "/api/connect" || strings.HasPrefix(p, "/api/connect/")
 }
 
 func path0Ext(p string) bool {

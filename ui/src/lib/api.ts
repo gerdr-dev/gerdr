@@ -8,6 +8,7 @@ import type {
   ExtSkill,
   ExtView,
   Hello,
+  ConnectStatus,
   HostInfo,
   NearbyHost,
   PeerRelayStatus,
@@ -641,6 +642,17 @@ export const api = {
   fileLink: (path: string, host?: string) => req<{ url: string; origin?: string }>("POST", `/api/fs/link${hostQ(host)}`, { path }),
   fileExists: (paths: string[], cwd?: string, host?: string) =>
     req<{ exists: Record<string, boolean> }>("POST", `/api/fs/exists${hostQ(host)}`, { paths, cwd: cwd ?? "" }),
+
+  // Gerdr Connect (docs/dev/CONNECT.md), local only. paired: account device id → the host id this computer has for it
+  connectStatus: () => req<{ status: ConnectStatus; paired: Record<string, string> }>("GET", "/api/connect"),
+  /** Starts the Google sign-in; open the url in a browser, then watch connectStatus */
+  connectLogin: () => req<{ url: string }>("POST", "/api/connect/login", {}),
+  connectLogout: (remove?: boolean) => req("POST", "/api/connect/logout", { remove: !!remove }),
+  connectCode: () => req<{ code: string; expires: string }>("POST", "/api/connect/code"),
+  connectDropCode: () => req("DELETE", "/api/connect/code"),
+  /** Pair with a computer of the account by the code its screen shows; it becomes one of hosts */
+  connectPair: (device: string, code: string) => req<HostInfo>("POST", "/api/connect/pair", { device, code }),
+  connectRemoveDevice: (id: string) => req("DELETE", `/api/connect/devices/${encodeURIComponent(id)}`),
 
   // 远程访问（设置 →「远程访问」；passkey 的两段 ceremony 在 lib/passkey.ts）
   remoteStatus: () => req<{ status: RemoteStatus; remote: boolean; peerRelay?: PeerRelayStatus }>("GET", "/api/remote/status"),

@@ -120,8 +120,7 @@ func (s *Service) EnsurePeerPort() error {
 	if port <= 0 {
 		return errors.New(i18n.S("给另一台 Gerdr 用的端口关着（peerPort = 0）", "the port for another Gerdr is off (peerPort = 0)"))
 	}
-	cert, err := s.peerCert()
-	if err != nil {
+	if err := s.peerServingLocked(); err != nil {
 		return err
 	}
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
@@ -129,12 +128,9 @@ func (s *Service) EnsurePeerPort() error {
 		s.peerErr = fmt.Sprintf(i18n.S("端口 %d 起不来：%v", "port %d won't start: %v"), port, err)
 		return errors.New(s.peerErr)
 	}
-	h := s.h
-	s.peerH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, auth.MarkPeerPort(r)) })
-	s.peerTLS = &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}}
 	hs := &http.Server{Handler: s.peerH, ReadHeaderTimeout: 10 * time.Second}
 	tl := tls.NewListener(ln, s.peerTLS)
-	s.peerHS, s.peerErr, s.peerFP = hs, "", PeerFingerprint(cert.Certificate[0])
+	s.peerHS, s.peerErr = hs, ""
 	s.startDiscoverLocked(port)
 	s.startPeerRelayLocked()
 	go func() {
@@ -144,6 +140,27 @@ func (s *Service) EnsurePeerPort() error {
 			s.mu.Unlock()
 		}
 	}()
+	return nil
+}
+
+// peerServingLocked prepares what every way into the peer port shares (its TCP port, a dialhome relay's tunnel,
+// Gerdr Connect's streams): the pinned certificate's TLS config and the handler stamped as the peer port. Called
+// with s.mu held, after Start.
+func (s *Service) peerServingLocked() error {
+	if s.peerTLS != nil {
+		return nil
+	}
+	if s.h == nil {
+		return errors.New("not started")
+	}
+	cert, err := s.peerCert()
+	if err != nil {
+		return err
+	}
+	h := s.h
+	s.peerH = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, auth.MarkPeerPort(r)) })
+	s.peerTLS = &tls.Config{Certificates: []tls.Certificate{*cert}, MinVersion: tls.VersionTLS13, NextProtos: []string{"h2", "http/1.1"}}
+	s.peerFP = PeerFingerprint(cert.Certificate[0])
 	return nil
 }
 
@@ -159,6 +176,9 @@ type PeerInvite struct {
 	Remote string
 	// Relay / SNI: the dialhome relay that also leads here (host:port) and the name to ask it for (peerrelay.go)
 	Relay, SNI string
+	// Connect: this computer's Gerdr Connect device id, when signed in (connect.go): a console signed in to the same
+	// account reaches it through Connect from anywhere.
+	Connect string
 }
 
 // PeerAddrs: where the peer port can be reached right now (host:port), worked out each time like the Android App's
@@ -187,12 +207,13 @@ func (s *Service) PeerInviteInfo() (PeerInvite, error) {
 	fp := s.peerFP
 	s.mu.Unlock()
 	addrs := s.PeerAddrs()
-	if len(addrs) == 0 && !s.Config().Enabled() && s.Config().PeerRelayURL == "" {
+	if len(addrs) == 0 && !s.Config().Enabled() && s.Config().PeerRelayURL == "" && s.cloudDevice() == "" {
 		return PeerInvite{}, errors.New(i18n.S("这台电脑没有局域网或 Tailscale 地址：先连上网络", "This computer has no local network or Tailscale address: connect it to a network first"))
 	}
 	name, _ := os.Hostname()
 	inv := PeerInvite{Addrs: addrs, FP: fp, Name: strings.TrimSuffix(name, ".local")}
 	inv.Relay, inv.SNI = s.peerRelayAddr()
+	inv.Connect = s.cloudDevice()
 	if s.Config().Enabled() {
 		inv.Remote = s.URL()
 	}
@@ -257,6 +278,9 @@ func (p PeerInvite) String(code string) string {
 	}
 	if p.Relay != "" {
 		b.WriteString("&relay=" + url.QueryEscape(p.Relay) + "&sni=" + url.QueryEscape(p.SNI))
+	}
+	if p.Connect != "" {
+		b.WriteString("&connect=" + url.QueryEscape(p.Connect))
 	}
 	return b.String()
 }
