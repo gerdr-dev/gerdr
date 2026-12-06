@@ -196,6 +196,7 @@ export const zh = {
   "app.loginMiddle": "）。在终端里运行",
   "app.loginAfter": "再拿一次。",
   "app.connecting": "连接中…",
+  "app.drawer": "侧栏",
 
   // lib/layout.ts
   "layout.nameEmpty": "起个名字",
@@ -420,6 +421,7 @@ export const en: Record<keyof typeof zh, string> = {
   "app.loginMiddle": "). Run",
   "app.loginAfter": "in a terminal to get it again.",
   "app.connecting": "Connecting…",
+  "app.drawer": "Sidebar",
 
   "layout.nameEmpty": "Give it a name",
   "layout.nameTooLong": "Name is too long (64 characters max)",

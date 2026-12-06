@@ -1,6 +1,7 @@
 import { KeyRound } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { Toaster } from "@/components/ui/sonner";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConnToast } from "./components/ConnStatus";
 import { PhoneBar as PhoneBarView } from "./components/PhoneBar";
@@ -126,51 +127,30 @@ function useAttention() {
 }
 
 /**
- * The phone's sidebar as a drawer over the page, sliding in from the left and back out. Short and decisive on purpose
- * (asked for): ~180ms in, ~140ms out. It stays mounted until the slide out ends. Web Animations rather than a Tailwind
- * transition: classes are compiled in the browser and a freshly mounted box can miss its start state for a frame
- * (docs/dev/TAILWIND.md), which would show the drawer already open before it slides.
+ * The phone's sidebar as a drawer over the page: shadcn's Sheet from the left (a Radix Dialog), so it slides in and out
+ * like the add-ons' sheets. Timed like MiniMax Agent's phone menu, which the person pointed to: 270ms in, 220ms out on
+ * cubic-bezier(0.4, 0, 0.2, 1), the drawer fading as it slides and the backdrop fading with it, rather than the Sheet's
+ * own 500ms / 300ms. These classes are precompiled in index.css, or the first frame would show it already open.
  */
 function PhoneDrawer({ open }: { open: boolean }) {
-  const [mounted, setMounted] = useState(open);
-  const panel = useRef<HTMLDivElement>(null);
-  const shade = useRef<HTMLDivElement>(null);
-  const anims = useRef<Animation[]>([]);
-  if (open && !mounted) setMounted(true);
-  useLayoutEffect(() => {
-    const p = panel.current;
-    const s = shade.current;
-    if (!mounted || !p || !s) return;
-    // Interrupted halfway (tapped shut while still sliding in): turn the running slide around from where it is
-    const running = anims.current.filter((a) => a.playState === "running");
-    if (running.length) running.forEach((a) => a.reverse());
-    else {
-      const timing: KeyframeAnimationOptions = open
-        ? { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)", fill: "both" }
-        : { duration: 140, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "both" };
-      const slide = [{ transform: "translateX(-100%)" }, { transform: "translateX(0)" }];
-      const fade = [{ opacity: 0 }, { opacity: 1 }];
-      anims.current = [p.animate(open ? slide : slide.reverse(), timing), s.animate(open ? fade : fade.reverse(), timing)];
-    }
-    const [a] = anims.current;
-    a.onfinish = () => {
-      // Open: drop the finished animation, so no held transform lingers (it would make the drawer the containing block
-      // of fixed things inside it). Closed: unmount.
-      if (open) anims.current.forEach((x) => x.cancel());
-      else setMounted(false);
-      anims.current = [];
-    };
-  }, [open, mounted]);
-  if (!mounted) return null;
   return (
-    <div role="dialog" aria-modal="true" className={cn("fixed inset-0 z-40 flex", !open && "pointer-events-none")}>
-      <div ref={panel} className="flex shrink-0">
-        <UnifiedSidebar className="w-[min(20rem,88vw)] shadow-xl" />
-      </div>
-      <div ref={shade} className="flex-1 bg-background/50" onClick={() => set({ drawer: false })} />
-    </div>
+    <Sheet open={open} onOpenChange={(o) => set({ drawer: o })}>
+      <SheetContent
+        side="left"
+        showCloseButton={false}
+        aria-describedby={undefined}
+        className={cn(DRAWER_TIMING, "w-[min(20rem,88vw)] gap-0 border-r-0 shadow-xl data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0")}
+        overlayClassName={DRAWER_TIMING}
+        // Focusing the search box would bring the phone's keyboard up over the list
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
+        <SheetTitle className="sr-only">{t("app.drawer")}</SheetTitle>
+        <UnifiedSidebar className="w-full" />
+      </SheetContent>
+    </Sheet>
   );
 }
+const DRAWER_TIMING = "ease-[cubic-bezier(0.4,0,0.2,1)] data-[state=open]:duration-[270ms] data-[state=closed]:duration-[220ms]";
 
 export default function App() {
   const ready = useStore((s) => s.ready);

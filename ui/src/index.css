@@ -40,6 +40,8 @@
 /* The Sheet (components/ui/sheet.tsx): its frame and the slide for every side */
 @source inline("fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 inset-y-0 inset-x-0 top-0 right-0 bottom-0 left-0 h-full h-auto w-3/4 border-l border-r border-t border-b sm:max-w-sm");
 @source inline("data-[state=open]:slide-in-from-{top,right,bottom,left} data-[state=closed]:slide-out-to-{top,right,bottom,left}");
+/* The phone drawer's slide and fade (App.tsx PhoneDrawer) */
+@source inline("w-[min(20rem,88vw)] gap-0 border-r-0 shadow-xl ease-[cubic-bezier(0.4,0,0.2,1)] data-[state=open]:duration-[270ms] data-[state=closed]:duration-[220ms]");
 
 /* Views are hidden with `invisible` and kept mounted (the overview, kept tabs, panes behind a zoomed one). Tailwind v4's
    `transition` / `transition-all` (every Button) include visibility, and a visibility transition stays visible until it
