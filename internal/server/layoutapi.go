@@ -201,21 +201,6 @@ func (c *layoutCall) run(method string, p LayoutParams) (any, error) {
 			return nil, err
 		}
 		return node{"tab": c.tabView(w, t, tabNumber(w, t)), "panes": c.paneViews(w, t)}, nil
-	case "tab.create":
-		w, err := c.workspaceOrCaller(p.Workspace)
-		if err != nil {
-			return nil, err
-		}
-		cwd := p.Cwd
-		if cwd == "" {
-			cwd = str(w, "cwd")
-		}
-		t := newEmptyTab(cwd)
-		if p.Label != "" {
-			t["name"] = p.Label
-		}
-		c.insertTab(w, t, p.Position)
-		return node{"tab": c.tabView(w, t, tabNumber(w, t)), "root_pane": c.paneView(w, t, leaves(asNode(t["root"]))[0])}, nil
 	case "tab.rename":
 		w, t, err := c.tab(p.ID)
 		if err != nil {

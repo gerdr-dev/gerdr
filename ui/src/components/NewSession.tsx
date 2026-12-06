@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { browserHere, continueInPane, createInPane, focusPane, focusSession, movePaneToWorkspace, openTerminal, resumeInPane, runAction } from "@/lib/actions";
 import { api, ApiError } from "@/lib/api";
-import { get, hostDirs, hostNoun, hostOrder, hostStart, set, useStore, type AgentDef } from "@/lib/store";
+import { get, holdPane, hostDirs, hostNoun, hostOrder, hostStart, set, useStore, type AgentDef } from "@/lib/store";
 import { keyText } from "./KeyCaps";
 import { allLeaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
 import { cn } from "@/lib/utils";
@@ -260,11 +260,30 @@ function roleHint(d?: AgentDef) {
   return d.prompt?.trim().split("\n")[0] || (d.id === d.base ? "" : t("newSession.engine", { name: BASE_NAME[d.base] }));
 }
 
+/** Whether pane `id` is its workspace's only tab with nothing else in it: that workspace's empty state. */
+function onlyPage(id: string) {
+  const at = allLeaves(get().layout).find((x) => x.pane.id === id);
+  return !!at && at.ws.tabs.length === 1 && at.tab.root.type === "pane";
+}
+
+/**
+ * What a new-conversation page left unused had picked (it goes once left: layout.dropIdleBlanks), offered again by the
+ * next one opened in the same workspace, so stepping away by mistake costs nothing. Only in this page's memory: not
+ * synced, not saved, not a state anyone else sees.
+ */
+let leftPick: { ws: string; agent: string; cwd: string; host: string } | undefined;
+
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
+  const [picked] = useState(() => {
+    const ws = allLeaves(get().layout).find((x) => x.pane.id === pane.id)?.ws.id;
+    const p = leftPick && leftPick.ws === ws ? leftPick : undefined;
+    leftPick = undefined;
+    return p;
+  });
   // Which computer it starts on: "" = this one (docs/dev/MULTIHOST.md)
-  const [host, setHost] = useState(pane.draft?.host ?? "");
+  const [host, setHost] = useState(picked?.host ?? pane.draft?.host ?? "");
   const [hostHomes, setHostHomes] = useState<Record<string, string>>({});
   const localHome = useStore((s) => s.home);
   const home = host ? (hostHomes[host] ?? "") : localHome;
@@ -282,9 +301,22 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   const defAgent = useStore((s) => s.config.defaultAgent);
   const defs = useStore((s) => s.config.agents) ?? NO_DEFS;
   const [agent, setAgent] = useState(
-    pane.draft?.agent ?? (agents.find((a) => a.id === defAgent && a.available)?.id || agents.find((a) => a.available)?.id || "claude"),
+    picked?.agent ?? pane.draft?.agent ?? (agents.find((a) => a.id === defAgent && a.available)?.id || agents.find((a) => a.available)?.id || "claude"),
   );
-  const [cwd, setCwd] = useState(tilde(pane.draft?.cwd ?? home, home));
+  const [cwd, setCwd] = useState(picked?.cwd ?? tilde(pane.draft?.cwd ?? home, home));
+  // Gone from the layout when it unmounts = left unused (one that became a conversation, a terminal… is still there)
+  const chosen = useRef({ agent, cwd, host });
+  chosen.current = { agent, cwd, host };
+  useEffect(
+    () => () => {
+      const l = get().layout;
+      if (allLeaves(l).some((x) => x.pane.id === pane.id)) return;
+      const ws = l.workspaces.find((w) => w.id === wsOf.current);
+      if (ws) leftPick = { ws: ws.id, ...chosen.current };
+    },
+    [pane.id],
+  );
+  const wsOf = useRef(allLeaves(get().layout).find((x) => x.pane.id === pane.id)?.ws.id);
   const [busy, setBusy] = useState(false);
   const layout = useStore((s) => s.layout);
   const startRef = useRef<HTMLButtonElement>(null);
@@ -388,15 +420,21 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
     try {
       // 接以前的会话：标题沿用列表里那个（agent 那边改过名就是改过的名字，没改过是第一句话）
       const cwd = dir !== undefined ? expand(dir, home) : abs;
-      try {
-        await ensureDir(cwd, host || undefined);
-      } catch (e: any) {
-        toast.error(e.message ?? String(e)); // createInPane reports its own failures; this one would go unseen
-        throw e;
-      }
-      // A panel hosting Code starts it as its own (createInPane, core useCodeStart): no workspace of Code's for it
-      if (imp || host || !hostStart()) intoWorkspace(cwd);
-      await createInPane(pane.id, { agent: as, cwd, import: imp, title, host: host || undefined });
+      // Kept while the folder is checked too: looking elsewhere meanwhile mustn't take the page (layout.dropIdleBlanks)
+      await holdPane(
+        pane.id,
+        (async () => {
+          try {
+            await ensureDir(cwd, host || undefined);
+          } catch (e: any) {
+            toast.error(e.message ?? String(e)); // createInPane reports its own failures; this one would go unseen
+            throw e;
+          }
+          // A panel hosting Code starts it as its own (createInPane, core useCodeStart): no workspace of Code's for it
+          if (imp || host || !hostStart()) intoWorkspace(cwd);
+          await createInPane(pane.id, { agent: as, cwd, import: imp, title, host: host || undefined });
+        })(),
+      );
     } catch {
       setBusy(false);
     }
@@ -409,9 +447,13 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   useEffect(() => {
     if (!focused) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.key !== "d" || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      // Esc too: this page is gone the moment it's left anyway (layout.dropIdleBlanks), so it dismisses like a dialog
+      const esc = e.key === "Escape" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+      if (e.defaultPrevented || (!esc && (e.key !== "d" || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey))) return;
       const a = document.activeElement as HTMLElement | null;
       if (a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      // A workspace's only, blank tab is its empty state: closing it would only put the same page back
+      if (esc && onlyPage(pane.id)) return;
       if (get().dialog || dialogOver(startRef.current)) return;
       e.preventDefault();
       focusPane(pane.id);

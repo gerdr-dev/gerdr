@@ -541,6 +541,42 @@ function keptFloat(f: Tab["float"], ls: PaneLeaf[], gone: string): Tab["float"] 
   return Object.keys(rest).length ? rest : undefined;
 }
 
+/** A pane with nothing in it yet: the new-conversation page (NewSession). */
+export const blankLeaf = (p: PaneLeaf) => !p.sessionId && !p.term && !p.sub && !p.file && !p.browser;
+
+/**
+ * The new-conversation page exists only while it is looked at: a blank pane that isn't the focused pane of the active
+ * tab of the active workspace goes (a split folds back, a tab closes). An empty tab left lying around was one more
+ * state with nothing in it (the person, 2026-12-06: 空 tab 导致多一个状态); this way ⌘T and a split show the page right
+ * where the new thing will be, and leaving it unused leaves no trace, like dismissing a dialog. Kept: a workspace's
+ * only tab when that page is all it holds (the workspace's own empty state), and `keep` (a pane whose session is being
+ * created right now, so the conversation has a pane to land in). Run on every change made here (setLayoutOf), not on
+ * a layout pushed by another device: its own blank page would vanish under it.
+ */
+export function dropIdleBlanks(l: Layout, keep: (paneId: string) => boolean): Layout {
+  let changed = false;
+  const workspaces = l.workspaces.map((w) => {
+    let tabs = w.tabs;
+    for (const t of w.tabs) {
+      const looked = w.id === l.active && t.id === w.activeTab;
+      let tab: Tab | null = t;
+      for (const p of leaves(t.root)) {
+        if (!tab || !blankLeaf(p) || keep(p.id) || (looked && tab.focus === p.id)) continue;
+        if (tabs.length === 1 && tab.root.type === "pane") continue;
+        tab = closePane(tab, p.id);
+      }
+      if (tab === t) continue;
+      tabs = tab ? tabs.map((x) => (x.id === t.id ? tab! : x)) : tabs.filter((x) => x.id !== t.id);
+    }
+    if (tabs === w.tabs) return w;
+    changed = true;
+    const has = (id?: string) => !!id && tabs.some((x) => x.id === id);
+    const activeTab = has(w.activeTab) ? w.activeTab : has(w.lastTab) ? w.lastTab! : tabs[Math.max(0, w.tabs.findIndex((x) => x.id === w.activeTab) - 1)].id;
+    return { ...w, tabs, activeTab, lastTab: has(w.lastTab) && w.lastTab !== activeTab ? w.lastTab : undefined };
+  });
+  return changed ? { ...l, workspaces } : l;
+}
+
 /** paneId 那个 pane 的父分割（它是根时没有）。 */
 export function parentSplit(n: PaneNode, paneId: string): PaneSplit | undefined {
   if (n.type === "pane") return;

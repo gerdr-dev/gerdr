@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import { askConfirm } from "../confirm";
 import { allLeaves, currentSpace, locateSession, mutedSession, paneSpace, setPane, spaceList, type PaneLeaf } from "../layout";
-import { codeLayout, get, hostStart, markRead, overviewShown, set, setLayout, setMode, setWorkPanel } from "../store";
+import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setLayout, setMode, setWorkPanel } from "../store";
 import { focusTile, overviewIds, replaceTile, toggleOverview } from "../overview";
 import { openWorkChat, panelOfKey, spaceOfKey, workProjectOf } from "../work";
 import { currentView } from "./views";
@@ -18,10 +18,14 @@ import { defaultsOf, MODE } from "../defaults";
 
 // ---- 会话 ----
 
-export async function createInPane(
-  paneId: string,
-  o: { agent: string; cwd: string; mode?: string; import?: string; title?: string; host?: string },
-): Promise<SessionSummary | undefined> {
+type NewIn = { agent: string; cwd: string; mode?: string; import?: string; title?: string; host?: string };
+
+/** Start a conversation in blank pane `paneId`; the pane stays while it starts, wherever the person looks (holdPane). */
+export function createInPane(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
+  return holdPane(paneId, createIn(paneId, o));
+}
+
+async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
   setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host } });
   // A panel hosting Code starts it as its own (core useCodeStart): a task's worker, not a Code conversation. Every
   // way a pane gets a new conversation comes here (the new-conversation page, ⌘D, a new tab that starts at once), so
@@ -94,7 +98,7 @@ function resumeInTile(cur: string, sessionId: string) {
 export async function continueInPane(paneId: string, sessionId: string, agent: string) {
   const from = get().sessions[sessionId];
   if (!from || from.agent === agent) return resumeInPane(paneId, sessionId);
-  const s = await continueSession(from, agent);
+  const s = await holdPane(paneId, continueSession(from, agent));
   resumeInPane(paneId, s.id);
   return s;
 }
@@ -195,8 +199,9 @@ export function openSessionHere(sessionId: string) {
 }
 
 /**
- * "Close session": end the conversation but keep the pane, turned back into a new-session page for the same agent and
- * directory — what you want when you're done with a chat and about to start the next one. Nothing is lost: the session
+ * "Close session": end the conversation, its pane turned into a new-session page for the same agent and directory —
+ * what you want when you're done with a chat and about to start the next one. That page goes once you look elsewhere
+ * (layout.dropIdleBlanks), so a pane not in front just closes. Nothing is lost: the session
  * stays in the sessions list and can be reopened. Unlike closing the pane this doesn't disturb the split / tab layout.
  * Only asks when the agent is mid-turn, since closing cancels that turn.
  */

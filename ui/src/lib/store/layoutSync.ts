@@ -1,5 +1,16 @@
 import { api, clientId } from "../api";
-import { currentSpace, DEFAULT_SPACE, dockFloatsUnderBrowsers, newWorkspace, validLayout, viewOf, withView, type Layout, type View } from "../layout";
+import {
+  currentSpace,
+  DEFAULT_SPACE,
+  dockFloatsUnderBrowsers,
+  dropIdleBlanks,
+  newWorkspace,
+  validLayout,
+  viewOf,
+  withView,
+  type Layout,
+  type View,
+} from "../layout";
 import { enterSpaceMode, get, set } from "../store";
 
 // ---- 布局：本地先改，300ms 后写回服务端（别的窗口 / 设备跟着变）----
@@ -62,6 +73,20 @@ function queueSave(owner: string) {
   );
 }
 
+// Panes whose conversation is being created (createInPane): blank until it exists, and kept that long even when the
+// person looks elsewhere meanwhile, or the new conversation would have no pane to land in
+const creating = new Set<string>();
+const held = (paneId: string) => creating.has(paneId) || !!get().starting[paneId];
+/** Keep blank pane `paneId` while `p` runs (its conversation being created). */
+export async function holdPane<T>(paneId: string, p: Promise<T>): Promise<T> {
+  creating.add(paneId);
+  try {
+    return await p;
+  } finally {
+    creating.delete(paneId);
+  }
+}
+
 /** Change the layout on screen. */
 export function setLayout(fn: (l: Layout) => Layout) {
   setLayoutOf(get().layoutOwner, fn);
@@ -73,8 +98,9 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
   const shown = st.layoutOwner === owner;
   const prev = shown ? st.layout : st.stashed[owner];
   if (!prev) return;
-  // no floating Browser pane under a docked one's page, whatever made the change (layout.dockFloatsUnderBrowsers)
-  const next = dockFloatsUnderBrowsers(fn(prev));
+  // no floating Browser pane under a docked one's page, whatever made the change (layout.dockFloatsUnderBrowsers);
+  // no new-conversation page left behind once it isn't looked at (layout.dropIdleBlanks)
+  const next = dropIdleBlanks(dockFloatsUnderBrowsers(fn(prev)), held);
   if (next === prev) return;
   if (shown) {
     // Same set() as the layout: listeners (nav history) never see the new project in the old project's mode

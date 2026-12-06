@@ -158,7 +158,7 @@ function reopenPages(panes: PaneLeaf[]) {
 
 /**
  * 两次 Ctrl+C（照 Claude Code 退出）：关掉这个 pane 里的 agent，pane 留着、回到「新会话」那一屏（同 agent 同目录），
- * 要关 pane 再按 Ctrl+D。会话记录还在，⌘⇧T / prefix+g 能接回来。
+ * 要关 pane 再按 Ctrl+D / Esc；切到别处它也自己收掉（layout.dropIdleBlanks）。会话记录还在，⌘⇧T / prefix+g 能接回来。
  */
 export function closeAgentInPane(paneId: string) {
   const l = get().layout;

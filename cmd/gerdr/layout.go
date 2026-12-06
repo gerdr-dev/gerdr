@@ -168,16 +168,8 @@ func workspaceCmd() *cobra.Command {
 			return layoutCall("workspace.get", server.LayoutParams{ID: a[0]})
 		},
 	})
-	var cp server.LayoutParams
-	create := &cobra.Command{
-		Use:   "create",
-		Short: "Create a workspace (with one empty tab, dropped once something is moved in). Doesn't switch to it",
-		RunE:  func(_ *cobra.Command, _ []string) error { return layoutCall("workspace.create", cp) },
-	}
-	create.Flags().StringVar(&cp.Label, "label", "", "its label")
-	create.Flags().StringVar(&cp.Cwd, "cwd", "", "its folder (where new conversations in it start)")
-	create.Flags().IntVar(&cp.Position, "position", 0, "its place in the sidebar, 1 = first (default last)")
-	cmd.AddCommand(create)
+	// No "tab create": an empty tab exists only while someone looks at it (ui layout.dropIdleBlanks), so one made
+	// out of sight would be gone at the next change on screen. Open a conversation instead (gerdr session new).
 	cmd.AddCommand(&cobra.Command{
 		Use:   "rename <workspace> <label>",
 		Short: "Rename a workspace",
