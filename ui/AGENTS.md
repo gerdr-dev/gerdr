@@ -97,6 +97,9 @@ src/lib/
 - **放不下的单行文字在右边淡出，不用「…」**（和 tab 名一个样子）。直接写 Tailwind 的 `truncate`：`src/index.css` 把它改成了
   「溢出时才淡出」；在 React 里要量宽度的用 `FadeText`。不要写 `text-ellipsis`，也不要在字符串末尾手工拼「…」。
 - 圆角用 `rounded-sm/md/lg/xl` 这几档（哪种东西用哪档见 `src/index.css` 里 `--radius` 上面的注释），别用裸 `rounded` 或写死像素。
+- **Don't write `group-data-[state=…]:`** (rotating a chevron when its Collapsible / Dialog opens): Chrome then restyles
+  the whole subtree of *any* element whose `data-state` changes, which made closing the phone drawer drop frames. Write
+  `[[data-state=open]>&]:rotate-90` for a direct child of the element that carries `data-state`. Why: docs/dev/TAILWIND.md.
 - 一个 `.tsx` 文件里只导出组件（大写开头 / default）时，改它能热替换、不丢状态；导出了别的（函数、常量）的文件改了会整个重新渲染。
 
 - **Every click shows a reaction at once**, on the thing clicked: a state change ("cutting in…", a spinner, the

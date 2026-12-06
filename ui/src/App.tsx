@@ -132,7 +132,10 @@ function useAttention() {
  * cubic-bezier(0.4, 0, 0.2, 1), the drawer fading as it slides and the backdrop fading with it, rather than the Sheet's
  * own 500ms / 300ms. These classes are precompiled in index.css, or the first frame would show it already open.
  */
-function PhoneDrawer({ open }: { open: boolean }) {
+function PhoneDrawer() {
+  // Read here, not in App: App re-rendering on every open / close re-rendered the whole page under it (the open chat's
+  // list measures itself on each render, forcing a layout inside the tap), which cost ~50ms per open / close on a phone
+  const open = useStore((s) => s.drawer);
   return (
     <Sheet open={open} onOpenChange={(o) => set({ drawer: o })}>
       <SheetContent
@@ -158,7 +161,6 @@ export default function App() {
   const layout = useStore((s) => s.layout);
   const sidebar = useStore((s) => s.sidebar);
   const prefix = useStore((s) => s.config.prefix);
-  const drawer = useStore((s) => s.drawer);
   const phone = usePhone();
   useTheme();
   // html's own height, not --vvh: a custom property on html restyles the whole page (device.ts)
@@ -349,7 +351,7 @@ export default function App() {
           {!phone && <RailCorner />}
           {sidebar && !phone && codeOn && <UnifiedSidebar />}
           {/* 手机上侧栏是盖在上面的抽屉（并排放的话对话只剩一百多 px 宽） */}
-          {phone && <PhoneDrawer open={drawer} />}
+          {phone && <PhoneDrawer />}
           <div className="relative flex min-w-0 flex-1 flex-col">
             {/* Work mode covers the agent tabs instead of unmounting them: back in Code mode everything is where it was.
                 The same the other way: once opened the Work view stays mounted, only hidden in Code mode — unmounting it

@@ -250,7 +250,7 @@ function InstalledRow({ a, newer }: { a: AddonStatus; newer?: StoreAddon }) {
         {!!a.settings?.length && (
           <Collapsible className="mt-1" open={settingsOpen} onOpenChange={setSettingsOpen}>
             <CollapsibleTrigger className="group flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground">
-              <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" /> {t("addonSettings.settings")}
+              <ChevronRight className="size-3.5 shrink-0 transition-transform [[data-state=open]>&]:rotate-90" /> {t("addonSettings.settings")}
             </CollapsibleTrigger>
             <CollapsibleContent className="mt-1.5 rounded-sm bg-muted/50 p-2.5">
               <SettingsForm a={a} />
@@ -776,7 +776,7 @@ function StoreRow({ source, a }: { source: string; a: StoreAddon }) {
         {a.readme && (
           <Collapsible className="mt-1">
             <CollapsibleTrigger className="group flex items-center gap-1.5 text-[12px] text-muted-foreground hover:text-foreground">
-              <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90" /> {t("addonSettings.readme")}
+              <ChevronRight className="size-3.5 shrink-0 transition-transform [[data-state=open]>&]:rotate-90" /> {t("addonSettings.readme")}
             </CollapsibleTrigger>
             <CollapsibleContent
               // A README is a document, not a reply: headings at chat sizes dwarfed the row (its title repeats the

@@ -153,6 +153,24 @@ after the host's, and `@theme` / `@property` are global, so their stale `--anima
 `@keyframes` again after the mounts (`hostGlobalCSS`, internal/uisite/mounts.go): a panel adds tokens, it no longer
 changes the host's.
 
+## One attribute change restyling a whole subtree: `group-data-[state=…]` (phone drawer)
+
+Closing the phone drawer cost ~27ms of style recalc on a desktop (~40ms on the phone, dropping frames on a 120Hz
+screen): Radix flips `data-state` open → closed on the sheet's content, and Chromium restyled all ~1300 elements under
+it. The cause was one rule, `group-data-[state=open]:rotate-90` (a chevron in AddonSettings), compiled by Tailwind to
+`.x { &:is(:where(.group)[data-state="open"] *) {…} }`. With the subject of the `:is()` argument a bare `*` (nested
+under `&`), Chromium's invalidation set for `data-state` becomes "whole subtree": a `data-state` change on *any*
+element, `.group` or not, restyles everything under it. Dialogs, sheets, popovers, collapsibles all flip `data-state`.
+
+Measured by toggling `data-state` on the open drawer and reading `getComputedStyle` (min of 6): 26ms with the rule,
+0.1–0.2ms with it gone. `[data-state="open"] > .x`, `.group[data-state="open"] .x` and `.x { :where(.group)[data-state=
+"open"] & {…} }` all cost 0.2ms; only the `&:is(… *)` form is slow.
+
+So for a child that follows its parent's `data-state`, write `[[data-state=open]>&]:rotate-90` (or `[.group[data-state=
+open]_&]:…` for a deeper descendant), never `group-data-[state=…]:`. Other `group-data-[…]` variants on attributes that
+don't change after mount (orientation, size, variant) are harmless. To find such a rule next time: toggle the attribute
+in a loop, then switch candidate rules off one by one through the CSSOM (`rule.selectorText = ":not(*)"`) and time again.
+
 ## CSS that silently does nothing
 
 The browser build compiles a stylesheet, not a project: it can't follow `@import` (except `tailwindcss`, bundled) or
