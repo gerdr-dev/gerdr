@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -422,5 +423,43 @@ func TestProjectSettings(t *testing.T) {
 	}
 	if got := m.SettingsFor("voice", "a"); got["memory"] != "old" {
 		t.Fatalf("a after unset: %v", got)
+	}
+}
+
+func TestInstallDefaults(t *testing.T) {
+	root := t.TempDir()
+	store := t.TempDir()
+	write(t, filepath.Join(store, "meter", "addon.json"), `{"name":"Meter","version":"1.0.0"}`)
+	write(t, filepath.Join(store, "meter", "index.ts"), `export default defineAddon({ setup() {} });`)
+	write(t, filepath.Join(store, "mine", "addon.json"), `{"name":"Mine"}`)
+	write(t, filepath.Join(store, "mine", "index.ts"), `export default defineAddon({ setup() {} });`)
+	m := New(root, slog.Default())
+	src, err := m.AddStore(context.Background(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldStore, oldList := defaultsStore, DefaultAddons
+	defer func() { defaultsStore, DefaultAddons = oldStore, oldList }()
+	defaultsStore, DefaultAddons = src, []string{"meter", "mine", "gone"}
+	// A folder already there is never replaced
+	write(t, filepath.Join(m.Dir(), "mine", "index.ts"), `// my own`)
+
+	m.InstallDefaults(context.Background())
+	if _, ok := m.readState().Installed["meter"]; !ok {
+		t.Fatal("meter not installed")
+	}
+	if b, _ := os.ReadFile(filepath.Join(m.Dir(), "mine", "index.ts")); string(b) != "// my own" {
+		t.Fatal("an existing folder was overwritten")
+	}
+	// Uninstalled by the person: not brought back. One the store lacks: tried again next time
+	if err := m.Uninstall("meter"); err != nil {
+		t.Fatal(err)
+	}
+	m.InstallDefaults(context.Background())
+	if _, err := os.Stat(filepath.Join(m.Dir(), "meter")); err == nil {
+		t.Fatal("an uninstalled default came back")
+	}
+	if got := m.readState().Offered; !slices.Equal(got, []string{"mine", "meter"}) {
+		t.Fatalf("offered = %v", got)
 	}
 }

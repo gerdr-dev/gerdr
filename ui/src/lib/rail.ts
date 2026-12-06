@@ -18,6 +18,8 @@ export type RailButton = {
   title: string;
   icon?: string | IconComponent;
   tall: boolean;
+  /** The icon box's height on the rail in px: 20 for one cell, 72 for tallIcon, or what the add-on asked for. */
+  iconHeight: number;
   open: RailOpen;
   click?: SlotReg["click"];
   blocks: SlotReg[];
@@ -26,25 +28,32 @@ export type RailButton = {
 /**
  * One button per add-on with loaded blocks, in slot order (by the smallest order of its blocks, then add-on id: the
  * slot is kept sorted that way). title / icon / open: the first block that gives one; title defaults to the add-on's
- * name, open to hover. tall: that icon's block asked for a button two cells tall.
+ * name, open to hover. iconHeight / tall: how tall that icon's block asked its box to be (iconHeight px, or tallIcon:
+ * two cells).
  */
 export function railButtons(): RailButton[] {
   const out = new Map<string, RailButton>();
   for (const r of slots.panel) {
     let b = out.get(r.addon);
-    if (!b) out.set(r.addon, (b = { addon: r.addon, title: "", tall: false, open: "hover", blocks: [] }));
+    if (!b) out.set(r.addon, (b = { addon: r.addon, title: "", tall: false, iconHeight: 20, open: "hover", blocks: [] }));
     b.blocks.push(r);
   }
   for (const b of out.values()) {
     b.title = b.blocks.find((x) => x.title)?.title ?? addonMeta(b.addon)?.name ?? b.addon;
     const withIcon = b.blocks.find((x) => x.icon);
     b.icon = withIcon?.icon;
-    b.tall = !!withIcon?.tallIcon;
+    // iconHeight: any height, clamped to what the rail can spare; tallIcon is its old two-cell shorthand
+    const h = withIcon?.iconHeight;
+    b.iconHeight = h !== undefined ? Math.round(Math.min(MAX_ICON_HEIGHT, Math.max(20, h))) : withIcon?.tallIcon ? 72 : 20;
+    b.tall = b.iconHeight > 20;
     b.open = b.blocks.find((x) => x.open)?.open ?? "hover";
     b.click = b.blocks.find((x) => x.click)?.click;
   }
   return [...out.values()];
 }
+
+/** The tallest icon box a rail button gets (four cells' worth): a taller one would crowd out the rest of the rail. */
+const MAX_ICON_HEIGHT = 152;
 
 /** A lucide icon by name ("Gauge", "gauge", "chart-column"), for add-ons that declared one. */
 export function lucideIcon(name?: string): icons.LucideIcon | undefined {

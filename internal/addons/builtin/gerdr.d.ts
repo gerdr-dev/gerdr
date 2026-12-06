@@ -264,7 +264,10 @@ declare global {
      *                box of { width, height } px: 32×20 on the rail, 28×16 on a phone, clipped. Use it to show live
      *                data (three quota rings); keep it still and use the theme tokens. Default: your addon.json icon.
      *                opts.tallIcon: true for a button two cells tall on the rail, its box 32×72 (24×24 on a phone),
-     *                when your marks need the room.
+     *                when your marks need the room. opts.iconHeight: your box's height on the rail in px instead
+     *                (20–152, the button 4px taller; 24×24 on a phone), when how much you draw varies: one ring per
+     *                account, so one account keeps one cell. To change it, register the block again with the new one
+     *                (dispose, then g.slot). Gerdr without it ignores it: pass tallIcon too for those.
      *                opts.open: "hover" (default) or "click", for a panel you work in rather than glance at.
      *                opts.click: a function a click on the button runs instead of toggling the panel (the panel
      *                stays a hover glance; a phone's tap still opens it), e.g. opening your details dialog. It closes
@@ -709,6 +712,9 @@ declare global {
     icon?: string | Component<{ width: number; height: number }>;
     /** A button two cells tall on the rail: the icon component gets 32×72 there, 24×24 on a phone. */
     tallIcon?: boolean;
+    /** The icon box's height on the rail in px (20–152, wins over tallIcon; the button is 4px taller), 24×24 on a
+     * phone: for marks whose number varies (a ring per account). Register the block again to change it. */
+    iconHeight?: number;
     /** Open the panel on hover (default) or on click. */
     open?: "hover" | "click";
     /** A click on the rail button runs this instead of toggling the panel, e.g. to open your details dialog; the

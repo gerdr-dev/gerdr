@@ -366,6 +366,8 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	if err := am.Install(); err != nil {
 		log.Warn("install addon declarations", "err", err)
 	}
+	// Add-ons every Gerdr gets (addons.DefaultAddons), in the background: a failure is only logged
+	go am.InstallDefaults(context.Background())
 	// Add-on services (addon.json): processes this backend keeps running. Started once the server listens (below);
 	// made before the hub, whose Claude Code sessions follow the API routes they report (addons/routes.go).
 	asvc := addons.NewServices(am, log)

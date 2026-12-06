@@ -12,15 +12,15 @@ import { AddonGuard, AddonParts } from "./AddonSlot";
 /**
  * An add-on button's icon (lib/rail.ts): what the add-on declared — a component drawn in a box, or a lucide icon name —
  * else its addon.json icon, else a puzzle piece. A component gets a box 32×20 (28×16 small), clipped: room for a few
- * small marks side by side, but it can't push the rail around. An add-on that asked for a tall icon gets a button two
- * cells tall on the rail (two 36px buttons and the 4px gap between them) and a 32×72 box in it, for marks that need room
- * (three quota rings, stacked); the phone's bottom row has no height to give, so there it's 24×24. `small`: the phone
- * drawer's bottom row.
+ * small marks side by side, but it can't push the rail around. An add-on that asked for a taller icon gets a box that
+ * tall and a button 4px taller: tallIcon is two cells (a 32×72 box, two 36px buttons and the 4px gap between them),
+ * iconHeight any height up to four cells, so the button fits what it draws (a quota ring each: one ring one cell, three
+ * rings 76px); the phone's bottom row has no height to give, so there it's 24×24. `small`: the phone drawer's bottom row.
  */
 function ButtonIcon({ b, small }: { b: RailButton; small?: boolean }) {
   if (typeof b.icon === "function" || (typeof b.icon === "object" && b.icon)) {
     const C = b.icon;
-    const box = b.tall ? (small ? TALL_SMALL : TALL) : small ? ICON_SMALL : ICON;
+    const box = b.tall ? (small ? TALL_SMALL : { width: 32, height: b.iconHeight }) : small ? ICON_SMALL : ICON;
     return (
       <span aria-hidden className="flex shrink-0 items-center justify-center overflow-hidden" style={box}>
         <AddonGuard addon={b.addon} fallback={<Puzzle className="size-4" />}>
@@ -38,7 +38,6 @@ function ButtonIcon({ b, small }: { b: RailButton; small?: boolean }) {
 
 const ICON = { width: 32, height: 20 };
 const ICON_SMALL = { width: 28, height: 16 };
-const TALL = { width: 32, height: 72 };
 const TALL_SMALL = { width: 24, height: 24 };
 
 /**
@@ -126,10 +125,11 @@ function AddonButton({ b }: { b: RailButton }) {
         title={b.title}
         className={cn(
           "flex min-h-9 w-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground",
-          // Two cells of the rail: two size-9 buttons and their gap-1 (Rail.tsx)
-          b.tall && "h-[76px]",
           open && "bg-accent text-foreground",
         )}
+        // As tall as the icon box plus the 2px a one-cell button leaves round its 20px box: tallIcon's 72 makes two
+        // cells (two size-9 buttons and their gap-1, Rail.tsx), other heights fit what the add-on draws
+        style={b.tall ? { height: b.iconHeight + 4 } : undefined}
         onPointerEnter={hover(true)}
         onPointerLeave={hover(false)}
         // An add-on with a click of its own (open its details, say) gets the click; the panel stays a hover glance and

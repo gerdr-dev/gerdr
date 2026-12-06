@@ -105,7 +105,8 @@ sees: `internal/addons/builtin/gerdr.d.ts`, copied into `~/.gerdr/addons` on eve
 - `"panel"` entries are blocks (`"sidebar"`, the slot's first name from when they sat in the left column, still maps
   to it: add-ons in the wild use it). Each add-on with blocks gets one rail button, its blocks stacked in the panel;
   the button's title, icon (a lucide name, or a component drawn in a 32×20 box, 28×16 on a phone; `tallIcon` makes the button two cells
-  tall, a 32×72 box, 24×24 on a phone — three quota rings were cramped in one cell) and hover / click
+  tall, a 32×72 box, 24×24 on a phone — three quota rings were cramped in one cell; `iconHeight` any box height up to
+  152px, the button 4px taller, for an icon whose marks vary in number: a ring per account, one cell for one account) and hover / click
   opening come from the add-on's slot options (lib/rail.ts `railButtons`, RailAddons.tsx). Buttons are in slot order.
   Each rail panel is kept mounted while closed (portal + `hidden`), as the blocks were in the old sidebar, so timers
   and fetched state survive closing it; the phone's sheets mount on open. The icon box is clipped, so an add-on can
@@ -346,6 +347,10 @@ folders (one or two levels down) holding an `addon.json` are its add-ons; no ind
     help either when both landed inside one watcher tick. Editing a service's files by hand still doesn't restart it.
 - Uninstall deletes the folder, keeps `addon-data/<id>`.
 - The default store is `gerdr-dev/gerdr-addon`; removing it sticks (the state file stores `stores: []`).
+- Default add-ons (`addons.DefaultAddons`, internal/addons/defaults.go; now `usage-meter`): installed from the default
+  store in the background when the backend starts, once per computer (`offered` in the state file), so an uninstalled
+  one stays gone and a folder of that name already there is left alone. Failures are only logged and retried on the
+  next start; with the default store removed nothing is installed.
 - An add-on in a store should have `screenshots` in addon.json (shown as thumbnails in the store list) and a
   README.md; relative image paths in the README are served from the store's copy.
 - `gerdr addon` (cmd/gerdr/addoncmd.go) does all of this from the command line for agents (the built-in gerdr-setup skill teaches

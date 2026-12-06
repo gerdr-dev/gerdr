@@ -33,6 +33,8 @@ type state struct {
 	Installed map[string]Installed `json:"installed,omitempty"`
 	// Stores: nil = never touched (the default store); [] = all removed.
 	Stores *[]string `json:"stores,omitempty"`
+	// Offered: DefaultAddons already installed once (or found here), so one the person uninstalled stays gone.
+	Offered []string `json:"offered,omitempty"`
 	// Settings: add-on id → key → value, what was set in Settings → Add-ons. Kept here, not in the browser, so every
 	// window and device reads the same; and not in the add-on's folder, which an update replaces.
 	Settings map[string]map[string]any `json:"settings,omitempty"`

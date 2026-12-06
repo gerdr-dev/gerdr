@@ -87,6 +87,9 @@ export type SlotReg = {
   open?: "hover" | "click";
   /** A panel's icon component wants a button two cells tall on the rail (a 32×72 box instead of 32×20). */
   tallIcon?: boolean;
+  /** A panel's icon component wants a box this tall on the rail (px; wins over tallIcon), so the button fits what it
+   * draws: one quota ring a cell, three a taller button. */
+  iconHeight?: number;
   /** A click on a panel's rail button runs this instead of toggling the panel (which still opens on hover); it
    * returning false leaves the panel as it is, anything else closes it. */
   click?: () => boolean | void;
@@ -626,7 +629,16 @@ function makeApi(id: string, hash: string) {
     slot: (
       asked: SlotName | "sidebar",
       Component: React.ComponentType<any>,
-      o?: { order?: number; id?: string; title?: string; icon?: SlotReg["icon"]; open?: SlotReg["open"]; tallIcon?: boolean; click?: SlotReg["click"] },
+      o?: {
+        order?: number;
+        id?: string;
+        title?: string;
+        icon?: SlotReg["icon"];
+        open?: SlotReg["open"];
+        tallIcon?: boolean;
+        iconHeight?: number;
+        click?: SlotReg["click"];
+      },
     ) => {
       // "sidebar": the panel slot's first name, from when blocks sat in the left column. Kept for good: add-ons in the
       // wild use it
@@ -644,6 +656,7 @@ function makeApi(id: string, hash: string) {
         icon: o?.icon,
         open: o?.open,
         tallIcon: o?.tallIcon,
+        iconHeight: typeof o?.iconHeight === "number" && Number.isFinite(o.iconHeight) ? o.iconHeight : undefined,
         click: o?.click,
       };
       slots[name].push(r);
