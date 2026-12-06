@@ -60,6 +60,7 @@ import { applyWorkspaceLabel } from "@/lib/addons";
 import {
   activeWs,
   allLeaves,
+  blankLeaf,
   currentSpace,
   leaves,
   locateSession,
@@ -638,7 +639,12 @@ export function CodeList() {
   for (const [id, rows] of groups) {
     const rest = rows.filter((r) => !theirs(r.pane.sessionId));
     if (rows.length && !rest.length) onlyTheirs.add(id);
-    groups.set(id, rest);
+    // Not the new-conversation page either: it is gone as soon as it's left (layout.dropIdleBlanks), and its row was
+    // that empty state shown a second time (the person, 2026-12-07: 这行都不显示). The workspace's title stays.
+    groups.set(
+      id,
+      rest.filter((r) => !blankLeaf(r.pane)),
+    );
   }
   const panelLive = hosted ? Object.values(sessions).filter((s) => s.tags?.panel === workKey && (s.status === "running" || needsYou(s))) : [];
   const liveIn = (ws: Workspace) => {
