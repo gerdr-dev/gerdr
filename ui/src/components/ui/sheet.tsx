@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "@/lib/utils"
 import { XIcon } from "lucide-react"
 import { Dialog as SheetPrimitive } from "radix-ui"
-import { keepLayer } from "@/components/ui/dialog"
+import { keepLayer, useHoldFirstFrames } from "@/components/ui/dialog"
 
 // shadcn/ui's Sheet (a Radix Dialog sliding in from an edge). The animate-in / slide-in-from-* classes come from
 // src/animate.css (tw-animate-css); index.css precompiles them so the first frame is already off-screen.
@@ -45,7 +45,9 @@ function SheetContent({
   showCloseButton = true,
   overlayClassName,
   onInteractOutside,
+  onOpenAutoFocus,
   style,
+  ref,
   ...props
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "top" | "right" | "bottom" | "left"
@@ -53,6 +55,8 @@ function SheetContent({
   /** The dimmed backdrop's classes, e.g. to time its fade with a sheet sliding at its own speed */
   overlayClassName?: string
 }) {
+  // Not drawn for its first two frames (useHoldFirstFrames in dialog.tsx: an Android frame showing it fully open)
+  const hold = useHoldFirstFrames(ref, onOpenAutoFocus)
   return (
     <SheetPortal>
       <SheetOverlay className={overlayClassName} />
@@ -77,6 +81,7 @@ function SheetContent({
         }}
         style={{ ...keepLayer, ...style }}
         {...props}
+        {...hold}
       >
         {children}
         {showCloseButton && (

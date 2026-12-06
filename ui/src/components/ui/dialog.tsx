@@ -37,6 +37,56 @@ function DialogClose({
 // opacity, not transform: a transform layer blurs a dialog's text in WebKit (see the centering note below).
 export const keepLayer: React.CSSProperties = { willChange: "opacity" }
 
+// Keeps a dialog / sheet out of the picture for its first two frames, then shows it, mid-way into its enter animation.
+// Seen on Android (a user's recording, the phone drawer and Settings, rarely): the very first frame after mounting
+// drew the box's composited sub-layers (its scroll boxes, their text) at their final place at full opacity, while the
+// box's own layer (its background) and the overlay were missing; the next frames were the normal fade from 0. That
+// is most likely the compositor drawing the new child layers before the animated parent's layer and effect were in place, the
+// mirror of the end-of-animation frame keepLayer fixes. Desktop Chrome never shows it (docs/dev/TAILWIND.md). Hiding
+// only that frame works whatever the layers do: visibility:hidden paints nothing at all, so no layer has anything to
+// show. Opacity / transform / clip-path wouldn't do: they are the very ancestor effects that frame dropped.
+// visibility:hidden also refuses focus, so Radix's autofocus on open is held back and done once the box shows.
+const held = new WeakSet<HTMLElement>()
+export function useHoldFirstFrames<T extends HTMLElement>(ref: React.Ref<T> | undefined, onOpenAutoFocus: ((e: Event) => void) | undefined) {
+  const setRef = React.useCallback(
+    (node: T | null) => {
+      if (typeof ref === "function") ref(node)
+      else if (ref) (ref as React.RefObject<T | null>).current = node
+      // Once per mount: a ref passed inline makes React call this again on every render
+      if (!node || held.has(node)) return
+      held.add(node)
+      node.style.visibility = "hidden"
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          node.style.visibility = ""
+          if (node.dataset.focusOnShow === undefined) return
+          delete node.dataset.focusOnShow
+          if (!node.contains(document.activeElement)) focusFirst(node)
+        })
+      )
+    },
+    [ref]
+  )
+  const onAutoFocus = (e: Event) => {
+    onOpenAutoFocus?.(e)
+    const node = e.currentTarget as HTMLElement | null
+    if (e.defaultPrevented || !node || node.style.visibility !== "hidden") return
+    e.preventDefault()
+    node.dataset.focusOnShow = ""
+  }
+  return { ref: setRef, onOpenAutoFocus: onAutoFocus }
+}
+
+// What Radix's FocusScope does on mount: the first tabbable element that isn't a link, else the box itself
+function focusFirst(node: HTMLElement) {
+  const first = [...node.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")].find(
+    (el) => el.tabIndex >= 0 && !el.hasAttribute("disabled") && el.getClientRects().length > 0
+  )
+  const el = first ?? node
+  el.focus({ preventScroll: true })
+  if (el instanceof HTMLInputElement) el.select()
+}
+
 function DialogOverlay({
   className,
   style,
@@ -60,11 +110,14 @@ function DialogContent({
   children,
   showCloseButton = true,
   onInteractOutside,
+  onOpenAutoFocus,
   style,
+  ref,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
 }) {
+  const hold = useHoldFirstFrames(ref, onOpenAutoFocus)
   return (
     <DialogPortal data-slot="dialog-portal">
       <DialogOverlay />
@@ -87,6 +140,7 @@ function DialogContent({
         }}
         style={{ ...keepLayer, ...style }}
         {...props}
+        {...hold}
       >
         {children}
         {showCloseButton && (
