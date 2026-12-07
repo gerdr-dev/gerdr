@@ -60,6 +60,10 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   and several short attempts with a fresh agent each (IPv4 first, then IPv4 + IPv6), 30 s in total.
   So the console's dial timeout for a `connect:` address is 40 s.
 - mDNS candidates are off: they hide host addresses behind `.local` names only resolvable on the same LAN.
+- Hand devices public STUN servers besides the connector's (Cloudflare, Google): one network (the home Mac, 2026-12-07)
+  got no answer from the connector's UDP at all, so it never learnt its public address and two hole-punchable NATs
+  fell back to TURN over TCP. With a second STUN the same pair went direct. Also list them by IP where possible: a
+  fake-ip proxy (Clash) resolves names to 198.18.x and swallows the STUN packets.
 - The TURN server refuses to relay to loopback / private / link-local / CGNAT addresses: an open TURN is otherwise a
   way into the VPS's own network (cloud metadata included).
 
@@ -103,10 +107,15 @@ deletes the device from the account. The server: `config.ConnectServer()` (defau
 All of `/api/connect` is local only (`localOnlyPath`): a remote device signing the computer in or out, or minting its
 code, would take the person's decision from them. `gerdr connect` isn't in `SafeGerdrCLI` for the same reason.
 
+## Measured (2026-12-07, connect.gerdr.dev on the dialhome VPS)
+
+Real Google sign-in; this Mac (Clash TUN on) controlling a home Mac on another ISP: paired in 4 s, path `direct`,
+`gerdr host exec` round trip 60-80 ms, 20 MB `gerdr host cp` in 2.1 s. Through TURN (before the public STUN was added)
+it also worked, 0.24 s per exec.
+
 ## Not done
 
 - Phones (the Android / iOS Apps would need the Go library through gomobile, LanRoute dialling it) and browsers (the
   person's call: browsers keep the SNI pass-through path, never a page served by the control plane).
 - A headless sign-in (OAuth device flow) for a computer without a browser.
-- Not yet run against real Google or across two real NATs: needs the control plane deployed with a Google OAuth client.
 - No renomination: a session that came up on TURN stays there until it is re-made (idle timeout or a network change).
