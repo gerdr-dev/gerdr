@@ -533,6 +533,22 @@ export function closePane(tab: Tab, paneId: string): Tab | null {
   return { ...tab, root, focus, zoom: tab.zoom === paneId ? undefined : tab.zoom, float: keptFloat(tab.float, ls, paneId) };
 }
 
+/** A terminal or a Browser pane: something that only goes along with a conversation, never there for its own sake. */
+const sidePane = (p: PaneLeaf) => !!p.term || !!p.browser;
+
+/**
+ * closePane, except that a pane which isn't a terminal / Browser pane leaving only those behind takes the whole tab
+ * (null): the conversation was what they were open beside, and left alone the Browser pane filled the tab (the person,
+ * 2026-12-07: a task moved to 已完成 closed its pane and an empty 项目浏览器 took its place). The caller kills the
+ * terminals; a Browser pane gone from the layout closes its page (server/browserpanes.go).
+ */
+export function closePaneWithSides(tab: Tab, paneId: string): Tab | null {
+  const gone = findLeaf(tab.root, paneId);
+  const next = closePane(tab, paneId);
+  if (!next || !gone || sidePane(gone)) return next;
+  return leaves(next.root).every(sidePane) ? null : next;
+}
+
 /** The float boxes left after a pane closed: none when no pane would stay docked (the last docked one closed). */
 function keptFloat(f: Tab["float"], ls: PaneLeaf[], gone: string): Tab["float"] {
   if (!f) return f;

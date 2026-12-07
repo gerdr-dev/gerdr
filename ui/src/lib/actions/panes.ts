@@ -6,6 +6,7 @@ import {
   activeWs,
   allLeaves,
   closePane,
+  closePaneWithSides,
   currentSpace,
   cycle,
   findLeaf,
@@ -35,7 +36,7 @@ import { addActive, focusTile, joinActiveOnStart, MAX_TILES, overviewFocus, over
 import { spaceOfKey, workProjectOf } from "../work";
 import { ownerOf } from "../panelRoute";
 import { ownerHost } from "../hostView";
-import { rememberPane } from "./reopen";
+import { remember, rememberPane } from "./reopen";
 import { createInPane, focusSession, openInWork } from "./sessions";
 import { basename, focusedLeaf, inSpace, inheritDraft, killTerms, removeTab, selectTabIn, shutdownGone } from "./shared";
 import { openTerminal } from "./terminal";
@@ -276,18 +277,22 @@ export function closeFocusedPane(keepBusy = false) {
 
 /**
  * Close pane `paneId`, focused or not: kept for ⇧⌘T, its terminal killed, the rest of its split fills its place (the
- * last pane of a tab takes the tab), its agent stopped unless keepBusy and still working. Most callers want
+ * last pane of a tab takes the tab, and so does one leaving only terminals / Browser panes: closePaneWithSides), its
+ * agent stopped unless keepBusy and still working. Most callers want
  * actions/close.ts closeAt instead, which follows the view's rule for what a close means.
  */
 export function closePaneAt(paneId: string, keepBusy = false) {
   const at = allLeaves(get().layout).find((x) => x.pane.id === paneId);
   if (!at) return;
-  rememberPane(at.ws, at.tab, at.pane);
-  killTerms([at.pane]);
+  // Its terminals / Browser panes go with it when nothing else stays (closePaneWithSides): ⌘⇧T then brings the tab back whole
+  const whole = !closePaneWithSides(at.tab, paneId);
+  if (whole && leaves(at.tab.root).length > 1) remember({ kind: "tab", wsId: at.ws.id, index: at.ws.tabs.indexOf(at.tab), tab: at.tab });
+  else rememberPane(at.ws, at.tab, at.pane);
+  killTerms(whole ? leaves(at.tab.root) : [at.pane]);
   setLayout((l) => {
     const at = allLeaves(l).find((x) => x.pane.id === paneId);
     if (!at) return l;
-    const next = closePane(at.tab, paneId);
+    const next = closePaneWithSides(at.tab, paneId);
     return next ? updateTab(l, at.tab.id, () => next) : removeTab(l, at.ws, at.tab.id);
   });
   shutdownGone([at.pane], keepBusy);
@@ -325,7 +330,8 @@ export function closeSessionPanes(sessionId: string) {
       const tabId = loc.tab.id;
       const ws = l.workspaces.find((w) => w.tabs.some((t) => t.id === tabId));
       if (!ws) break;
-      const next = closePane(loc.tab, loc.pane.id);
+      const next = closePaneWithSides(loc.tab, loc.pane.id);
+      if (!next) killTerms(leaves(loc.tab.root));
       l = next ? updateTab(l, tabId, () => next) : removeTab(l, ws, tabId);
     }
     return l;

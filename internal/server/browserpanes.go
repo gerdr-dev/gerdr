@@ -11,7 +11,8 @@ import (
 // at each way to close one. Kept open:
 //   - a page another pane still shows (moved, or two panes on one page);
 //   - a page whose pane only switched to another page (the pane is still there): it stays in the page list;
-//   - a page an agent opened (gerdr browser open) while that agent's session is still there: it may be driving it.
+//   - a page an agent opened (gerdr browser open) while that agent's session is still there and not shut down: it
+//     may be driving it.
 type browserPanes struct {
 	mu     sync.Mutex
 	pages  map[string]int // Browser pane id → the page it shows; nil until the first layout is seen
@@ -38,8 +39,10 @@ func (s *Server) LayoutSaved(raw json.RawMessage) {
 		if s.Hub == nil {
 			return false
 		}
-		_, err := s.Hub.Session(sess)
-		return err == nil
+		ss, err := s.Hub.Session(sess)
+		// A session shut down (its pane closed, its task moved on) keeps its record but drives nothing: its pages
+		// held a renderer each with nobody left to close them
+		return err == nil && !ss.Shut()
 	})
 	if s.Browser == nil {
 		return

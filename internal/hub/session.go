@@ -470,6 +470,14 @@ func modeAppliesNow(base, mode string) bool {
 	return false
 }
 
+// Shut: the session was shut down (Hub.Shutdown: its pane closed, `gerdr session close`) and not attached again
+// since. Its record stays; nothing of it runs until someone sends to it.
+func (s *Session) Shut() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.shut && !s.attached
+}
+
 func (s *Session) Summary() Summary {
 	s.mu.Lock()
 	defer s.mu.Unlock()
