@@ -196,6 +196,12 @@ function toastItem(it: InboxItem, title: string) {
           onClick: () => {
             if (toasts.get(it.id) === id) toasts.delete(it.id);
             userClosed(id);
+            // The click focused this button, and sonner remembers what had focus before (the composer) to give it back
+            // when the toaster empties, i.e. after what we open below is up. A non-modal drawer (a panel's to-do) took
+            // that focus as a focus outside and closed at once (user report). Blurring now makes sonner give focus
+            // back here, before opening, and forget it.
+            const el = document.activeElement;
+            if (el instanceof HTMLElement && el.closest("[data-sonner-toaster]")) el.blur();
             open();
           },
         }
