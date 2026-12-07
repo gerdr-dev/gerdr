@@ -107,7 +107,7 @@ import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 import { BorderFlow, useSlowCatchUp } from "./BorderFlow";
 import type { SessionSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
+import { AgentIcon, StatusDot, dotRank, dotStatus } from "./AgentIcon";
 import { HostTag } from "./HostTag";
 import { Elapsed } from "./Elapsed";
 import { ListHeader, SidebarBottom, SidebarEdge, SidebarHeader } from "./SidebarChrome";
@@ -1257,8 +1257,11 @@ const Row = memo(function Row({
               </button>
             )}
             {/* Always drawn (transparent when there is nothing to show, or no session at all: a file / terminal pane)
-              so the right-hand labels line up in one column across every row. */}
-            <StatusDot status={dotStatus(s)} unread={unread} />
+              so the right-hand labels line up in one column across every row. Except over a caller's line (`below`,
+              the Superagent panel's tasks): that line's time ends at the dot's edge, so an empty dot column left the
+              folder's name 16px short of the time under it; there the name goes to the edge when no dot shows
+              (the person, 2026-12-07) */}
+            {(!below || dotRank(dotStatus(s), !!unread) < 9 || dotStatus(s) === "starting") && <StatusDot status={dotStatus(s)} unread={unread} />}
           </RowBox>
         </div>
       </ContextMenuTrigger>
