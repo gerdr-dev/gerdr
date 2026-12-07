@@ -670,14 +670,26 @@ function usePaneHeadHeight(_framed: boolean) {
  */
 const DIM_HEAD = "opacity-70 [&_svg]:grayscale [&_img]:grayscale";
 
+/**
+ * A middle click on a pane's title bar closes the pane, as on a browser tab (asked for): the same close as ⌘W and the
+ * pane's ×, through closeAt, so a panel hosting Code gives it its own meaning too. The bar's buttons keep their click.
+ */
+function middleClose(e: React.MouseEvent<HTMLElement>, paneId: string) {
+  if (e.button !== 1 || (e.target as Element).closest("button, a, input, [role=menuitem]")) return;
+  e.preventDefault();
+  closeAt(paneId);
+}
+
 function usePaneDrag(paneId: string, ghost: TabGhost, tab: Tab) {
   const phone = usePhone();
   const dragging = useDrag()?.paneId === paneId;
   const floatMove = useContext(FloatMove);
   const atTop = usePaneHeadAtTop(!phone && !floatMove, tab);
-  if (floatMove) return { dragging: false, onPointerDown: floatMove, head: atTop.ref, win: undefined };
+  const onAuxClick = (e: React.MouseEvent<HTMLElement>) => middleClose(e, paneId);
+  if (floatMove) return { dragging: false, onPointerDown: floatMove, onAuxClick, head: atTop.ref, win: undefined };
   return {
     dragging,
+    onAuxClick,
     onPointerDown: phone ? undefined : (e: React.PointerEvent<HTMLElement>) => startPaneDrag(e, paneId, ghost),
     head: atTop.ref,
     win: atTop.win,
@@ -796,6 +808,7 @@ function SubPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab
       <div
         ref={drag.head}
         onPointerDown={drag.onPointerDown}
+        onAuxClick={drag.onAuxClick}
         className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
       >
         <Bot className="size-4 shrink-0 text-muted-foreground" />
@@ -857,6 +870,7 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
       <div
         ref={drag.head}
         onPointerDown={drag.onPointerDown}
+        onAuxClick={drag.onAuxClick}
         className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
       >
         <FileText className="size-4 shrink-0 text-muted-foreground" />
@@ -1118,6 +1132,7 @@ function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; 
       <div
         ref={drag.head}
         onPointerDown={drag.onPointerDown}
+        onAuxClick={drag.onAuxClick}
         className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
       >
         <FolderOpen className="size-4 shrink-0 text-brand" />
@@ -1157,6 +1172,7 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
       <div
         ref={drag.head}
         onPointerDown={drag.onPointerDown}
+        onAuxClick={drag.onAuxClick}
         className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
       >
         <SquareTerminal className="size-4 text-muted-foreground" />
@@ -1317,6 +1333,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
       <div
         ref={drag.head}
         onPointerDown={drag.onPointerDown}
+        onAuxClick={drag.onAuxClick}
         className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
       >
         {alone && session ? (
