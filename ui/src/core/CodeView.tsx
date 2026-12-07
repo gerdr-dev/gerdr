@@ -5,7 +5,7 @@ import { addTab, addTabForSession, focusPane, mergeTab, replaceSessionInPane } f
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, currentSpace, locateSession, sideRows, type Layout } from "@/lib/layout";
+import { activeTab, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
 import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
 import { type CodeCloseFn, type CodeMenuFn, type CodePaneTagFn, setCodeCloseFallback, setCodeJump, setCodeMenu, setCodePaneTag } from "@/lib/codeMenu";
 import { toggleOverview } from "@/lib/overview";
@@ -79,6 +79,12 @@ export type CodeRowInfo = {
   workspace: { id: string; name: string; cwd?: string };
   /** The pane in front. */
   current: boolean;
+  /**
+   * For a pane that isn't a conversation (a browser page, a terminal, a file): the conversation in the same tab, the
+   * one it belongs to (`gerdr browser open` puts the page in its caller's tab). A list of conversations shows such a
+   * pane with its conversation, not as a row of its own.
+   */
+  owner?: string;
 };
 
 /**
@@ -106,6 +112,7 @@ export function useCodeRows(of: "here" | "code" = "here"): CodeRowInfo[] {
           cwd: s?.cwd ?? pane.term?.cwd ?? pane.draft?.cwd,
           workspace: { id: ws.id, name: ws.name, cwd: ws.cwd },
           current: tab.id === cur.id && tab.focus === pane.id,
+          owner: pane.sessionId ? undefined : leaves(tab.root).find((x) => x.sessionId)?.sessionId,
         });
       }
     return out;

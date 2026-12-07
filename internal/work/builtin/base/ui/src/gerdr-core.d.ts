@@ -344,6 +344,8 @@ declare module "@gerdr/core" {
     workspace: { id: string; name: string; cwd?: string };
     /** The pane in front. */
     current: boolean;
+    /** For a pane that isn't a conversation (a browser page, a terminal, a file): the conversation in the same tab, the one it belongs to. */
+    owner?: string;
   };
   /**
    * With CodeView: the current project's panes as Code lists them. Follow the conversations' state with useSessions.
