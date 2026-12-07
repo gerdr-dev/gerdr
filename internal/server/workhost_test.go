@@ -332,3 +332,26 @@ func TestCallerPanel(t *testing.T) {
 		}
 	}
 }
+
+// A panel worker's helper gets a full-access default only while the worker itself runs permissive (runsPermissive).
+func TestRunsPermissive(t *testing.T) {
+	dir := t.TempDir()
+	sessions := filepath.Join(dir, "sessions")
+	if err := os.Mkdir(sessions, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	idx := `[{"id":"full","agent":"codex","mode":"full-access"},{"id":"bypass","agent":"claude","mode":"bypassPermissions"},{"id":"auto","agent":"codex","mode":"auto"},{"id":"none","agent":"codex"}]`
+	if err := os.WriteFile(filepath.Join(sessions, "index.json"), []byte(idx), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h, err := hub.New(hub.Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Hub: h}
+	for id, want := range map[string]bool{"full": true, "bypass": true, "auto": false, "none": false, "missing": false} {
+		if got := s.runsPermissive(id); got != want {
+			t.Errorf("runsPermissive(%s) = %v, want %v", id, got, want)
+		}
+	}
+}

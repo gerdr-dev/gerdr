@@ -1046,7 +1046,9 @@ type CreateOptions struct {
 	// NoPermissiveDefault: a permissive default mode (full access) isn't applied on its own. Set for `gerdr session
 	// new`, which runs without approval (sysenv.SafeGerdrCLI refuses --mode for the same reason): a sandboxed agent
 	// must not borrow the user's default to open an unguarded session. Not for panels: the user installed them, and a
-	// worker the user's panel starts should get the mode the user set as default (the user, 2026-11-27).
+	// worker the user's panel starts should get the mode the user set as default (the user, 2026-11-27). Nor for the
+	// helpers such a worker starts with `gerdr session new --report-to self` while it runs in a permissive mode
+	// itself (the user, 2026-12-07): they can do no more than it already can.
 	NoPermissiveDefault bool `json:"-"`
 	// PrepareInBackground lets a person type into a fresh Codex or external ACP conversation while its agent starts.
 	PrepareInBackground bool `json:"-"`
@@ -1061,8 +1063,11 @@ var BuiltinMode = map[string]string{"claude": "auto", "native": "bypassPermissio
 // builtinEffort is the new-session fallback for built-in engines and their roles.
 const builtinEffort = "medium"
 
-// permissive：不再问人就动手的模式。
+// permissive: modes that act without asking a person.
 var permissive = regexp.MustCompile(`(?i)bypass|full-access|dontAsk`)
+
+// Permissive reports whether a mode id acts without asking a person (full access and the like).
+func Permissive(mode string) bool { return permissive.MatchString(mode) }
 
 func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 	if o.ContinueFrom != "" {

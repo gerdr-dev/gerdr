@@ -381,6 +381,13 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		helper = true
+		// A panel worker's helper gets the user's default mode, full access included, as the worker itself did
+		// (the user, 2026-12-07) — but only while the worker runs permissive itself, so a helper never gets more
+		// than its caller: Near is only what the CLI says, and a sandboxed agent naming a panel worker gains nothing
+		// unless that worker could already do it all.
+		if s.runsPermissive(caller) {
+			o.CreateOptions.NoPermissiveDefault = false
+		}
 		if o.Tags == nil {
 			o.Tags = map[string]string{}
 		}
@@ -449,6 +456,20 @@ func (s *Server) panelCaller(o *createOpen) (panel, caller string) {
 		return "", ""
 	}
 	return sess.Summary().Tags[PanelTag], caller
+}
+
+// runsPermissive: the session's current mode acts without asking a person (full access and the like).
+func (s *Server) runsPermissive(id string) bool {
+	sess, err := s.Hub.Session(id)
+	if err != nil {
+		return false
+	}
+	sum := sess.Summary()
+	mode := sum.ModeID
+	if mode == "" {
+		mode = sum.Mode
+	}
+	return hub.Permissive(mode)
 }
 
 func errPanelSessionNew(panel string) error {
