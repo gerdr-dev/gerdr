@@ -101,7 +101,7 @@ import {
 import { codeHost, focusedSession, get, hostOrder, markRead, set, useStore } from "@/lib/store";
 import { panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
-import { type CodeMenuItem, codeMenuItems } from "@/lib/codeMenu";
+import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
 import { whenCaughtUp } from "@/lib/catchup";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 import { BorderFlow, useSlowCatchUp } from "./BorderFlow";
@@ -1115,6 +1115,14 @@ const Row = memo(function Row({
   // 2026-11-25: the × on a task's row, as ⌘W, closed a "window" the list never shows). A part of a split and a new
   // conversation not spoken to yet still close, the same ones ⌘W closes there (hostedClosable)
   const noClose = !pane || (noActive && !hostedClosable(pane.id));
+  // A middle click is ⌘W on this row (the person, 2026-12-07), so on a panel's task, which shows no ×, it still goes
+  // to the panel's own close (a task board asks where the task goes now); a row with no pane hands it the conversation
+  const middle = () => {
+    if (!noClose) return dismiss();
+    if (!noActive || !s) return;
+    if (pane) closeAt(pane.id, !inSplit);
+    else codeCloseFallback("", s.id);
+  };
   // Already in the tab on screen (alone or in its split): nothing to put beside it
   const canBeside = pane ? !inActiveTab : !!onBeside;
   const openBeside = () => {
@@ -1189,7 +1197,7 @@ const Row = memo(function Row({
           onClick={(e) => e.timeStamp - took.current > 800 && pick()}
           onDoubleClick={() => s && set({ dialog: { kind: "rename", target: "session", id: s.id, value: s.title ?? "" } })}
           onMouseDown={(e) => e.button === 1 && e.preventDefault()}
-          onAuxClick={(e) => e.button === 1 && (e.preventDefault(), !noClose && dismiss())}
+          onAuxClick={(e) => e.button === 1 && (e.preventDefault(), middle())}
           className={cn(
             "group relative cursor-default rounded-md text-[12px] select-none",
             // With a line under it (`below`) the row is this box and the line together: one thing to hover, click,
