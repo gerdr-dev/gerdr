@@ -68,7 +68,7 @@ ANDROID_JAVA ?= /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 APK_VERSION ?= 0.1.0
 # Gerdr Connect for the Apps (mobile/gconnect, docs/dev/CONNECT.md "Phones"), built by gomobile into an .aar the App
 # links (android/app/libs, not in git). Needs the NDK (sdkmanager 'ndk;28.2.13676358') and
-# `go install golang.org/x/mobile/cmd/gomobile@latest`. -androidapi = the App's minSdk. -checklinkname=0: pion lists
+# gomobile and gobind at the x/mobile version go.mod pins (`go install golang.org/x/mobile/cmd/{gomobile,gobind}@<v>`). -androidapi = the App's minSdk. -checklinkname=0: pion lists
 # network interfaces on Android with github.com/wlynxg/anet, which reaches into the net package by linkname (Go's
 # netlink route is closed to Apps there), and the linker refuses that since Go 1.23 unless told otherwise.
 ANDROID_SDK ?= $(shell sed -n 's/^sdk.dir=//p' android/local.properties)
