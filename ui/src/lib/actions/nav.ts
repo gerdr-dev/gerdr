@@ -16,7 +16,8 @@ type Mode = "agents" | "work";
  * used to count as one place whatever pane was in front (as a page that covers the panes does), so back from
  * conversation B went out of the panel instead of to A.
  */
-type Place = { mode: Mode; pane: string; space: string; panel: string; panes: boolean };
+/** tab: the tab the pane was in, to tell a closed tab (go back, closedTab) from a pane moved or a split folded. */
+type Place = { mode: Mode; pane: string; tab: string; space: string; panel: string; panes: boolean };
 
 const MAX = 100;
 const back: Place[] = [];
@@ -26,7 +27,8 @@ let jumping = false;
 type Shown = Parameters<typeof codeShown>[0] & { mode: Mode };
 const here = (s: NonNullable<Shown>): Place => {
   const space = currentSpace(s.layout);
-  return { mode: s.mode, pane: activeTab(s.layout).focus, space, panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "", panes: codeShown(s) };
+  const t = activeTab(s.layout);
+  return { mode: s.mode, pane: t.focus, tab: t.id, space, panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "", panes: codeShown(s) };
 };
 // In a Work page that covers the panes, the pane under it isn't seen, so moving it isn't going anywhere; only the
 // project and its panel are
@@ -38,13 +40,48 @@ useStore.subscribe((s, p) => {
   const next = here(s);
   // A panel saying it hosts Code (a moment after it is switched to) changes what kind of place this is, not where
   if (key(next) === key(cur) || (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels)) return void (cur = next);
+  const gone = !jumping && s.layout !== p.layout && closedTab(s.layout, cur);
   if (!jumping) {
     if (!back.length || key(back[back.length - 1]) !== key(cur)) back.push(cur);
     if (back.length > MAX) back.shift();
     forward.length = 0;
   }
   cur = next;
+  if (gone) queueMicrotask(backAfterClose);
 });
+
+/**
+ * The tab in front went, pane and all (⌘W, a task moved to 已完成 closing its conversation, another device): back to
+ * where you were before it, as a browser does. Whatever Code put in front instead (the next tab, or the blank page a
+ * workspace gets when its last tab goes) wasn't anywhere you chose to go: the new-conversation page is only for
+ * starting something (the person, 2026-12-07: 这种空的只应该在新建任务才出现). One rule for Code and a panel hosting
+ * it, however the tab was closed; a pane closed inside a split leaves its neighbour, still in the same tab, as it is.
+ */
+function closedTab(l: Layout, p: Place) {
+  if (!p.panes) return false;
+  const all = allLeaves(l);
+  return !all.some((x) => x.pane.id === p.pane) && !all.some((x) => x.tab.id === p.tab);
+}
+
+/** As navBack, staying in the view on screen (closing a Code tab never opens Work), and stopping where it already is. */
+function backAfterClose() {
+  if (overviewShown()) return;
+  const l = get().layout;
+  while (back.length) {
+    const p = back.pop()!;
+    if (p.mode !== cur.mode || p.panel !== cur.panel || !p.panes) continue;
+    if (key(p) === key(cur)) return;
+    const pane = target(l, p);
+    if (!pane) continue;
+    jumping = true;
+    try {
+      focusPane(pane);
+    } finally {
+      jumping = false;
+    }
+    return;
+  }
+}
 
 /** Which pane to focus to get back to `p` (undefined: it's gone). Work only needs its project, so any pane of it will do. */
 function target(l: Layout, p: Place): string | undefined {

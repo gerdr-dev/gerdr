@@ -504,7 +504,7 @@ function handle(m: any) {
       if (m.data?.tab) import("./actions").then((a) => a.browserClosed(m.data));
       break;
     case "close":
-      import("./actions/hosted").then((a) => a.closedElsewhere(m.data?.id));
+      import("./actions").then((a) => a.closeSessionPanes(m.data?.id));
       break;
     case "addons":
       import("./addons").then((p) => p.reloadAddons());

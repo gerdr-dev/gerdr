@@ -6,10 +6,10 @@
 // The pane keys (split, ⌘D, focus, zoom…) still act on what is on screen, as in Code.
 import type { KeyAction } from "../keys";
 import { codeCloseFallback } from "../codeMenu";
-import { activeTab, allLeaves, blankLeaf, findLeaf, leaves, locateSession, type Tab } from "../layout";
+import { activeTab, allLeaves, leaves, locateSession, type Tab } from "../layout";
 import { focusedSession, get, hostOrder, markRead, useStore } from "../store";
 import { toggleOverview } from "../overview";
-import { closePaneAt, closeSessionPanes, focusPane } from "./panes";
+import { closePaneAt, focusPane } from "./panes";
 import { addTabForSession, closeTab } from "./tabs";
 
 type Run = () => void;
@@ -55,9 +55,7 @@ function previous() {
  *     close is the panel's question as below. Closing it as a pane once let the Browser fill the tab, and closing that
  *     brought the task back (the person, 2026-12-04: 只有一个任务 pane 就进入这个弹窗);
  *   - a new conversation not spoken to yet (⌘T's, or the new-conversation page): it goes (a panel lists an empty task of
- *     its own only while it's on screen, so ⇧⌘T brings back the same task) and, when it was the one in front, the one
- *     shown before it comes back. That step is what makes it go from the list: Code keeps a blank tab in every
- *     workspace, so closing the last one of its workspace only put a new blank one in front, and the row stayed;
+ *     its own only while it's on screen, so ⇧⌘T brings back the same task), and the one shown before comes back;
  *   - a task alone on screen: Gerdr closes nothing (a task isn't closed; it ends by moving it to 已完成) and hands the key
  *     to the panel (core useCodeCloseFallback): a task board asks where the task goes now (the person, 2026-11-26).
  * Nothing it closes is stopped while working, and there is no second press to confirm.
@@ -72,36 +70,9 @@ export function hostedClose(paneId: string, whole: boolean) {
   const split = !whole && leaves(at.tab.root).length > 1;
   const id = at.pane.sessionId;
   if (!hostedEmpty(id) && (!split || tasksIn(at.tab) < 2)) return codeCloseFallback(paneId, id);
-  const front = activeTab(l).focus === paneId;
-  // The one seen before: the new-conversation page has no conversation, so the last one seen is still "now"
-  const back = id ? shown.before : shown.now;
+  // What comes up after is the one seen before, as after any close of the tab in front (actions/nav.ts backAfterClose)
   if (whole) closeTab(at.tab.id, true);
   else closePaneAt(paneId, true);
-  if (split || !front) return;
-  const ids = order();
-  const to = back && back !== id && get().sessions[back] ? back : ids.find((x) => x !== id);
-  if (to) show(to);
-}
-
-/**
- * A conversation closed by someone else (`gerdr session close`; a task board closes a task's when it moves to 已完成):
- * its panes go. While a panel lists tasks, the one shown before comes back when that left the new-conversation page
- * in front (its workspace's last tab gone, Code keeps a blank one there): that page is for starting something, not
- * what a close lands on (the person, 2026-12-07: 这种空的只应该在新建任务才出现).
- */
-export function closedElsewhere(id: string) {
-  // Only when it was the one in front: a new-conversation page the person opened stays put whatever closes elsewhere
-  const front = !!id && here() === id;
-  closeSessionPanes(id);
-  if (!front || !hostOrder()) return;
-  const t = activeTab(get().layout);
-  const p = findLeaf(t.root, t.focus);
-  if (!p || !blankLeaf(p)) return;
-  // Only what the list still shows: the one seen before may have just moved to 已完成 itself
-  const ids = order().filter((x) => x !== id && get().sessions[x]);
-  const back = shown.now === id ? shown.before : shown.now;
-  const to = back && ids.includes(back) ? back : ids[0];
-  if (to) show(to);
 }
 
 /** An agent's conversation with nothing in it yet (no events, no title): what ⌘T opens. No conversation at all is the new-conversation page itself. */
