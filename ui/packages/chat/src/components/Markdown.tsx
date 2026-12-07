@@ -115,6 +115,34 @@ function PathLink({ path, cwd, children }: { path: string; cwd?: string; childre
   );
 }
 
+/**
+ * A path that may go on across spaces (paths.ts PathHit.long): one link to the long path once the server says it is
+ * there, until then (or if not) the short links inside as they were.
+ */
+function Span(props: any) {
+  const long: string | undefined = props["data-gerdr-long"];
+  if (!long) {
+    const { node: _node, ...rest } = props;
+    return <span {...rest} />;
+  }
+  return (
+    <LongPath long={long} node={props.node}>
+      {props.children}
+    </LongPath>
+  );
+}
+
+function LongPath({ long, node, children }: { long: string; node: any; children: React.ReactNode }) {
+  const session = useContext(SessionContext);
+  const found = useSyncExternalStore(onFileExists, () => fileExists(long, session?.cwd ?? "", session?.id));
+  if (!found) return <>{children}</>;
+  return (
+    <PathLink path={long} cwd={session?.cwd}>
+      {hastText(node)}
+    </PathLink>
+  );
+}
+
 // 图片语法引用的图 / 视频 / 音频 / PDF（ChatMedia）；连着几张图排成网格
 // Image syntax pointing at a local non-media file (a .tsx, a .md) becomes a file link instead of a failed image.
 function Img(props: any) {
@@ -298,7 +326,7 @@ export const fixWindowsPaths = (md: string) => {
   return fixRelativeLinks(md);
 };
 
-const components: Components = { a: A, img: Img, p: P, inlineCode: InlineCode, code: CodeBlock };
+const components: Components = { a: A, span: Span, img: Img, p: P, inlineCode: InlineCode, code: CodeBlock };
 
 // One number per plugin object, so the key changes exactly when the set of plugin objects does
 const pluginIds = new WeakMap<object, number>();

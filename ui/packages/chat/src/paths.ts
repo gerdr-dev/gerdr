@@ -32,7 +32,22 @@ const LINE_ANCHOR = /(?:#L?\d+(?:[-,]L?\d+)?|:\d+(?::\d+)?)$/;
 /** 剥掉尾巴上的行号锚点。打开失败之后才用它重试一次（先剥的话 `notes#1.md` 那种永远打不开）。 */
 export const stripLineAnchor = (p: string) => p.replace(LINE_ANCHOR, "");
 
-export type PathHit = { path: string; start: number; end: number };
+export type PathHit = {
+  path: string;
+  start: number;
+  end: number;
+  /** The same path read on across spaces up to a file extension; only linked once it is known to exist. */
+  long?: { path: string; end: number };
+};
+
+/**
+ * Paths with spaces: `…/恢复购买/12-07 评审要点（后端）.md` written bare stopped at the space, so the link opened the
+ * folder and the file name hung after it as plain text (user report). A space can't simply be allowed in paths (prose
+ * follows every path), so a rooted path followed by a space is read on to the first `.ext` that ends a word, and that
+ * longer path becomes the link only if the server says it exists (Markdown.tsx LongPath). Not across a sentence
+ * stop, a quote, a bracket, a new line or a word that starts a path of its own; at most 200 characters.
+ */
+const LONG_TAIL = /^((?: +(?!~?\.{0,2}\/)[^\s"'`<>|。，；：！？、…]+?)+?\.[A-Za-z0-9]{1,10})(?=\.?(?:$|[\s"'`<>|。，；：！？、）)\]】」』,;:!?]))/;
 
 export function findPaths(line: string): PathHit[] {
   const out: PathHit[] = [];
@@ -57,7 +72,10 @@ export function findPaths(line: string): PathHit[] {
     const hasExt = path.slice(path.lastIndexOf("/") + 1).includes(".");
     const slashes = (path.match(/\//g) ?? []).length;
     if (rooted ? slashes < 2 && !hasExt : !hasExt) continue;
-    out.push({ path, start, end });
+    const hit: PathHit = { path, start, end };
+    const tail = rooted && !path.startsWith("file:") ? LONG_TAIL.exec(line.slice(end, end + 200)) : null;
+    if (tail) hit.long = { path: path + tail[1], end: end + tail[1].length };
+    out.push(hit);
   }
   return out;
 }
@@ -89,17 +107,41 @@ function walk(node: HNode, inPre: boolean) {
     if (k.type !== "text" || pre || !k.value) continue;
     const hits = findPaths(k.value);
     if (!hits.length) continue;
-    const out: HNode[] = [];
-    let at = 0;
-    for (const h of hits) {
-      if (h.start > at) out.push({ type: "text", value: k.value.slice(at, h.start) });
-      out.push({ type: "element", tagName: "a", properties: { dataGerdrPath: h.path }, children: [{ type: "text", value: k.value.slice(h.start, h.end) }] });
-      at = h.end;
-    }
-    if (at < k.value.length) out.push({ type: "text", value: k.value.slice(at) });
+    const out = split(k.value, hits, 0, k.value.length);
     kids.splice(i, 1, ...out);
     i += out.length - 1;
   }
+}
+
+// The text from `from` to `to` with its hits as links. A hit with a longer reading (PathHit.long) and every hit inside
+// that reading are wrapped in a `<span data-gerdr-long>`: Markdown.tsx draws it as one link when the long path exists,
+// else as these links, so a path that only looked like the rest of the long one (`/a/b see /c/d.md`) still opens.
+function split(text: string, hits: PathHit[], from: number, to: number): HNode[] {
+  const out: HNode[] = [];
+  let at = from;
+  for (let j = 0; j < hits.length; j++) {
+    const h = hits[j];
+    if (h.start > at) out.push({ type: "text", value: text.slice(at, h.start) });
+    if (h.long) {
+      let n = j + 1;
+      while (n < hits.length && hits[n].start < h.long.end) n++;
+      const end = Math.max(h.long.end, hits[n - 1].end);
+      const inner = split(
+        text,
+        hits.slice(j, n).map((x) => ({ ...x, long: undefined })),
+        h.start,
+        end,
+      );
+      out.push({ type: "element", tagName: "span", properties: { dataGerdrLong: h.long.path }, children: inner });
+      j = n - 1;
+      at = end;
+      continue;
+    }
+    out.push({ type: "element", tagName: "a", properties: { dataGerdrPath: h.path }, children: [{ type: "text", value: text.slice(h.start, h.end) }] });
+    at = h.end;
+  }
+  if (at < to) out.push({ type: "text", value: text.slice(at, to) });
+  return out;
 }
 
 /** markdown 链接的 href 像不像本地路径（`[图](/Users/x/a.png)`、`file:///…`、`~/x`、`./x`）。`//host` 那种协议相对的外链不算。 */
