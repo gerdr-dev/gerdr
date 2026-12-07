@@ -90,7 +90,9 @@ function InboxPanel({ close }: { close: () => void }) {
   }, [items.length, close]);
   return (
     <>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b px-3">
+      {/* The header reserves the list's scrollbar gutter too (scrollbar-gutter works on overflow:hidden), so the ⚙ sits
+          right above each item's × whether or not the list scrolls; before, the 4px scrollbar pushed the ×s left of it. */}
+      <div className="flex h-10 shrink-0 items-center gap-2 overflow-hidden border-b px-3 [scrollbar-gutter:stable]">
         <span className="text-[13px] font-medium">{t("inbox.title")}</span>
         <span className="flex-1" />
         {items.length > 1 && (
@@ -98,11 +100,12 @@ function InboxPanel({ close }: { close: () => void }) {
             {t("inbox.clearAll")}
           </Button>
         )}
-        {/* An icon the size of each item's ×, so the two line up on the right edge */}
+        {/* An icon the size of each item's ×, so the two line up on the right edge. -mr-2.5: the 14px glyph sits in a 28px
+            button, so without it the glyph ended 19px from the edge while the text starts 12px in on the left */}
         <Button
           variant="ghost"
           size="icon"
-          className="size-7 text-muted-foreground"
+          className="-mr-2.5 size-7 text-muted-foreground"
           aria-label={t("inbox.settings")}
           title={t("inbox.settings")}
           onClick={() => {
@@ -114,7 +117,7 @@ function InboxPanel({ close }: { close: () => void }) {
         </Button>
       </div>
       {items.length ? (
-        <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain">
+        <div className="min-h-0 flex-1 divide-y overflow-y-auto overscroll-contain [scrollbar-gutter:stable]">
           {items.map((it) => (
             <Item key={it.id} it={it} close={close} />
           ))}
@@ -184,7 +187,13 @@ function Item({ it, close }: { it: InboxItem; close: () => void }) {
         </button>
         <span className="shrink-0 text-muted-foreground/70">· {ago(it.at)}</span>
         <span className="flex-1" />
-        <Button variant="ghost" size="icon" className="size-7 shrink-0 text-muted-foreground" aria-label={t("common.remove")} onClick={() => dismiss(it.id)}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="-mr-2.5 size-7 shrink-0 text-muted-foreground"
+          aria-label={t("common.remove")}
+          onClick={() => dismiss(it.id)}
+        >
           <X className="size-3.5" />
         </Button>
       </div>
