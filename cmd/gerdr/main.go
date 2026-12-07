@@ -523,7 +523,11 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	// A Browser pane closed closes its page (server/browserpanes.go): seen on every layout save
 	// A panel's panes kept in Code's layout before they had a layout of their own (server/panellayout.go): moved out
 	// now, and on every save while a device still runs a UI from before (it may put them back); nothing to do after
-	layout.OnSet = func(b json.RawMessage) { wr.SaveLayouts(b); srv.MigrateHostWorkspaces(); srv.LayoutSaved(srv.LayoutAll()) }
+	layout.OnSet = func(b json.RawMessage) {
+		wr.SaveLayouts(b)
+		srv.MigrateHostWorkspaces()
+		srv.LayoutSaved(srv.LayoutAll())
+	}
 	srv.MigrateHostWorkspaces()
 	srv.LayoutSaved(srv.LayoutAll())
 	wr.Inbox = srv  // ctx.inbox (server/inbox.go)
