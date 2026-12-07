@@ -137,11 +137,14 @@ type sessInfo struct {
 	Tasks   []struct {
 		Status string `json:"status"`
 	} `json:"tasks"`
-	Tags         map[string]string `json:"tags"`
-	ReportTo     string            `json:"reportTo"`
-	Muted        bool              `json:"muted"`
-	SkillUpdates *bool             `json:"skillUpdates"`
-	WaitingSince int64             `json:"waitingSince"`
+	Tags     map[string]string `json:"tags"`
+	ReportTo string            `json:"reportTo"`
+	// Parent: the session that started it (gerdr session new). Your children have no pane unless asked for one, and are
+	// listed under your row while they work: list shows them all the same, as yours, not as closed.
+	Parent       string `json:"parent"`
+	Muted        bool   `json:"muted"`
+	SkillUpdates *bool  `json:"skillUpdates"`
+	WaitingSince int64  `json:"waitingSince"`
 	Turn         *struct {
 		StartedAt int64 `json:"startedAt"`
 	} `json:"turn"`
@@ -166,7 +169,11 @@ func (s sessInfo) view(self string) map[string]any {
 	// 拿它就能把「最近动过的」排前面（list 已经按它排好了）
 	m := map[string]any{"id": s.ID, "agent": s.Agent, "cwd": s.Cwd, "title": s.Title, "status": s.Status, "updatedAt": s.Updated}
 	if s.inUI != nil && !*s.inUI {
-		m["closed"] = true // 界面上没有 pane 显示它（被关掉了）；--all 才列出来
+		if self != "" && s.Parent == self {
+			m["child"] = true // yours (you started it): no pane, shown under your row while it works; not closed
+		} else {
+			m["closed"] = true // no pane shows it (it was closed); listed only with --all
+		}
 	}
 	if s.Pending > 0 {
 		m["waiting_for_human"] = s.Pending
@@ -541,7 +548,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 			sort.SliceStable(list, func(i, j int) bool { return list[i].Updated > list[j].Updated }) // 最近动过的在前
 			out := []map[string]any{}
 			for _, s := range list {
-				if !listAll && s.inUI != nil && !*s.inUI && s.ID != self {
+				if !listAll && s.inUI != nil && !*s.inUI && s.ID != self && s.Parent != self {
 					continue
 				}
 				if !hasTags(s.Tags, want) {
@@ -617,11 +624,11 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 
 	var nAgent, nCwd, nTitle, nMode, nModel, nEffort, nPrompt, nWorkspace, nReportTo, nHost string
 	var nTags []string
-	var nWait, nFocus bool
+	var nWait, nFocus, nOpen bool
 	var nTimeout time.Duration
 	newCmd := &cobra.Command{
 		Use:   "new",
-		Short: i18n.S("开一个新会话（默认在你旁边分屏打开，不抢焦点）", "Start a new session (opens in a split next to you by default, without taking focus)"),
+		Short: i18n.S("开一个新会话：它是你的子会话，默认不开 pane，在跑的时候列在你那一行下面（--open 在你旁边分屏打开）", "Start a new session: your child, given no pane by default and listed under your row while it works (--open opens it in a split next to you)"),
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c := client()
 			self := c.selfID()
@@ -673,7 +680,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 				}
 				body["reportTo"] = to
 			}
-			open := map[string]any{"near": self, "focus": nFocus}
+			open := map[string]any{"near": self, "focus": nFocus, "show": nOpen}
 			if nWorkspace != "" {
 				who := c.caller()
 				open["workspace"] = nWorkspace
@@ -712,7 +719,8 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	newCmd.Flags().StringVar(&nPrompt, "prompt", "", i18n.S("开好之后马上发的第一句话", "first message to send once it's started"))
 	newCmd.Flags().BoolVar(&nWait, "wait", false, i18n.S("和 --prompt 一起用：等它做完，输出它的回复", "with --prompt: wait for it to finish and print its reply"))
 	newCmd.Flags().DurationVar(&nTimeout, "timeout", 30*time.Minute, i18n.S("--wait 最多等多久", "how long --wait waits at most"))
-	newCmd.Flags().BoolVar(&nFocus, "focus", false, i18n.S("打开后把焦点切过去（默认不切，别打断人）", "switch focus to it once opened (off by default, so as not to interrupt the user)"))
+	newCmd.Flags().BoolVar(&nOpen, "open", false, i18n.S("给它开一个 pane（在你旁边分屏，不抢焦点）；默认不开，它在跑时列在你那一行下面", "give it a pane (a split next to you, without taking focus); by default it has none and is listed under your row while it works"))
+	newCmd.Flags().BoolVar(&nFocus, "focus", false, i18n.S("给它开 pane 并把焦点切过去（默认不切，别打断人）", "open a pane for it and switch focus there (off by default, so as not to interrupt the user)"))
 	cmd.AddCommand(newCmd)
 
 	// fork: the menu's "Fork…" (hub CreateOptions.Fork). A copy of the conversation in a new session, with the same
@@ -735,7 +743,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 			if agent == "" {
 				agent = src.Agent
 			}
-			body := map[string]any{"agent": agent, "cwd": src.Cwd, "continueFrom": src.ID, "fork": true, "forkText": fText, "forkBefore": fBefore, "open": map[string]any{"near": self, "focus": fFocus}}
+			body := map[string]any{"agent": agent, "cwd": src.Cwd, "continueFrom": src.ID, "fork": true, "forkText": fText, "forkBefore": fBefore, "open": map[string]any{"near": self, "focus": fFocus, "show": true}}
 			if src.Host != nil {
 				body["host"] = src.Host.ID // forked on the computer the conversation is on, not moved here
 			}
@@ -1048,7 +1056,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	var sFold string
 	sendCmd := &cobra.Command{
 		Use:   i18n.S("send <会话> <消息>", "send <session> <message>"),
-		Short: i18n.S("给一个会话发消息（它在跑就插话进去）", "Send a message to a session (interjects if it's running)"),
+		Short: i18n.S("给一个会话发消息（它在跑就插话进去）。它没开着时：你的子会话照旧不开 pane，别的会话在后台开一个新标签页", "Send a message to a session (interjects if it's running). If it has no pane: your own child still gets none, any other opens in a new background tab"),
 		Args:  cobra.ExactArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c := client()
@@ -1072,7 +1080,9 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 			if err := c.sendTo(s.ID, args[1], self, sFold, files...); err != nil {
 				return err
 			}
-			// 发给一个关掉的会话：顺手把它开回界面上（开在你旁边、不抢焦点），不然人看不见它在干活。
+			// Sent to a session with no pane: the UI decides where it shows (ui openSessionNear). Your own child stays
+			// paneless, listed under your row while it works; any other opens in a tab of its own, not focused, so the
+			// person sees it at work.
 			if s.inUI != nil && !*s.inUI {
 				_ = c.do("POST", "/api/sessions/"+s.ID+"/open", map[string]any{"near": self}, nil)
 			}
@@ -1156,7 +1166,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 			if err != nil {
 				return err
 			}
-			if err := c.do("POST", "/api/sessions/"+s.ID+"/open", map[string]any{"near": c.selfID(), "focus": oFocus}, nil); err != nil {
+			if err := c.do("POST", "/api/sessions/"+s.ID+"/open", map[string]any{"near": c.selfID(), "focus": oFocus, "show": true}, nil); err != nil {
 				return err
 			}
 			printJSON(map[string]any{"opened": true, "id": s.ID})

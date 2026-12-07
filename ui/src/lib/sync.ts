@@ -491,7 +491,7 @@ function handle(m: any) {
       if (isNative() && m.data?.client === clientId) runRelayedUpdateOp(m.data.op, !!m.data.on, !!m.data.force);
       break;
     case "open":
-      import("./actions").then((a) => a.openSessionNear(m.data?.id, m.data?.near, !!m.data?.focus));
+      import("./actions").then((a) => a.openSessionNear(m.data?.id, m.data?.near, !!m.data?.focus, { show: !!m.data?.show, parent: m.data?.parent }));
       break;
     // Browser panes (actions/browser.ts): the pages open now, and an agent opening one
     case "browser_tabs":

@@ -1,6 +1,6 @@
 ---
 name: gerdr
-description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one next to you and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again. Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
+description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one as your child and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again. Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
 ---
 
 # Gerdr：和其他会话协作
@@ -54,7 +54,9 @@ gerdr session list      # 全部；"self": true 是你自己
 
 `list` 只列**开着的**会话 —— 就是用户在界面上看得见的（和 herdr 一样：用户关掉 pane 就是关掉那个会话）。
 关掉的会话记录还在、能接着聊：`gerdr session list --all` 能看到（`closed: true`），
-`gerdr session open <会话>` 把它开回界面上（开在你旁边，不抢焦点）；给它 `send` 也会自动开回来。
+`gerdr session open <会话>` 把它开回界面上（开在你旁边，不抢焦点）；给它 `send` 时它会在后台开一个自己的标签页。
+你自己开的会话（`gerdr session new`）是你的子会话：没有 pane，在跑或等人时列在你那一行下面，`list` 也照样列出来（`child: true`，不是 closed）；
+给它 `send` 不会给它开 pane。
 
 The user splits Gerdr into isolated **projects** (like herdr's `--session`): each has its own workspaces (Code) and its own
 panels, each with its agent (call them panels; there is no "Work" any more). You only see, and can only reach, the conversations and workspaces of the project you're in:
@@ -85,7 +87,8 @@ own tab.
 
 ## 开一个新会话派活
 
-默认就在当前目录、开在你旁边一屏、不抢用户的焦点。没被要求就别换目录、别开一堆：
+默认就在当前目录，作为你的子会话：不开 pane、不抢用户的焦点，在跑的时候列在你那一行下面（像 Claude Code 的 subagent），
+用户点它就能打开。要用户一边看着它干活才加 `--open`（在你旁边分屏）或 `--focus`。没被要求就别换目录、别开一堆：
 
 ```bash
 gerdr session new --agent codex --title reviewer \
@@ -133,8 +136,8 @@ gerdr session new --agent codex --title reviewer \
   `--mode` yourself makes the command ask the person first;
 - `--cwd` defaults to your current directory. As a panel's agent that is the panel's directory, not a repository: always
   give `--cwd` when the task is about code;
-- `--workspace <id|number|label|new>` puts it in that Code workspace as a new tab (`gerdr workspace list`); without it,
-  it opens next to you.
+- `--workspace <id|number|label|new>` puts it in that Code workspace as a new tab (`gerdr workspace list`); without it
+  it has no pane and is listed under your row while it works (`--open`: a split next to you).
 - A panel's conversation (one a panel started, e.g. a board's worker) can only start a subagent that reports back to it:
   `gerdr session new --cwd <repo> --report-to self` (add `--host <id>` for another computer); anything else is refused,
   because the panel looks after the agents it runs. It is a subagent run as a session of its own (any agent, any

@@ -265,12 +265,15 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 		var b struct {
 			Near  string `json:"near"`
 			Focus bool   `json:"focus"`
+			// Show: asked for on purpose (gerdr session open), so it opens even as Near's child; see openMsg
+			Show bool `json:"show"`
 		}
 		_ = decode(r, &b)
 		if err := s.crossSpace(b.Near, sess.ID()); err != nil {
 			return nil, err
 		}
-		s.Hub.Broadcast("open", map[string]any{"id": sess.Summary().ID, "near": b.Near, "focus": b.Focus})
+		sum := sess.Summary()
+		s.Hub.Broadcast("open", openMsg(sum.ID, sum.Parent, b.Near, b.Focus, b.Show))
 		return nil, nil
 	}))
 	// close：open 的反面（gerdr session close），见 Hub.CloseUI。afterTurn：会话关自己，等它这一轮跑完再关（Hub.CloseAfterTurn）
@@ -318,7 +321,19 @@ type createOpen struct {
 	// Workspace: put it in this Code workspace of the caller's project (id, number or label; "new"), as a
 	// new tab, instead of next to Near. Placed by the server, so it works with no window open.
 	Workspace string `json:"workspace"`
+	// Show: open a pane for it (new --open / --focus). Without it a session the caller starts is the caller's child
+	// and gets no pane: the list shows it under the caller's row while it works (openMsg).
+	Show bool `json:"show"`
 	Caller
+}
+
+// openMsg: the "open" broadcast asking the UI to put a session on screen near another (ui openSessionNear). parent
+// goes with it so the UI doesn't depend on having the new session's summary yet. A child of near (an agent's own
+// helper, or a message to one) isn't given a pane unless show / focus: it is listed under its parent's row while it
+// works, as Claude Code shows its subagents; a split beside the sender kept turning one-pane tabs into two (the
+// person, 2026-12-07). Any other session opens in a tab of its own, never in the sender's tab.
+func openMsg(id, parent, near string, focus, show bool) map[string]any {
+	return map[string]any{"id": id, "parent": parent, "near": near, "focus": focus, "show": show}
 }
 
 // placeCreated puts a session `gerdr session new` started on screen (o non-nil): in a workspace, or next to the
@@ -346,7 +361,8 @@ func (s *Server) placeCreated(o *createOpen, id, reqCwd, cwd string) error {
 		}
 		return nil
 	}
-	s.Hub.Broadcast("open", map[string]any{"id": id, "near": o.Near, "focus": o.Focus})
+	// Started by an agent: its child (createSession sets Parent to Near)
+	s.Hub.Broadcast("open", openMsg(id, o.Near, o.Near, o.Focus, o.Show))
 	return nil
 }
 

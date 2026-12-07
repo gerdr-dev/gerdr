@@ -5,6 +5,7 @@ import {
   BellOff,
   ChevronRight,
   CircleX,
+  CornerDownRight,
   Columns2,
   Ellipsis,
   Eraser,
@@ -671,21 +672,44 @@ export function CodeList() {
   });
   const gridFocusId = gridFocus && tiles.includes(gridFocus) ? gridFocus : tiles[0];
 
+  // Each conversation's children with no pane (helpers an agent started with `gerdr session new`), listed under its
+  // row while they work or wait on someone, as Claude Code shows its subagents: one that finished is gone from the
+  // list and comes back when its parent sends it more (ui openSessionNear gives them no pane). Once one has a pane it
+  // is a row of its own like any other.
+  const childrenOf = new Map<string, SessionSummary[]>();
+  for (const c of Object.values(sessions)) {
+    if (!c.parent || theirs(c.id) || !(c.status === "running" || c.status === "starting" || c.status === "waiting")) continue;
+    if (locateSession(layout, c.id)) continue;
+    childrenOf.set(c.parent, [...(childrenOf.get(c.parent) ?? []), c]);
+  }
+  for (const list of childrenOf.values()) list.sort((a, b) => a.createdAt - b.createdAt);
+  const childRows = (parent?: string) =>
+    parent
+      ? childrenOf.get(parent)?.map((c) => (
+          <div key={c.id} className="relative pl-5 max-md:pl-6" title={c.cwd}>
+            <CornerDownRight className="pointer-events-none absolute top-2 left-2 size-3 text-muted-foreground/60 max-md:top-3.5" />
+            <LooseRow session={c.id} onPick={() => showInCodeView(c.id)} />
+          </div>
+        ))
+      : null;
+
   const flatRow = (x: Item, top = false, num?: number) => {
     const p = rowProps(x.ws, x.tab, x.pane, x.split);
     const id = x.s?.id;
     return (
-      <Row
-        key={x.pane.id}
-        {...p}
-        where={wsLabelOf(layout, x.ws)}
-        top={top}
-        num={num}
-        // In the grid, a row of "active" picks its tile instead of leaving the grid
-        current={top && gridOn ? id === gridFocusId : p.current}
-        // The drawer closes once the tile has loaded: closing at once showed the tile we came from first (lib/catchup)
-        onPick={top && gridOn && id && tiles.includes(id) ? () => (focusTile(id), markRead(id), whenCaughtUp(id, () => set({ drawer: false }))) : undefined}
-      />
+      <Fragment key={x.pane.id}>
+        <Row
+          {...p}
+          where={wsLabelOf(layout, x.ws)}
+          top={top}
+          num={num}
+          // In the grid, a row of "active" picks its tile instead of leaving the grid
+          current={top && gridOn ? id === gridFocusId : p.current}
+          // The drawer closes once the tile has loaded: closing at once showed the tile we came from first (lib/catchup)
+          onPick={top && gridOn && id && tiles.includes(id) ? () => (focusTile(id), markRead(id), whenCaughtUp(id, () => set({ drawer: false }))) : undefined}
+        />
+        {childRows(id)}
+      </Fragment>
     );
   };
 
@@ -786,9 +810,12 @@ export function CodeList() {
             {/* One row per pane, wherever it was dragged to (layout.sideRows): the panes of a split aren't tied together here,
                   the ones on screen just light up. data-side-row(s) / data-pinned: drag a row among the pinned ones to pin it there (TabDrag.tsx) */}
             {groups.get(ws.id)?.map((r) => (
-              <div key={r.pane.id} data-side-row={r.pane.id} data-pinned={r.pinned || undefined}>
-                <Row {...rowProps(r.ws, r.tab, r.pane, leaves(r.tab.root).length > 1)} groupId={ws.id} pinned={!!r.pinned} />
-              </div>
+              <Fragment key={r.pane.id}>
+                <div data-side-row={r.pane.id} data-pinned={r.pinned || undefined}>
+                  <Row {...rowProps(r.ws, r.tab, r.pane, leaves(r.tab.root).length > 1)} groupId={ws.id} pinned={!!r.pinned} />
+                </div>
+                {childRows(r.pane.sessionId)}
+              </Fragment>
             ))}
             {!groups.get(ws.id)?.length && <div className="py-1 pl-[26px] text-[12px] text-muted-foreground">{t("unifiedSidebar.emptyGroup")}</div>}
           </Group>

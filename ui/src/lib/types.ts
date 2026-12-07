@@ -51,6 +51,10 @@ export type SessionSummary = ChatSession & {
   branch?: string;
   /** The artifacts folder a panel gave the task this session works on (ctx.sessions.start artifactsDir); none for Code's own. */
   artifactsDir?: string;
+  /** The session that started it (`gerdr session new`): Code lists a child with no pane under its parent's row while it works */
+  parent?: string;
+  /** The session told each time this one stops (`--report-to`) */
+  reportTo?: string;
   agentSessionId: string;
   /** Where the session was started: what it is grouped by, and where a new session "like this one" starts */
   cwd: string;

@@ -155,11 +155,17 @@ export function newTabForOverview() {
 }
 
 /**
- * 别的 agent 用 `gerdr session new` 开的会话：放在发起它的那个会话旁边（右边分一屏）。
- * 默认不抢焦点（人可能正在别处打字）；发起方是 Work 助手（不在任何 pane 里）就开在它那个项目的工作空间里，
- * 都找不到就在当前工作空间后台开个 tab。
+ * An agent asking to put a session on screen (the server's "open": `gerdr session new / send / open / fork`).
+ *   - Its own child (`parent` is `near`: a helper it started, or one it sends more work to) gets no pane: Code lists it
+ *     under its parent's row while it works (CodeList childRows), a panel under its task. Splitting it beside the
+ *     sender kept turning one-pane tabs into two (the person, 2026-12-07: 都应该是父子关系). Only when its parent has
+ *     no row anywhere (a Work agent, a panel's conversation it doesn't own) does it get a tab, so it isn't at work unseen.
+ *   - Asked for on purpose (`show`: `new --open`, `session open`, fork; or `focus`): a split beside the asker.
+ *   - Anything else (a message to an unrelated closed session): a tab of its own in the workspace of its folder, never
+ *     the sender's tab.
+ * Not focused unless asked (the person may be typing elsewhere).
  */
-export function openSessionNear(sessionId: string, near?: string, focus = false) {
+export function openSessionNear(sessionId: string, near?: string, focus = false, how: { show?: boolean; parent?: string } = {}) {
   if (workProjectOf(sessionId)) {
     // An agent opening a Work conversation (`gerdr session open`): it stays in its Work view; switch there only when asked to focus
     if (focus) openInWork(sessionId);
@@ -172,7 +178,14 @@ export function openSessionNear(sessionId: string, near?: string, focus = false)
     if (focus) focusSession(sessionId); // 已经开着：要焦点就切过去
     return;
   }
-  const loc = near ? locateSession(mine, near) : undefined;
+  const explicit = focus || !!how.show;
+  const parent = how.parent ?? get().sessions[sessionId]?.parent;
+  if (!explicit && near && parent === near) {
+    // A panel's helper is listed by its panel; Code's under its parent's row, when the parent has one
+    if (owner || ownerOf(sessionId)) return;
+    if (locateSession(layoutOf("")!, near)) return;
+  }
+  const loc = near && explicit ? locateSession(mine, near) : undefined;
   setLayoutOf(layoutOf(owner) ? owner : "", (l) => {
     if (loc) {
       const fresh = newPane(undefined, sessionId);
@@ -189,7 +202,8 @@ export function openSessionNear(sessionId: string, near?: string, focus = false)
     const key = near ? (workProjectOf(near) ?? ownerOf(near)) : undefined;
     const project = key && spaceOfKey(key);
     const t = newTab(undefined, sessionId);
-    const cwd = key ? get().sessions[sessionId]?.cwd?.replace(/\/+$/, "") : undefined;
+    // Into the workspace of its folder (a new one when there is none), as a tab opened from the list does
+    const cwd = get().sessions[sessionId]?.cwd?.replace(/\/+$/, "");
     if (cwd) {
       const space = project || currentSpace(l);
       const mine = spaceWorkspaces(l, space).filter((w) => w.cwd?.replace(/\/+$/, "") === cwd);

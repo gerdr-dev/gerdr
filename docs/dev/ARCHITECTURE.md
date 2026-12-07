@@ -567,7 +567,9 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   it is split off into a detached session that keeps the old agent id and title (`hub/clear.go`): one gerdr session per
   agent session, so /resume lists it like any other. A side list of old ids on the tab (`Record.Cleared`, now migrated
   away on load) went stale once an old context was resumed and showed up twice.
-- 发消息带 `from`，对方界面上标「来自会话 X」；`gerdr session new` 默认让界面在调用者旁边分屏打开、不抢焦点（WS 推 `open`）。
+- 发消息带 `from`，对方界面上标「来自会话 X」；`gerdr session new` 开的是调用者的子会话（`Record.Parent`）：WS 推 `open` 带上 parent，界面不给它开 pane，
+  在跑 / 等人时列在父会话那一行下面（`openSessionNear`、CodeList `childRows`）。分屏开在调用者旁边曾把只有一个 pane 的 tab 变成左右两半
+  （2026-12-07）。`--open` / `--focus` / `session open` / fork 才在旁边分屏；`send` 给一个没开着的非子会话，开成它文件夹那个工作空间里的新 tab，不进发送方的 tab。
 - **自动放行**：codex 的沙箱连本机端口都算联网，每条 `gerdr session …` 都会来要审批；codex 的「本会话都允许」又只放行一模一样的那条
   命令 —— 协作时每一步都要人点，没法用。所以两个适配器对「只是一条 gerdr session / ui / workspace / tab / pane 命令」直接放行（`sysenv.SafeGerdrCLI`：
   不能拼别的命令、不能有 `$()`、重定向；**不能带 `--mode`**，否则沙箱里的 agent 开一个 bypassPermissions 的会话就等于给自己提权）。
