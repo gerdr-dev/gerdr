@@ -8,7 +8,12 @@ import { get, prefOf } from "./store";
 export function systemNotify(title: string, body: string, sessionId?: string, item?: { id: string; space?: string }) {
   if (!prefOf(get(), "notifications")) return;
   const loc = sessionId ? locateSession(get().layout, sessionId) : undefined;
-  if (nativeNotify(title, body, sessionId, (loc && spaceOf(loc.ws)) || item?.space, item?.id)) return;
+  // A panel's conversation (a task's worker) has no tab in Code's layout: its project is its panel's ("<space>/<name>").
+  // Without it the click went to whichever window notified first, which with a window per project was often another
+  // project's: that window turned to the panel's project instead of the one showing it coming up (user report)
+  const panel = sessionId ? get().sessions[sessionId]?.tags?.panel : undefined;
+  const space = (loc && spaceOf(loc.ws)) || panel?.split("/")[0] || item?.space;
+  if (nativeNotify(title, body, sessionId, space, item?.id)) return;
   if (!("Notification" in window)) return;
   const show = () => {
     const n = new Notification(title, { body, tag: sessionId });
