@@ -6,10 +6,10 @@
 // The pane keys (split, ⌘D, focus, zoom…) still act on what is on screen, as in Code.
 import type { KeyAction } from "../keys";
 import { codeCloseFallback } from "../codeMenu";
-import { activeTab, allLeaves, leaves, locateSession, type Tab } from "../layout";
+import { activeTab, allLeaves, blankLeaf, findLeaf, leaves, locateSession, type Tab } from "../layout";
 import { focusedSession, get, hostOrder, markRead, useStore } from "../store";
 import { toggleOverview } from "../overview";
-import { closePaneAt, focusPane } from "./panes";
+import { closePaneAt, closeSessionPanes, focusPane } from "./panes";
 import { addTabForSession, closeTab } from "./tabs";
 
 type Run = () => void;
@@ -80,6 +80,27 @@ export function hostedClose(paneId: string, whole: boolean) {
   if (split || !front) return;
   const ids = order();
   const to = back && back !== id && get().sessions[back] ? back : ids.find((x) => x !== id);
+  if (to) show(to);
+}
+
+/**
+ * A conversation closed by someone else (`gerdr session close`; a task board closes a task's when it moves to 已完成):
+ * its panes go. While a panel lists tasks, the one shown before comes back when that left the new-conversation page
+ * in front (its workspace's last tab gone, Code keeps a blank one there): that page is for starting something, not
+ * what a close lands on (the person, 2026-12-07: 这种空的只应该在新建任务才出现).
+ */
+export function closedElsewhere(id: string) {
+  // Only when it was the one in front: a new-conversation page the person opened stays put whatever closes elsewhere
+  const front = !!id && here() === id;
+  closeSessionPanes(id);
+  if (!front || !hostOrder()) return;
+  const t = activeTab(get().layout);
+  const p = findLeaf(t.root, t.focus);
+  if (!p || !blankLeaf(p)) return;
+  // Only what the list still shows: the one seen before may have just moved to 已完成 itself
+  const ids = order().filter((x) => x !== id && get().sessions[x]);
+  const back = shown.now === id ? shown.before : shown.now;
+  const to = back && ids.includes(back) ? back : ids[0];
   if (to) show(to);
 }
 
