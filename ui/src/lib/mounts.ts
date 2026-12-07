@@ -65,44 +65,54 @@ export async function registerMount(key: string) {
   );
 }
 
-const loadedCards = new Set<string>();
-// One at a time: what a cards file registers while it's evaluated is that panel's (cards.ts loadingPanel), so two
-// panels' files must not be evaluated at once
-let cardQueue: Promise<unknown> = Promise.resolve();
+// Page-wide, on window: this module sits in an import cycle with sync.ts and cards.ts, so a UI update evaluates a new
+// copy of it next to the old one, whose "gerdr:ui" listener lives on. Each copy with its own set and queue imported
+// the same cards files twice, two at once, and their registrations went to the wrong panel (cards.ts).
+type CardLoads = {
+  /** Cards file URLs taken care of (loaded, or being loaded / retried). */
+  loaded: Set<string>;
+  /** One at a time: what a cards file registers while it's evaluated is that panel's (cards.ts loadingPanel). */
+  queue: Promise<unknown>;
+  /** The newest copy's loader: the one listener added below calls it. */
+  load?: (mounts: Record<string, MountInfo> | undefined) => void;
+  watching?: boolean;
+};
+const loads: CardLoads = ((window as any).__gerdrCardLoads ??= { loaded: new Set(), queue: Promise.resolve() });
 
 function loadCards(mounts: Record<string, MountInfo> | undefined) {
   for (const [name, m] of Object.entries(mounts ?? {})) {
-    if (!m.cards || loadedCards.has(m.cards)) continue;
-    loadedCards.add(m.cards);
+    if (!m.cards || loads.loaded.has(m.cards)) continue;
+    loads.loaded.add(m.cards);
     loadCardsOf(name, m.cards, 0);
   }
 }
 
 /**
- * Imports one panel's cards file, trying again on failure. A failed load used to be final until the page was
- * reloaded: the file counted as loaded, so its card types were never registered and every card of that panel drew as
- * the built-in one, which looks the same but lacks what the type adds (the Superagent questions' ✕: "no close button
- * until I reload", 2026-12-03). The browser keeps a failed module URL failed, so a retry asks under a new one. Logged
- * through the page's error report, so gerdr.log says when it happens.
+ * Imports one panel's cards file, trying again on failure for as long as it is that panel's file. A failed load used
+ * to be final until the page was reloaded: the file counted as loaded, so its card types were never registered and
+ * every card of that panel drew as the built-in one, which looks the same but lacks what the type adds (the Superagent
+ * questions' ✕: "no close button until I reload", 2026-12-03; gerdr.log then showed them failing through the remote
+ * link for seconds at a time). The browser keeps a failed module URL failed, so a retry asks under a new one. The first
+ * failures go to gerdr.log through the page's error report.
  */
 function loadCardsOf(name: string, cards: string, attempt: number) {
   const url = attempt ? `${cards}${cards.includes("?") ? "&" : "?"}retry=${attempt}` : cards;
-  cardQueue = cardQueue.then(() =>
+  loads.queue = loads.queue.then(() =>
     loadingPanel(name.replace("~", "/"), () => import(/* @vite-ignore */ url)).catch((e) => {
       console.error(`[gerdr] ${name}'s cards failed to load`, e);
-      (window as any).__GERDR_REPORT__?.("cards", `${name}'s cards failed to load (attempt ${attempt + 1})`, e?.stack ?? String(e));
+      if (attempt < 3) (window as any).__GERDR_REPORT__?.("cards", `${name}'s cards failed to load (attempt ${attempt + 1})`, e?.stack ?? String(e));
       // Not when a newer version of the file came meanwhile: that one loads on its own
-      if (attempt < 6 && mountInfo(name.replace("~", "/"))?.cards === cards) setTimeout(() => loadCardsOf(name, cards, attempt + 1), 2000 * 2 ** attempt);
+      if (mountInfo(name.replace("~", "/"))?.cards === cards) setTimeout(() => loadCardsOf(name, cards, attempt + 1), Math.min(60_000, 2000 * 2 ** attempt));
+      else loads.loaded.delete(cards);
     }),
   );
 }
 
-let watching = false;
-
-/** Loads every mounted UI's cards now and as they appear / change. Called at start (sync.ts). */
+/** Loads every mounted UI's cards now and as they appear / change. Called at start (sync.ts), again by each new copy. */
 export function watchMountCards() {
-  if (watching) return;
-  watching = true;
+  loads.load = loadCards;
   loadCards(page()?.mounts);
-  window.addEventListener("gerdr:ui", (e) => loadCards((e as CustomEvent<UIUpdate>).detail.mounts));
+  if (loads.watching) return;
+  loads.watching = true;
+  window.addEventListener("gerdr:ui", (e) => loads.load?.((e as CustomEvent<UIUpdate>).detail.mounts));
 }
