@@ -256,6 +256,10 @@ func (p PeerInvite) AppLink(code string) string {
 	if p.Name != "" {
 		q.Set("name", p.Name)
 	}
+	if p.Connect != "" {
+		// Gerdr Connect device id: the App reaches this computer through Connect too (docs/dev/CONNECT.md "Phones")
+		q.Set("connect", p.Connect)
+	}
 	return "gerdr://" + first + "/?" + q.Encode()
 }
 

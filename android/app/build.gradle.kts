@@ -61,8 +61,13 @@ android {
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.findByName("release")
+            // Phones only: the x86_64 copy of Gerdr Connect's Go library is for the emulator (debug builds)
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
+    // Gerdr Connect's Go library is ~11 MB per ABI; stored compressed it is ~4 MB in the apk (unpacked once at
+    // install) instead of 11 MB uncompressed for every download of the App
+    packaging { jniLibs { useLegacyPackaging = true } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -82,4 +87,6 @@ dependencies {
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     // Add-ons' WebSockets and HTTP requests from the phone itself (NativeNet): Android has no WebSocket client of its own
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    // Gerdr Connect (GConnect.kt): the Go library from mobile/gconnect, built by `make gconnect-android` (not in git)
+    implementation(files("libs/gconnect.aar"))
 }

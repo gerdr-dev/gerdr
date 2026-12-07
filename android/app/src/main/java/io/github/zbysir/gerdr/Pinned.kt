@@ -22,7 +22,10 @@ import javax.net.ssl.X509TrustManager
  * Pinned servers: a Gerdr computer reached with no domain and no CA certificate, on its peer port
  * (docs/dev/MULTIHOST.md "Phones without a domain"). The pairing link names everything the App needs:
  *
- *   gerdr://<addr>/?pair=<code>&fp=<fingerprint>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>
+ *   gerdr://<addr>/?pair=<code>&fp=<fingerprint>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>&connect=<device>
+ *
+ * connect=: the computer's Gerdr Connect device, when the link came from pairing through Connect (GConnect.kt): then
+ * LanRoute can reach it through Connect where no direct address answers, and a link may carry no address at all.
  *
  * The page's origin is `https://<host>/`, a name that never resolves (`….gerdr.invalid`) or the relay's name for this
  * computer. It is a name and not an IP so that cookies and storage stay with one origin whichever way the phone gets
@@ -42,9 +45,9 @@ object Pinned {
 
     /**
      * [direct]: the peer port's addresses (`host:port`, IPv6 in brackets), probed against [fp]; [relay]: `host:port`
-     * to fall back on, null when the computer joined no relay.
+     * to fall back on, null when the computer joined no relay; [connect]: its Gerdr Connect device id, or null.
      */
-    data class Pin(val fp: String, val direct: List<String>, val relay: String?, val name: String)
+    data class Pin(val fp: String, val direct: List<String>, val relay: String?, val name: String, val connect: String? = null)
 
     /** What a pairing link turns into: the server to save and the address to open first (`https://<host>/?pair=…`). */
     class Link(val origin: String, val start: Uri, val pin: Pin)
@@ -61,6 +64,9 @@ object Pinned {
             val pin = (v as? String)?.let(::decode) ?: return@mapNotNull null
             Uri.parse(origin).host?.lowercase()?.let { it to pin }
         }.toMap()
+        // A computer paired through Gerdr Connect is reached through the Go node: start it with the first thing that
+        // reads the pins (a window, or NoticeService in a process no window started)
+        if (byHost.values.any { it.connect != null }) GConnect.node(ctx)
     }
 
     fun forHost(host: String?): Pin? = host?.let { byHost[it.lowercase()] }
@@ -71,6 +77,7 @@ object Pinned {
         init(ctx)
         prefs?.edit()?.putString(origin, encode(pin))?.apply()
         Uri.parse(origin).host?.lowercase()?.let { byHost = byHost + (it to pin) }
+        if (pin.connect != null) GConnect.node(ctx)
     }
 
     /**
@@ -87,13 +94,13 @@ object Pinned {
     }
 
     private fun encode(p: Pin) = JSONObject().put("fp", p.fp).put("direct", JSONArray(p.direct))
-        .put("relay", p.relay ?: "").put("name", p.name).toString()
+        .put("relay", p.relay ?: "").put("name", p.name).put("connect", p.connect ?: "").toString()
 
     private fun decode(s: String): Pin? = runCatching {
         val o = JSONObject(s)
         val d = o.optJSONArray("direct") ?: JSONArray()
         Pin(o.getString("fp"), (0 until d.length()).map { d.getString(it) },
-            o.optString("relay").ifEmpty { null }, o.optString("name"))
+            o.optString("relay").ifEmpty { null }, o.optString("name"), o.optString("connect").ifEmpty { null })
     }.getOrNull()
 
     /**
@@ -109,14 +116,17 @@ object Pinned {
         val first = u.encodedAuthority?.let(Uri::decode)
         val direct = (listOfNotNull(first?.takeIf { it != "-" }) + u.getQueryParameters("also")).filter(::validAddr).distinct()
         val relay = u.getQueryParameter("relay")?.takeIf(::validAddr)
-        if (direct.isEmpty() && relay == null) return null // nowhere to connect to
+        val connect = u.getQueryParameter("connect")?.lowercase()?.takeIf { DEVICE.matches(it) }
+        if (direct.isEmpty() && relay == null && connect == null) return null // nowhere to connect to
         val origin = "https://$host"
         val start = Uri.parse(origin).buildUpon().path("/").appendQueryParameter("pair", code).build()
-        return Link(origin, start, Pin(fp, direct, relay, u.getQueryParameter("name").orEmpty()))
+        return Link(origin, start, Pin(fp, direct, relay, u.getQueryParameter("name").orEmpty(), connect))
     }
 
     /** base32 (RFC 4648 alphabet) of a SHA-256, no padding: 52 characters */
     private val FP = Regex("[a-z2-7]{52}")
+    /** A Gerdr Connect device id (dialhome's connect.newID: base32 of 10 bytes, lower case) */
+    private val DEVICE = Regex("[a-z2-7]{16}")
     private val HOST = Regex("[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 
     /** `host:port` or `[v6]:port` */

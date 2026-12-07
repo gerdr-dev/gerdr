@@ -18,4 +18,18 @@
     <string name="call_text">Tap to go back to the call</string>
     <string name="call_hangup">Hang up</string>
     <string name="call_channel">Calls</string>
+    <string name="servers_via_connect">Connect with Gerdr Connect</string>
+    <string name="connect_title">Gerdr Connect</string>
+    <string name="connect_help">Sign in with the Google account your computers use. Each computer asks once for the code on its screen (Settings → Remote access → Gerdr Connect → Show a pairing code).</string>
+    <string name="connect_sign_in">Sign in with Google</string>
+    <string name="connect_signing_in">Finish signing in in the browser…</string>
+    <string name="connect_online">online</string>
+    <string name="connect_offline">offline</string>
+    <string name="connect_no_computers">No computer on this account yet: sign one in on its Settings → Remote access → Gerdr Connect.</string>
+    <string name="connect_sign_out">Sign out</string>
+    <string name="connect_back">Back</string>
+    <string name="connect_code_hint">6-digit code</string>
+    <string name="connect_code_where">On “%1$s”: Settings → Remote access → Gerdr Connect → Show a pairing code.</string>
+    <string name="connect_pairing">Pairing…</string>
+    <string name="connect_no_browser">No browser on this phone to sign in with.</string>
 </resources>

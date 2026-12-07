@@ -16,4 +16,18 @@
     <string name="call_text">点一下回到通话</string>
     <string name="call_hangup">挂断</string>
     <string name="call_channel">通话</string>
+    <string name="servers_via_connect">用 Gerdr Connect 连接</string>
+    <string name="connect_title">Gerdr Connect</string>
+    <string name="connect_help">用电脑登录的那个 Google 账号登录。每台电脑第一次要输它屏幕上的配对码（设置 → 远程访问 → Gerdr Connect → 显示配对码）。</string>
+    <string name="connect_sign_in">用 Google 登录</string>
+    <string name="connect_signing_in">在浏览器里完成登录…</string>
+    <string name="connect_online">在线</string>
+    <string name="connect_offline">离线</string>
+    <string name="connect_no_computers">这个账号下还没有电脑：在电脑的「设置 → 远程访问 → Gerdr Connect」里登录。</string>
+    <string name="connect_sign_out">退出登录</string>
+    <string name="connect_back">返回</string>
+    <string name="connect_code_hint">6 位配对码</string>
+    <string name="connect_code_where">在「%1$s」上：设置 → 远程访问 → Gerdr Connect → 显示配对码。</string>
+    <string name="connect_pairing">正在配对…</string>
+    <string name="connect_no_browser">这台手机上没有浏览器，没法登录。</string>
 </resources>

@@ -225,6 +225,12 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
   direct address>/` itself, pin still checked. That is a different origin per address: a changed address means
   pairing again, and a computer reachable only through its relay can't be used there (the App says so). The address
   it's on stays first when the page reports new ones.
+- **Paired through Gerdr Connect** (the pin has `connect`, docs/dev/CONNECT.md "Phones"; `GConnect.swift`,
+  `ConnectViewController.swift`, the Go library in `Frameworks/Gconnect.xcframework` from `make gconnect-ios`):
+  LanRoute tries a probed direct address, then GConnect's local port, then the relay. Without WebKit's proxy the App
+  opens `https://127.0.0.1:<that port>` instead of a direct address, the same port every launch (`connectPort.<device>`
+  in UserDefaults), so such a computer works from anywhere there too. `make ios-typecheck` has no Gconnect: the calls
+  in GConnect.swift are under `#if canImport(Gconnect)` and only Xcode checks them.
 - **Passkeys don't work on these origins** (no real domain, no certificate a browser trusts); the App key (Face ID)
   is the re-verification factor. Adding a relay later changes the host name: the phone has to pair again.
 - Tested: in the iOS 26.3 Simulator against a throwaway Gerdr (direct path): pairing from the link, the UI loading,

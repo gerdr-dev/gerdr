@@ -4,3 +4,5 @@
 /build/
 xcuserdata/
 /Gerdr/Info.plist
+# Gerdr Connect's Go library, built by `make gconnect-ios`
+/Frameworks/

@@ -14,11 +14,7 @@ package remote
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/hkdf"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -31,19 +27,17 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/cpace"
 	"github.com/zbysir/dialhome/connect"
 
 	"github.com/gerdr-dev/gerdr/internal/config"
+	"github.com/gerdr-dev/gerdr/internal/connectpair"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
 const (
-	cloudPairKind = "gerdr-pair"         // mailbox request kind of the PAKE
-	cloudPairAD   = "gerdr-connect-pair/1"
-	pairCodeTTL   = 5 * time.Minute
-	pairAttempts  = 5 // live guesses a code allows before it is dropped
-	loginTimeout  = 10 * time.Minute
+	pairCodeTTL  = 5 * time.Minute
+	pairAttempts = 5 // live guesses a code allows before it is dropped
+	loginTimeout = 10 * time.Minute
 )
 
 // cloudState is what connect.go keeps on Service, under s.mu.
@@ -59,7 +53,8 @@ type cloudState struct {
 	code     string
 	codeExp  time.Time
 	attempts int
-	peerCode string // the peer port code the PAKE hands out, minted with the first guess
+	peerCode string // the peer port code the PAKE hands a console, minted with the first guess
+	appCode  string // the phone pairing code it hands the App instead
 }
 
 func (s *Service) cloudDir() string { return filepath.Join(s.Dir, "connect") }
@@ -101,7 +96,7 @@ func (s *Service) startCloudLocked() {
 		s.cloud.err = err.Error()
 		return
 	}
-	c.Handle(cloudPairKind, s.cloudPairHandler)
+	c.Handle(connectpair.Kind, s.cloudPairHandler)
 	hs := &http.Server{Handler: s.peerH, ReadHeaderTimeout: 10 * time.Second}
 	s.cloud.client, s.cloud.hs, s.cloud.err = c, hs, ""
 	ln := tls.NewListener(c.Listener(), s.peerTLS)
@@ -255,7 +250,7 @@ func (s *Service) CloudLogout(remove bool) error {
 	}
 	s.mu.Lock()
 	s.stopCloudLocked()
-	s.cloud.code, s.cloud.peerCode, s.cloud.err = "", "", ""
+	s.cloud.code, s.cloud.peerCode, s.cloud.appCode, s.cloud.err = "", "", "", ""
 	s.mu.Unlock()
 	return connect.Logout(s.cloudDir())
 }
@@ -284,40 +279,21 @@ func (s *Service) CloudPairCode() (string, time.Time, error) {
 	}
 	s.cloud.code = fmt.Sprintf("%06d", n.Int64())
 	s.cloud.codeExp = time.Now().Add(pairCodeTTL)
-	s.cloud.attempts, s.cloud.peerCode = 0, ""
+	s.cloud.attempts, s.cloud.peerCode, s.cloud.appCode = 0, "", ""
 	return s.cloud.code, s.cloud.codeExp, nil
 }
 
 // CloudDropCode voids the code on show (the dialog was closed).
 func (s *Service) CloudDropCode() {
 	s.mu.Lock()
-	s.cloud.code, s.cloud.peerCode = "", ""
+	s.cloud.code, s.cloud.peerCode, s.cloud.appCode = "", "", ""
 	s.mu.Unlock()
-}
-
-type pairReq struct {
-	A    []byte `json:"a"`
-	Name string `json:"name"`
-}
-
-type pairResp struct {
-	B   []byte `json:"b"`
-	Box []byte `json:"box"`
-}
-
-func normalizePairCode(c string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, c)
 }
 
 // cloudPairHandler: the host side of the PAKE. Every exchange counts as a guess, since this side can't tell a
 // right one from a wrong one (only the console can open the box); pairAttempts of them drop the code.
 func (s *Service) cloudPairHandler(_ context.Context, from string, data json.RawMessage) (any, error) {
-	var req pairReq
+	var req connectpair.Req
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, err
 	}
@@ -333,100 +309,68 @@ func (s *Service) cloudPairHandler(_ context.Context, from string, data json.Raw
 	if s.cloud.attempts >= pairAttempts {
 		s.cloud.code = "" // this was the last guess the code allows
 	}
-	if s.cloud.peerCode == "" {
-		s.cloud.peerCode, _ = s.Auth.MintPeerCode()
+	// A phone (the App) pairs like one scanning the pairing QR: a phone pairing code in its link, which makes it a
+	// device of this computer's remote guard; a console gets a peer code, which makes it a peer device. Either is
+	// minted once per code shown and works once. The kind is the control plane's word, and only picks which of the
+	// two the box holds: both are behind the same code.
+	app := false
+	for _, d := range c.Devices() {
+		if d.ID == from {
+			app = d.Kind == connect.KindApp
+		}
 	}
-	peerCode := s.cloud.peerCode
+	var secret string
+	if app {
+		if s.cloud.appCode == "" {
+			s.cloud.appCode, _ = s.Auth.MintCodeFor(0)
+		}
+		secret = s.cloud.appCode
+	} else {
+		if s.cloud.peerCode == "" {
+			s.cloud.peerCode, _ = s.Auth.MintPeerCode()
+		}
+		secret = s.cloud.peerCode
+	}
 	fp := s.peerFP
 	self := c.Identity().Device
 	s.mu.Unlock()
 
-	b, key, err := cpace.Exchange(code, cpace.NewContextInfo(from, self, []byte(cloudPairAD)), req.A)
-	if err != nil {
-		return nil, err
-	}
 	name, _ := os.Hostname()
 	inv := PeerInvite{Addrs: s.PeerAddrs(), FP: fp, Name: strings.TrimSuffix(name, ".local"), Connect: self}
 	inv.Relay, inv.SNI = s.peerRelayAddr()
-	if s.Config().Enabled() {
-		inv.Remote = s.URL()
+	var plain string
+	if app {
+		plain = inv.AppLink(secret)
+	} else {
+		if s.Config().Enabled() {
+			inv.Remote = s.URL()
+		}
+		plain = inv.String(secret)
 	}
-	box, err := sealPair(key, []byte(inv.String(peerCode)))
+	resp, err := connectpair.Answer(code, from, self, req, []byte(plain))
 	if err != nil {
 		return nil, err
 	}
-	s.log.Info("connect: pairing exchange", "from", from, "name", req.Name)
-	return pairResp{B: b, Box: box}, nil
+	s.log.Info("connect: pairing exchange", "from", from, "name", req.Name, "app", app)
+	return resp, nil
 }
 
 // CloudPair is the console side: run the PAKE with the code the person typed, and return the host's invite it
 // sends back (the same gerdr:// invite as a pasted one, with its Connect device id), for peer.Manager.Add.
 func (s *Service) CloudPair(ctx context.Context, device, code string) (string, error) {
-	code = normalizePairCode(code)
-	if len(code) != 6 {
-		return "", errors.New(i18n.S("配对码是 6 位数字", "The pairing code is 6 digits"))
-	}
 	s.mu.Lock()
 	c := s.cloud.client
 	s.mu.Unlock()
 	if c == nil {
 		return "", errors.New(i18n.S("先登录 Gerdr Connect", "Sign in to Gerdr Connect first"))
 	}
-	self := c.Identity().Device
-	a, st, err := cpace.Start(code, cpace.NewContextInfo(self, device, []byte(cloudPairAD)))
-	if err != nil {
-		return "", err
-	}
 	name, _ := os.Hostname()
-	var resp pairResp
-	if err := c.Request(ctx, device, cloudPairKind, pairReq{A: a, Name: strings.TrimSuffix(name, ".local")}, &resp); err != nil {
-		return "", err
-	}
-	key, err := st.Finish(resp.B)
+	inv, err := connectpair.Pair(ctx, c, c.Identity().Device, device, code, strings.TrimSuffix(name, ".local"))
 	if err != nil {
 		return "", err
-	}
-	inv, err := openPair(key, resp.Box)
-	if err != nil {
-		return "", errors.New(i18n.S("配对码不对（或者已经过期）", "Wrong pairing code (or it expired)"))
 	}
 	if !strings.HasPrefix(string(inv), "gerdr://") || !strings.Contains(string(inv), "connect="+device) {
 		return "", errors.New("unexpected answer from the other computer")
 	}
 	return string(inv), nil
-}
-
-func pairAEAD(key []byte) (cipher.AEAD, error) {
-	k, err := hkdf.Key(sha256.New, key, nil, cloudPairAD+" box", 32)
-	if err != nil {
-		return nil, err
-	}
-	blk, err := aes.NewCipher(k)
-	if err != nil {
-		return nil, err
-	}
-	return cipher.NewGCM(blk)
-}
-
-func sealPair(key, plain []byte) ([]byte, error) {
-	a, err := pairAEAD(key)
-	if err != nil {
-		return nil, err
-	}
-	nonce := make([]byte, a.NonceSize())
-	if _, err := rand.Read(nonce); err != nil {
-		return nil, err
-	}
-	return a.Seal(nonce, nonce, plain, nil), nil
-}
-
-func openPair(key, box []byte) ([]byte, error) {
-	a, err := pairAEAD(key)
-	if err != nil {
-		return nil, err
-	}
-	if len(box) < a.NonceSize() {
-		return nil, errors.New("short box")
-	}
-	return a.Open(nil, box[:a.NonceSize()], box[a.NonceSize():], nil)
 }

@@ -5,7 +5,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.1.
 LDFLAGS := -s -w -X github.com/gerdr-dev/gerdr/internal/version.Version=$(VERSION)
 UISNAP := internal/webui/ui
 
-.PHONY: all ui rescue sync-ui build test typecheck fmt test-e2e app dmg win icon install clean dev ios ios-project ios-typecheck
+.PHONY: gconnect-android gconnect-ios all ui rescue sync-ui build test typecheck fmt test-e2e app dmg win icon install clean dev ios ios-project ios-typecheck
 
 all: build
 
@@ -66,22 +66,43 @@ win:
 ANDROID_JAVA ?= /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home
 # APK_VERSION 只认 主.次.修（versionCode 按它算、只能往上走，系统拿它判「是不是升级」）；VERSION 是 git describe，不能直接用
 APK_VERSION ?= 0.1.0
-apk:
+# Gerdr Connect for the Apps (mobile/gconnect, docs/dev/CONNECT.md "Phones"), built by gomobile into an .aar the App
+# links (android/app/libs, not in git). Needs the NDK (sdkmanager 'ndk;28.2.13676358') and
+# `go install golang.org/x/mobile/cmd/gomobile@latest`. -androidapi = the App's minSdk. -checklinkname=0: pion lists
+# network interfaces on Android with github.com/wlynxg/anet, which reaches into the net package by linkname (Go's
+# netlink route is closed to Apps there), and the linker refuses that since Go 1.23 unless told otherwise.
+ANDROID_SDK ?= $(shell sed -n 's/^sdk.dir=//p' android/local.properties)
+ANDROID_NDK ?= $(lastword $(sort $(wildcard $(ANDROID_SDK)/ndk/*)))
+GOMOBILE ?= $(shell go env GOPATH)/bin/gomobile
+gconnect-android:
+	mkdir -p android/app/libs
+	ANDROID_HOME=$(ANDROID_SDK) ANDROID_NDK_HOME=$(ANDROID_NDK) JAVA_HOME=$(ANDROID_JAVA) $(GOMOBILE) bind -target=android/arm64,android/arm,android/amd64 \
+		-androidapi 28 -trimpath -ldflags='-s -checklinkname=0' -o android/app/libs/gconnect.aar ./mobile/gconnect
+	@ls -l android/app/libs/gconnect.aar
+
+apk: gconnect-android
 	cd android && JAVA_HOME=$(ANDROID_JAVA) ./gradlew assembleRelease -PappVersion=$(APK_VERSION)
 	@ls -l android/app/build/outputs/apk/release/app-release.apk
 
-apk-debug:
+apk-debug: gconnect-android
 	cd android && JAVA_HOME=$(ANDROID_JAVA) ./gradlew assembleDebug
 	@ls -l android/app/build/outputs/apk/debug/app-debug.apk
 
 # iOS App (ios/, design in docs/dev/IOS.md). ios-project writes ios/Gerdr.xcodeproj from ios/project.yml (needs
 # `brew install xcodegen`); ios opens it in Xcode, where you pick your iPhone and press Run. ios-typecheck checks the
-# Swift without Xcode, against the Mac Catalyst UIKit / WebKit that ship with the Command Line Tools.
+# Swift without Xcode, against the Mac Catalyst UIKit / WebKit that ship with the Command Line Tools (no Gconnect
+# there: GConnect.swift's calls are left out of that check, Xcode checks them).
+# gconnect-ios: Gerdr Connect's Go library as a static xcframework (ios/Frameworks, not in git); needs Xcode and
+# gomobile. -iosversion = the App's deployment target.
 IOS_SDK = $(shell xcrun --sdk macosx --show-sdk-path)
+gconnect-ios:
+	$(GOMOBILE) bind -target=ios,iossimulator -iosversion 16.0 -trimpath -ldflags='-s -checklinkname=0' \
+		-o ios/Frameworks/Gconnect.xcframework ./mobile/gconnect
+
 ios-project:
 	cd ios && xcodegen generate
 
-ios: ios-project
+ios: gconnect-ios ios-project
 	open ios/Gerdr.xcodeproj
 
 ios-typecheck:

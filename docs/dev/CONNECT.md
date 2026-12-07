@@ -107,6 +107,42 @@ deletes the device from the account. The server: `config.ConnectServer()` (defau
 All of `/api/connect` is local only (`localOnlyPath`): a remote device signing the computer in or out, or minting its
 code, would take the person's decision from them. `gerdr connect` isn't in `SafeGerdrCLI` for the same reason.
 
+## Phones
+
+The Android and iOS Apps are Connect devices of their own (kind `app`), built from the same Go code: `mobile/gconnect`,
+bound by gomobile into `android/app/libs/gconnect.aar` (`make gconnect-android`) and
+`ios/Frameworks/Gconnect.xcframework` (`make gconnect-ios`); neither is in git, `make apk` / `make ios` build them.
+
+- **Signing in**: the App's "Add server" → "Connect with Gerdr Connect". The same loopback flow as a computer's, the
+  browser being a Custom Tab (Android) or an ASWebAuthenticationSession (iOS; ephemeral, so no "wants to sign in"
+  prompt and no other Google account's cookies): Google refuses WebViews. The loopback port belongs to the Go node,
+  so nothing comes back through a URL scheme; the App waits on `LoginWait`, then closes the tab / session itself.
+- **Pairing**: the same PAKE (`internal/connectpair`, shared so both ends run the same bytes). When the device asking
+  is an `app`, the host's box holds its **phone pairing link** instead of a peer invite:
+  `AppLink` (`gerdr://…?pair=<code>&fp=…&host=…&connect=<host device>`), the code minted by `Auth.MintCodeFor(0)`,
+  exactly what its QR code would hold. From there the App takes it like a scanned QR: a pinned server
+  (MULTIHOST.md "Phones without a domain") whose pin also names its Connect device.
+- **Routing**: the in-App proxy (LanRoute on both) gets one more target for such a server: a probed direct address,
+  then **Connect**, then the dialhome relay, then unprobed direct addresses. Connect is a local port of the node's
+  (`Forward`) carrying each connection byte for byte through the session; the WebView's TLS, pinned to the
+  computer's certificate, goes end to end. A local port always accepts, so the proxy first calls `Reach` (up to
+  35 s: control plane, signalling, ICE) and moves on to the relay when that fails.
+- **No WebKit proxy** (iOS before 17, the Simulator): the WebView opens the forward port itself,
+  `https://127.0.0.1:<port>`, and `ForwardAt` takes the same port every launch (saved per device) so the origin, and
+  with it the sign-in cookie, stays.
+- The node is started lazily (when a pin names a Connect device, or the Connect screen opens); its identity is in the
+  App's private files (`files/connect`, `Application Support/connect`).
+- gomobile needs `-ldflags=-checklinkname=0`: pion lists interfaces on Android through `wlynxg/anet`, which reaches
+  into `net` by linkname. The release APK keeps arm64-v8a / armeabi-v7a and stores the `.so` compressed
+  (`useLegacyPackaging`), ~+9 MB; the iOS slice is ~13 MB before App Store thinning.
+- Testing without Google: a fake control plane (`connecttest` for Go tests, `TestPhoneThroughConnect`; for an emulator,
+  `connect.Server` with a fake OAuth endpoint, browser-facing addresses 10.0.2.2 / 127.0.0.1). Debug builds take
+  another control plane: Android `files/connect-server`, iOS `-connectServer <url>`; iOS also `-connectAuto <code>`
+  (sign in and pair with the first computer online, the Simulator having no way to tap).
+
+Measured 2026-12-07 on the Android emulator (API 36) and the iOS 26.3 Simulator against such a control plane: sign in →
+pair → Gerdr's UI through Connect → still connected (and signed in) after the App was killed and opened again.
+
 ## Measured (2026-12-07, connect.gerdr.dev on the dialhome VPS)
 
 Real Google sign-in; this Mac (Clash TUN on) controlling a home Mac on another ISP: paired in 4 s, path `direct`,
@@ -115,7 +151,8 @@ it also worked, 0.24 s per exec.
 
 ## Not done
 
-- Phones (the Android / iOS Apps would need the Go library through gomobile, LanRoute dialling it) and browsers (the
-  person's call: browsers keep the SNI pass-through path, never a page served by the control plane).
+- Browsers (the person's call: browsers keep the SNI pass-through path, never a page served by the control plane).
+- Phones on a real network: only tested on an emulator / the Simulator so far; the iOS App's WebKit-proxy path
+  (iOS 17+, a real iPhone) has not run against Connect yet.
 - A headless sign-in (OAuth device flow) for a computer without a browser.
 - No renomination: a session that came up on TURN stays there until it is re-made (idle timeout or a network change).

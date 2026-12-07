@@ -18,6 +18,10 @@ targets:
     type: application
     platform: iOS
     sources: [Gerdr]
+    # Gerdr Connect's Go library (`make gconnect-ios`): static, so linked and not embedded
+    dependencies:
+      - framework: Frameworks/Gconnect.xcframework
+        embed: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GERDR_BUNDLE_ID)

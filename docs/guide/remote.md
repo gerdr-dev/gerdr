@@ -93,6 +93,11 @@ The [Android app](../dev/ANDROID.md) wraps the same UI and adds what a browser c
 you're home (same origin, same TLS), passkeys inside the app, and background notifications. The
 [iOS app](../dev/IOS.md) does the same minus background notifications (LAN direct-connect needs iOS 17+).
 
+No domain and no relay: in either app, *Add server* → **Connect with Gerdr Connect**. Sign in with the Google account
+your computer uses for Gerdr Connect (see below), pick the computer and type the code from its Settings → Remote access
+→ Gerdr Connect → *Show a pairing code*. The phone then reaches it from anywhere, directly when the networks allow and
+through a relay that only sees ciphertext otherwise; at home it still connects over the LAN.
+
 ## Controlling other computers from this one
 
 Gerdr on this computer can show and drive the sessions of Gerdr on your other computers (a Mac mini, a server), in

@@ -97,6 +97,9 @@ struct Pinned: Codable, Equatable {
     var relay: String?
     /// The computer's name, for the server list
     var name: String?
+    /// The computer's Gerdr Connect device (paired through Connect: the link's `connect=`): LanRoute's way there
+    /// after the direct addresses and before the relay (GConnect)
+    var connect: String?
 
     var origin: String { "https://" + host }
 
@@ -113,8 +116,9 @@ struct Pinned: Codable, Equatable {
 
     /// The pairing link from the computer's QR code (`POST /api/remote/pair-code`, remote.PeerInvite.AppLink):
     /// `gerdr://<addr>/?pair=<code>&fp=<fp>&host=<name>&also=<addr>…&relay=<host:port>&name=<computer>`, `<addr>` = `-`
-    /// when the computer has no address of its own. Returns the entry and what to load first: `https://<host>/?pair=`,
-    /// so the server's own pairing flow (remoteGuard's enterPair) sets the device cookie for that origin.
+    /// when the computer has no address of its own; `&connect=<device>` when it came through Gerdr Connect
+    /// (GConnect). Returns the entry and what to load first: `https://<host>/?pair=`, so the server's own pairing
+    /// flow (remoteGuard's enterPair) sets the device cookie for that origin.
     /// A console's invite (`peer=` instead of `pair=`) isn't for the App and gives nil.
     static func parseLink(_ input: String) -> (Pinned, URL)? {
         let s = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -137,13 +141,14 @@ struct Pinned: Codable, Equatable {
               !host.hasPrefix("."), host.contains(".") else { return nil }
         let addrs = ([first] + items.filter { $0.name == "also" }.compactMap(\.value)).filter { $0 != "-" && Self.direct($0) != nil }
         let relay = one("relay").flatMap { Self.direct($0) != nil ? $0 : nil }
+        let connect = one("connect").flatMap { c in c.count == 16 && c.allSatisfy({ ("a"..."z").contains($0) || ("2"..."7").contains($0) }) ? c : nil }
         var start = URLComponents()
         start.scheme = "https"
         start.host = host
         start.path = "/"
         start.queryItems = [URLQueryItem(name: "pair", value: code)]
         guard let u = start.url else { return nil }
-        return (Pinned(host: host, fp: fp, addrs: addrs, relay: relay, name: one("name")), u)
+        return (Pinned(host: host, fp: fp, addrs: addrs, relay: relay, name: one("name"), connect: connect), u)
     }
 
     /// `https://<addr>/` for an `ip:port` address; nil if it isn't one.

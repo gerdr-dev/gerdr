@@ -589,6 +589,9 @@ open class MainActivity : ComponentActivity() {
         card.addView(go, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(12) })
         val scan = look.button(getString(R.string.servers_scan), primary = false)
         card.addView(scan, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
+        card.addView(look.button(getString(R.string.servers_via_connect), primary = false).apply {
+            setOnClickListener { showConnectSetup() }
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8) })
         if (web != null) {
             card.addView(look.button(getString(android.R.string.cancel), primary = false).apply {
                 setOnClickListener { hideAddressSetup() }
@@ -640,7 +643,40 @@ open class MainActivity : ComponentActivity() {
         applyBars()
     }
 
+    private var connectScreen: ConnectScreen? = null
+
+    /** Gerdr Connect's card in place of the address form (ConnectScreen.kt) */
+    private fun showConnectSetup() {
+        hideAddressSetup()
+        val col = page()
+        logo(col)
+        val card = cardBox()
+        col.addView(card, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val screen = ConnectScreen(this, look, onLink = { raw ->
+            hideConnectSetup()
+            pairLink(raw)?.let(::selectServer)
+        }, onBack = {
+            hideConnectSetup()
+            showAddressSetup()
+        })
+        connectScreen = screen
+        card.addView(screen.view, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        addressSetup = scroll(col).apply {
+            setBackgroundColor(look.bg)
+            isClickable = true
+            isFocusableInTouchMode = true
+            root.addView(this, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            requestFocus()
+        }
+        web?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        applyBars()
+    }
+
+    private fun hideConnectSetup() = hideAddressSetup()
+
     private fun hideAddressSetup() {
+        connectScreen?.close() // its view is the one in addressSetup's place, if any
+        connectScreen = null
         val view = addressSetup ?: return
         WindowInsetsControllerCompat(window, view).hide(WindowInsetsCompat.Type.ime())
         root.removeView(view)

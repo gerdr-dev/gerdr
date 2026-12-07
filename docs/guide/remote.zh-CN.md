@@ -79,6 +79,10 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 安卓 App 用的是同一份界面，补上浏览器做不到的：在家时局域网直连（origin 不变、TLS 不变）、App 里刷 passkey、后台通知。见 [docs/dev/ANDROID.md](../dev/ANDROID.md)。
 [iOS App](../dev/IOS.md) 也一样，只是还没有后台通知（局域网直连要 iOS 17 及以上）。
 
+没有域名、也不想管中继：在 App 里「添加服务器」→「用 Gerdr Connect 连接」，用电脑登 Gerdr Connect 的那个 Google 账号登录
+（见下文），选中那台电脑，输它「设置 → 远程访问 → Gerdr Connect → 显示配对码」给的 6 位码。之后手机在哪都连得上：网络允许就打洞直连，
+不行就经中继转（中继只看得到密文）；在家照样走局域网。
+
 ## 在这台电脑上控制别的电脑
 
 这台电脑上的 Gerdr 可以把你其他电脑（Mac mini、服务器）上 Gerdr 的会话放进同一个工作区里看和操作。那些电脑不用开远程访问，

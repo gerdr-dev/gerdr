@@ -10,7 +10,7 @@
 # - Windows installer: the same rule as the dmgs, judged on its own (it may come from another release than they do).
 #   Otherwise only gerdr.exe and its .br are built (on Linux: no Electron, packager or makensis) and the previous
 #   setup.exe is copied in. The full package took ~8 minutes, the longest job of a backend-only release.
-# - apk: rebuilt only when android/ changed since the tag of the apk the latest release offers. Otherwise that
+# - apk: rebuilt only when android/ (or the Go it links: mobile/, internal/connectpair/) changed since the tag of the apk the latest release offers. Otherwise that
 #   release's android.json is reused as is (it names its own version, so the App keeps downloading from that tag)
 #   and the apk is copied over for people picking it off the release page.
 # Manual runs can force everything with the `full` input. Details: docs/dev/UPDATE.md.
@@ -81,7 +81,7 @@ jobs:
             fi
             echo "setup.exe of $prev is v$wv; rebuild: $exe"
             av=$(jq -r .version prev/android.json)
-            if git rev-parse -q --verify "refs/tags/v$av" >/dev/null && git diff --quiet "v$av" HEAD -- android/; then
+            if git rev-parse -q --verify "refs/tags/v$av" >/dev/null && git diff --quiet "v$av" HEAD -- android/ mobile/ internal/connectpair/; then
               apk=reuse
             fi
             echo "apk of $prev is v$av; rebuild: $apk"
@@ -222,6 +222,16 @@ jobs:
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gerdr.jks"
           echo "GERDR_APP_KEYSTORE=$RUNNER_TEMP/gerdr.jks" >> "$GITHUB_ENV"
           echo "GERDR_APP_KEY_PASS=$KEY_PASS" >> "$GITHUB_ENV"
+      # Gerdr Connect's Go library (mobile/gconnect → android/app/libs/gconnect.aar, docs/dev/CONNECT.md "Phones").
+      # The runner's SDK has NDKs; gomobile picks the one ANDROID_NDK_HOME names
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Gerdr Connect library
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
+          make gconnect-android ANDROID_SDK="$ANDROID_HOME" ANDROID_NDK="$ndk" ANDROID_JAVA="$JAVA_HOME" GOMOBILE="$(go env GOPATH)/bin/gomobile"
       - run: cd android && ./gradlew assembleRelease -PappVersion=${{ needs.plan.outputs.version }}
       # The certificate must be the official one: compare with config.OfficialAndroidCert, so a wrong key in Secrets
       # stops here

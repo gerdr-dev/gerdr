@@ -48,9 +48,12 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         self.root = root
         let p = Pinned.load(host: server.host)
         pinned = p
-        // No WebKit proxy to take `https://<host>` to an address: open the first direct address itself. A
-        // different origin per address, so a new address means signing in again (docs/dev/IOS.md "Pinned servers")
-        if let p, !Pinned.webKitProxy, let d = p.addrs.first.flatMap(Pinned.direct) {
+        // No WebKit proxy to take `https://<host>` to an address: open one itself. A different origin per address,
+        // so a new address means signing in again (docs/dev/IOS.md "Pinned servers"). Paired through Gerdr Connect:
+        // its local port, the same one every launch and reachable from anywhere; else the first direct address.
+        let viaConnect = p.flatMap { p in Pinned.webKitProxy ? nil : p.connect.flatMap(GConnect.stablePort) }
+            .flatMap { Pinned.direct("127.0.0.1:\($0)") }
+        if let p, !Pinned.webKitProxy, let d = viaConnect ?? p.addrs.first.flatMap(Pinned.direct) {
             var c = URLComponents(url: start, resolvingAgainstBaseURL: false)
             c?.host = d.host
             c?.port = d.port
@@ -133,7 +136,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         showLoading()
         // Back in the foreground: they may have come home meanwhile, probe the LAN again
         NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.willEnterForegroundNotification, object: nil)
-        if let p = pinned, !Pinned.webKitProxy, p.addrs.isEmpty {
+        if let p = pinned, !Pinned.webKitProxy, server.host == p.host {
             return showError(L("这台电脑只能经中继连接", "This computer can only be reached through its relay"),
                              L("没有域名时经中继连接要 iOS 17 以上。", "Without a domain, going through the relay needs iOS 17 or later."))
         }

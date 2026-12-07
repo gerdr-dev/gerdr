@@ -5,3 +5,5 @@ local.properties
 .idea/
 *.iml
 .kotlin/
+# Gerdr Connect library, built by `make gconnect-android`
+app/libs/

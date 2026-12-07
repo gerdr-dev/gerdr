@@ -48,14 +48,20 @@ final class SetupViewController: UIViewController, UITextFieldDelegate {
         field.delegate = self
 
         let go = Look.button(L("连接", "Connect"), primary: true) { [weak self] in self?.connect() }
+        // Gerdr Connect: no address at all, the computer is found through the Google account
+        let viaConnect = Look.button(L("用 Gerdr Connect 连接", "Connect with Gerdr Connect")) { [weak self] in self?.openConnect() }
         let header = Look.label(heading, size: 17, weight: .semibold)
-        let card = Look.card(navigationController == nil ? [header, lead, noDomain, field, go, err] : [lead, noDomain, field, go, err])
+        let card = Look.card(navigationController == nil ? [header, lead, noDomain, field, go, viaConnect, err] : [lead, noDomain, field, go, viaConnect, err])
         Look.center(card, in: view)
         card.bottomAnchor.constraint(lessThanOrEqualTo: view.keyboardLayoutGuide.topAnchor, constant: -16).isActive = true
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        #if DEBUG
+        // ConnectViewController's -connectAuto
+        if UserDefaults.standard.string(forKey: "connectAuto") != nil, presentedViewController == nil { return openConnect() }
+        #endif
         field.becomeFirstResponder()
     }
 
@@ -68,6 +74,30 @@ final class SetupViewController: UIViewController, UITextFieldDelegate {
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         connect()
         return false
+    }
+
+    /// The Connect screen; its pairing ends in a computer's `gerdr://` link, taken like a pasted one
+    private func openConnect() {
+        view.endEditing(true)
+        let vc = ConnectViewController { [weak self] link in
+            guard let self, let (p, start) = Pinned.parseLink(link) else { return }
+            p.save()
+            if let nav = self.navigationController, nav.topViewController !== self {
+                nav.popToViewController(self, animated: false)
+            } else {
+                self.presentedViewController?.dismiss(animated: false)
+            }
+            self.onConnect(start)
+        }
+        if let nav = navigationController {
+            nav.pushViewController(vc, animated: true)
+        } else {
+            let nav = UINavigationController(rootViewController: vc)
+            vc.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak nav] _ in
+                nav?.dismiss(animated: true)
+            })
+            present(nav, animated: true)
+        }
     }
 
     private func connect() {

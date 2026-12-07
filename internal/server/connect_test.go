@@ -1,9 +1,16 @@
 package server
 
 import (
+	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
 	"log/slog"
+	"net"
+	"net/http"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,6 +22,7 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/peer"
 	"github.com/gerdr-dev/gerdr/internal/remote"
+	"github.com/gerdr-dev/gerdr/mobile/gconnect"
 )
 
 // Two computers signed in to one Gerdr Connect account: the console pairs with the host by the 6-digit code (a
@@ -122,5 +130,115 @@ func TestHostThroughConnect(t *testing.T) {
 	// Connect is local only: the console's remote side can't sign it out or mint codes.
 	if !localOnlyPath("/api/connect/code") || !localOnlyPath("/api/connect") || !localOnlyPath("/api/connect/logout") {
 		t.Fatal("connect routes must be local only")
+	}
+}
+
+// A phone (the App's library, mobile/gconnect) on the same account: it pairs by the code like a console, but gets
+// the phone pairing link (pair=, the pin, connect=), and its WebView's TLS, pinned to the peer port's certificate,
+// goes through the library's local port and Connect to the computer, where the pairing code makes it a device
+// (docs/dev/CONNECT.md "Phones").
+func TestPhoneThroughConnect(t *testing.T) {
+	env := connecttest.Start(t)
+	quiet := slog.New(slog.NewTextHandler(io.Discard, nil))
+	hostData := t.TempDir()
+	hostID := env.Login(t, filepath.Join(config.RemoteDir(hostData), "connect"), "mini", connect.KindHost)
+	rm, err := remote.Open(hostData, config.Remote{DeviceTTL: 24 * time.Hour, ReauthAfter: 24 * time.Hour}, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(rm.Close)
+	hostSrv := &Server{Dir: t.TempDir(), Token: "host-token-host-token-host-token-xx", Remote: rm, Hub: reportHub(t),
+		Layout: config.NewStore(filepath.Join(t.TempDir(), "layout.json"), `null`)}
+	hh := hostSrv.Handler()
+	rm.Start(RemoteHandler(hh))
+
+	phoneDir := t.TempDir()
+	env.Login(t, phoneDir, "phone", connect.KindApp)
+	n := gconnect.NewNode(phoneDir, env.URL, "phone")
+	if err := n.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(n.Stop)
+	for i := 0; !strings.Contains(n.Status(), `"id":"`+hostID.Device+`","name":"mini","kind":"host","online":true`); i++ {
+		if i > 100 {
+			t.Fatalf("host never showed up: %s", n.Status())
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+
+	w := do(hh, "POST", "/api/connect/code", nil, hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	var code struct{ Code string }
+	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 {
+		t.Fatalf("code: %d %s", w.Code, w.Body)
+	}
+	if _, err := n.Pair(hostID.Device, "12345", 10000); err == nil {
+		t.Fatal("a 5-digit code paired")
+	}
+	link, err := n.Pair(hostID.Device, code.Code, 10000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "gerdr" || u.Query().Get("pair") == "" || u.Query().Get("connect") != hostID.Device || len(u.Query().Get("fp")) != 52 {
+		t.Fatalf("phone link: %s", link)
+	}
+	host, fp := u.Query().Get("host"), u.Query().Get("fp")
+
+	// The WebView's side: TLS to the forwarded port, SNI = the link's host, trusting only the pinned leaf.
+	if err := n.Reach(hostID.Device, 30000); err != nil {
+		t.Fatal(err)
+	}
+	port, err := n.Forward(hostID.Device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pinned := &tls.Config{ServerName: host, InsecureSkipVerify: true, VerifyConnection: func(cs tls.ConnectionState) error {
+		if remote.PeerFingerprint(cs.PeerCertificates[0].Raw) != fp {
+			return errors.New("not the pinned certificate")
+		}
+		return nil
+	}}
+	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: pinned, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", port))
+	}}}
+	base := "https://" + host
+	req, _ := http.NewRequest("POST", base+"/api/remote/pair", strings.NewReader(`{"code":"`+u.Query().Get("pair")+`"}`))
+	req.Header.Set("X-Gerdr", "1")
+	resp, err := hc.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	var dev string
+	for _, c := range resp.Cookies() {
+		if c.Name == "gerdr_dev" {
+			dev = c.Value
+		}
+	}
+	if resp.StatusCode != 200 || dev == "" {
+		t.Fatalf("pairing through Connect: %d", resp.StatusCode)
+	}
+	req, _ = http.NewRequest("GET", base+"/api/sessions", nil)
+	req.Header.Set("Cookie", "gerdr_dev="+dev)
+	if resp, err = hc.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), `"w1"`) {
+		t.Fatalf("sessions through Connect: %d %s", resp.StatusCode, body)
+	}
+	if p := n.Path(hostID.Device); p != "direct" {
+		t.Fatalf("path: %q", p)
+	}
+	// The pairing code in the link works once
+	req, _ = http.NewRequest("POST", base+"/api/remote/pair", strings.NewReader(`{"code":"`+u.Query().Get("pair")+`"}`))
+	req.Header.Set("X-Gerdr", "1")
+	if resp, err = hc.Do(req); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode == 200 {
+		t.Fatal("the link's pairing code worked twice")
 	}
 }

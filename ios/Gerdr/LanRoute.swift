@@ -27,8 +27,13 @@ import WebKit
 /// leaf's fingerprint against the pin instead of a name, any address the server reports may be a candidate (the pin
 /// is what makes dialing it safe), and the fallback is the relay's address over plain TCP (WebKit's TLS inside asks
 /// for the host by SNI, which the relay routes by), never DNS. WebKit's own check of that certificate is the
-/// WebView's didReceive challenge, against the same pin.
+/// WebView's didReceive challenge, against the same pin. A pinned server paired through Gerdr Connect (Pinned.connect)
+/// has one more way there, tried after a probed direct address and before the relay: a local port of GConnect's
+/// that carries the connection through hole punching or Connect's TURN relay (docs/dev/CONNECT.md "Phones").
 final class LanRoute {
+    /// Connect needs the control plane's signalling and ICE before a first connection: up to this long, then the relay
+    private static let connectReach: TimeInterval = 35
+
     /// LAN round trips are milliseconds: handshake + certificate check fit in 1.5 s; don't keep people waiting outside
     private static let probeTimeout: TimeInterval = 1.5
     /// Relaying and Wi-Fi up: probe again this often (some switches send no event at all)
@@ -43,6 +48,8 @@ final class LanRoute {
         let host: String
         let port: UInt16
         let lan: Bool
+        /// Through Gerdr Connect to this device: host / port are filled in once GConnect has a local port
+        var connect: String? = nil
     }
 
     /// The server's domain and port; only CONNECTs to exactly this are accepted
@@ -54,6 +61,8 @@ final class LanRoute {
     private var relay: Cand?
     /// Pinned server: the addresses saved with it (the link's), probed along with last time's
     private let seed: [Cand]
+    /// Pinned server paired through Gerdr Connect: its device there
+    private let connectDevice: String?
     private let q = DispatchQueue(label: "gerdr.lanroute")
     private var listener: NWListener?
     private var monitor: NWPathMonitor?
@@ -93,6 +102,7 @@ final class LanRoute {
         pin = pinned?.fp
         relay = pinned?.relay.flatMap(Self.parseAddr)
         seed = pinned?.addrs.compactMap(Self.parseAddr) ?? []
+        connectDevice = pinned?.connect
     }
 
     /// Start the proxy and, **before the page loads**, probe last time's candidates (at most probeTimeout). Without
@@ -339,9 +349,12 @@ final class LanRoute {
         let h = target[..<i].trimmingCharacters(in: ["[", "]"]).lowercased()
         guard h == host, p == port else { return reply(c, "403 Forbidden") }
         NSLog("LanRoute: CONNECT %@:%d, LAN route %@", h, Int(p), lan.map { "\($0.host):\($0.port)" } ?? "none")
-        // Not on the LAN: the domain as usual, or for a pinned server (whose name resolves nowhere) the relay
+        // Not on the LAN: the domain as usual, or for a pinned server (whose name resolves nowhere) Gerdr Connect
+        // when paired through it, then the relay
         let fallback = pin == nil ? Target(host: h, port: p, lan: false) : relay.map { Target(host: $0.host, port: $0.port, lan: false) }
-        let targets = (lan.map { [Target(host: $0.host, port: $0.port, lan: true)] } ?? []) + (fallback.map { [$0] } ?? [])
+        let viaConnect = pin == nil ? nil : connectDevice.map { Target(host: "127.0.0.1", port: 0, lan: false, connect: $0) }
+        let targets = (lan.map { [Target(host: $0.host, port: $0.port, lan: true)] } ?? []) + (viaConnect.map { [$0] } ?? [])
+            + (fallback.map { [$0] } ?? [])
         if targets.isEmpty {
             // A pinned server with no relay and no address probed yet (the network just changed): probe now
             // rather than refuse, since there is nothing else to fall back to
@@ -377,6 +390,20 @@ final class LanRoute {
     private func dial(_ ts: [Target], _ i: Int, done: @escaping (NWConnection?, Bool) -> Void) {
         guard i < ts.count else { return done(nil, false) }
         let t = ts[i]
+        // Gerdr Connect: a local port of GConnect's, once it reached the computer (a local port always accepts,
+        // so only reaching tells whether to move on to the relay). That can take seconds: off this queue
+        if let d = t.connect, t.port == 0 {
+            return DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let port = GConnect.forward(d, timeout: Self.connectReach)
+                guard let self else { return done(nil, false) }
+                self.q.async {
+                    guard let port else { return self.dial(ts, i + 1, done: done) }
+                    var ts2 = ts
+                    ts2[i] = Target(host: "127.0.0.1", port: port, lan: false, connect: d)
+                    self.dial(ts2, i, done: done)
+                }
+            }
+        }
         let tcp = NWProtocolTCP.Options()
         tcp.connectionTimeout = t.lan ? 1 : 10
         let p = NWParameters(tls: nil, tcp: tcp)

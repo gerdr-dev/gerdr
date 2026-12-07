@@ -142,6 +142,12 @@ Tested on the emulator against a throwaway server (`GERDR_PEER_ADDRS=10.0.2.2:<p
 the relay path a plain TCP forwarder to the peer port stands in for the relay (`relay=10.0.2.2:<its port>`, `-` as
 the address); the page's candidates then move it to direct, closing the relayed connections.
 
+Paired through **Gerdr Connect** (the link has `connect=<device>`, kept in the pin; docs/dev/CONNECT.md "Phones"):
+LanRoute's proxy tries a probed direct address, then Connect (`GConnect.forward`: `Reach` up to 35 s, then a local
+port of the Go node, `libs/gconnect.aar` from `make gconnect-android`), then the relay. The sign-in and pairing screen
+is `ConnectScreen.kt`, reached from "Add server". The node starts when a pin names a Connect device, so NoticeService
+gets there too.
+
 ## passkey：在 App 里自己刷
 
 - 壳给 WebView 开 `WebSettingsCompat.setWebAuthenticationSupport(WEB_AUTHENTICATION_SUPPORT_FOR_APP)`，页面上原有的

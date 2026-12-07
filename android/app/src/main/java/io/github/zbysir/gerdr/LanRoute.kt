@@ -65,6 +65,8 @@ object LanRoute {
     /** 局域网 RTT 是个位数毫秒，握手 + 证书验证 1.5 秒绰绰有余；在外面时别让人白等 */
     private const val PROBE_MS = 1500
     private const val LAN_CONNECT_MS = 800
+    /** How long a Connect route may take to come up (hole punching tries for ~30 s, then TURN): connect.go attempts */
+    private const val CONNECT_REACH_MS = 35_000L
 
     private val io = Executors.newCachedThreadPool()
     private var proxy: LocalProxy? = null
@@ -430,6 +432,14 @@ object LanRoute {
         val out = mutableListOf<Target>()
         val l = if (isServer(h, p)) lan else null
         if (l != null) out += Target(InetSocketAddress(l.hostString, l.port), LAN_CONNECT_MS, lan = true)
+        // Gerdr Connect (GConnect.kt) before the relay: it may well be a direct path too (hole punched), and a pin
+        // that has it usually has no relay. Resolved only when it comes to it: making sure the computer can be
+        // reached takes a moment, and a connection to the local port can't tell.
+        pin.connect?.let { dev ->
+            out += Target(InetSocketAddress("127.0.0.1", 0), 10_000, lan = false) {
+                GConnect.forward(dev, CONNECT_REACH_MS)?.let { InetSocketAddress("127.0.0.1", it) }
+            }
+        }
         pin.relay?.let(Pinned::addr)?.let { out += Target(InetSocketAddress(it.hostString, it.port), 10_000, lan = false) }
         if (l == null) {
             pin.direct.mapNotNull(Pinned::addr).forEach {
@@ -446,7 +456,13 @@ object LanRoute {
  * 本机的 CONNECT 代理，只给这个 App 的 WebView 用。**只做转发，不碰内容、不加凭据**（cookie 在
  * WebView 自己的罐子里）—— 手机上别的 App 连这个口，能做的和它自己直接连网一样，没多拿到什么。
  */
-internal class Target(val addr: InetSocketAddress, val timeout: Int, val lan: Boolean)
+internal class Target(
+    val addr: InetSocketAddress,
+    val timeout: Int,
+    val lan: Boolean,
+    /** Where to dial worked out when this target's turn comes (Gerdr Connect's local port); null from it = skip */
+    val resolve: (() -> InetSocketAddress?)? = null,
+)
 
 private class LocalProxy(private val route: (String, Int) -> List<Target>) {
     // **显式 127.0.0.1**，别用 InetAddress.getLoopbackAddress()：Android 上它返回的是 IPv6 的 ::1，
@@ -576,10 +592,11 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
     private fun dial(targets: List<Target>): Triple<Socket, Boolean, Boolean>? {
         var triedLan = false
         for (t in targets) {
+            val addr = if (t.resolve != null) t.resolve.invoke() ?: continue else t.addr
             val s = Socket()
             try {
-                if (t.lan) LanRoute.bindLan(s, t.addr.hostString) // 和探测同一个网络，见 LanRoute.wifi
-                s.connect(t.addr, t.timeout)
+                if (t.lan) LanRoute.bindLan(s, addr.hostString) // 和探测同一个网络，见 LanRoute.wifi
+                s.connect(addr, t.timeout)
                 return Triple(s, t.lan, triedLan)
             } catch (_: Exception) {
                 s.close()
