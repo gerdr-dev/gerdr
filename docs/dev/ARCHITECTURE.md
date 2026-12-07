@@ -958,9 +958,12 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   access") default mode: that command runs without approval, so a sandboxed agent must not borrow the user's default to
   open an unguarded session (same reason it refuses `--mode`). A panel's sessions (workHost) do get it: the user installed
   the panel and set that default, and workers coming up in ask mode was the bug (2026-11-27).
-  So do the helpers a panel worker starts (`gerdr session new --report-to self`, `runsPermissive` in
-  server/sessionapi.go), but only while the worker itself runs permissive: `open.near` is only what the CLI says, and
-  this way naming a panel worker gives a helper no more than that worker already has (2026-12-07).
+  So do the helpers a panel worker starts (`gerdr session new --report-to self`), up to the worker's own level
+  (`hub.ModeLevel`, `CallerModeLevel`): `open.near` is only what the CLI says, so naming a panel worker gives a helper
+  no more than that worker already has. Levels compare across engines because the same id differs: Claude Code's
+  `auto` (a classifier approves all but dangerous steps) is full access in practice, Codex's `auto` is a workspace
+  sandbox that asks to write outside it or use the network, so a Claude auto worker gets a full-access Codex helper
+  and a Codex auto worker doesn't (2026-12-07).
 - 编辑默认值的下拉框拿 optCache（上次这种 agent 报的模式 / 配置项，`Agents()` 的 `options`）画；没开过会话的角色用底子的。
   输入框下面每个下拉底部「设为新会话的默认」直接存当前值（`ui/src/lib/defaults.ts`）。
 

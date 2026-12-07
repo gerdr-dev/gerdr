@@ -381,13 +381,10 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		helper = true
-		// A panel worker's helper gets the user's default mode, full access included, as the worker itself did
-		// (the user, 2026-12-07) — but only while the worker runs permissive itself, so a helper never gets more
-		// than its caller: Near is only what the CLI says, and a sandboxed agent naming a panel worker gains nothing
-		// unless that worker could already do it all.
-		if s.runsPermissive(caller) {
-			o.CreateOptions.NoPermissiveDefault = false
-		}
+		// A panel worker's helper gets the user's default mode, full access included, as the worker itself did (the
+		// user, 2026-12-07), up to the worker's own level (hub.ModeLevel): Near is only what the CLI says, so naming a
+		// panel worker never gives a helper more than that worker already has.
+		o.CreateOptions.CallerModeLevel = s.modeLevel(caller)
 		if o.Tags == nil {
 			o.Tags = map[string]string{}
 		}
@@ -458,18 +455,18 @@ func (s *Server) panelCaller(o *createOpen) (panel, caller string) {
 	return sess.Summary().Tags[PanelTag], caller
 }
 
-// runsPermissive: the session's current mode acts without asking a person (full access and the like).
-func (s *Server) runsPermissive(id string) bool {
+// modeLevel: the session's current mode as a hub.ModeLevel, 0 when it can't be told.
+func (s *Server) modeLevel(id string) int {
 	sess, err := s.Hub.Session(id)
 	if err != nil {
-		return false
+		return 0
 	}
 	sum := sess.Summary()
 	mode := sum.ModeID
 	if mode == "" {
 		mode = sum.Mode
 	}
-	return hub.Permissive(mode)
+	return hub.ModeLevel(sum.Base, mode)
 }
 
 func errPanelSessionNew(panel string) error {

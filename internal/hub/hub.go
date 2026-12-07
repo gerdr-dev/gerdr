@@ -1046,10 +1046,12 @@ type CreateOptions struct {
 	// NoPermissiveDefault: a permissive default mode (full access) isn't applied on its own. Set for `gerdr session
 	// new`, which runs without approval (sysenv.SafeGerdrCLI refuses --mode for the same reason): a sandboxed agent
 	// must not borrow the user's default to open an unguarded session. Not for panels: the user installed them, and a
-	// worker the user's panel starts should get the mode the user set as default (the user, 2026-11-27). Nor for the
-	// helpers such a worker starts with `gerdr session new --report-to self` while it runs in a permissive mode
-	// itself (the user, 2026-12-07): they can do no more than it already can.
+	// worker the user's panel starts should get the mode the user set as default (the user, 2026-11-27).
 	NoPermissiveDefault bool `json:"-"`
+	// CallerModeLevel: with NoPermissiveDefault, the permissive default is still applied when its ModeLevel is no
+	// higher than this: the level of the panel worker starting its `--report-to self` helper (server/sessionapi.go).
+	// A helper never gets more than its caller (the user, 2026-12-07); 0 = never.
+	CallerModeLevel int `json:"-"`
 	// PrepareInBackground lets a person type into a fresh Codex or external ACP conversation while its agent starts.
 	PrepareInBackground bool `json:"-"`
 }
@@ -1066,8 +1068,50 @@ const builtinEffort = "medium"
 // permissive: modes that act without asking a person.
 var permissive = regexp.MustCompile(`(?i)bypass|full-access|dontAsk`)
 
-// Permissive reports whether a mode id acts without asking a person (full access and the like).
-func Permissive(mode string) bool { return permissive.MatchString(mode) }
+// Mode levels: how much a mode lets an agent do without asking a person, comparable across engines, so "a helper
+// gets no more than the agent starting it" holds when a Claude Code worker starts a Codex helper. The same id means
+// different things per engine: Codex's "auto" is a sandbox (writes only inside the workspace, no network, asks to go
+// past it) while Claude Code's "auto" lets a classifier approve everything but dangerous steps, which in practice is
+// full access (the user, 2026-12-07).
+const (
+	ModeReadOnly  = 1 // looks, doesn't touch
+	ModeAsk       = 2 // asks before edits / commands
+	ModeWorkspace = 3 // edits (and for codex runs) freely inside the workspace, asks past it
+	ModeFull      = 4 // doesn't ask, or only for dangerous steps
+)
+
+// ModeLevel is mode's level for an agent of engine base (Hub.Base); 0 when unknown. Ids of external agents are
+// guessed: a permissive-looking id is full, anything else unknown.
+func ModeLevel(base, mode string) int {
+	switch base {
+	case "claude", "native":
+		switch mode {
+		case "plan":
+			return ModeReadOnly
+		case "default":
+			return ModeAsk
+		case "acceptEdits":
+			return ModeWorkspace
+		case "auto", "bypassPermissions", "dontAsk":
+			return ModeFull
+		}
+	case "codex":
+		switch mode {
+		case "read-only":
+			return ModeReadOnly
+		case "ask":
+			return ModeAsk
+		case "auto":
+			return ModeWorkspace
+		case "full-access":
+			return ModeFull
+		}
+	}
+	if permissive.MatchString(mode) {
+		return ModeFull
+	}
+	return 0
+}
 
 func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 	if o.ContinueFrom != "" {
@@ -1105,7 +1149,8 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		if d.Mode == "" {
 			d.Mode = BuiltinMode[base]
 		}
-		if o.Mode == "" && !(o.NoPermissiveDefault && permissive.MatchString(d.Mode)) {
+		held := o.NoPermissiveDefault && permissive.MatchString(d.Mode) && o.CallerModeLevel < ModeLevel(base, d.Mode)
+		if o.Mode == "" && !held {
 			o.Mode = d.Mode
 		}
 	}

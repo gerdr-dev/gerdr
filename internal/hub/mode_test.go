@@ -123,3 +123,42 @@ func TestOptionChoices(t *testing.T) {
 		t.Fatal("an option the agent lacks should give nil")
 	}
 }
+
+// `gerdr session new` holds back a permissive default unless the caller's own level (CallerModeLevel, set for a panel
+// worker's helper) reaches it.
+func TestPermissiveDefaultUpToCaller(t *testing.T) {
+	cfg := native.Config{Providers: []native.Provider{{ID: "test", BaseURL: "http://localhost", APIKey: "test", Models: []native.Model{{ID: "m"}}}}}
+	h, err := New(Options{
+		Dir:      t.TempDir(),
+		LLM:      func() native.Config { return cfg },
+		Defaults: func(string) NewDefaults { return NewDefaults{Mode: "bypassPermissions"} },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(h.Close)
+	for _, tt := range []struct {
+		name   string
+		cli    bool
+		caller int
+		full   bool
+	}{
+		{"ui", false, 0, true},
+		{"cli", true, 0, false},
+		{"helper of a workspace-level worker", true, ModeWorkspace, false},
+		{"helper of a full-level worker", true, ModeFull, true},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s, err := h.Create(context.Background(), CreateOptions{Agent: "native", Cwd: t.TempDir(), NoPermissiveDefault: tt.cli, CallerModeLevel: tt.caller})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := s.Summary().Mode == "bypassPermissions"; got != tt.full {
+				t.Fatalf("mode = %q, want full access %v", s.Summary().Mode, tt.full)
+			}
+		})
+	}
+	if ModeLevel("claude", "auto") != ModeFull || ModeLevel("codex", "auto") != ModeWorkspace || ModeLevel("codex", "full-access") != ModeFull {
+		t.Fatal("claude's auto is full access in practice, codex's auto a workspace sandbox")
+	}
+}

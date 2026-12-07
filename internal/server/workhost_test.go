@@ -333,14 +333,15 @@ func TestCallerPanel(t *testing.T) {
 	}
 }
 
-// A panel worker's helper gets a full-access default only while the worker itself runs permissive (runsPermissive).
-func TestRunsPermissive(t *testing.T) {
+// A panel worker's helper gets a full-access default only up to the worker's own level (modeLevel): Claude Code's
+// auto counts as full, Codex's auto (a workspace sandbox) doesn't.
+func TestModeLevel(t *testing.T) {
 	dir := t.TempDir()
 	sessions := filepath.Join(dir, "sessions")
 	if err := os.Mkdir(sessions, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	idx := `[{"id":"full","agent":"codex","mode":"full-access"},{"id":"bypass","agent":"claude","mode":"bypassPermissions"},{"id":"auto","agent":"codex","mode":"auto"},{"id":"none","agent":"codex"}]`
+	idx := `[{"id":"full","agent":"codex","mode":"full-access"},{"id":"bypass","agent":"claude","mode":"bypassPermissions"},{"id":"cauto","agent":"claude","mode":"auto"},{"id":"edits","agent":"claude","mode":"acceptEdits"},{"id":"xauto","agent":"codex","mode":"auto"},{"id":"none","agent":"codex"}]`
 	if err := os.WriteFile(filepath.Join(sessions, "index.json"), []byte(idx), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -349,9 +350,9 @@ func TestRunsPermissive(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := &Server{Hub: h}
-	for id, want := range map[string]bool{"full": true, "bypass": true, "auto": false, "none": false, "missing": false} {
-		if got := s.runsPermissive(id); got != want {
-			t.Errorf("runsPermissive(%s) = %v, want %v", id, got, want)
+	for id, want := range map[string]int{"full": hub.ModeFull, "bypass": hub.ModeFull, "cauto": hub.ModeFull, "edits": hub.ModeWorkspace, "xauto": hub.ModeWorkspace, "none": 0, "missing": 0} {
+		if got := s.modeLevel(id); got != want {
+			t.Errorf("modeLevel(%s) = %v, want %v", id, got, want)
 		}
 	}
 }

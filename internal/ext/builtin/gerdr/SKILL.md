@@ -128,7 +128,8 @@ gerdr session new --agent codex --title reviewer \
   Not sure: leave it out, and it gets the default mode the user set for that agent (unset: auto for claude, full access
   for native). A fully permissive default (full-access / bypassPermissions) is skipped from the command line, so the
   agent's own default applies and risky steps ask the person in the UI; except for a panel's conversation starting its
-  `--report-to self` helper while it runs fully permissive itself: then the helper gets that default too. Giving
+  `--report-to self` helper: it gets that default when it isn't above the caller's own mode (Claude Code's auto
+  counts as full access, Codex's auto doesn't). Giving
   `--mode` yourself makes the command ask the person first;
 - `--cwd` defaults to your current directory. As a panel's agent that is the panel's directory, not a repository: always
   give `--cwd` when the task is about code;
