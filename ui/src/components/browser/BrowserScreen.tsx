@@ -19,7 +19,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { api, type BrowserInput } from "@/lib/api";
+import { api, type BrowserInput, type BrowserTab } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import {
   useBrowserWindows,
@@ -179,8 +179,20 @@ export function BrowserScreen({
       .flatMap((p) => (p.id !== paneId && p.browser?.tab ? [p.browser.tab] : []))
       .join(","),
   );
+  // and of the pages agents opened, only those of this tab's sessions: another task's in the same project isn't this
+  // one's (user report: task A's browser offered task B's page). Pages no agent opened (typed into an address bar)
+  // stay listed; a pane outside any tab with sessions (a panel's column) lists them all, as before
+  const mine = useStore((s) => {
+    const t = s.layout.workspaces.flatMap((w) => w.tabs).find((t) => leaves(t.root).some((p) => p.id === paneId));
+    return t
+      ? leaves(t.root)
+          .flatMap((p) => (p.sessionId ? [p.sessionId] : []))
+          .join(",")
+      : "";
+  });
+  const ours = (x: BrowserTab) => !mine || !x.session || mine.split(",").includes(x.session);
   const pages = all
-    .filter((x) => x.project === project && !x.gone && (x.tab === tab || !elsewhere.split(",").includes(String(x.tab))))
+    .filter((x) => x.project === project && !x.gone && (x.tab === tab || (!elsewhere.split(",").includes(String(x.tab)) && ours(x))))
     .sort((a, b) => a.opened - b.opened);
   const cur = tab ? all.find((x) => x.tab === tab) : undefined;
   // Gone: the list is loaded and doesn't have it (Gerdr restarted, it was closed). The stream ending refreshes the list.

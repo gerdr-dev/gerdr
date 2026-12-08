@@ -210,9 +210,13 @@ export async function openBrowserPane(dir: "right" | "down" = "right") {
     const old = leaves(t.root).find((p) => p.browser);
     // a minimized one is put back where it was (docked / floating): focused but folded it showed nothing (asked for)
     if (old) return updateTab(l, t.id, (tab) => ({ ...restoreFloat(tab, old.id), zoom: undefined, focus: old.id }));
+    // Only a page one of this tab's sessions opened (BrowserTab.session): the project's newest page was another task's
+    // whenever two worked in one project, and opening the browser beside task A showed task B's page (user report).
+    // None: the address bar. A tab with no session in it still takes the project's newest page.
+    const mine = new Set(leaves(t.root).flatMap((p) => (p.sessionId ? [p.sessionId] : [])));
     const newest = useBrowserTabs
       .getState()
-      .tabs.filter((x) => x.project === project && !x.gone && !shown(l).has(x.tab))
+      .tabs.filter((x) => x.project === project && !x.gone && !shown(l).has(x.tab) && (!mine.size || (!!x.session && mine.has(x.session))))
       .sort((a, b) => b.opened - a.opened)[0];
     const fresh: PaneLeaf = { type: "pane", id: rid("p"), browser: { project, tab: newest?.tab } };
     return updateTab(l, t.id, (tab) => ({ ...split(tab, tab.zoom ?? tab.focus, dir === "right" ? "row" : "col", fresh), focus: fresh.id }));
