@@ -67,11 +67,7 @@ func (s *Server) LayoutAll() json.RawMessage {
 		project, _ := work.SplitKey(key)
 		for _, w := range nodes(pl["workspaces"]) {
 			w["host"] = key
-			if project != work.DefaultProject {
-				w["space"] = project
-			} else {
-				delete(w, "space")
-			}
+			setPanelWorkspaceProject(w, project)
 			wss = append(wss, w)
 		}
 	}
@@ -146,7 +142,31 @@ func sameJSON(a, b json.RawMessage) bool {
 	return string(xa) == string(ya)
 }
 
+func setPanelWorkspaceProject(w node, project string) {
+	if project == work.DefaultProject {
+		delete(w, "space")
+	} else {
+		w["space"] = project
+	}
+}
+
 func (s *Server) putPanelLayout(key string, data json.RawMessage, client string) error {
+	// The panel key owns the layout. A stale window or an operation scoped to another
+	// project can supply a foreign workspace label, which used to switch the sidebar
+	// to that project's panel when a device restored the workspace.
+	var layout node
+	if err := json.Unmarshal(data, &layout); err != nil {
+		return err
+	}
+	key = s.Work.Canon(key)
+	project, _ := work.SplitKey(key)
+	for _, w := range nodes(layout["workspaces"]) {
+		setPanelWorkspaceProject(w, project)
+	}
+	data, err := json.Marshal(layout)
+	if err != nil {
+		return err
+	}
 	panelLayoutMu.Lock()
 	st, err := s.panelLayoutStore(key)
 	if err == nil {
@@ -156,7 +176,6 @@ func (s *Server) putPanelLayout(key string, data json.RawMessage, client string)
 	if err != nil {
 		return err
 	}
-	key = s.Work.Canon(key)
 	s.Hub.Broadcast("panel_layout", map[string]any{"key": key, "data": st.Get(), "client": client})
 	s.LayoutSaved(s.LayoutAll())
 	return nil

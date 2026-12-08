@@ -40,14 +40,22 @@ useStore.subscribe((s, p) => {
   const next = here(s);
   // A panel saying it hosts Code (a moment after it is switched to) changes what kind of place this is, not where
   if (key(next) === key(cur) || (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels)) return void (cur = next);
-  const gone = !jumping && s.layout !== p.layout && closedTab(s.layout, cur);
+  // A panel switch puts another layout on screen. The old tab is still in its own layout.
+  const gone = !jumping && s.layoutOwner === p.layoutOwner && s.layout !== p.layout && closedTab(s.layout, cur);
   if (!jumping) {
     if (!back.length || key(back[back.length - 1]) !== key(cur)) back.push(cur);
     if (back.length > MAX) back.shift();
     forward.length = 0;
   }
   cur = next;
-  if (gone) queueMicrotask(backAfterClose);
+  if (gone) {
+    const owner = s.layoutOwner;
+    const landed = key(next);
+    queueMicrotask(() => {
+      // A notification can focus a different pane before this runs.
+      if (get().layoutOwner === owner && key(cur) === landed) backAfterClose();
+    });
+  }
 });
 
 /**

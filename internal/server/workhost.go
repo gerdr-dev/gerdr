@@ -821,6 +821,8 @@ func (s *Server) placeSessionWith(project, id string, pick func(c *layoutCall, s
 	panel := s.ownerPanel(id)
 	if panel != "" {
 		raw = s.PanelLayouts()[panel]
+		// Match or create a workspace in the panel's project, even when the caller is in another project.
+		project, _ = work.SplitKey(panel)
 	}
 	var l node
 	if json.Unmarshal(raw, &l) != nil || l == nil || (panel == "" && len(arr(l, "workspaces")) == 0) {

@@ -102,8 +102,19 @@ func TestPanelLayout(t *testing.T) {
 		t.Errorf("the panel's after a merged change: %v", pl["workspaces"])
 	}
 
-	// Started by the panel: into its own layout, next to its other panes; Code's untouched
-	if err := s.placeSession("", "task", "/repo", "/repo", ""); err != nil {
+	// A stale client may save a default panel's workspace with another project's label.
+	// Keep its active workspace and panes, and use the panel's project for the saved layout.
+	nodes(pl["workspaces"])[0]["space"] = "lb"
+	stale, _ := json.Marshal(pl)
+	if err := s.putPanelLayout(key, stale, "stale-client"); err != nil {
+		t.Fatal(err)
+	}
+	_ = json.Unmarshal(s.PanelLayouts()[key], &pl)
+	if ws := nodes(pl["workspaces"]); len(ws) != 1 || ws[0]["space"] != nil {
+		t.Fatalf("saved a foreign project in the default panel: %s", s.PanelLayouts()[key])
+	}
+	// Started by the panel from another project: match its own workspace, and leave Code's untouched.
+	if err := s.placeSession("lb", "task", "/repo", "/repo", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := wsIDs(s.Layout.Get()); len(got) != 1 {
@@ -111,6 +122,9 @@ func TestPanelLayout(t *testing.T) {
 	}
 	found := false
 	_ = json.Unmarshal(s.PanelLayouts()[key], &pl)
+	if ws := nodes(pl["workspaces"]); len(ws) != 1 || ws[0]["space"] != nil || pl["active"] != "wp" {
+		t.Fatalf("panel layout lost its project or active workspace: %s", s.PanelLayouts()[key])
+	}
 	for _, w := range nodes(pl["workspaces"]) {
 		for _, tb := range tabsOf(w) {
 			for _, p := range leaves(asNode(tb["root"])) {
@@ -124,6 +138,20 @@ func TestPanelLayout(t *testing.T) {
 	// One of Code's: Code's layout
 	if err := s.placeSession("", "own", "/repo", "/repo", ""); err != nil {
 		t.Fatal(err)
+	}
+
+	lb, err := wr.NewPanel("lb", "sa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale, _ = json.Marshal(pl) // the default panel's workspace has no space label
+	if err := s.putPanelLayout(lb, stale, "stale-client"); err != nil {
+		t.Fatal(err)
+	}
+	var lbLayout node
+	_ = json.Unmarshal(s.PanelLayouts()[lb], &lbLayout)
+	if ws := nodes(lbLayout["workspaces"]); len(ws) != 1 || ws[0]["space"] != "lb" || lbLayout["active"] != "wp" || !panelShows(s.PanelLayouts()[lb], "w2") {
+		t.Fatalf("lb layout lost its project, active workspace or pane: %s", s.PanelLayouts()[lb])
 	}
 }
 

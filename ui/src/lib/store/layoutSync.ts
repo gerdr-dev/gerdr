@@ -151,12 +151,22 @@ export function showLayout(owner: string) {
 export function loadedLayouts(code: Layout, panels: Record<string, unknown> | undefined): Layout {
   apart = !!panels;
   const stashed: Record<string, Layout> = {};
-  for (const [k, v] of Object.entries(panels ?? {})) if (isPanelLayout(v)) stashed[k] = withView(v, loadView(k));
+  for (const [k, v] of Object.entries(panels ?? {})) if (isPanelLayout(v)) stashed[k] = withView(panelProject(k, v), loadView(k));
   set({ stashed, layoutOwner: "" });
   return withView(code, loadView());
 }
 
 const isPanelLayout = (v: unknown): v is Layout => !!v && Array.isArray((v as Layout).workspaces) && (v as Layout).workspaces.length > 0;
+
+/** The layout's key owns its workspaces, as in the server's LayoutAll. An older saved workspace can still name
+ * another project. Restoring that workspace on a device would then switch the panel and sidebar while leaving
+ * the original panel's panes on screen. Correct the project without changing any pane or the device's position. */
+function panelProject(key: string, l: Layout): Layout {
+  const project = key.split("/")[0] || DEFAULT_SPACE;
+  const space = project === DEFAULT_SPACE ? undefined : project;
+  const workspaces = l.workspaces.map((w) => (w.space === space ? w : { ...w, space }));
+  return workspaces.some((w, i) => w !== l.workspaces[i]) ? { ...l, workspaces } : l;
+}
 
 /** 别的端存的布局（或重连时服务端那份）：结构照收，「看的位置」留自己的 —— 手机上切 tab，主机不跟着动。 */
 export function applyRemoteLayout(l: unknown) {
@@ -165,7 +175,7 @@ export function applyRemoteLayout(l: unknown) {
 
 /** A panel's own layout saved elsewhere (another device, an agent's `gerdr pane …`): the same. */
 export function applyRemotePanelLayout(key: string, l: unknown) {
-  if (key && isPanelLayout(l)) applyRemote(key, l);
+  if (key && isPanelLayout(l)) applyRemote(key, panelProject(key, l));
 }
 
 function applyRemote(owner: string, l: Layout) {
