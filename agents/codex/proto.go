@@ -1,6 +1,9 @@
 package codex
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"strings"
+)
 
 // 只声明我们读写到的字段。完整定义：`codex app-server generate-ts --out <dir>`。
 
@@ -120,9 +123,52 @@ type mcpToolCallItem struct {
 	Error     json.RawMessage `json:"error"`
 }
 
+// webSearchItem: item/started carries an empty query and action "other" — the search runs on OpenAI's side and what
+// it was is only known when it ends, so item/completed is the one with the query (checked on 0.166).
 type webSearchItem struct {
-	ID    string `json:"id"`
-	Query string `json:"query"`
+	ID     string `json:"id"`
+	Query  string `json:"query"`
+	Action *struct {
+		Type    string   `json:"type"` // search | openPage | findInPage | other
+		Query   string   `json:"query"`
+		Queries []string `json:"queries"`
+		URL     string   `json:"url"`
+		Pattern string   `json:"pattern"`
+	} `json:"action"`
+}
+
+// title and input for its card: what was searched, or the page opened / searched in.
+func (it webSearchItem) card() (string, map[string]any) {
+	in := map[string]any{"query": it.Query}
+	title := "Web search"
+	q := it.Query
+	if a := it.Action; a != nil {
+		switch a.Type {
+		case "search":
+			if q == "" {
+				q = a.Query
+			}
+			if q == "" && len(a.Queries) > 0 {
+				q = strings.Join(a.Queries, " | ")
+			}
+			if len(a.Queries) > 1 {
+				in["queries"] = a.Queries
+			}
+		case "openPage":
+			if a.URL != "" {
+				return "Open page: " + a.URL, map[string]any{"url": a.URL}
+			}
+		case "findInPage":
+			if a.URL != "" || a.Pattern != "" {
+				return "Find in page: " + a.Pattern, map[string]any{"url": a.URL, "pattern": a.Pattern}
+			}
+		}
+	}
+	in["query"] = q
+	if q != "" {
+		title = "Search: " + q
+	}
+	return title, in
 }
 
 type planStep struct {

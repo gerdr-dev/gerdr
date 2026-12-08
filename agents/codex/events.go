@@ -336,12 +336,9 @@ func (a *Agent) itemStarted(ctx context.Context, s *session, raw json.RawMessage
 	case "webSearch":
 		var it webSearchItem
 		_ = json.Unmarshal(raw, &it)
-		title := "Web search"
-		if it.Query != "" {
-			title = "Search: " + it.Query
-		}
+		title, in := it.card()
 		a.out(ctx, s, acp.StartToolCall(acp.ToolCallId(it.ID), title,
-			acp.WithStartKind(acp.ToolKindFetch), acp.WithStartStatus(acp.ToolCallStatusInProgress), acp.WithStartRawInput(map[string]any{"query": it.Query})))
+			acp.WithStartKind(acp.ToolKindFetch), acp.WithStartStatus(acp.ToolCallStatusInProgress), acp.WithStartRawInput(in)))
 	case "subAgentActivity":
 		a.subAgentActivity(ctx, s, raw)
 	case "imageView", "imageGeneration", "dynamicToolCall", "collabAgentToolCall", "contextCompaction", "enteredReviewMode", "exitedReviewMode", "sleep":
@@ -481,7 +478,19 @@ func (a *Agent) itemCompleted(ctx context.Context, s *session, raw json.RawMessa
 			content = []acp.ToolCallContent{acp.ToolContent(acp.TextBlock(tail(text, 64<<10)))}
 		}
 		a.out(ctx, s, acp.UpdateToolCall(acp.ToolCallId(it.ID), acp.WithUpdateStatus(status), acp.WithUpdateContent(content)))
-	case "webSearch", "imageView", "imageGeneration", "dynamicToolCall", "collabAgentToolCall", "contextCompaction", "enteredReviewMode", "exitedReviewMode", "sleep":
+	case "webSearch":
+		if replay {
+			a.itemStarted(ctx, s, raw)
+			a.out(ctx, s, acp.UpdateToolCall(acp.ToolCallId(h.ID), acp.WithUpdateStatus(acp.ToolCallStatusCompleted)))
+			return
+		}
+		// Live, the card was opened from item/started, which has no query yet: it comes only now
+		var it webSearchItem
+		_ = json.Unmarshal(raw, &it)
+		title, in := it.card()
+		a.out(ctx, s, acp.UpdateToolCall(acp.ToolCallId(h.ID), acp.WithUpdateStatus(acp.ToolCallStatusCompleted),
+			acp.WithUpdateTitle(title), acp.WithUpdateRawInput(in)))
+	case "imageView", "imageGeneration", "dynamicToolCall", "collabAgentToolCall", "contextCompaction", "enteredReviewMode", "exitedReviewMode", "sleep":
 		if replay {
 			a.itemStarted(ctx, s, raw)
 		}
