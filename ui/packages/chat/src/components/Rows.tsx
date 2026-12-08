@@ -103,7 +103,8 @@ function redundantTaskDone(p: GPart, prev: GPart | undefined): boolean {
 }
 
 // 要人看见的几种（照截图里用户报的）：还在跑的（包括转到后台、这一轮已经答完还没跑完的）、答过的审批（批准的不成行，剩下的就是拒了）。
-// 它们照样算进组里（组的 key、汇总不跟着它们变），只是组收着时也露在组头下面，怎么都收不起来；展开时回到原位。
+// They still count in the group (its key and summary don't change with them); folded, they show under the header,
+// back in place when it opens. Of the tool calls only the latest such one shows (see buildRows): one line at most.
 // 被 auto 分类器拦下的权限错误本来就不折（见 foldable），这里不用管
 function pinned(p: GPart, busy: boolean, liveTasks: Set<string>, young: (p: GPart) => boolean): boolean {
   if (p.type === "data-permission") return !p.data.cancelled;
@@ -306,12 +307,21 @@ export function buildRows(
         // 快命令一条接一条跑时也不换来换去。上一块是收不起来的（比如那条一直在跑的后台命令）就由它当这一块，不画两遍
         let peek = -1;
         if (busy) for (peek = run.length - 1; peek >= 0 && young(run[peek].part);) peek--;
+        // At most one tool call shows under a folded group (user report: every call still running showed, a long
+        // background command plus the latest one, two or three lines under one header). A running one wins over a
+        // finished latest one: it is what is going on now. Answered permissions stay pinned, they aren't calls.
+        const pinnedAt = run.map((r) => pinned(r.part, live && running, liveTasks, young));
+        for (let j = run.length - 1; j >= 0; j--)
+          if (pinnedAt[j] && run[j].part.type === "dynamic-tool") {
+            peek = j;
+            break;
+          }
         run.forEach((r, j) => {
           // 露出来的最新这一块展开没展开跟着组记、不跟这条命令记：人展开它是想看「最新在干什么」，换了下一条命令也该展开着；
           // 也不写进那条命令自己的状态 —— 点开组看详情时各行照旧（用户要的）。key 加 :peek，和详情里同一条分开挂载
           if (j === peek) push({ ...r, key: `${r.key}:peek`, peek: key });
           // 收不起来的那几块（见 pinned）：展开状态和原位那一行共用，key 加 :pin 分开挂载
-          else if (pinned(r.part, live && running, liveTasks, young)) push({ ...r, key: `${r.key}:pin` });
+          else if (pinnedAt[j] && r.part.type !== "dynamic-tool") push({ ...r, key: `${r.key}:pin` });
         });
       }
       a = b;
