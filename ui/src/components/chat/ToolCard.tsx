@@ -39,20 +39,25 @@ export type Card = {
 // can give its own (DefaultCard's undoMs, e.g. from its settings)
 const UNDO_MS = 3000;
 
-/** The card in a finished tool call's result, if it has one. */
+/**
+ * The card in a finished tool call's result, if it has one. Only the tool's own result counts, i.e. its first content
+ * block, never one marked as a Codex JS cell's printed output (agents/codex/codemode.go callContent): a code-mode cell
+ * that calls a Work tool and prints its result would otherwise draw the card a second time, under the nested call's
+ * own. Cells recorded before that mark still have the cell's code as their first block, so they're skipped too.
+ */
 export function cardOf(part: GPart | ToolPart): Card | undefined {
   if (part.type !== "dynamic-tool") return undefined;
   const p = part as ToolPart;
   if (p.state !== "output-available") return undefined;
-  for (const c of p.toolMetadata?.content ?? []) {
-    const text = c.type === "content" && c.content?.type === "text" ? c.content.text : undefined;
-    if (!text || !text.includes("gerdrCard")) continue;
-    try {
-      const v = JSON.parse(text)?.gerdrCard;
-      if (v && (typeof v.title === "string" || typeof v.type === "string")) return { title: "", ...v };
-    } catch {
-      // not JSON: an ordinary result
-    }
+  const c = p.toolMetadata?.content?.[0];
+  if (!c || c.type !== "content" || c._meta?.gerdr?.cellOutput) return undefined;
+  const text = c.content?.type === "text" ? c.content.text : undefined;
+  if (!text || !text.includes("gerdrCard")) return undefined;
+  try {
+    const v = JSON.parse(text)?.gerdrCard;
+    if (v && (typeof v.title === "string" || typeof v.type === "string")) return { title: "", ...v };
+  } catch {
+    // not JSON: an ordinary result
   }
   return undefined;
 }

@@ -212,13 +212,19 @@ func (a *Agent) rollEmit(ctx context.Context, s *session, rt *rollTail, l rollLi
 }
 
 // callContent: an exec card shows the cell's code, then its output (content replaces, so the code goes in every update).
+// The output is marked _meta.gerdr.cellOutput: it is whatever the script printed, often a nested tool's result echoed
+// verbatim (`text(r.content[0].text)`), and that nested call already has its own card from the app-server. Without the
+// mark the UI took a Work tool's `{gerdrCard}` echoed this way for a second card, so one ask_human showed twice
+// (2026-12-08).
 func callContent(c *rollCall, output string) []acp.ToolCallContent {
 	var out []acp.ToolCallContent
 	if c.code != "" {
 		out = append(out, acp.ToolContent(acp.TextBlock(c.code)))
 	}
 	if output != "" {
-		out = append(out, acp.ToolContent(acp.TextBlock(tail(output, 64<<10))))
+		tc := acp.ToolContent(acp.TextBlock(tail(output, 64<<10)))
+		tc.Content.Meta = map[string]any{"gerdr": map[string]any{"cellOutput": true}}
+		out = append(out, tc)
 	}
 	return out
 }
