@@ -1,6 +1,8 @@
 import { toast } from "sonner";
 import { api } from "../api";
 import type { ChipSpot } from "../chipDrag";
+import { setChipPull, useChipPull, type PullMode } from "../chipPull";
+import { growFrom, MORPH_MS } from "../morph";
 import {
   activeTab,
   activeWs,
@@ -374,6 +376,82 @@ export function minimizePane(paneId: string, on = true) {
     const hit = allLeaves(l).find((x) => x.pane.id === paneId);
     return hit ? updateTab(l, hit.tab.id, (t) => (on ? minimizeFloat(t, paneId) : restoreFloat(t, paneId))) : l;
   });
+}
+
+// how each pane pulled out of its chip and still held (pullFromChip) was folded: put back so if pulled back in
+const pulledFrom = new Map<string, boolean>();
+
+/**
+ * A minimized pane pulled out of its chip by an edge (Panes.tsx MinChip, components/ChipGrow.tsx), still held: docked
+ * into the split (a pull mostly up / down) or its floating box (any other), whichever way it was folded (asked for:
+ * a pull that is plainly vertical wants a column, not a box). fold: pulled back in before letting go, folded again as
+ * it was, so a click on the chip later opens it the way it did before.
+ */
+export function pullFromChip(paneId: string, to: "dock" | "float" | "fold") {
+  setLayout((l) => {
+    const hit = allLeaves(l).find((x) => x.pane.id === paneId);
+    if (!hit) return l;
+    return updateTab(l, hit.tab.id, (t) => {
+      if (to === "fold") {
+        const was = pulledFrom.get(paneId);
+        pulledFrom.delete(paneId);
+        const m = minimizeFloat(t, paneId);
+        const b = m.float?.[paneId];
+        if (!b || was === undefined) return m;
+        const { docked: _, ...rest } = b;
+        return { ...m, float: { ...m.float, [paneId]: was ? { ...rest, docked: true } : rest } };
+      }
+      const b = t.float?.[paneId];
+      if (!b?.min) return t;
+      pulledFrom.set(paneId, !!b.docked);
+      return restoreFloat({ ...t, float: { ...t.float, [paneId]: { ...b, docked: to === "dock" } } }, paneId);
+    });
+  });
+}
+
+/**
+ * A Code Browser pane held by an edge of its box or its chip becomes `m` (lib/chipPull.ts): the layout changes to it,
+ * the box and its chip turning into each other through useChipPull. chip: where a chip being pulled out of is, for
+ * the box to grow out of.
+ */
+export function pullPane(paneId: string, m: PullMode, chip?: DOMRect) {
+  const hit = allLeaves(get().layout).find((x) => x.pane.id === paneId);
+  if (!hit) return;
+  const b = hit.tab.float?.[paneId];
+  const now = !b ? "dock" : b.min ? "chip" : "float";
+  const shown = useChipPull.getState()[paneId];
+  if (now === "dock") return;
+  if (m === "dock") setChipPull(paneId, "dock");
+  else if (m === "float") {
+    if (now === "chip") {
+      setChipPull(paneId, "out");
+      if (chip) growFrom.set(paneId, chip);
+      pullFromChip(paneId, "float");
+    } else if (shown) setChipPull(paneId, "out");
+  } else if (now === "float") setChipPull(paneId, "in");
+  // a chip shown as the column's preview, pulled back in: the chip again
+  else if (shown === "dock") setChipPull(paneId, undefined);
+}
+
+/**
+ * The gesture let go: shown as the column's preview, it docks now (the preview was where it goes); a box drawn as its
+ * chip is folded once it has finished turning into it.
+ */
+export function pullPaneEnd(paneId: string) {
+  const shown = useChipPull.getState()[paneId];
+  if (shown === "dock") {
+    const b = allLeaves(get().layout).find((x) => x.pane.id === paneId)?.tab.float?.[paneId];
+    if (b?.min) pullFromChip(paneId, "dock");
+    else if (b) toggleFloatPane(paneId);
+    pulledFrom.delete(paneId);
+    setChipPull(paneId, undefined);
+    return;
+  }
+  setTimeout(() => {
+    if (shown === "in" && useChipPull.getState()[paneId] === "in") pullFromChip(paneId, "fold");
+    pulledFrom.delete(paneId);
+    setChipPull(paneId, undefined);
+  }, MORPH_MS);
 }
 
 /** A minimized pane's chip dragged elsewhere in its tab (Panes.tsx MinChip): it stays there, also when minimized again. */

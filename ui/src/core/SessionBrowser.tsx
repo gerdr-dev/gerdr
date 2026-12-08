@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { Check, Globe, Minus, Monitor, PanelRight, PictureInPicture2, Smartphone, SquareArrowOutUpRight, Tablet, Undo2, X } from "lucide-react";
 import { BrowserScreen } from "@/components/browser/BrowserScreen";
 import { FloatEdges } from "@/components/FloatEdges";
+import { ChipGrow, type PullEdge } from "@/components/ChipGrow";
 import { BrowserOutCard } from "@/components/browser/BrowserOut";
 import { NewsDot } from "@/components/browser/NewsDot";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { isNative, nativeBrowserWindowTab, nativeFitWindow } from "@/lib/native"
 import { MORPH, MORPH_MS } from "@/lib/morph";
 import { cn } from "@/lib/utils";
 import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
+import { FRAME_MOVE, PAST_LIMIT, setChipPull, useChipPull, type PullMode } from "@/lib/chipPull";
 import { spaceOfKey } from "@/lib/work";
 
 // Agents' pages outside Code's panes (docs/dev/BROWSER-PANE.md). In Code, a page an agent opens comes up as a Browser
@@ -282,8 +284,7 @@ export function PanelBrowser({
   const { st, save, last, tab, project, has, shown } = usePanelColumn(panel, sessions);
   const inWindow = useBrowserWindows((w) => !!tab && w.tabs.includes(tab));
   const cur = useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab));
-  // when its minimized chip was last clicked (PanelFloat grow)
-  const restoredAt = useRef(0);
+
   // A page moved out folds the column (asked for: the card in its place took the room for nothing); its window
   // closing (⌘W, put back) brings the column back on it
   const outIn = useBrowserWindows((w) => !!st.out && w.tabs.includes(st.out));
@@ -344,7 +345,7 @@ export function PanelBrowser({
           <SquareArrowOutUpRight /> {t("browser.newWindow")}
         </DropdownMenuItem>
       )}
-      {/* floating: the same as pulling it smaller than its smallest size (PanelFloat onMin), as Code's menu has it */}
+      {/* floating: the same as pulling it smaller than its smallest size (lib/chipPull.ts), as Code's menu has it */}
       {floating && (
         <DropdownMenuItem onClick={() => save({ ...st, min: true })}>
           <Minus /> {t("panes.minimize")}
@@ -399,9 +400,11 @@ export function PanelBrowser({
           news={!!st.news}
           spot={st.chip}
           onSpot={(c) => save({ ...useColumns.getState()[panel], chip: c })}
+          panel={panel}
+          dockW={width}
           onRestore={() => {
-            restoredAt.current = Date.now();
-            save({ ...st, min: false, news: false });
+            grownAt.set(panel, Date.now());
+            save({ ...useColumns.getState()[panel], min: false, news: false });
           }}
         />
       );
@@ -410,11 +413,12 @@ export function PanelBrowser({
         fit={fit}
         tab={tab}
         // back from its chip by a click: the box grows out of the chip (as it shrank into it)
-        grow={Date.now() - restoredAt.current < 500}
+        grow={Date.now() - (grownAt.get(panel) ?? 0) < 500}
+        pullKey={panel}
+        dockW={width}
         spot={st.box}
         chipSpot={st.chip}
         onSpot={(b) => save({ ...useColumns.getState()[panel], box: b })}
-        onMin={() => save({ ...useColumns.getState()[panel], min: true })}
       >
         {(onMove, onFitDrawn, viewOnly) => (
           <PageBrowser
@@ -471,10 +475,11 @@ function PanelFloat({
   fit: want,
   tab,
   grow,
+  pullKey,
+  dockW,
   spot,
   chipSpot,
   onSpot,
-  onMin,
   children,
 }: {
   fit: FloatFit;
@@ -482,12 +487,14 @@ function PanelFloat({
   tab?: number;
   /** mounted by a click on its chip: it grows out of the chip */
   grow?: boolean;
+  /** its key in lib/chipPull.ts: pulled out of its chip and back in while held, it turns into the chip as a shrink does */
+  pullKey: string;
+  /** the docked column's width: held as the split, the box turns into a preview of it (lib/chipPull.ts) */
+  dockW: number;
   spot?: FloatSpot;
   /** where its chip was dragged to: the chip it shrinks into is drawn there */
   chipSpot?: ChipSpot;
   onSpot: (s: FloatSpot) => void;
-  /** pulled smaller than its smallest size and let go: minimized, as a floating Browser pane in Code (Panes.tsx FloatPane) */
-  onMin: () => void;
   children: (onMove: (e: React.PointerEvent<HTMLElement>) => void, onFitDrawn: (f: FloatFit) => void, viewOnly: boolean) => ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -510,10 +517,10 @@ function PanelFloat({
   const { w: PW, h: PH } = FLOAT_FITS[fit];
   // edge: resizing from that edge / corner at the page's shape (a side's move is the width's, a top / bottom's turns
   // into the width giving that height), the edges across from it staying put; none: a move
-  // Shrunk past its smallest size and still pulled in: the box already turns into its chip (pulled back out, it turns
-  // back), and letting go minimizes it. A text hint over the box read as one more step (asked for: show what happens)
-  const [toMin, setToMin] = useState(false);
-  const minSince = useRef(0);
+  // Held as its chip (lib/chipPull.ts: shrunk past its smallest size, or its chip pulled out and back in): the box
+  // already turns into its chip and back when pulled out again; letting go folds it. A text hint over the box read as
+  // one more step (asked for: show what happens)
+  const toMin = useChipPull((p) => p[pullKey] === "in");
   // grow: drawn as the chip first, then let go to the box on the next frames, so it transitions out of it
   const [entering, setEntering] = useState(!!grow);
   const chip = useRef<HTMLDivElement>(null);
@@ -526,6 +533,8 @@ function PanelFloat({
     return () => cancelAnimationFrame(id);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const asChip = toMin || entering;
+  // held as the split (lib/chipPull.ts): the box turns into the docked column's preview, drawn where it will be
+  const toDock = useChipPull((p) => p[pullKey] === "dock");
   // an edge held: the border is brand and FloatEdges' outline just inside it, one solid 2px line
   const [held, setHeld] = useState(false);
   const gesture = (e: React.PointerEvent<HTMLElement>, edge?: FloatEdge, cursor = "grabbing") => {
@@ -539,7 +548,8 @@ function PanelFloat({
     const x0 = e.clientX,
       y0 = e.clientY;
     const h0 = floatH(s.w, fit);
-    let min = false;
+    // what it is now (lib/chipPull.ts); the gesture goes on when it docks and this box unmounts
+    let mode: PullMode = "float";
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - x0,
         dy = ev.clientY - y0;
@@ -548,7 +558,10 @@ function PanelFloat({
         onSpot({ ...s, r, t: Math.min(Math.max(0, s.t + dy), Math.max(0, room.height - h0)) });
         return;
       }
-      const dw = edge.l ? -dx : edge.r ? dx : ((edge.t ? -dy : dy) * PW) / PH;
+      // how far the pointer pulls each side it holds (a corner both): the box is as big as the larger asks for
+      const hx = edge.l ? -dx : edge.r ? dx : undefined;
+      const vy = edge.t ? -dy : edge.b ? dy : undefined;
+      const want = Math.max(hx === undefined ? -Infinity : s.w + hx, vy === undefined ? -Infinity : s.w + (vy * PW) / PH);
       // the room on the side that moves: left / bottom from the fixed right / top edge, or the other way round
       const right = s.r,
         left = room.width - s.r - s.w,
@@ -556,13 +569,14 @@ function PanelFloat({
         bottom = room.height - s.t - h0;
       const maxW = edge.r ? s.w + right : s.w + left;
       const maxH = edge.t ? h0 + top : h0 + bottom;
-      const over = s.w + dw < FLOAT_W.min - SHRINK_TO_MIN;
-      if (over !== min) {
-        setToMin((min = over));
-        minSince.current = performance.now();
-      }
-      const w = Math.max(FLOAT_W.min, Math.min(s.w + dw, FLOAT_W.max, maxW, ((maxH - FLOAT_HEAD) * PW) / PH + 2));
+      const w = Math.max(FLOAT_W.min, Math.min(want, FLOAT_W.max, maxW, ((maxH - FLOAT_HEAD) * PW) / PH + 2));
       const h = floatH(w, fit);
+      // past the largest box there is (its page size's, or the room's): how far the pointer is beyond its edge
+      const over = Math.max(hx === undefined ? -Infinity : s.w + hx - w, vy === undefined ? -Infinity : h0 + vy - h);
+      const m: PullMode = over >= PAST_LIMIT ? "dock" : want < FLOAT_W.min - PAST_LIMIT ? "chip" : "float";
+      if (m !== mode) pullPanel(pullKey, (mode = m));
+      // as the split's preview the box stays as it was, so it comes back from there
+      if (m === "dock") return;
       onSpot({ w, r: edge.r ? s.r - (w - s.w) : s.r, t: edge.t ? s.t - (h - h0) : s.t });
     };
     const up = () => {
@@ -571,9 +585,8 @@ function PanelFloat({
       window.removeEventListener("pointercancel", up);
       document.body.style.cursor = "";
       document.body.style.userSelect = "";
-      // let go mid-way: the chip finishes taking its place first, then the real one replaces it where it stands
-      if (min) setTimeout(onMin, Math.max(0, MORPH_MS - (performance.now() - minSince.current)));
-      else setToMin(false);
+      // as its chip: folded once the box has finished turning into it
+      if (edge) pullPanelEnd(pullKey);
     };
     document.body.style.cursor = cursor;
     document.body.style.userSelect = "none";
@@ -597,6 +610,9 @@ function PanelFloat({
     boxToChip = `translate(${cx - bx}px, ${cy - s.t}px) scale(${cw / s.w}, ${ch / bh})`;
     chipToBox = `translate(${bx - cx}px, ${s.t - cy}px) scale(${s.w / cw}, ${bh / ch})`;
   }
+  // as the split's preview: the box fades where it is, a little smaller, while the preview grows out of it (scaled
+  // onto the column it stretched the page: asked for)
+  const boxToDock = `translate(${s.w * 0.03}px, ${floatH(s.w, fit) * 0.03}px) scale(0.94)`;
   return (
     <>
       <div
@@ -605,21 +621,22 @@ function PanelFloat({
           "absolute z-30 flex max-w-full origin-top-left flex-col overflow-hidden rounded-md border bg-background shadow-2xl",
           viewOnly && !held && "border-dashed",
           held && "border-brand",
-          asChip && "pointer-events-none",
+          (asChip || toDock) && "pointer-events-none",
         )}
         style={{
           right: s.r,
           top: s.t,
           width: s.w,
           height: floatH(s.w, fit),
-          transform: asChip ? boxToChip : undefined,
-          opacity: asChip ? 0 : 1,
+          transform: asChip ? boxToChip : toDock ? boxToDock : undefined,
+          opacity: asChip || toDock ? 0 : 1,
           transition: entering ? "none" : MORPH,
         }}
       >
         {children((e) => gesture(e), onFitDrawn, viewOnly)}
         <FloatEdges onDown={gesture} outline="inset-0 ring-1" onHeld={setHeld} />
       </div>
+      <DockPreview w={dockW} on={toDock} from={{ r: s.r, t: s.t, w: s.w, h: floatH(s.w, fit) }} roomH={room?.clientHeight} />
       {/* the chip it turns into, where MinChip draws it: invisible until then */}
       <div
         ref={chip}
@@ -636,6 +653,25 @@ function PanelFloat({
       </div>
     </>
   );
+}
+
+/**
+ * The box a chip pulled out to `pulled` (ChipGrow onPull, viewport px) gets: the page's shape, as big as the pulled rect
+ * is wide or tall, within the size's range, its sides across from the edge pulled where the chip's were.
+ */
+function pulledSpot(fit: FloatFit, pulled: DOMRect, room: DOMRect, edge: PullEdge): { spot: FloatSpot; over: number } {
+  const F = floatW(fit),
+    { w: PW, h: PH } = FLOAT_FITS[fit];
+  // the room on the sides pulled, from the chip's sides that stay
+  const roomW = edge.l ? pulled.right - room.left : room.right - pulled.left;
+  const roomH = edge.t ? pulled.bottom - room.top : room.bottom - pulled.top;
+  const want = Math.max(pulled.width, ((pulled.height - FLOAT_HEAD) * PW) / PH + 2, F.min);
+  const w = Math.min(want, F.max, roomW, ((roomH - FLOAT_HEAD) * PW) / PH + 2);
+  const h = floatH(w, fit);
+  const right = edge.l ? pulled.right : pulled.left + w;
+  const top = edge.t ? pulled.bottom - h : pulled.top;
+  const spot = { w, r: Math.max(0, room.right - right), t: Math.max(0, top - room.top) };
+  return { spot, over: Math.max(pulled.width - w, pulled.height - h) };
 }
 
 // A minimized floating browser's chip: at the panel's top right (MinChip, and the one PanelFloat turns into)
@@ -661,9 +697,6 @@ function hostName(url?: string) {
   }
 }
 
-// How far (px) past its smallest width the box has to be pulled before letting go minimizes it (Panes.tsx's too)
-const SHRINK_TO_MIN = 40;
-
 /**
  * A minimized floating browser: a chip at the panel's top right with the page's host; a click puts the box back.
  * Dragged, it stays where it was dropped (spot; it covered the panel's buttons in the corner, asked for).
@@ -673,30 +706,126 @@ function MinChip({
   news,
   spot,
   onSpot,
+  panel,
+  dockW,
   onRestore,
 }: {
   tab?: number;
   news: boolean;
   spot?: ChipSpot;
   onSpot: (s: ChipSpot) => void;
+  /** its column's key (useColumns, lib/chipPull.ts) */
+  panel: string;
+  /** the docked column's width (PanelFloat's) */
+  dockW: number;
   onRestore: () => void;
 }) {
   const name = hostName(useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab)?.url));
   const drag = useChipDrag(onSpot);
+  // pulled past its largest size, as the split: the chip fades where it is while the split's preview grows out of it, and back
+  const toDock = useChipPull((p) => p[panel] === "dock");
+  const btn = useRef<HTMLButtonElement>(null);
+  const c = btn.current,
+    room = c?.offsetParent as HTMLElement | null | undefined;
+  const from = c && room ? { r: room.clientWidth - c.offsetLeft - c.offsetWidth, t: c.offsetTop, w: c.offsetWidth, h: c.offsetHeight } : undefined;
   return (
-    <button
-      type="button"
-      title={t("panes.restoreMin", { name })}
-      onPointerDown={drag.onPointerDown}
-      onClickCapture={drag.onClickCapture}
-      onClick={onRestore}
-      style={{ ...(spot && chipStyle(spot)), ...drag.style }}
-      className={cn(CHIP, "touch-none hover:bg-accent")}
-    >
-      <ChipFace tab={tab} />
-      {news && <NewsDot />}
-    </button>
+    <>
+      {from && <DockPreview w={dockW} on={toDock} from={from} roomH={room?.clientHeight} />}
+      <button
+        ref={btn}
+        type="button"
+        title={t("panes.restoreMin", { name })}
+        onPointerDown={drag.onPointerDown}
+        onClickCapture={drag.onClickCapture}
+        onClick={() => onRestore()}
+        style={{
+          ...(spot && chipStyle(spot)),
+          ...drag.style,
+          ...(toDock && { opacity: 0 }),
+          transition: drag.style ? "none" : MORPH,
+        }}
+        className={cn(CHIP, "touch-none hover:bg-accent")}
+      >
+        <ChipFace tab={tab} />
+        {news && <NewsDot />}
+        {/* held by an edge: the one gesture of lib/chipPull.ts. Out as the box, this chip is gone and the box's own twin
+          of it is what it turns back into */}
+        <ChipGrow
+          onMove={(r, room, edge, out) => {
+            const to = pulledSpot(useColumns.getState()[panel]?.fit ?? "pc", r, room, edge);
+            const m: PullMode = !out ? "chip" : to.over >= PAST_LIMIT ? "dock" : "float";
+            pullPanel(panel, m);
+            const c = useColumns.getState()[panel];
+            if (m === "float" && c?.float && !c.min) useColumns.setState({ [panel]: { ...c, box: to.spot } });
+          }}
+          onEnd={() => pullPanelEnd(panel)}
+        />
+      </button>
+    </>
   );
+}
+
+/**
+ * Where a panel's floating browser held by an edge goes if let go as the split (lib/chipPull.ts): an empty frame that
+ * grows from the box or chip (from: right / top / width / height in the room) to its docked column at the panel's
+ * right, and back into it when pulled back within its largest size. An empty frame changes its box, nothing in it is stretched
+ * (the box scaled onto the column stretched the page: asked for). The column docks only when let go.
+ */
+function DockPreview({ w, on, from, roomH }: { w: number; on: boolean; from: { r: number; t: number; w: number; h: number }; roomH?: number }) {
+  return (
+    <div
+      aria-hidden
+      style={{
+        ...(on ? { right: 0, top: 0, width: w, height: roomH ?? "100%" } : { right: from.r, top: from.t, width: from.w, height: from.h }),
+        opacity: on ? 1 : 0,
+        transition: FRAME_MOVE,
+      }}
+      className="pointer-events-none absolute z-30 rounded-md border-2 border-brand bg-brand/10 shadow-2xl"
+    />
+  );
+}
+
+// when each panel's chip was last clicked or pulled out: its box grows out of the chip (PanelFloat grow)
+const grownAt = new Map<string, number>();
+
+/**
+ * A panel's floating browser held by an edge of its box or its chip becomes `m` (lib/chipPull.ts): its column's state
+ * changes to it, the box and its chip twin turning into each other through useChipPull (PanelFloat toMin).
+ */
+function pullPanel(panel: string, m: PullMode) {
+  const c = useColumns.getState()[panel];
+  if (!c?.float) return;
+  const now: PullMode = c.min ? "chip" : "float";
+  const shown = useChipPull.getState()[panel];
+  if (m === "dock") setChipPull(panel, "dock");
+  else if (m === "float") {
+    if (now === "chip") {
+      setChipPull(panel, "out");
+      grownAt.set(panel, Date.now());
+      useColumns.setState({ [panel]: { ...c, min: false, news: false } });
+    } else if (shown) setChipPull(panel, "out");
+  } else if (now === "float") setChipPull(panel, "in");
+  // a chip shown as the column's preview, pulled back in: the chip again
+  else if (shown === "dock") setChipPull(panel, undefined);
+}
+
+/**
+ * The gesture let go: shown as the column's preview, it docks now (the preview was where it goes); a box drawn as its
+ * chip is folded once it has finished turning into it.
+ */
+function pullPanelEnd(panel: string) {
+  const shown = useChipPull.getState()[panel];
+  if (shown === "dock") {
+    const c = useColumns.getState()[panel];
+    if (c) useColumns.setState({ [panel]: { ...c, float: false, min: false, news: false } });
+    setChipPull(panel, undefined);
+    return;
+  }
+  setTimeout(() => {
+    const c = useColumns.getState()[panel];
+    if (shown === "in" && c && useChipPull.getState()[panel] === "in") useColumns.setState({ [panel]: { ...c, min: true } });
+    setChipPull(panel, undefined);
+  }, MORPH_MS);
 }
 
 /** The page this window shows alone (?browser=<tab>: openBrowserWindow), 0 = a usual window. */

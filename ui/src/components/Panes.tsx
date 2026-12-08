@@ -75,6 +75,8 @@ import {
   toggleFloatPane,
   minimizePane,
   moveMinChip,
+  pullPane,
+  pullPaneEnd,
   toggleZoom,
   setBrowserFit,
   fitPaneWidth,
@@ -83,6 +85,7 @@ import {
   useBrowserNews,
 } from "@/lib/actions";
 import {
+  allLeaves,
   dockedRoot,
   FLOAT_FITS,
   fitOf,
@@ -90,6 +93,7 @@ import {
   floating,
   leaves,
   phoneRoot,
+  rects,
   setFloatBox,
   setFloatFit,
   FLOAT_OPERABLE,
@@ -112,7 +116,9 @@ import { usePhone } from "@/lib/phone";
 import { useCaughtUp } from "@/lib/catchup";
 import { cn } from "@/lib/utils";
 import { FloatEdges } from "@/components/FloatEdges";
+import { ChipGrow, type PullEdge } from "@/components/ChipGrow";
 import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
+import { FRAME_MOVE, PAST_LIMIT, useChipPull, type PullMode } from "@/lib/chipPull";
 import { FadeText } from "./FadeText";
 import { ActionKeys, keyText } from "./KeyCaps";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
@@ -123,7 +129,7 @@ import { PixelLoader } from "./chat/PixelLoader";
 import { startPaneDrag, useDrag, type TabGhost } from "./TabDrag";
 import { TerminalView } from "./Terminal";
 import { BOX_TRANSITION, useZoomAnim } from "@/lib/zoomAnim";
-import { bareRect, glide, growFrom, MORPH_MS, onto, play } from "@/lib/morph";
+import { bareRect, glide, growFrom, onto, play } from "@/lib/morph";
 import { t } from "@/lib/i18n";
 import type { AgentInfo, SessionSummary } from "@/lib/types";
 import { workProjectOf } from "@/lib/work";
@@ -170,9 +176,9 @@ export function TabView({ tab }: { tab: Tab }) {
   const floats = docked ? floating(tab) : [];
   // minimized ones are chips in the tab's corner (MinChips), their box not drawn: the stream closes with it
   const open = floats.filter((p) => !tab.float![p.id].min);
-  // morph: the floating pane being pulled into its chip (FloatPane): its chip is already in the row, where it will be
-  const [morph, setMorph] = useState<string>();
-  const mins = floats.filter((p) => tab.float![p.id].min || p.id === morph);
+  // and one held by an edge (lib/chipPull.ts): its chip stays drawn while the box and the chip turn into each other
+  const pull = useChipPull();
+  const mins = floats.filter((p) => tab.float![p.id].min || pull[p.id]);
   const root = phone ? phoneRoot(tab) : (docked ?? tab.root);
   const panes: { pane: PaneLeaf; box: Box }[] = [];
   const seams: { split: PaneSplit; box: Box }[] = [];
@@ -293,11 +299,64 @@ export function TabView({ tab }: { tab: Tab }) {
             );
           })}
         {open.map((pane) => (
-          <FloatPane key={pane.id} pane={pane} tab={tab} box={tab.float![pane.id]} area={box} onMorph={setMorph} />
+          <FloatPane key={pane.id} pane={pane} tab={tab} box={tab.float![pane.id]} area={box} />
         ))}
-        {mins.length > 0 && <MinChips panes={mins} tab={tab} ghost={morph && !tab.float![morph]?.min ? morph : undefined} />}
+        {mins.length > 0 && <MinChips panes={mins} tab={tab} />}
+        {floats.map((p) => (
+          <DockPreview key={`dock-${p.id}`} pane={p.id} tab={tab} on={pull[p.id] === "dock"} area={box} />
+        ))}
       </div>
     </div>
+  );
+}
+
+/**
+ * Where a floating Browser pane held by an edge goes if let go as the split (lib/chipPull.ts): an empty frame that
+ * grows from the box (or chip) to its place in the split while that is what it is, and shrinks back into it when
+ * pulled back within its largest size. The box only fades where it is: scaled onto the column it stretched the page (asked for).
+ * The layout docks only when let go, so the chat doesn't move before then.
+ */
+function DockPreview({ pane, tab, on, area }: { pane: string; tab: Tab; on: boolean; area: React.RefObject<HTMLDivElement | null> }) {
+  const el = useRef<HTMLDivElement>(null);
+  const r = rects(tab.root).get(pane);
+  const shown = useRef(false);
+  useLayoutEffect(() => {
+    const d = el.current,
+      a = area.current;
+    if (!d || !a || !r) return;
+    const A = a.getBoundingClientRect();
+    const src = a.querySelector<HTMLElement>(`[data-float-box="${pane}"]`) ?? a.querySelector<HTMLElement>(`[data-chip="${pane}"]`);
+    const at = (x: HTMLElement) => {
+      const b = bareRect(x);
+      return { left: b.left - A.left, top: b.top - A.top, width: b.width, height: b.height };
+    };
+    const set = (p: { left: number; top: number; width: number; height: number }, opacity: string) =>
+      Object.assign(d.style, { left: `${p.left}px`, top: `${p.top}px`, width: `${p.width}px`, height: `${p.height}px`, opacity });
+    if (on) {
+      shown.current = true;
+      if (src) {
+        d.style.transition = "none";
+        set(at(src), "0");
+        void d.offsetWidth;
+      }
+      d.style.transition = FRAME_MOVE;
+      set({ left: r.x * A.width, top: r.y * A.height, width: r.w * A.width, height: r.h * A.height }, "1");
+    } else if (shown.current) {
+      shown.current = false;
+      d.style.transition = FRAME_MOVE;
+      if (src) set(at(src), "0");
+      else d.style.opacity = "0";
+    }
+  }, [on]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!r) return null;
+  return (
+    <div
+      ref={el}
+      aria-hidden
+      data-dock-preview={pane}
+      style={{ opacity: 0 }}
+      className="pointer-events-none absolute z-30 rounded-md border-2 border-brand bg-brand/10 shadow-2xl"
+    />
   );
 }
 
@@ -307,7 +366,9 @@ export function TabView({ tab }: { tab: Tab }) {
  * A chip can be dragged anywhere in the tab (it covered buttons there, asked for) and stays where it was dropped
  * (FloatBox.chip); the others keep to the corner.
  */
-function MinChips({ panes, tab, ghost }: { panes: PaneLeaf[]; tab: Tab; ghost?: string }) {
+function MinChips({ panes, tab }: { panes: PaneLeaf[]; tab: Tab }) {
+  // a chip whose box is out (being shrunk into it, or pulled out of it): only drawn for the two to turn into each other
+  const ghost = (id: string) => !tab.float?.[id]?.min;
   const placed = panes.filter((p) => tab.float?.[p.id]?.chip);
   const corner = panes.filter((p) => !tab.float?.[p.id]?.chip);
   return (
@@ -315,16 +376,19 @@ function MinChips({ panes, tab, ghost }: { panes: PaneLeaf[]; tab: Tab; ghost?: 
       {corner.length > 0 && (
         <div data-chip-row className="pointer-events-none absolute top-12 right-3 z-30 flex max-w-[60%] flex-wrap justify-end gap-1.5">
           {corner.map((p) => (
-            <MinChip key={p.id} pane={p} ghost={p.id === ghost} />
+            <MinChip key={p.id} pane={p} ghost={ghost(p.id)} />
           ))}
         </div>
       )}
       {placed.map((p) => (
-        <MinChip key={p.id} pane={p} ghost={p.id === ghost} spot={tab.float![p.id].chip} />
+        <MinChip key={p.id} pane={p} ghost={ghost(p.id)} spot={tab.float![p.id].chip} />
       ))}
     </>
   );
 }
+
+// How near the tab's edges (px) a chip may be dragged: top-12, under the panes' title bars; 8px off the others
+const CHIP_MARGIN = { top: 48, right: 8, bottom: 8, left: 8 };
 
 /** ghost: the chip a floating pane is turning into (FloatPane), not clickable yet; FloatPane animates it.
  *  spot: where it was dragged to, drawn on its own over the tab (MinChips). */
@@ -333,7 +397,22 @@ function MinChip({ pane, ghost, spot }: { pane: PaneLeaf; ghost?: boolean; spot?
   const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === b.tab)?.url) ?? b.url;
   // its page opened or went elsewhere since the user last looked (lib/actions/browser.ts useBrowserNews)
   const news = useBrowserNews((s) => !!s[pane.id]);
-  const drag = useChipDrag((s) => moveMinChip(pane.id, s));
+  const drag = useChipDrag((s) => moveMinChip(pane.id, s), CHIP_MARGIN);
+  // pulled past its largest size, as the split: the chip fades where it is while the split's preview grows out of it (DockPreview)
+  const btn = useRef<HTMLButtonElement>(null);
+  const docking = useChipPull((p) => p[pane.id] === "dock");
+  const turned = useRef(false);
+  useLayoutEffect(() => {
+    const c = btn.current;
+    if (!c || ghost) return;
+    if (docking) {
+      turned.current = true;
+      glide(c, { transform: "", opacity: "0" });
+    } else if (turned.current) {
+      turned.current = false;
+      glide(c, { transform: "", opacity: "1" });
+    }
+  }, [docking]); // eslint-disable-line react-hooks/exhaustive-deps
   let name = t("browser.tag"); // no page yet: the short word, as the sidebar tag (asked for)
   try {
     if (url) name = new URL(url).host || url;
@@ -354,7 +433,9 @@ function MinChip({ pane, ghost, spot }: { pane: PaneLeaf; ghost?: boolean; spot?
         growFrom.set(pane.id, e.currentTarget.getBoundingClientRect());
         minimizePane(pane.id, false);
       }}
-      style={{ ...(spot && chipStyle(spot)), ...drag.style }}
+      ref={btn}
+      // a box's chip is drawn only to turn into: unseen until it does (FloatPane)
+      style={{ ...(spot && chipStyle(spot, CHIP_MARGIN)), ...drag.style, ...(ghost && { opacity: 0 }) }}
       className={cn(
         "flex h-8 max-w-56 touch-none items-center gap-1.5 rounded-full border bg-background px-3 text-xs shadow-lg hover:bg-accent",
         spot ? "absolute z-30" : "relative",
@@ -364,8 +445,45 @@ function MinChip({ pane, ghost, spot }: { pane: PaneLeaf; ghost?: boolean; spot?
       <Globe className="size-3.5 shrink-0 text-brand" />
       <span className="truncate">{name}</span>
       {news && <NewsDot />}
+      {/* pulled out by an edge: the box grows out of the outline it was pulled to (FloatPane) */}
+      {!ghost && (
+        <ChipGrow
+          onMove={(r, room, edge, out, chip) => {
+            const b0 = allLeaves(get().layout).find((x) => x.pane.id === pane.id)?.tab.float?.[pane.id];
+            const to = b0 && pulledBox(b0, r, room, edge);
+            const m: PullMode = !out ? "chip" : to && to.over >= PAST_LIMIT ? "dock" : "float";
+            pullPane(pane.id, m, chip);
+            if (m === "float")
+              setLayout((l) => {
+                const hit = allLeaves(l).find((x) => x.pane.id === pane.id);
+                const b = hit?.tab.float?.[pane.id];
+                return hit && b && !b.min ? updateTab(l, hit.tab.id, (t) => setFloatBox(t, pane.id, pulledBox(b, r, room, edge).box)) : l;
+              });
+          }}
+          onEnd={() => pullPaneEnd(pane.id)}
+        />
+      )}
     </button>
   );
+}
+
+/**
+ * The floating box a chip pulled out to `pulled` (ChipGrow onMove, viewport px) gets: its page's shape, as big as the
+ * pulled rect is wide or tall, within its fit's sizes and the room on the sides pulled, its sides across from the edge
+ * pulled where the chip's were; and how far (px) the pulled rect is past that box, which past PAST_LIMIT docks it.
+ */
+function pulledBox(fb: FloatBox, pulled: DOMRect, room: DOMRect, edge: PullEdge): { box: FloatBox; over: number } {
+  const fit = FLOAT_FITS[fitOf(fb)];
+  const ratio = fit.w / fit.h;
+  const roomW = edge.l ? pulled.right - room.left : room.right - pulled.left;
+  const roomH = edge.t ? pulled.bottom - room.top : room.bottom - pulled.top;
+  const want = Math.max(pulled.width, (pulled.height - FLOAT_CHROME_H) * ratio + FLOAT_CHROME_W, fit.pw[0] + FLOAT_CHROME_W);
+  const w = Math.min(want, fit.pw[2] + FLOAT_CHROME_W, roomW, (roomH - FLOAT_CHROME_H) * ratio + FLOAT_CHROME_W);
+  const h = (w - FLOAT_CHROME_W) / ratio + FLOAT_CHROME_H;
+  const left = (edge.l ? pulled.right - w : pulled.left) - room.left;
+  const top = (edge.t ? pulled.bottom - h : pulled.top) - room.top;
+  const box = { ...fb, x: left / room.width, y: top / room.height, w: w / room.width, h: h / room.height, pw: w - FLOAT_CHROME_W };
+  return { box, over: Math.max(pulled.width - w, pulled.height - h) };
 }
 
 /** A floating Browser pane's picture reached its fit's shape (BrowserScreen onFitDrawn): FloatPane switches its box then. */
@@ -380,20 +498,7 @@ const FloatMove = createContext<((e: React.PointerEvent<HTMLElement>) => void) |
  * A pane floating over the split of its tab (picture-in-picture): dragged by its title bar, resized from its edges,
  * kept inside the tab. Its box is stored as fractions of the tab (Tab.float), so it follows the window's size.
  */
-function FloatPane({
-  pane,
-  tab,
-  box: fb,
-  area,
-  onMorph,
-}: {
-  pane: PaneLeaf;
-  tab: Tab;
-  box: FloatBox;
-  area: React.RefObject<HTMLDivElement | null>;
-  /** being pulled into its chip (its id) or not any more (undefined): TabView puts the chip in the row meanwhile */
-  onMorph: (id: string | undefined) => void;
-}) {
+function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box: FloatBox; area: React.RefObject<HTMLDivElement | null> }) {
   const focused = tab.focus === pane.id;
   // The tab's size in pixels: the box keeps its page's shape (layout.FLOAT_FITS), so its height comes from its width.
   // Measured on a layer of its own over the tab, not on `area`: mounted with its tab (a tab switched back to after it
@@ -483,25 +588,23 @@ function FloatPane({
   };
   // Any edge resizes the box at its shape: a side's move is the width's, a top / bottom's turns into the width that
   // gives that height. The edges across from the one held stay put.
-  // Shrunk past its smallest size and still pulled in: the box already turns into its chip, pulled back out it turns
-  // back, and letting go minimizes it (asked for: a "release to minimize" hint over the box, then a jump to the chip,
-  // read as two steps; this shows what letting go does)
-  const [toMin, setToMin] = useState(false);
-  const minSince = useRef(0);
+  // Held as its chip (lib/chipPull.ts, shrunk past its smallest size or a chip pulled back in): the box already turns
+  // into the chip, and back when pulled out again; letting go folds it (asked for: a "release to minimize" hint over
+  // the box, then a jump to the chip, read as two steps; this shows what letting go does)
+  const toMin = useChipPull((p) => p[pane.id] === "in");
   const wrap = useRef<HTMLDivElement>(null);
   const morphed = useRef<{ chipFrom: string } | null>(null);
-  const leave = useRef(0);
   useLayoutEffect(() => {
     const w = wrap.current,
       c = area.current?.querySelector<HTMLElement>(`[data-chip="${pane.id}"]`);
     if (toMin) {
-      clearTimeout(leave.current);
       if (!w || !c) return;
       const b = bareRect(w),
         r = bareRect(c);
       morphed.current = { chipFrom: onto(r, b) };
       glide(w, { transform: onto(b, r), opacity: "0" });
-      play(c, { transform: c.style.opacity === "" ? onto(r, b) : c.style.transform, opacity: c.style.opacity || "0" }, { transform: "", opacity: "1" });
+      // from the box, or from where it is mid-way back out
+      play(c, { transform: c.style.transform || onto(r, b), opacity: c.style.opacity || "0" }, { transform: "", opacity: "1" });
       w.style.pointerEvents = "none";
       return;
     }
@@ -510,51 +613,80 @@ function FloatPane({
     if (w) (glide(w, { transform: "", opacity: "" }), (w.style.pointerEvents = ""));
     if (c) glide(c, { transform: morphed.current.chipFrom, opacity: "0" });
     morphed.current = null;
-    leave.current = window.setTimeout(() => onMorph(undefined), MORPH_MS);
   }, [toMin]); // eslint-disable-line react-hooks/exhaustive-deps
-  // gone (minimized): its chip stays in the row as the real one, nothing is turning any more
-  useEffect(() => () => (clearTimeout(leave.current), onMorph(undefined)), []); // eslint-disable-line react-hooks/exhaustive-deps
-  // back from its chip by a click: grows out of it
+  // back from its chip by a click or a pull: grows out of it, and a chip still drawn (a pull's) goes into the box
   const hasGeom = !!geom;
   useLayoutEffect(() => {
     const from = growFrom.get(pane.id),
       w = wrap.current;
     if (!hasGeom || !from || !w) return;
     growFrom.delete(pane.id);
-    play(w, { transform: onto(bareRect(w), from), opacity: "0" }, { transform: "", opacity: "" });
+    const b = bareRect(w);
+    play(w, { transform: onto(b, from), opacity: "0" }, { transform: "", opacity: "" });
+    const c = area.current?.querySelector<HTMLElement>(`[data-chip="${pane.id}"]`);
+    if (c) {
+      const r = bareRect(c);
+      morphed.current = { chipFrom: onto(r, b) };
+      play(c, { transform: "", opacity: "1" }, { transform: onto(r, b), opacity: "0" });
+    }
   }, [hasGeom]); // eslint-disable-line react-hooks/exhaustive-deps
+  // held as the split (lib/chipPull.ts): the box fades where it is, a little smaller, while the split's preview grows
+  // out of it (TabView DockPreview); and back
+  const toDock = useChipPull((p) => p[pane.id] === "dock");
+  const docking = useRef(false);
+  useLayoutEffect(() => {
+    const w = wrap.current;
+    if (!w) return;
+    if (toDock) {
+      docking.current = true;
+      const b = bareRect(w);
+      glide(w, { transform: `translate(${b.width * 0.03}px, ${b.height * 0.03}px) scale(0.94)`, opacity: "0" });
+      w.style.pointerEvents = "none";
+    } else if (!toDock && docking.current) {
+      docking.current = false;
+      // straight on into its chip: the turn into the chip (the effect above, same commit) is where it goes instead
+      if (toMin) return;
+      glide(w, { transform: "", opacity: "" });
+      w.style.pointerEvents = "";
+    }
+  }, [toDock]); // eslint-disable-line react-hooks/exhaustive-deps
   const onResize = (e: React.PointerEvent, g: Edge, cursor: string) => {
     if (!size || !geom) return;
-    let min = false;
-    const end = () => {
-      // let go mid-way: the chip finishes taking its place first, then the box goes and the chip stays as the real one
-      if (min) setTimeout(() => minimizePane(pane.id), Math.max(0, MORPH_MS - (performance.now() - minSince.current)));
-      else setToMin(false);
-    };
+    // what it is now (lib/chipPull.ts); the gesture goes on when it docks and this box unmounts
+    let mode: PullMode = "float";
+    // the box as it was when it turned into the split's preview: it stays so meanwhile, so it comes back from there
+    let held: FloatBox | undefined;
     gesture(
       e,
       cursor,
       (dx, dy) => {
         const px = dx * size.w,
           py = dy * size.h;
-        const dw = g.l ? -px : g.r ? px : (g.t ? -py : py) * ratio;
+        // how far the pointer pulls each side it holds (a corner both): the box is as big as the larger asks for
+        const hx = g.l ? -px : g.r ? px : undefined;
+        const vy = g.t ? -py : g.b ? py : undefined;
+        const want = Math.max(hx === undefined ? -Infinity : geom.w + hx, vy === undefined ? -Infinity : geom.w + vy * ratio);
         const right = geom.left + geom.w,
           bottom = geom.top + geom.h;
         // the room on the side that moves
         const roomW = g.l ? right : size.w - geom.left;
         const roomH = g.t ? bottom - size.top : size.h - geom.top;
-        const next = floatGeom(0, 0, geom.w + dw, ratio, { w: roomW, h: roomH }, span);
-        const over = geom.w + dw < span.min - SHRINK_TO_MIN;
-        if (over !== min) {
-          if (over) onMorph(pane.id);
-          setToMin((min = over));
-          minSince.current = performance.now();
-        }
+        const next = floatGeom(0, 0, want, ratio, { w: roomW, h: roomH }, span);
+        // past the largest box there is (its page size's, or the room's): how far the pointer is beyond its edge
+        const over = Math.max(hx === undefined ? -Infinity : geom.w + hx - next.w, vy === undefined ? -Infinity : geom.h + vy - next.h);
+        const m: PullMode = over >= PAST_LIMIT ? "dock" : want < span.min - PAST_LIMIT ? "chip" : "float";
+        if (m !== mode) pullPane(pane.id, (mode = m));
+        if (m === "dock")
+          return (held ??=
+            get()
+              .layout.workspaces.flatMap((w) => w.tabs)
+              .find((t) => t.id === tab.id)?.float?.[pane.id] ?? fb);
+        held = undefined;
         const left = g.l ? right - next.w : geom.left;
         const top = g.t ? bottom - next.h : geom.top;
         return { ...fb, x: left / size.w, y: top / size.h, w: next.w / size.w, h: next.h / size.h, pw: next.w - FLOAT_CHROME_W };
       },
-      end,
+      () => pullPaneEnd(pane.id),
     );
   };
   const meterEl = <div ref={meter} aria-hidden className="pointer-events-none invisible absolute inset-0" />;
@@ -565,6 +697,7 @@ function FloatPane({
       {meterEl}
       <div
         ref={wrap}
+        data-float-box={pane.id}
         style={{ left: geom.left, top: geom.top, width: geom.w, height: geom.h }}
         className={cn("absolute min-h-0 min-w-0 p-[3px]", focused ? "z-40" : "z-30")}
       >
@@ -590,10 +723,6 @@ function FloatPane({
     </>
   );
 }
-
-// How far (px) past its smallest width a floating box has to be pulled before letting go minimizes it: a little
-// overshoot at the smallest size is just the drag ending there
-const SHRINK_TO_MIN = 40;
 
 // Around a floating pane's page: its wrapper's 3px padding and the pane's 1px border each side, and the title bar
 // (h-8) above. The page's own box is what has the shape.

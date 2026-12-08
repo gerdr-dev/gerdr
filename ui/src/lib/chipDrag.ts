@@ -11,17 +11,28 @@ export type ChipSpot = { r: number; t: number };
 // how far (px) the pointer goes before a press on the chip is a drag and not a click
 const DRAG_FROM = 4;
 
-/** The chip's place as CSS, kept inside its container when that got smaller than where it was dropped. */
-export function chipStyle(s: ChipSpot): React.CSSProperties {
-  return { right: `max(0px, min(${s.r}px, 100% - 3rem))`, top: `max(0px, min(${s.t}px, 100% - 2rem))`, left: "auto" };
+/** How near (px) each edge of the container a chip may go (useChipDrag). */
+export type ChipMargin = { top?: number; right?: number; bottom?: number; left?: number };
+
+/** The chip's place as CSS, kept inside its container when that got smaller than where it was dropped. m: as
+ *  useChipDrag's (a spot saved before it existed is drawn inside it too). */
+export function chipStyle(s: ChipSpot, m: ChipMargin = {}): React.CSSProperties {
+  return {
+    right: `max(${m.right ?? 0}px, min(${s.r}px, 100% - 3rem - ${m.left ?? 0}px))`,
+    top: `max(${m.top ?? 0}px, min(${s.t}px, 100% - 2rem - ${m.bottom ?? 0}px))`,
+    left: "auto",
+  };
 }
 
 /**
  * A chip the user can drag anywhere in its container (asked for: the corner covered things there). A press that
  * doesn't move is still a click (the chip restores its browser); one that moved drops the chip there and eats the
- * click. style: the shift to draw it with while dragged, before the drop is saved.
+ * click. style: the shift to draw it with while dragged, before the drop is saved. m: how near the
+ * container's edges it may go — the tab's chips stay below the panes' title bars (dropped over one it covered its
+ * buttons and looked like part of the bar) and off the other edges (asked for).
  */
-export function useChipDrag(onDrop: (s: ChipSpot) => void) {
+export function useChipDrag(onDrop: (s: ChipSpot) => void, m: ChipMargin = {}) {
+  const { top = 0, right = 0, bottom = 0, left = 0 } = m;
   const [live, setLive] = useState<{ dx: number; dy: number }>();
   const moved = useRef(false);
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
@@ -47,8 +58,8 @@ export function useChipDrag(onDrop: (s: ChipSpot) => void) {
         document.body.style.cursor = "grabbing";
         document.body.style.userSelect = "none";
       }
-      const r = Math.min(Math.max(0, room.right - r0.right - dx), room.width - r0.width);
-      const t = Math.min(Math.max(0, r0.top - room.top + dy), room.height - r0.height);
+      const r = Math.max(Math.min(room.right - r0.right - dx, room.width - r0.width - left), right);
+      const t = Math.max(Math.min(r0.top - room.top + dy, room.height - r0.height - bottom), top);
       at = { r: Math.round(r), t: Math.round(t) };
       // shown as a shift from where it is, so a chip in a row of them follows the pointer without leaving it
       setLive({ dx: room.right - r0.right - at.r, dy: at.t - (r0.top - room.top) });
