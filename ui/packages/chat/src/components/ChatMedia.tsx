@@ -74,6 +74,37 @@ const rawURL = (path: string, cwd?: string, sid?: string) => hostFor(sid).fileUR
 const statOf = (path: string, cwd?: string, sid?: string) => hostFor(sid).fileStat?.(path, cwd) ?? Promise.resolve({ size: 1, mtime: 0 });
 const nameOf = (p: string) => bare(p).split("/").pop() || p;
 
+// Last known version of each local file, by path: a row the virtual list remounts draws at once with it, and the stat
+// that follows only swaps the URL when the file has changed since.
+const fileVersions = new Map<string, string>();
+const versionKey = (path: string, cwd?: string, sid?: string) => `${sid ?? ""}\n${cwd ?? ""}\n${path}`;
+const withVersion = (url: string, key: string) => (fileVersions.has(key) ? `${url}&v=${fileVersions.get(key)}` : url);
+
+/** mtime-size of a local file (null until known, and for remote URLs); re-checked on every mount and retry. */
+function useFileVersion(path: string | null, cwd: string | undefined, sid: string | undefined, attempt: number, onError: () => void) {
+  const key = path ? versionKey(path, cwd, sid) : "";
+  const [version, setVersion] = useState<string | null>(() => (key ? (fileVersions.get(key) ?? null) : null));
+  useEffect(() => {
+    if (!path) return;
+    let live = true;
+    statOf(path, cwd, sid).then(
+      (st) => {
+        if (!live) return;
+        if (!(st.size > 0)) return onError();
+        const v = `${st.mtime}-${st.size}`;
+        fileVersions.set(key, v);
+        setVersion(v);
+      },
+      () => live && onError(),
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onError only changes with attempt
+  }, [key, attempt]);
+  return path ? version : null;
+}
+
 /** 一张图 / 一段视频或音频 / 一份 PDF */
 export function ChatMedia({ src, alt }: { src: string; alt?: string }) {
   const session = useContext(SessionContext);
@@ -135,26 +166,14 @@ export function ChatMedia({ src, alt }: { src: string; alt?: string }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed by fail only
   }, [fail]);
-  // Chromium shares buffered media data between players with the same URL for the life of the page, ignoring
-  // Cache-Control. Agents keep re-rendering to the same file name, so a later message's player was fed the previous
-  // render's bytes (old duration) spliced with the new file's: a grey box that never plays and never errors. Putting
-  // the file's mtime and size in the URL gives each version its own cache entry. Images don't go through that cache.
-  const streamed = path != null && (isVideo || isAudio);
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    if (!streamed) return;
-    let live = true;
-    setVersion(null);
-    statOf(path!, cwd, sid).then(
-      (st) => live && (st.size > 0 ? setVersion(`${st.mtime}-${st.size}`) : onError()),
-      () => live && onError(),
-    );
-    return () => {
-      live = false;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- onError only changes with attempt
-  }, [streamed, path, cwd, attempt]);
-  const url = (streamed && version ? `${base}&v=${version}` : base) + (attempt && path ? `&r=${attempt}` : "");
+  // The file's version (mtime-size) goes into the URL. Agents keep re-rendering to the same file name, and the page
+  // otherwise keeps serving the old bytes: Chromium shares buffered media data between players with the same URL for
+  // the life of the page, ignoring Cache-Control (a later message's player got the previous render's bytes spliced with
+  // the new file's: a grey box that never plays), and images come from the document's memory cache by URL, so an edited
+  // picture kept showing the old one (user report, 2026-12-08). Each version gets its own URL instead.
+  const version = useFileVersion(path, cwd, sid, attempt, onError);
+  const url = (version ? `${base}&v=${version}` : base) + (attempt && path ? `&r=${attempt}` : "");
+  const pending = path != null && !version; // a local file whose version isn't known yet: don't load the old URL
   const name = alt || nameOf(path ?? src);
   if (fail && !fail.show) {
     // Same box while retrying and after giving up: only the icon and the words change, never the height.
@@ -178,12 +197,12 @@ export function ChatMedia({ src, alt }: { src: string; alt?: string }) {
   }
   let body;
   if (isVideo) {
-    body = <ChatVideo key={attempt} url={streamed && !version ? undefined : url} ratioKey={base} onError={onError} onLoad={onLoad} />;
+    body = <ChatVideo key={attempt} url={pending ? undefined : url} ratioKey={base} onError={onError} onLoad={onLoad} />;
   } else if (isAudio) {
     body = (
       <audio
         key={attempt}
-        src={streamed && !version ? undefined : url}
+        src={pending ? undefined : url}
         controls
         preload="metadata"
         onError={onError}
@@ -205,7 +224,7 @@ export function ChatMedia({ src, alt }: { src: string; alt?: string }) {
       </button>
     );
   } else {
-    body = <ChatImage key={attempt} url={url} sizeKey={base} name={name} path={path} cwd={cwd} onError={onError} onLoad={onLoad} />;
+    body = <ChatImage key={attempt} url={pending ? undefined : url} sizeKey={base} name={name} path={path} cwd={cwd} onError={onError} onLoad={onLoad} />;
   }
   return (
     // 独占一行（flex 不是 inline-flex）：agent 常把图和说明写在同一段（「![图](a.png)\n**a.png**：……」），
@@ -253,7 +272,7 @@ function ChatVideo({ url, ratioKey, onError, onLoad }: { url?: string; ratioKey:
 
 // The box is reserved from the image's remembered natural size (imageSize.ts): a row with screenshots used to grow in
 // steps of ~250px every time the virtual list remounted it (tools/scrolltest/images.mjs).
-function ChatImage(props: { url: string; sizeKey: string; name: string; path: string | null; cwd?: string; onError: () => void; onLoad: () => void }) {
+function ChatImage(props: { url?: string; sizeKey: string; name: string; path: string | null; cwd?: string; onError: () => void; onLoad: () => void }) {
   const { url, sizeKey, name, path, cwd } = props;
   const sessionId = useContext(SessionContext)?.id;
   const [size] = useState(() => imageSize(sizeKey));
@@ -275,7 +294,7 @@ function ChatImage(props: { url: string; sizeKey: string; name: string; path: st
         props.onLoad();
         rememberImageSize(sizeKey, e.currentTarget);
       }}
-      onClick={(e) => openLightbox([{ url, alt: name, path: path ?? undefined, cwd, sessionId }], 0, e.currentTarget)}
+      onClick={(e) => url && openLightbox([{ url, alt: name, path: path ?? undefined, cwd, sessionId }], 0, e.currentTarget)}
       className="max-h-72 max-w-[min(24rem,100%)] cursor-zoom-in rounded-md border border-border/60"
     />
   );
@@ -374,7 +393,7 @@ export function MediaGrid({ items }: { items: { src: string; alt: string }[] }) 
                 items.map((x) => {
                   const p = localPath(x.src);
                   return {
-                    url: p ? rawURL(p, session?.cwd, session?.id) : x.src,
+                    url: p ? withVersion(rawURL(p, session?.cwd, session?.id), versionKey(p, session?.cwd, session?.id)) : x.src,
                     alt: x.alt || nameOf(p ?? x.src),
                     path: p ?? undefined,
                     cwd: session?.cwd,
@@ -387,7 +406,7 @@ export function MediaGrid({ items }: { items: { src: string; alt: string }[] }) 
             }
             className="size-28 cursor-zoom-in overflow-hidden rounded-md border border-border/60"
           >
-            <GridThumb url={url} alt={it.alt} name={it.alt || nameOf(path ?? it.src)} />
+            <GridThumb url={url} path={path} cwd={session?.cwd} sid={session?.id} alt={it.alt} name={it.alt || nameOf(path ?? it.src)} />
           </button>
         );
       })}
@@ -402,12 +421,16 @@ export function MediaGrid({ items }: { items: { src: string; alt: string }[] }) 
 // <img> stays invisible, so a retry never flashes the broken icon either.
 const gridFail = new Map<string, number>();
 
-function GridThumb({ url, alt, name }: { url: string; alt: string; name: string }) {
-  const [tries, setTriesState] = useState(() => gridFail.get(url));
+function GridThumb(props: { url: string; path: string | null; cwd?: string; sid?: string; alt: string; name: string }) {
+  const { url: base, alt, name } = props;
+  const [tries, setTriesState] = useState(() => gridFail.get(base));
+  // Same as ChatMedia: the file's version in the URL, so an edited image isn't drawn from the page's cache.
+  const version = useFileVersion(props.path, props.cwd, props.sid, 0, () => gridFail.get(base) === undefined && setTries(0));
+  const url = version ? `${base}&v=${version}` : base;
   const [probe, setProbe] = useState<string | null>(null);
   const setTries = (n: number | undefined) => {
-    if (n === undefined) gridFail.delete(url);
-    else gridFail.set(url, n);
+    if (n === undefined) gridFail.delete(base);
+    else gridFail.set(base, n);
     setTriesState(n);
   };
   const done = tries !== undefined && tries >= RETRY_DELAYS.length;
@@ -418,6 +441,7 @@ function GridThumb({ url, alt, name }: { url: string; alt: string; name: string 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-armed by tries only
   }, [tries]);
   if (tries === undefined) {
+    if (props.path && !version) return null; // version not known yet: don't load the old URL
     return <img src={url} alt={alt} loading="lazy" onError={() => setTries(0)} className="size-full object-cover" />;
   }
   return (
