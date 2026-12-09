@@ -2,6 +2,7 @@ import { api, uuid } from "../api";
 import { Transcript } from "../transcript";
 import type { ContentBlock, HubEvent } from "../types";
 import { get, set } from "../store";
+import { afterStop } from "../quickStop";
 
 export const transcripts = new Map<string, Transcript>();
 
@@ -50,6 +51,51 @@ export function applyEvents(id: string, events: HubEvent[], reset: boolean, olde
     if (reset) st.reset(events);
     else for (const e of events) st.apply(e);
   }
+  set((s) => ({ tv: { ...s.tv, [id]: (s.tv[id] ?? 0) + 1 } }));
+}
+
+/**
+ * What a stop will take back, when the server's answer is certain from here: the running turn was started by the
+ * person's message and the agent hasn't done anything in it yet, so the hub rolls the whole turn back (hub
+ * Session.Escape, the `untouched` case of chatlog.StopPlan, mirrored here) and returns that message and any sent after
+ * it. undefined = anything else (the agent already working, an auto turn, an image only on the server): wait for it.
+ */
+export function untouchedTurn(id: string): { ids: string[]; content: ContentBlock[] } | undefined {
+  const raw = rawEvents.get(id);
+  if (!raw || !transcript(id).running) return;
+  let start = -1;
+  for (let i = raw.length - 1; i >= 0; i--)
+    if (raw[i].kind === "turn_start") {
+      start = i;
+      break;
+    }
+  const ts = raw[start];
+  if (!ts || ts.auto || !ts.messageId) return;
+  const users: HubEvent[] = [];
+  for (const e of raw.slice(start + 1)) {
+    if (e.kind === "update" || e.kind === "permission" || e.kind === "ask" || e.kind === "task" || e.kind === "turn_end") return;
+    if (e.kind === "user") users.push(e);
+  }
+  const first = [...raw.slice(0, start)].reverse().find((e) => e.kind === "user" && e.messageId === ts.messageId);
+  if (!first) return;
+  const msgs = [first, ...users.filter((e) => e.messageId !== ts.messageId)];
+  const content = msgs.flatMap((e) => e.content ?? []);
+  // An image the log keeps as a blob pointer: only the server has its bytes to hand back (hub.inflate)
+  if (content.some((c) => "blob" in c)) return;
+  return { ids: msgs.map((e) => e.messageId!).filter(Boolean), content };
+}
+
+/** Show a stop at once (quickStop.ts): the messages gone and the turn over, until the server's own events say so. */
+export function showStopped(id: string, ids: string[]) {
+  const t = transcript(id);
+  for (const m of ids) t.apply({ kind: "withdrawn", messageId: m, seq: 0, ts: Date.now() });
+  t.running = false;
+  set((s) => ({ tv: { ...s.tv, [id]: (s.tv[id] ?? 0) + 1 } }));
+}
+
+/** Undo showStopped when the server didn't stop it that way: replay the log as the server sent it. */
+export function replayLog(id: string) {
+  transcript(id).reset(rawEvents.get(id) ?? []);
   set((s) => ({ tv: { ...s.tv, [id]: (s.tv[id] ?? 0) + 1 } }));
 }
 
@@ -145,6 +191,8 @@ export async function sendShown(id: string, content: ContentBlock[], onRetry?: (
     bump();
   });
   try {
+    // A stop shown before the server had it (quickStop): this goes after it, not past it on another connection
+    await afterStop(id);
     const r = await api.send(id, content, onRetry, now, msgId, signal);
     // The server logs and pushes the message before answering, so the logged copy normally replaced the bubble
     // already. Still missing a moment later means the push connection is likely dead while looking open: check it

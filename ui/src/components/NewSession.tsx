@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronUp, Folder, FolderGit2, Globe, History, Laptop, Loader2, Play, Search, Server, Settings2, SquareTerminal } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -273,6 +273,27 @@ function onlyPage(id: string) {
  */
 let leftPick: { ws: string; agent: string; cwd: string; host: string } | undefined;
 
+/**
+ * Panes whose Start (or hand-off) is on its way, kept outside the page: starting writes the pane's draft (createIn),
+ * and the page is keyed by the draft's folder (Panes.tsx), so it remounts mid-start. Held in the page's own state the
+ * spinner then went away and the page sat there as if nothing had been pressed until the session came back, a second
+ * or two later on a phone (user report).
+ */
+const startingPanes = new Set<string>();
+const startingSubs = new Set<() => void>();
+function setStarting(paneId: string, on: boolean) {
+  if (on === startingPanes.has(paneId)) return;
+  if (on) startingPanes.add(paneId);
+  else startingPanes.delete(paneId);
+  for (const f of startingSubs) f();
+}
+function useStarting(paneId: string) {
+  return useSyncExternalStore(
+    (f) => (startingSubs.add(f), () => startingSubs.delete(f)),
+    () => startingPanes.has(paneId),
+  );
+}
+
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
@@ -317,7 +338,8 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
     [pane.id],
   );
   const wsOf = useRef(allLeaves(get().layout).find((x) => x.pane.id === pane.id)?.ws.id);
-  const [busy, setBusy] = useState(false);
+  const busy = useStarting(pane.id);
+  const setBusy = (on: boolean) => setStarting(pane.id, on);
   const layout = useStore((s) => s.layout);
   const startRef = useRef<HTMLButtonElement>(null);
 
@@ -408,6 +430,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
       intoWorkspace(abs);
       await continueInPane(pane.id, id, agent);
     } catch {
+    } finally {
       setBusy(false);
     }
   };
@@ -425,7 +448,10 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
         pane.id,
         (async () => {
           try {
-            await ensureDir(cwd, host || undefined);
+            // A folder a conversation already runs in is there: skip the round trip, which is most of a second on
+            // a phone going through the relay, before the one that starts the session
+            const inUse = Object.values(get().sessions).some((x) => !!x.cwd && trimSlash(x.cwd) === trimSlash(cwd) && (x.host?.id ?? "") === host);
+            if (!inUse) await ensureDir(cwd, host || undefined);
           } catch (e: any) {
             toast.error(e.message ?? String(e)); // createInPane reports its own failures; this one would go unseen
             throw e;
@@ -436,6 +462,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
         })(),
       );
     } catch {
+    } finally {
       setBusy(false);
     }
   };

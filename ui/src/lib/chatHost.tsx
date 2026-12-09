@@ -38,7 +38,7 @@ import { ScreenChip } from "@/components/chat/ScreenChip";
 import { QuoteBar } from "@/components/chat/QuoteBar";
 import type { ContentBlock } from "./types";
 import { screenBlockFor } from "@/core/screen";
-import { timedEscape } from "./escTiming";
+import { quickStop } from "./quickStop";
 import { useMarkdownPlugins } from "./markdownPlugins";
 import { openPortLink } from "./portlink";
 import { MermaidBlock } from "@/components/chat/MermaidBlock";
@@ -386,7 +386,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
         },
         send: (id, content, o) => sendShown(id, withScreen(id, content), o?.onRetry, o?.now || sendsNow(id), o?.messageId, o?.signal).then(() => {}),
         cancelSend: (id, msg) => api.cancelSend(id, msg),
-        stop: (id) => timedEscape(id),
+        stop: (id) => quickStop(id),
         withdrawLast: (id) => api.withdrawLast(id),
         withdraw: (id, msg, now) => withdrawSteer(id, msg, !!now),
         rewind: (id, msg) => api.rewind(id, msg),
