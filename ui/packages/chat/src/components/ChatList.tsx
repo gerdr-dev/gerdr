@@ -66,7 +66,7 @@ export const ChatList = forwardRef<
     all: boolean;
     /** Following the bottom stops at the start of a text being written that grows taller than the screen (readCap). */
     readFromTop?: boolean;
-    /** Keeps measured row sizes across remounts under this key (one list at a time per key). */
+    /** Keeps measured row sizes across remounts under this key (lists mounted at once under one key each keep their own). */
     memKey?: string;
     /** Where to open: a remembered scrollTop, else the bottom. */
     startTop?: number;
@@ -83,21 +83,30 @@ export const ChatList = forwardRef<
   const box = useRef<HTMLDivElement | null>(null);
   const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
   const foot = phone ? 20 : 48; // the gap above the composer
-  // Sizes from an earlier mount: used if the width is still the same (checked on opening)
+  // Sizes from an earlier mount: used if the width is still the same (checked on opening). A copy, written back on
+  // unmount: the same session can be open in two panes at once at different widths, and one shared Map had each list
+  // overwrite the other's sizes with its own width's, so the other laid rows out at wrong heights (rows overlapping in
+  // one pane, a blank gap in the other; user report).
   const mem = useRef(memKey ? sizeMem.get(memKey) : undefined);
-  const sizes = useRef(mem.current?.sizes ?? new Map<string, number>());
+  const sizes = useRef(new Map<string, number>(mem.current?.sizes));
+  const width = useRef(mem.current?.w ?? 0); // this list's scroller width, saved with its sizes
   // Rows measured off screen while the chat sits at the bottom (the idle batches after a cold open), whose sizes the layout
   // doesn't use yet: they're above the screen, so their real sizes change nothing on it, only the content's height, and
   // applying each batch as it came made the scrollbar thumb jump ~25 times in the second after opening (a panel's chat
   // column, user report; settle.mjs --reload). Applied all at once when every row is measured or the chat leaves the
   // bottom (sync); until then they count at the estimate, which they also don't feed (layout).
   const pending = useRef(new Set<string>());
-  if (memKey && !mem.current) {
-    mem.current = { w: 0, sizes: sizes.current };
-    sizeMem.set(memKey, mem.current);
-    if (sizeMem.size > SIZE_MEM_MAX) sizeMem.delete(sizeMem.keys().next().value!);
-  }
   const warm = useRef(!!mem.current?.w);
+  // Back into the cache on unmount (the most recent last, for SIZE_MEM_MAX to drop the oldest)
+  useEffect(() => {
+    if (!memKey) return;
+    return () => {
+      if (!width.current) return;
+      sizeMem.delete(memKey);
+      sizeMem.set(memKey, { w: width.current, sizes: sizes.current });
+      if (sizeMem.size > SIZE_MEM_MAX) sizeMem.delete(sizeMem.keys().next().value!);
+    };
+  }, [memKey]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const cb = useRef({ holding, onScroll, onAtBottom, onLayout });
@@ -540,13 +549,13 @@ export const ChatList = forwardRef<
   useLayoutEffect(() => {
     const s = el.current;
     if (!s) return;
-    if (mem.current?.w && s.clientWidth && Math.abs(mem.current.w - s.clientWidth) > 1) {
+    if (width.current && s.clientWidth && Math.abs(width.current - s.clientWidth) > 1) {
       // Another width since: those sizes are someone else's
       sizes.current.clear();
       pending.current.clear();
       warm.current = false;
     }
-    if (mem.current && s.clientWidth) mem.current.w = s.clientWidth;
+    if (s.clientWidth) width.current = s.clientWidth;
     if (startTop !== undefined) s.scrollTop = startTop;
     else s.scrollTop = endOf(s);
     if (warm.current || startTop === undefined) sync(undefined, true);
@@ -585,7 +594,7 @@ export const ChatList = forwardRef<
       if (!s.clientWidth) return;
       const reflow = Math.abs(s.clientWidth - w) > 1;
       w = s.clientWidth;
-      if (mem.current) mem.current.w = w;
+      width.current = w;
       sync(reflow ? undefined : []);
     });
     r.observe(s);
