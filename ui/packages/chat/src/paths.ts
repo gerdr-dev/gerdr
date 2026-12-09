@@ -16,14 +16,24 @@ import { hostFor } from "./host";
 const STOP = "\\s\"'`()\\[\\]{}<>|,;。，、；：！？（）【】《》「」『』“”‘’…　│┃║─━═╭╮╰╯┌┐└┘├┤┬┴┼";
 
 // 边界字符包在匹配里（第一组）而不用后顾断言：老 Safari 不支持 lookbehind，而正则是解析期编译的 —— 不支持就整个模块白屏。
+// A relative path's later parts may be in any script (`docs/设计图.png`); its first part starting with a non-ASCII
+// letter is handled through PREFIX below, as `在/tmp/a.png` looks the same.
 const PATH_RE = new RegExp(
   `(^|[^\\w:/~.@+-])(` +
     `file:///[^${STOP}]*` + // file:///…
     `|(?:~|\\.{1,2})?/[^${STOP}]*` + // /… ~/… ./… ../…
-    `|[\\w@][\\w.@+-]*(?:/[\\w.@+-]+)+` + // docs/plan.md
+    `|[\\w@][\\w.@+-]*(?:/[\\w\\p{L}\\p{N}.@+-]+)+` + // docs/plan.md
     `)`,
-  "g",
+  "gu",
 );
+
+/**
+ * The word glued to the front of a `/…` match: `超长公式/超长公式_提变量改写.xlsx` (a folder named in Chinese, relative)
+ * was read as the absolute `/超长公式_提变量改写.xlsx`, which opened "no such file" (user report). The same shape is also
+ * prose before a real absolute path (`在/tmp/a.png`), so the prefixed reading is a PathHit.long: the link only once the
+ * file is known to be there, else the `/…` one as before.
+ */
+const PREFIX = /[\p{L}\p{N}_.@+-]+$/u;
 
 const TAIL = /[.,;:!?)\]}'">»。，、；：！？）】》]+$/;
 const LINENO = /:\d+(?::\d+)?$/;
@@ -36,8 +46,11 @@ export type PathHit = {
   path: string;
   start: number;
   end: number;
-  /** The same path read on across spaces up to a file extension; only linked once it is known to exist. */
-  long?: { path: string; end: number };
+  /**
+   * A longer reading of the same path, only linked once it is known to exist: read on across spaces up to a file
+   * extension, and / or back over a word glued to its front (start, see PREFIX).
+   */
+  long?: { path: string; start?: number; end: number };
 };
 
 /**
@@ -74,7 +87,13 @@ export function findPaths(line: string): PathHit[] {
     if (rooted ? slashes < 2 && !hasExt : !hasExt) continue;
     const hit: PathHit = { path, start, end };
     const tail = rooted && !path.startsWith("file:") ? LONG_TAIL.exec(line.slice(end, end + 200)) : null;
-    if (tail) hit.long = { path: path + tail[1], end: end + tail[1].length };
+    // m[1] is the character before the match; ASCII word characters never get here (PATH_RE's boundary)
+    const prefix = text.startsWith("/") && m[1] && /[\p{L}\p{N}]/u.test(m[1]) ? PREFIX.exec(line.slice(0, start))?.[0] : undefined;
+    if (tail || prefix) {
+      const tailText = tail?.[1] ?? "";
+      hit.long = { path: (prefix ?? "") + path + tailText, end: end + tailText.length };
+      if (prefix) hit.long.start = start - prefix.length;
+    }
     out.push(hit);
   }
   return out;
@@ -121,7 +140,9 @@ function split(text: string, hits: PathHit[], from: number, to: number): HNode[]
   let at = from;
   for (let j = 0; j < hits.length; j++) {
     const h = hits[j];
-    if (h.start > at) out.push({ type: "text", value: text.slice(at, h.start) });
+    // A prefixed reading starts before its hit, never before what is already drawn (a previous link)
+    const from = h.long?.start !== undefined ? Math.max(h.long.start, at) : h.start;
+    if (from > at) out.push({ type: "text", value: text.slice(at, from) });
     if (h.long) {
       let n = j + 1;
       while (n < hits.length && hits[n].start < h.long.end) n++;
@@ -129,7 +150,7 @@ function split(text: string, hits: PathHit[], from: number, to: number): HNode[]
       const inner = split(
         text,
         hits.slice(j, n).map((x) => ({ ...x, long: undefined })),
-        h.start,
+        from,
         end,
       );
       out.push({ type: "element", tagName: "span", properties: { dataGerdrLong: h.long.path }, children: inner });

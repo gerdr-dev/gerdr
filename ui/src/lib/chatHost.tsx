@@ -7,7 +7,7 @@ import { ToolCard, cardOf } from "@/components/chat/ToolCard";
 import { ChatProvider, type ChatHost, type ChatSession, type ChatSettings, type ComposerContext, type DraftImage, type DraftStore } from "@gerdr/chat";
 import { toast } from "sonner";
 import { api } from "./api";
-import { closeAgentInPane, focusSession, openPath, openSubagent, refocusAfterDialog, withdrawSteer } from "./actions";
+import { closeAgentInPane, focusSession, isRelative, openPath, openSubagent, refocusAfterDialog, withdrawSteer } from "./actions";
 import { defaultsOf, setDefault, setDefaults } from "./defaults";
 import { hasNativeFilePath, isNative, nativeFilePath, nativeOpenPath } from "./native";
 import {
@@ -229,6 +229,28 @@ function remoteSession(sessionId: string): Partial<ChatHost> | undefined {
 }
 
 /**
+ * A task session (one a panel started with a task folder, Session.artifactsDir) writes its output there and names it
+ * relative to it (`超长公式/报告.xlsx`) while its cwd is a repository, so a relative path not found in the cwd is looked
+ * up in that folder too. Read at call time: the session may land in the store after hostFor() was asked.
+ */
+function taskFolderFallback(sessionId: string): Partial<ChatHost> {
+  const i = sessionId.indexOf(":");
+  const host = i > 0 ? sessionId.slice(0, i) : undefined;
+  const folder = () => get().sessions[sessionId]?.artifactsDir;
+  return {
+    fileExists: async (names, cwd) => {
+      const r = await api.fileExists(names, cwd, host);
+      const dir = folder();
+      const missing = dir ? names.filter((n) => !r.exists[n] && isRelative(n)) : [];
+      if (!missing.length) return r;
+      const more = await api.fileExists(missing, dir, host).catch(() => ({ exists: {} as Record<string, boolean> }));
+      return { exists: { ...r.exists, ...more.exists } };
+    },
+    openPath: (p, cwd, opts) => void openPath(p, cwd, { ...opts, host, alsoIn: folder() }),
+  };
+}
+
+/**
  * A page's FeedChat (core/FeedChat.tsx): not a session, so everything that talks to one is off (stop, rewind, options,
  * `!` commands, slash commands, shared drafts, add-on slots) and the rest comes from the page (lib/feedChat.ts).
  */
@@ -412,6 +434,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
           if (isFeed(sessionId)) return feedHost;
           return {
             ...remoteSession(sessionId),
+            ...taskFolderFallback(sessionId),
             settings: {
               ...baseSettings,
               // Read the session's agent at access time so a hostFor() call before sessions[id] lands still picks it up

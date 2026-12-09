@@ -20,18 +20,26 @@ let openSeq = 0;
  * beside: in a pane next to the focused one (⌥-click) instead of the viewer dialog; a phone shows one pane at a time,
  * so there it is the dialog anyway.
  */
-/** host: the path is on another computer (a session running there, docs/dev/MULTIHOST.md) */
-export async function openPath(raw: string, cwd?: string, opts: { beside?: boolean; host?: string } = {}) {
+/**
+ * host: the path is on another computer (a session running there, docs/dev/MULTIHOST.md).
+ * alsoIn: another directory a relative path may be relative to, asked after cwd (a task session's folder: agents write
+ * `报告/a.xlsx` relative to it while their cwd is a repository).
+ */
+export async function openPath(raw: string, cwd?: string, opts: { beside?: boolean; host?: string; alsoIn?: string } = {}) {
   const seq = ++openSeq;
   const beside = opts.beside && !isPhone();
   (document.activeElement as HTMLElement | null)?.blur?.(); // 手机上收键盘，不然查看器只露半截
-  const tries = [raw];
+  const tries: [string, string | undefined][] = [];
   const bare = stripLineAnchor(raw);
-  if (bare && bare !== raw) tries.push(bare);
+  const dirs = opts.alsoIn && isRelative(raw) ? [cwd, opts.alsoIn] : [cwd];
+  for (const dir of dirs) {
+    tries.push([raw, dir]);
+    if (bare && bare !== raw) tries.push([bare, dir]);
+  }
   let err: unknown;
-  for (const p of tries) {
+  for (const [p, dir] of tries) {
     try {
-      const stat = await api.fileStat(p, cwd, opts.host);
+      const stat = await api.fileStat(p, dir, opts.host);
       if (seq !== openSeq) return;
       if (stat.dir) {
         // In the App a folder on this computer can still be opened, just not here: offer the system's file manager.
@@ -52,11 +60,14 @@ export async function openPath(raw: string, cwd?: string, opts: { beside?: boole
         if (seq === openSeq) set({ dialog: { kind: "pickFile", path: p, candidates: e.candidates, beside, host: opts.host } });
         return;
       }
-      err = e;
+      err ??= e; // the cwd's "no such file", not the fallback's
     }
   }
   if (seq === openSeq) toast.error((err as Error)?.message ?? t("actionsFiles.openFailed"));
 }
+
+/** Not rooted anywhere: `a/b.md`, not `/a`, `~/a`, `file://…` or `C:\a` */
+export const isRelative = (p: string) => !/^(?:[/\\~]|file:|[A-Za-z]:[/\\])/.test(p);
 
 /**
  * Show a file in a pane beside the focused one. A tab that already has a file pane reuses it (like an editor's side
