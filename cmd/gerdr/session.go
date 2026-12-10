@@ -627,9 +627,19 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	var nWait, nFocus, nOpen bool
 	var nTimeout time.Duration
 	newCmd := &cobra.Command{
-		Use:   "new",
+		Use:   i18n.S("new [第一句话]", "new [first message]"),
 		Short: i18n.S("开一个新会话：它是你的子会话，默认不开 pane，在跑的时候列在你那一行下面（--open 在你旁边分屏打开）", "Start a new session: your child, given no pane by default and listed under your row while it works (--open opens it in a split next to you)"),
-		RunE: func(_ *cobra.Command, _ []string) error {
+		// The first message may come as the one argument too, as with send <session> <message>. Agents write it that
+		// way, and cobra used to drop the argument silently: the session was made and never told anything, while its
+		// parent waited on it for hours.
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			if len(args) == 1 {
+				if nPrompt != "" {
+					return errors.New(i18n.S("第一句话给了两次（--prompt 和参数），只给一个", "the first message was given twice (--prompt and an argument): give one"))
+				}
+				nPrompt = args[0]
+			}
 			c := client()
 			self := c.selfID()
 			cwd := nCwd
@@ -716,7 +726,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	newCmd.Flags().StringVar(&nMode, "mode", "", i18n.S("权限模式（claude: default/acceptEdits/plan/auto/bypassPermissions；codex: ask/auto/read-only/full-access；native: default/acceptEdits/plan/bypassPermissions）。不给 = 用户在设置里给这种 agent 定的默认模式，没设时 claude 是 auto、native 是 bypassPermissions。全放开的默认（full-access / bypassPermissions）不套用，agent 用它自己的默认；例外：面板的对话开的 --report-to self 帮手，不超过它自己的模式就套用（claude 的 auto 算全放开，codex 的 auto 不算）", "permission mode (claude: default/acceptEdits/plan/auto/bypassPermissions; codex: ask/auto/read-only/full-access; native: default/acceptEdits/plan/bypassPermissions). Omitted = the default mode the user set for this agent in Settings, unset = auto for claude and bypassPermissions for native. A fully permissive default (full-access / bypassPermissions) isn't applied, the agent's own default is; except for the --report-to self helper of a panel's conversation when that isn't above the caller's own mode (claude's auto counts as fully permissive, codex's auto doesn't)"))
 	newCmd.Flags().StringVar(&nModel, "model", "", i18n.S("模型：gerdr session agents 里这个 agent 的 models 的 id（比如 claude 的 fable，name 写着它是哪个版本）。不给 = 设置里这种 agent 的默认模型；它没有的会报错并列出有的", "model: an id from this agent's models in gerdr session agents (e.g. claude's fable; its name says which version). Omitted = the default model set for this agent; one it doesn't offer is an error listing the ones it does"))
 	newCmd.Flags().StringVar(&nEffort, "effort", "", i18n.S("思考强度（见 gerdr session agents 的 efforts）。不给时用此 agent 的设置，未设置的内置引擎及其角色在支持时用 medium", "thinking effort (see efforts in gerdr session agents). Defaults to the agent's setting, or medium when supported by a built-in engine or role"))
-	newCmd.Flags().StringVar(&nPrompt, "prompt", "", i18n.S("开好之后马上发的第一句话", "first message to send once it's started"))
+	newCmd.Flags().StringVar(&nPrompt, "prompt", "", i18n.S("开好之后马上发的第一句话（也可以直接写成参数）", "first message to send once it's started (or give it as the argument)"))
 	newCmd.Flags().BoolVar(&nWait, "wait", false, i18n.S("和 --prompt 一起用：等它做完，输出它的回复", "with --prompt: wait for it to finish and print its reply"))
 	newCmd.Flags().DurationVar(&nTimeout, "timeout", 30*time.Minute, i18n.S("--wait 最多等多久", "how long --wait waits at most"))
 	newCmd.Flags().BoolVar(&nOpen, "open", false, i18n.S("给它开一个 pane（在你旁边分屏，不抢焦点）；默认不开，它在跑时列在你那一行下面", "give it a pane (a split next to you, without taking focus); by default it has none and is listed under your row while it works"))
