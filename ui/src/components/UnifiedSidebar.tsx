@@ -520,7 +520,11 @@ export function UnifiedSidebar({ className }: { className?: string }) {
         ) : (
           <>
             {/* scroll-pt: a row scrolled into view stops under the search box, not behind it */}
-            <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-2", roomy && "scroll-pt-12")}>
+            {/* A panel whose part is the whole list gets the list's height (a flex column, its slot growing into it), so
+                its own layout can split it (内容: contents above, conversations below, half each). As a plain block the
+                slot was only as tall as its content, and a part laid out by its parent's height collapsed to nothing. No
+                min-h-0 on the slot: a list taller than it (the Superagent's) then grows it and keeps the bottom padding */}
+            <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-2", roomy && "scroll-pt-12", replaced && "flex flex-col")}>
               {/* The drawer's search, inside the scrolling area and stuck to its top, so it is exactly as wide as the
                   rows under it: beside the area it had its own padding and ignored the scrollbar's width, and a row's
                   highlight stood a few px left of the box above it (reported on the row right under it) */}
@@ -573,7 +577,7 @@ export function UnifiedSidebar({ className }: { className?: string }) {
               ) : (
                 <>
                   {/* The hosting panel's part (core CodeView portals it here) */}
-                  {hosted && <div ref={setCodeSlot} data-code-slot />}
+                  {hosted && <div ref={setCodeSlot} data-code-slot className={replaced ? "flex flex-1 flex-col" : undefined} />}
                   {/* Code's default list: all there is in Code mode; under the panel's part, or left out, when hosted */}
                   {!replaced && <CodeList />}
                   {/* Code's footer (new tab, terminal, new workspace). Not under a panel that draws the whole list: its rows are

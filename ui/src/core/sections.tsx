@@ -181,8 +181,8 @@ function DropEnd({ grow }: { grow?: boolean }) {
   const stack = useContext(StackContext);
   const here = inStack(drop, stack) && drop.before === null && !drop.dock;
   return (
-    <div data-drop-end className={cn("flex shrink-0 p-2", grow ? "min-h-24 flex-1" : "h-14")}>
-      <div className={cn("flex flex-1 items-center justify-center rounded-md border border-dashed text-[12px] text-muted-foreground", here && DROP_ON)}>
+    <div data-drop-end className={cn("flex shrink-0", EDIT_INSET, grow ? "min-h-24 flex-1" : "h-14")}>
+      <div className={cn("flex flex-1 items-center justify-center border-dashed text-[12px] text-muted-foreground", EDIT_FRAME, here && DROP_ON)}>
         {t("composeBlocks.dropHere")}
       </div>
     </div>
@@ -395,7 +395,9 @@ function Shell({
             {/* Its frame, drawn on this layer and inset: on the block itself the page's own layers covered it */}
             <div
               className={cn(
-                "pointer-events-none absolute inset-1 rounded-lg border-2 border-dashed",
+                "pointer-events-none absolute border-dashed",
+                EDIT_FRAME_AT,
+                EDIT_FRAME,
                 mark ? "border-warn bg-warn/10" : "border-brand bg-brand/5",
               )}
             />
@@ -448,8 +450,8 @@ function Shell({
 /** Edit mode: the room opened where a dragged piece would go (a tile's: a row's height). */
 function DropSlot({ small }: { small?: boolean }) {
   return (
-    <div className={cn("flex shrink-0 p-2", small ? "h-11" : "h-14")}>
-      <div className={cn("flex flex-1 items-center justify-center rounded-md border-dashed text-[12px]", DROP_ON)}>{t("composeBlocks.dropHere")}</div>
+    <div className={cn("flex shrink-0", EDIT_INSET, small ? "h-11" : "h-14")}>
+      <div className={cn("flex flex-1 items-center justify-center border-dashed text-[12px]", EDIT_FRAME, DROP_ON)}>{t("composeBlocks.dropHere")}</div>
     </div>
   );
 }
@@ -486,8 +488,8 @@ function Pending({ before, dock, inRow }: { before: string | null; dock: string 
             {chip(x)}
           </div>
         ) : (
-          <div key={x.i} className="flex h-14 shrink-0 p-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2 rounded-md border-2 border-dashed border-brand bg-brand/10 pr-1 pl-3 text-[12px]">
+          <div key={x.i} className={cn("flex h-14 shrink-0", EDIT_INSET)}>
+            <div className={cn("flex min-w-0 flex-1 items-center gap-2 border-dashed border-brand bg-brand/10 pr-1 pl-3 text-[12px]", EDIT_FRAME)}>
               <span className="min-w-0 truncate font-medium">{x.title}</span>
               {x.sub && <span className="min-w-0 truncate text-muted-foreground">{x.sub}</span>}
               <span className="ml-auto shrink-0 text-muted-foreground">{t(x.moved ? "layoutEdit.pendingMove" : "layoutEdit.pendingAdd")}</span>
@@ -742,7 +744,15 @@ function BrowserBody({
 const shownFor = new Map<string, { tab: number; at: number }>();
 
 // A place to drop, lit: the one a dragged piece would land in
-const DROP_ON = "border-2 border-brand bg-brand/10 text-foreground";
+const DROP_ON = "border-brand bg-brand/10 text-foreground";
+/**
+ * Edit mode's dashed boxes in a region (a section's frame, a place to drop, a pending piece) are one shape at one inset
+ * from the region's edges: a section's frame at 4px beside a drop place at 8px read as two different things (the
+ * person, 2026-12-10: "这两个虚线为什么padding不一样？"). A tile's is its chip's own outline.
+ */
+const EDIT_FRAME = "rounded-lg border-2";
+const EDIT_INSET = "p-1";
+const EDIT_FRAME_AT = "inset-1";
 
 /**
  * A row of tiles: entries, small, several to a row and wrapping, each opening a page in the main area. Where a page is
