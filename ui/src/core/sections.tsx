@@ -965,13 +965,19 @@ export function RightColumnFrame({ host, width: saved, editing, empty }: { host:
     );
   };
   return (
-    <div ref={col} className="relative flex h-full flex-col border-l bg-background" style={{ flex: `0 1 ${live ?? saved}px`, minWidth: MIN_W }}>
+    <div
+      ref={col}
+      className="relative flex h-full flex-col border-l bg-background"
+      style={{ flex: `0 1 ${live ?? saved}px`, minWidth: MIN_W, ...(editing ? TRAY_ROOM : null) }}
+    >
       <div
         className={cn("absolute inset-y-0 -left-1 z-10 w-2 px-[3px] pointer-coarse:-left-3 pointer-coarse:w-6 pointer-coarse:px-[11px]", COL_EDGE)}
         title={t("composeBlocks.resizeWidth")}
         onPointerDown={resize}
       />
-      <div ref={(el) => setRegionSlot("right", el)} className="peer flex min-h-0 flex-1 flex-col" style={editing ? TRAY_ROOM : undefined} />
+      {/* Empty (the code has no RightColumn yet) it takes no room: it split the column with the empty region below and
+          left the top half blank above "drop here" (2026-12-10). The tray's room is the column's, for both of them */}
+      <div ref={(el) => setRegionSlot("right", el)} className="peer flex min-h-0 flex-1 flex-col empty:hidden" />
       {/* Edit mode on a screen whose code has no right column yet: a place to drop one in, kept to show what was
           dropped there until it is sent */}
       {empty && <EmptyRegion name="RightColumn" host={host} />}
