@@ -1315,9 +1315,11 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   const info = usePanelInfo(v.key);
   const title = panelViewTitle(v.key, v.path, info, v.title);
   const drag = usePaneDrag(pane.id, { label: title }, tab);
-  // Alone on a phone the top bar (PhoneBar) says its title and has its ×: a bar here only said it again, over the
-  // page's own header (three rows of title, the person, 2026-12-09)
-  const alone = usePhone() && leaves(tab.root).length === 1;
+  // Alone on a phone's screen the top bar (PhoneBar) says its title and has its × and the n/m to its tab's other panes:
+  // a bar here only said it again, over the page's own header (three rows of title, the person, 2026-12-09). Alone on
+  // the screen, not in the tab: a phone draws a side-by-side split's focused pane only, and an article with a
+  // conversation dragged beside it showed the three rows again (2026-12-10: 手机上竟然出现了三个标题)
+  const alone = usePhone() && phoneRoot(tab).type === "pane";
   // The screen's right column shows this panel's agent: no button for a second one here
   const beside = useAssistantBeside(v.key);
   const away = panelAway(v);

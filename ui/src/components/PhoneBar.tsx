@@ -1,7 +1,7 @@
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { addTab, closeAt, tabName } from "@/lib/actions";
-import { activeWs, allLeaves, currentSpace, findLeaf, spaceOf } from "@/lib/layout";
+import { addTab, closeAt, focusPane, tabName } from "@/lib/actions";
+import { activeWs, allLeaves, currentSpace, findLeaf, leaves, phoneRoot, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
 import { set, useStore } from "@/lib/store";
 import { useSwipePages } from "@/lib/phoneSwipe";
@@ -41,10 +41,14 @@ export function PhoneBar() {
   const shown = findLeaf(tab.root, tab.zoom ?? tab.focus);
   const starting = useStore((s) => !!shown && !!s.starting[shown.id]);
   const onNewPage = !!shown && !shown.sessionId && !shown.sub && !shown.term && !shown.file && !shown.browser && !shown.panel && !starting;
-  // A panel's page alone in the page drawn: its pane draws no title bar on a phone (Panes.tsx PanelPaneView, one title
-  // a screen), so its × is here
+  // A panel's page alone on the screen (its tab's only pane, or the side of a split a phone draws): its pane draws no
+  // title bar on a phone (Panes.tsx PanelPaneView, one title a screen), so its × is here, and with other panes in its
+  // tab the n/m that steps to them
   const drawn = layout.workspaces.flatMap((w) => w.tabs).find((x) => x.id === (swipe.shown ?? tab.id));
-  const lonePanel = drawn?.root.type === "pane" && drawn.root.panel ? drawn.root.id : undefined;
+  const lone = drawn ? phoneRoot(drawn) : undefined;
+  const lonePanel = lone?.type === "pane" && lone.panel ? lone.id : undefined;
+  const all = lonePanel && drawn ? leaves(drawn.root) : [];
+  const at = all.findIndex((p) => p.id === lonePanel);
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
   const waiting = new Set(
@@ -96,6 +100,13 @@ export function PhoneBar() {
       {/* Square 36px buttons with no gap between them (narrower boxes were tried and felt cramped) */}
       <div className="flex shrink-0 items-center">
         <InboxButton phone />
+        {all.length > 1 && at >= 0 && (
+          <Button variant="ghost" className="h-9 px-1.5" aria-label={t("panes.count")} onClick={() => focusPane(all[(at + 1) % all.length].id)}>
+            <span className="rounded-sm border px-1.5 py-px font-mono text-[11px] text-muted-foreground">
+              {at + 1}/{all.length}
+            </span>
+          </Button>
+        )}
         {lonePanel && (
           <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePanel)}>
             <X className="size-[18px]" />
