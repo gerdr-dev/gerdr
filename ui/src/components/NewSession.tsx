@@ -294,6 +294,12 @@ function useStarting(paneId: string) {
   );
 }
 
+/** Whether folder `a` is `b` or inside it (macOS's /private/tmp and /tmp counted as one). */
+function within(a: string, b: string) {
+  const n = (p: string) => p.replace(/\/+$/, "").replace(/^\/private(?=\/(tmp|var)\/)/, "");
+  return n(a) === n(b) || n(a).startsWith(n(b) + "/");
+}
+
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
@@ -324,7 +330,16 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   const [agent, setAgent] = useState(
     picked?.agent ?? pane.draft?.agent ?? (agents.find((a) => a.id === defAgent && a.available)?.id || agents.find((a) => a.available)?.id || "claude"),
   );
-  const [cwd, setCwd] = useState(picked?.cwd ?? tilde(pane.draft?.cwd ?? home, home));
+  // The hosting panel's usual place, when it marks one (core useCodeDirs, default), before the home folder; also in place
+  // of the focused one's folder when that is inside it: each folder there is one task's own (an article's), not a place
+  // to start another in
+  const [cwd, setCwd] = useState(() => {
+    const usual = host ? undefined : hostDirs()?.find((d) => d.default)?.path;
+    const inUsual = (d: string) => !!usual && within(d.startsWith("~") ? home + d.slice(1) : d, usual);
+    if (picked?.cwd && !inUsual(picked.cwd)) return picked.cwd;
+    const draft = pane.draft?.cwd;
+    return tilde((draft && !inUsual(draft) ? draft : usual) ?? home, home);
+  });
   // Gone from the layout when it unmounts = left unused (one that became a conversation, a terminal… is still there)
   const chosen = useRef({ agent, cwd, host });
   chosen.current = { agent, cwd, host };
