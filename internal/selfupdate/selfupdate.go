@@ -320,6 +320,12 @@ func (u *Updater) Check() string {
 	b, hasBackend := feed.Backend[PlatKey()]
 	a, hasApp := feed.App[PlatKey()]
 	sameShell := u.shell == "" || feed.Shell == u.shell
+	// Same shell, no backend for this platform: its build didn't make it into the release (v0.2.80's macOS job got
+	// no runner, the release went out with Windows alone). The app entry then is the package this shell came from,
+	// carried over from an older release (0.2.54), and installing it would go back to that version: nothing to do.
+	if sameShell && !hasBackend {
+		hasApp = false
+	}
 	if !(sameShell && hasBackend) && !hasApp {
 		return fmt.Sprintf(i18n.S("%s 没有 %s 的安装包。", "%s has no package for %s."), feed.Version, PlatKey())
 	}

@@ -39,6 +39,13 @@ click copy the new bundle next to the old one and swap them with two renames aft
 /Applications can be stopped halfway, see Makefile `install`); anything unusual (translocated, run off a dmg,
 unwritable dir) → open the dmg instead.
 
+- **A missing backend is not an App update** (2026-12-10). The `app` entries are usually copied over from an older
+  release (below), so under the same shell an `app` entry is the package this shell came from. v0.2.80 went out as
+  latest with the Windows backend alone (the macOS job got no runner and was cancelled, and the release job's
+  `!failure()` let a cancelled job through): every Mac saw 0.2.80, found no backend for itself and fell back to the
+  0.2.54 dmg. Now a same-shell feed without this platform's backend offers nothing ("no package for …"), and the
+  release job doesn't run when a job it needs was cancelled.
+
 ### Incremental releases
 
 The workflow's `plan` job only rebuilds what changed, judged from the latest release's own feeds plus git:

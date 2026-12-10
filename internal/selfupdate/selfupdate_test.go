@@ -222,6 +222,35 @@ func TestOtherShellDownloadsTheApp(t *testing.T) {
 	}
 }
 
+// A release missing this platform's backend (its build job never ran) under the same shell offers nothing: the app
+// entry is the package this shell came from, an older release's, and would put that version back.
+func TestSameShellWithoutBackendOffersNothing(t *testing.T) {
+	dir := t.TempDir()
+	bundled := filepath.Join(dir, "bundle", "gerdr")
+	fakeGerdr(t, bundled, "0.2.79")
+	file := "Gerdr-0.2.54-mac-arm64.dmg"
+	feed, _ := json.Marshal(map[string]any{
+		"version": "0.2.80", "shell": "same-shell",
+		"backend": map[string]any{"other-platform": map[string]any{"file": "other.br", "size": 1, "sha256": "x"}},
+		"app":     map[string]any{PlatKey(): map[string]any{"file": file, "size": 1, "sha256": "x"}},
+	})
+	hits := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("/update.json", func(rw http.ResponseWriter, r *http.Request) { _, _ = rw.Write(feed) })
+	mux.HandleFunc("/"+file, func(rw http.ResponseWriter, r *http.Request) { hits++ })
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	t.Setenv("GERDR_UPDATE_FEED", srv.URL+"/update.json")
+
+	u := New(filepath.Join(dir, "data"), bundled, "0.2.79", "same-shell", true)
+	if msg := u.Check(); !strings.Contains(msg, PlatKey()) {
+		t.Fatalf("check: %q, want no package for this platform", msg)
+	}
+	if p := u.Pending(); p != nil || hits != 0 {
+		t.Fatalf("pending %+v, %d downloads of the old App", p, hits)
+	}
+}
+
 // The same through the 15s poll: NoteRunning drops a stale App update too.
 func TestNoteRunningDropsAStaleApp(t *testing.T) {
 	dir := t.TempDir()

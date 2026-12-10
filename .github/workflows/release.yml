@@ -259,7 +259,10 @@ jobs:
 
   # Runs also when the android job was skipped (apk reused); not when anything failed
   release:
-    if: ${{ !cancelled() && !failure() && startsWith(github.ref, 'refs/tags/v') }}
+    # A job that didn't run to the end (cancelled for want of a runner, as v0.2.80's macOS job was twice) stops the
+    # release too: !failure() lets a cancelled job through, and the release went out as latest with Windows alone,
+    # the macOS backend missing from update.json. Skipped stays fine: plan skips what it reuses.
+    if: ${{ !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') && startsWith(github.ref, 'refs/tags/v') }}
     needs: [plan, mac, android, windows]
     runs-on: ubuntu-latest
     steps:
