@@ -812,10 +812,13 @@ func (s *Session) agentHeardUser() bool {
 func (s *Session) optionsLocked() (modes []acp.SessionMode, config []acp.SessionConfigOption, modeID string, values map[string]any) {
 	var cached agentOpts
 	if (s.modes == nil || len(s.config) == 0) && s.h.opts != nil {
+		key := s.rec.Agent
 		var ok bool
-		if cached, ok = s.h.opts.shared(s.rec.Agent); !ok {
-			cached, _ = s.h.opts.shared(s.h.Base(s.rec.Agent))
+		if cached, ok = s.h.opts.shared(key); !ok {
+			key = s.h.Base(s.rec.Agent)
+			cached, _ = s.h.opts.shared(key)
 		}
+		cached.Modes = s.h.cachedFullAccess(key, cached.Modes)
 	}
 	switch {
 	case s.modes != nil:

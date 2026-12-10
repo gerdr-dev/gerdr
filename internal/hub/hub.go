@@ -577,6 +577,7 @@ presets:
 		}
 		if ok {
 			if o.Modes != nil {
+				o.Modes = h.cachedFullAccess(id, o.Modes)
 				o.Config = withoutModeOption(o.Modes.AvailableModes, o.Config)
 			}
 			m["options"] = o

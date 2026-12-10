@@ -72,3 +72,16 @@ func (s *Session) fullAccessAnswer(req acp.RequestPermissionRequest) acp.Permiss
 	}
 	return allowOption(req)
 }
+
+// cachedFullAccess: a mode list from optCache (what agent last reported) with Gerdr's full access added, stored back
+// once so later reads get the same list. Lists cached before it existed lacked it, and a conversation not attached
+// yet (its dropdown draws the cached list) or Settings' default mode offered no full access until one reattached.
+// Stored, not added per read: optionsLocked runs for every session in every list, and optSets hashes a list again
+// whenever it is a new slice.
+func (h *Hub) cachedFullAccess(agent string, ms *acp.SessionModeState) *acp.SessionModeState {
+	aug := h.withFullAccess(agent, ms)
+	if aug != ms && h.opts != nil {
+		h.opts.set(agent, aug, nil)
+	}
+	return aug
+}

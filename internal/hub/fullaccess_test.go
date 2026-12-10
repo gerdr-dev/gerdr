@@ -58,3 +58,22 @@ func TestGerdrFullAccess(t *testing.T) {
 		t.Fatalf("mode %q", s.modes.CurrentModeId)
 	}
 }
+
+// A mode list cached before Gerdr's full access existed gets it too: a conversation not attached yet draws the
+// cached list, and it offered no full access until some conversation reattached.
+func TestCachedModesGetFullAccess(t *testing.T) {
+	dir := t.TempDir()
+	h := &Hub{opt: Options{Dir: dir}, sessions: map[string]*Session{}, subs: map[*Sub]struct{}{}, log: slog.Default(), opts: newOptCache(dir)}
+	h.defs = []AgentDef{{ID: "agent-3", Command: []string{"agy", "acp"}}}
+	h.opts.set("agent-3", &acp.SessionModeState{CurrentModeId: "default", AvailableModes: []acp.SessionMode{{Id: "default"}, {Id: "auto"}}}, nil)
+	s := newSession(h, Record{ID: "s", Agent: "agent-3"})
+	s.mu.Lock()
+	modes, _, _, _ := s.optionsLocked()
+	s.mu.Unlock()
+	if len(modes) != 3 || modes[2].Id != FullAccessMode {
+		t.Fatalf("modes of a detached session: %+v", modes)
+	}
+	if o, _ := h.opts.shared("agent-3"); len(o.Modes.AvailableModes) != 3 {
+		t.Fatal("not stored back: every read would build a new list")
+	}
+}
