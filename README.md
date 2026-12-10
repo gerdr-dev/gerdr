@@ -120,6 +120,7 @@ gerdr --open      # start the server and open it in the browser
 - [Using Gerdr](docs/guide/usage.md) — sessions, the input box, rewind, keys
 - [Gerdr vs herdr](docs/guide/vs-herdr.md) — what's the same, what's different, which to pick
 - [More agents and accounts](docs/guide/agents.md) — a second Claude subscription, ACP agents, the Gerdr Agent for GPT / DeepSeek
+- [Bots](docs/guide/bots.md) — a fixed entry for one kind of work; the secretary hands matching messages to it
 - [Remote access](docs/guide/remote.md) — your phone or another computer, via relay or Tailscale
 - [Add-ons](docs/guide/addons.md) — TypeScript add-ons and the store
 - [Configuration](docs/guide/config.md) — environment variables, security

@@ -108,6 +108,7 @@ gerdr --open      # 起服务并在浏览器里打开
 - [怎么用](docs/guide/usage.zh-CN.md)：会话、输入框、回退、快捷键
 - [和 herdr 比](docs/guide/vs-herdr.zh-CN.md)：哪里一样、哪里不同、怎么选
 - [多个 agent 和账号](docs/guide/agents.zh-CN.md)：第二个 Claude 订阅、ACP agent、直接调 GPT / DeepSeek 的 Gerdr Agent
+- [Bot](docs/guide/bots.zh-CN.md)：一类活的固定入口，秘书按「接什么活」把消息交给它
 - [远程访问](docs/guide/remote.zh-CN.md)：手机或别的电脑，走中继或 Tailscale
 - [扩展](docs/guide/addons.zh-CN.md)：TypeScript 扩展和商店
 - [配置](docs/guide/config.zh-CN.md)：环境变量、安全
