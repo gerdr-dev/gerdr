@@ -141,7 +141,7 @@ gerdr session new --agent codex --title reviewer \
   there (the conversation and Claude's transcript come along; not while it runs), and `gerdr workspace cwd <ws> <folder>`
   changes where a workspace's new tabs start;
 - 带 `--wait`：等它这一轮做完，输出里 `reply` 就是它的回复；不带就是派出去不等，之后再 `wait`；
-- 要它能改文件 / 跑命令而不每次问人，按用户的意思给 `--mode`（claude：`acceptEdits` / `auto` / `bypassPermissions`；codex：`auto` / `full-access`；native：`acceptEdits` / `bypassPermissions`，只读用 `plan`）。
+- 要它能改文件 / 跑命令而不每次问人，按用户的意思给 `--mode`（claude：`acceptEdits` / `auto` / `bypassPermissions`；codex：`auto` / `full-access`；native：`acceptEdits` / `bypassPermissions`；external ACP agents such as agy: their own modes plus Gerdr's `full-access`，只读用 `plan`）。
   Not sure: leave it out, and it gets the default mode the user set for that agent (unset: auto for claude, full access
   for native). A fully permissive default (full-access / bypassPermissions) is skipped from the command line, so the
   agent's own default applies and risky steps ask the person in the UI; except for a panel's conversation starting its

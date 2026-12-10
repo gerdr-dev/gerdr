@@ -467,7 +467,7 @@ func modeAppliesNow(base, mode string) bool {
 	case "codex":
 		return mode == "full-access"
 	}
-	return false
+	return gerdrFullAccess(base, mode) // Gerdr answers the asks itself, from the next one on
 }
 
 // Shut: the session was shut down (Hub.Shutdown: its pane closed, `gerdr session close`) and not attached again
@@ -734,7 +734,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 		s.h.rekey(s, string(res.SessionId))
 		s.mu.Lock()
 		s.attached, s.shut = true, false
-		s.modes, s.config = res.Modes, res.ConfigOptions
+		s.modes, s.config = s.h.withFullAccess(rec.Agent, res.Modes), res.ConfigOptions
 		s.h.opts.set(rec.Agent, s.modes, s.config)
 		s.mu.Unlock()
 		if ctx.Err() == nil {
@@ -759,7 +759,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 				s.h.rekey(s, string(nres.SessionId))
 				s.mu.Lock()
 				s.attached, s.shut = true, false
-				s.modes, s.config = nres.Modes, nres.ConfigOptions
+				s.modes, s.config = s.h.withFullAccess(rec.Agent, nres.Modes), nres.ConfigOptions
 				s.h.opts.set(s.rec.Agent, s.modes, s.config)
 				s.mu.Unlock()
 				s.applyMode(ctx, c, rec.Mode)
@@ -772,7 +772,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 	}
 	s.mu.Lock()
 	s.attached, s.shut = true, false
-	s.modes, s.config = res.Modes, res.ConfigOptions
+	s.modes, s.config = s.h.withFullAccess(rec.Agent, res.Modes), res.ConfigOptions
 	s.h.opts.set(s.rec.Agent, s.modes, s.config)
 	s.mu.Unlock()
 	s.applyMode(ctx, c, rec.Mode)
@@ -915,8 +915,11 @@ func (s *Session) SetMode(ctx context.Context, mode string) error {
 	}
 	// claude 会把模式 / 模型的变化写进记录文件：是我们改的，别让下次打开时当成「别处聊过」（CatchUp）
 	defer func() { go s.markSynced(2 * time.Second) }()
-	if _, err := c.Conn.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: acp.SessionId(s.agentSID()), ModeId: acp.SessionModeId(mode)}); err != nil {
-		return err
+	// Gerdr's own full access never reaches the agent (it keeps its mode, Gerdr answers its asks); leaving it does.
+	if !gerdrFullAccess(s.h.Base(s.rec.Agent), mode) {
+		if _, err := c.Conn.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: acp.SessionId(s.agentSID()), ModeId: acp.SessionModeId(mode)}); err != nil {
+			return err
+		}
 	}
 	s.mu.Lock()
 	if s.modes != nil {
@@ -942,7 +945,7 @@ func modeAllowsAll(base, mode string) bool {
 	case "codex":
 		return mode == "full-access"
 	}
-	return false
+	return gerdrFullAccess(base, mode)
 }
 
 // allowOpenAsks answers the open permission requests with their allow-once option. A plan's "ready to code?"
@@ -962,15 +965,12 @@ func (s *Session) allowOpenAsks() {
 	s.mu.Unlock()
 	for _, a := range asks {
 		var req acp.RequestPermissionRequest
-		if json.Unmarshal(a.req, &req) != nil || (req.ToolCall.Kind != nil && *req.ToolCall.Kind == acp.ToolKindSwitchMode) {
+		if json.Unmarshal(a.req, &req) != nil {
 			continue
 		}
-		for _, o := range req.Options {
-			if o.Kind == acp.PermissionOptionKindAllowOnce {
-				resp, _ := json.Marshal(map[string]any{"optionId": o.OptionId})
-				_ = s.Answer(a.id, resp) // already answered meanwhile: nothing to do
-				break
-			}
+		if opt := allowOption(req); opt != "" {
+			resp, _ := json.Marshal(map[string]any{"optionId": opt})
+			_ = s.Answer(a.id, resp) // already answered meanwhile: nothing to do
 		}
 	}
 }

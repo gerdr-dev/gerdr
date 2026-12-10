@@ -307,7 +307,7 @@ func (s *Session) Reload(ctx context.Context) error {
 	s.mu.Lock()
 	s.attached, s.shut = true, false
 	if res.Modes != nil {
-		s.modes = res.Modes
+		s.modes = s.h.withFullAccess(rec.Agent, res.Modes)
 	}
 	if len(res.ConfigOptions) > 0 {
 		s.config = res.ConfigOptions

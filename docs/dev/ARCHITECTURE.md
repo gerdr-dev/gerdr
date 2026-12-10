@@ -201,6 +201,13 @@ the branch in the pane header and the terminal opened beside the session; the hu
   (`agentwire.ExternalMCP`, same source rule as claude / codex; http / sse only when the agent's mcpCapabilities say
   so); the panel's and the voice MCP always went there. Measured with agy: memory, a project skill, `! command`,
   progress notes and an MCP tool call all work.
+- **External ACP agents get Gerdr's own full access** (2026-12-10, `internal/hub/fullaccess.go`). agy acp offers
+  default / accept-edits / auto / plan, and even auto asks before a file outside the workspace; its
+  `--dangerously-skip-permissions` is a flag of the whole process, so it can't be a per-session choice. An external
+  agent with no permissive mode of its own gets a `full-access` mode added to its list; it never reaches the agent
+  (which keeps its mode), Gerdr answers each permission request with allow itself (a plan's "ready to code?" still
+  goes to the person) and ignores the agent's own mode reports while in it. Same id as Codex's, so ModeLevel and the
+  permissive-default rules treat it alike.
 
 ## Gerdr Agent（native）—— 自己写的 agent，直接调模型接口
 

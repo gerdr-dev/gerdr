@@ -1242,8 +1242,8 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		}
 		s.mu.Lock()
 		s.attached = true
-		s.modes, s.config = res.Modes, res.ConfigOptions
-		h.opts.set(o.Agent, res.Modes, res.ConfigOptions)
+		s.modes, s.config = h.withFullAccess(o.Agent, res.Modes), res.ConfigOptions
+		h.opts.set(o.Agent, s.modes, res.ConfigOptions)
 		s.mu.Unlock()
 	} else {
 		res, err := c.Conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(meta)})
@@ -1253,7 +1253,7 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		// 各家适配器遇到不认识的模式都是悄悄按默认模式开（比如给 native 填了 codex 的 full-access），
 		// 调用方（`gerdr session new --mode`）以为放开了权限、其实每步都要人批 —— 这里对着 agent 报的可选模式查，不对就报错。
 		// 只查调用方点名的；设置里的默认模式 agent 不认就算了（它已经按自己的默认开了，记录跟着 agent 报的走）。
-		if err := checkMode(o.Mode, res.Modes); explicitMode && err != nil {
+		if err := checkMode(o.Mode, h.withFullAccess(o.Agent, res.Modes)); explicitMode && err != nil {
 			_, _ = c.Conn.CloseSession(ctx, acp.CloseSessionRequest{SessionId: res.SessionId})
 			return nil, err
 		}
@@ -1267,8 +1267,8 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		}
 		s.rec.AgentSessionID = string(res.SessionId)
 		s.attached = true
-		s.modes, s.config = res.Modes, res.ConfigOptions
-		h.opts.set(o.Agent, res.Modes, res.ConfigOptions)
+		s.modes, s.config = h.withFullAccess(o.Agent, res.Modes), res.ConfigOptions
+		h.opts.set(o.Agent, s.modes, res.ConfigOptions)
 		h.register(s)
 		s.applyMode(ctx, c, o.Mode)
 		s.applyConfig(ctx, c, mergeConfig(defConfig, o.Config))
@@ -1634,6 +1634,12 @@ func (s *Session) applyMode(ctx context.Context, c *agenthost.Host, mode string)
 	modes, sid := s.modes, s.rec.AgentSessionID
 	s.mu.Unlock()
 	if mode == "" || modes == nil || string(modes.CurrentModeId) == mode || checkMode(mode, modes) != nil {
+		return
+	}
+	if gerdrFullAccess(s.h.Base(s.rec.Agent), mode) {
+		s.mu.Lock()
+		s.modes.CurrentModeId = acp.SessionModeId(mode)
+		s.mu.Unlock()
 		return
 	}
 	if _, err := c.Conn.SetSessionMode(ctx, acp.SetSessionModeRequest{SessionId: acp.SessionId(sid), ModeId: acp.SessionModeId(mode)}); err != nil {

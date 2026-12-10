@@ -24,7 +24,8 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 	switch {
 	case u.CurrentModeUpdate != nil:
 		s.mu.Lock()
-		if s.modes != nil {
+		// In Gerdr's own full access the agent's mode is beside the point (Gerdr answers its asks): keep showing it
+		if s.modes != nil && !gerdrFullAccess(s.h.Base(s.rec.Agent), string(s.modes.CurrentModeId)) {
 			s.modes.CurrentModeId = u.CurrentModeUpdate.CurrentModeId
 		}
 		s.mu.Unlock()
@@ -293,6 +294,9 @@ func (s *Session) agentSID() string {
 }
 
 func (s *Session) askPermission(ctx context.Context, req acp.RequestPermissionRequest) (acp.RequestPermissionResponse, error) {
+	if opt := s.fullAccessAnswer(req); opt != "" {
+		return acp.RequestPermissionResponse{Outcome: acp.NewRequestPermissionOutcomeSelected(opt)}, nil
+	}
 	reqID := newID()
 	raw, _ := json.Marshal(req)
 	p := &pending{kind: "permission", ch: make(chan json.RawMessage, 1), req: raw, at: now()}
