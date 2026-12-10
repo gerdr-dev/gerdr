@@ -13,3 +13,7 @@
 /.claude/
 
 
+
+# Local multi-module development (e.g. ../dialhome), never shared
+go.work
+go.work.sum
