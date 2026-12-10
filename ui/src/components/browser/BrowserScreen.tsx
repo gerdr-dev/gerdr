@@ -106,6 +106,8 @@ type Props = {
   compact?: boolean;
   /** the ⋯ menu's items every pane has (Panes.tsx PaneMoveItems), below this pane's own */
   paneItems?: React.ReactNode;
+  /** last in the title bar, after the ⋯ (Panes.tsx: the pane's ×) */
+  tail?: React.ReactNode;
   /** wraps the picture (Panes.tsx PaneBody: the zoom animation's pinned size) */
   Body: React.ComponentType<{ children: React.ReactNode }>;
 };
@@ -161,6 +163,7 @@ export function BrowserScreen({
   lead,
   compact,
   paneItems,
+  tail,
   Body,
 }: Props) {
   const show = (t?: number) => (onShow ? onShow(t) : showBrowserTab(paneId, project, t));
@@ -1203,6 +1206,7 @@ export function BrowserScreen({
             {paneItems}
           </DropdownMenuContent>
         </DropdownMenu>
+        {tail}
       </div>
       <Body>
         {/* a device's page narrower than the box sits on a muted ground, as in Chrome's device toolbar */}

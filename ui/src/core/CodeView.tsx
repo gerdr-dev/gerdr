@@ -7,7 +7,17 @@ import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
 import { activeTab, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
 import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
-import { type CodeCloseFn, type CodeMenuFn, type CodePaneTagFn, setCodeCloseFallback, setCodeJump, setCodeMenu, setCodePaneTag } from "@/lib/codeMenu";
+import {
+  type CodeCloseFn,
+  type CodeMenuFn,
+  type CodePaneTagFn,
+  confirmCodeCloses,
+  setCodeCloseFallback,
+  setCodeTasks,
+  setCodeJump,
+  setCodeMenu,
+  setCodePaneTag,
+} from "@/lib/codeMenu";
 import { toggleOverview } from "@/lib/overview";
 import { syncWatch } from "@/lib/sync";
 import {
@@ -56,7 +66,9 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   useEffect(() => {
     if (!key || inPane) return;
     setCodeHost(key, { list });
-    return () => setCodeHost(key, null);
+    // Its list (where useCodeCloseFallback usually is) comes up a moment later, through the sidebar's slot
+    const confirm = setTimeout(() => confirmCodeCloses(key), 3000);
+    return () => (clearTimeout(confirm), setCodeHost(key, null));
   }, [key, list, inPane]);
   // The slot is only there while this panel is the one shown (UnifiedSidebar): another hosting panel kept mounted,
   // hidden, must not draw into it
@@ -311,11 +323,13 @@ function openBeside(session: string) {
 }
 
 /**
- * ⌘W / ⇧⌘W where Gerdr has nothing to close (with useCodeOrder, a conversation alone on screen: only splits and
- * untouched new conversations close): `fn` gets the pane and its conversation, to answer the key the panel's way (ask
- * where a task goes now). Without it the key does nothing there.
+ * Makes the panel's conversations alone on screen (or beside only a Browser pane / terminal) its own to close
+ * (actions/hosted.ts): ⌘W / ⇧⌘W / a middle click / a pane's × give `fn` the pane and its conversation, to answer the
+ * panel's way (ask where a task goes now, take a chat off the list); `fn` returning false hands it back and Gerdr
+ * closes it as Code does. `tasks`: the conversations that show no × (closing them asks rather than closes); all of
+ * them until it is given.
  */
-export function useCodeCloseFallback(fn: CodeCloseFn) {
+export function useCodeCloseFallback(fn: CodeCloseFn, tasks?: string[]) {
   const key = useContext(PanelKeyContext);
   const f = useRef(fn);
   f.current = fn;
@@ -324,6 +338,11 @@ export function useCodeCloseFallback(fn: CodeCloseFn) {
     setCodeCloseFallback(key, (row) => f.current(row));
     return () => setCodeCloseFallback(key, null);
   }, [key]);
+  // By its content, not identity: a list made anew on every render (most are) sets nothing while it stays the same
+  const named = tasks?.join("\n");
+  useEffect(() => {
+    if (key && named != null) setCodeTasks(key, named ? named.split("\n") : []);
+  }, [key, named]);
 }
 
 /**

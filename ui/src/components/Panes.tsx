@@ -115,7 +115,7 @@ import {
 import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
-import { codeHost, codeShown, get, hostNoun, markRead, set, setLayout, useStore } from "@/lib/store";
+import { codeHost, codeShown, get, hostNoun, hostTasks, markRead, set, setLayout, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPaneBody } from "./PanelPane";
@@ -818,6 +818,19 @@ function middleClose(e: React.MouseEvent<HTMLElement>, paneId: string) {
   closeAt(paneId);
 }
 
+/**
+ * A pane's ×, last on its title bar: the same close as ⌘W, its ⋯ menu's and a middle click (closeAt). Every pane has
+ * one, a conversation, a terminal and a Browser pane too, which once had theirs only in the ⋯ menu while the file and
+ * panel-page panes beside them showed one (the person, 2026-12-10: 只有 task 是特殊逻辑, 其他的 pane 都有 ×).
+ */
+function PaneClose({ paneId, title }: { paneId: string; title?: string }) {
+  return (
+    <Button variant="ghost" size="icon" className="size-6 shrink-0" title={title ?? t("common.close")} onClick={() => closeAt(paneId)}>
+      <X className="size-3.5" />
+    </Button>
+  );
+}
+
 function usePaneDrag(paneId: string, ghost: TabGhost, tab: Tab) {
   const phone = usePhone();
   const dragging = useDrag()?.paneId === paneId;
@@ -1119,6 +1132,7 @@ function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
                   <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
                 </DropdownMenuContent>
               </DropdownMenu>
+              <PaneClose paneId={pane.id} />
             </>
           }
         />
@@ -1146,6 +1160,7 @@ function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
               <PaneCount count={count} />
             </>
           }
+          tail={<PaneClose paneId={pane.id} />}
           paneItems={
             <>
               {/* to a window of its own (the App only: it tracks them; not while floating, already out of the way).
@@ -1463,6 +1478,7 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <PaneClose paneId={pane.id} title={t("panes.closeTerminal")} />
       </div>
       <PaneBody>
         {term.id ? (
@@ -1499,6 +1515,8 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const starting = useStore((s) => !!s.starting[pane.id]);
   const inTodo = useStore((s) => !!pane.sessionId && activeIds(s).includes(pane.sessionId));
   const noActive = useStore((s) => codeHost(s)?.list === "replace");
+  // Read so the bar follows a panel taking close (it does once its list is up)
+  useStore((s) => hostTasks(s));
   // A task alone on screen, which the panel's close doesn't close (hostedClosable: the same rule as ⌘W and the list's ×)
   const taskOnly = noActive && !!session && !hostedClosable(pane.id);
   const agents = useStore((s) => s.agents);
@@ -1755,6 +1773,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             )}
           </DropdownMenuContent>
         </DropdownMenu>
+        {!taskOnly && <PaneClose paneId={pane.id} />}
       </div>
       <PaneBody>
         {session ? (

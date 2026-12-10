@@ -156,6 +156,12 @@ export type State = {
    */
   codeHosts: Record<string, CodeHost>;
   /**
+   * The hosting panels that answer closing a conversation alone on screen themselves (core useCodeCloseFallback), by
+   * key, with the conversations that are their tasks (true: all of them, as the panel gave none yet): a task shows no
+   * × and closing it asks the panel; any other conversation closes (actions/hosted.ts hostedClosable).
+   */
+  codeCloses: Record<string, true | string[]>;
+  /**
    * The folders a hosting panel offers as quick picks on the new-conversation page (core useCodeDirs), by panel key,
    * in place of Code's own (the project's workspaces): a panel that doesn't group by workspace has its own idea of
    * where work goes (the repositories in its settings).
@@ -257,6 +263,34 @@ function saveCodeOverviews(o: Record<string, string[]>) {
     localStorage.setItem(OVERVIEWS_KEY, JSON.stringify(o));
   } catch {}
 }
+/**
+ * The panels that answered closing themselves last time (codeCloses), remembered with the hosts and for the same reason:
+ * while the panel loads, a task alone on screen shows no × that comes and goes. Dropped when the panel's Code is up and
+ * no close came with it (core CodeView: a panel that stopped answering it).
+ */
+const CLOSES_KEY = "gerdr.codeCloses";
+function loadCodeCloses(): Record<string, true | string[]> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(CLOSES_KEY) || "[]");
+    return Array.isArray(saved) ? Object.fromEntries(saved.filter((k) => typeof k === "string").map((k) => [k, true as const])) : {};
+  } catch {
+    return {};
+  }
+}
+/** core useCodeCloseFallback taking panel `key`'s close (with its tasks, true: all) or dropping it (null). */
+export function setCodeCloses(key: string, tasks: true | string[] | null) {
+  const cur = get().codeCloses;
+  const was = cur[key];
+  if (was === tasks || (Array.isArray(was) && Array.isArray(tasks) && was.join("\n") === tasks.join("\n"))) return;
+  if (!was && !tasks) return;
+  const next = { ...cur };
+  if (tasks) next[key] = tasks;
+  else delete next[key];
+  set({ codeCloses: next });
+  try {
+    localStorage.setItem(CLOSES_KEY, JSON.stringify(Object.keys(next)));
+  } catch {}
+}
 function saveCodeHosts(hosts: Record<string, CodeHost>) {
   try {
     localStorage.setItem(HOSTS_KEY, JSON.stringify(Object.fromEntries(Object.entries(hosts).map(([k, v]) => [k, v.list]))));
@@ -304,6 +338,7 @@ export const useStore = create<State>(() => ({
   rightCols: {},
   besideAssistants: {},
   codeHosts: loadCodeHosts(),
+  codeCloses: loadCodeCloses(),
   codeDirs: {},
   codeNouns: {},
   codeOverviews: loadCodeOverviews(),
@@ -471,6 +506,14 @@ export function codeHost(s: Pick<State, "mode" | "layout" | "workPanels" | "code
   const space = currentSpace(s.layout);
   const panel = s.workPanels[space];
   return s.codeHosts[panel ? `${space}/${panel}` : space];
+}
+
+/** The tasks of the hosting panel shown when it answers closing itself (codeCloses; true: all), else undefined. */
+export function hostTasks(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts" | "codeCloses"> = get()): true | string[] | undefined {
+  if (!codeHost(s)) return undefined;
+  const space = currentSpace(s.layout);
+  const panel = s.workPanels[space];
+  return s.codeCloses[panel ? `${space}/${panel}` : space];
 }
 
 /**

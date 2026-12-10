@@ -98,7 +98,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { codeHost, focusedSession, get, hostOrder, markRead, set, useStore } from "@/lib/store";
+import { codeHost, focusedSession, get, hostOrder, hostTasks, markRead, set, useStore } from "@/lib/store";
 import { panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
@@ -1115,6 +1115,8 @@ const Row = memo(function Row({
   // no such section to join or leave, and the panel's own groups may well be called the same: a task's menu read
   // 移出进行中 (ours) right above 移到进行中 (the panel's status)
   const noActive = useStore((st) => codeHost(st)?.list === "replace");
+  // Read so the × follows a panel taking close (hostedClosable below)
+  useStore((st) => hostTasks(st));
   const label = pane ? paneLabel(pane, s) : { title: s ? s.title || basename(s.cwd) : (ownLabel ?? ""), sub: s ? basename(s.cwd) : "" };
   const title = s && !s.title && untitled ? untitled : label.title;
   const sub = label.sub === groupDir ? "" : label.sub;

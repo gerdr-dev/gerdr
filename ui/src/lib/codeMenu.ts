@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { currentSpace } from "./layout";
-import { get } from "./store";
+import { get, setCodeCloses } from "./store";
 
 /**
  * Menu items a panel that hosts Code (core CodeView) adds for a pane: in the pane's own ⋯ menu and in its row's
@@ -47,32 +47,48 @@ export function codeMenuItems(pane: string, session?: string): CodeMenuItem[] {
 }
 
 /**
- * What a hosting panel does when ⌘W / ⇧⌘W has nothing to close (a conversation alone on screen: hosted.ts closes
- * only splits and untouched new conversations). Gerdr does nothing there by itself; the panel may answer the key its
- * own way (a task board asks where the task goes now).
+ * What a hosting panel does when ⌘W / ⇧⌘W / a pane's × closes a conversation alone on screen (hosted.ts closes splits
+ * and untouched new conversations itself). The panel answers its own way: a task board asks where the task goes now,
+ * a chat leaves its list. `false`: not the panel's to answer, Gerdr closes it as Code does.
  */
-export type CodeCloseFn = (row: { pane: string; session?: string }) => void;
+export type CodeCloseFn = (row: { pane: string; session?: string }) => void | boolean;
 
 const closeByPanel = new Map<string, CodeCloseFn>();
 
-/** core useCodeCloseFallback: panel `key`'s handler; null takes it away. */
+/**
+ * core useCodeCloseFallback: panel `key`'s handler; null takes it away. Having one makes the panel's tasks its own to
+ * close (store codeCloses, all of them until setCodeTasks names them); without one they close as in Code.
+ */
 export function setCodeCloseFallback(key: string, fn: CodeCloseFn | null) {
   if (fn) closeByPanel.set(key, fn);
   else closeByPanel.delete(key);
+  setCodeCloses(key, fn ? (get().codeCloses[key] ?? true) : null);
 }
 
-/** Hands an unanswered ⌘W to the hosting panel shown, if it took them. */
-export function codeCloseFallback(pane: string, session?: string) {
+/** core useCodeCloseFallback's `tasks`: the conversations of panel `key` that show no × (closing them asks the panel). */
+export function setCodeTasks(key: string, tasks: string[]) {
+  if (closeByPanel.has(key)) setCodeCloses(key, tasks);
+}
+
+/** Panel `key`'s Code has been up a while: a remembered close (store codeCloses) it didn't take again is dropped. */
+export function confirmCodeCloses(key: string) {
+  if (!closeByPanel.has(key)) setCodeCloses(key, null);
+}
+
+/** Hands the close of a conversation alone on screen to the hosting panel shown: whether it answered (else Gerdr closes it). */
+export function codeCloseFallback(pane: string, session?: string): boolean {
   const s = get();
-  if (s.mode !== "work") return;
+  if (s.mode !== "work") return false;
   const space = currentSpace(s.layout);
   const panel = s.workPanels[space];
   const key = panel ? `${space}/${panel}` : space;
-  if (!s.codeHosts[key]) return;
+  const fn = s.codeHosts[key] ? closeByPanel.get(key) : undefined;
+  if (!fn) return false;
   try {
-    closeByPanel.get(key)?.({ pane, session });
+    return fn({ pane, session }) !== false;
   } catch (e) {
     console.error("panel close fallback", e);
+    return true;
   }
 }
 

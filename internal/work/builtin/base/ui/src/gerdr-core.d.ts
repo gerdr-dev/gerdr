@@ -544,11 +544,14 @@ declare module "@gerdr/core" {
    */
   export function useCodeOverview(sessions: string[]): void;
   /**
-   * With useCodeOrder: ⌘W / ⇧⌘W where Gerdr closes nothing (a conversation alone on screen; it closes only a split's
-   * part and an untouched new conversation). `fn` gets the pane and its conversation, to answer the key your way (ask
-   * where a task goes now). Without it the key does nothing there.
+   * With useCodeOrder: makes your conversations alone on screen (or beside only a Browser pane / terminal) yours to
+   * close. ⌘W / ⇧⌘W / a middle click / a pane's × on one call `fn` with the pane and its conversation, to answer your
+   * way (ask where a task goes now, take a chat off your list); return false to hand it back and Gerdr closes it as
+   * Code does. `tasks`: the conversations that show no × (closing them asks rather than closes); every one of them
+   * until you give it. A split with another conversation or a panel page closes its part as Code does. Without this
+   * hook your conversations close as in Code.
    */
-  export function useCodeCloseFallback(fn: (row: { pane: string; session?: string }) => void): void;
+  export function useCodeCloseFallback(fn: (row: { pane: string; session?: string }) => void | boolean, tasks?: string[]): void;
   /** With useCodeOrder: the number (1–9) to show on this conversation's row while ⌘ is held, else undefined. */
   export function useCodeNumber(session?: string): number | undefined;
   export function useCodeStart(fn: (o: { agent: string; cwd: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>): void;

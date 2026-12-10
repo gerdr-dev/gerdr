@@ -54,6 +54,12 @@ doesn't move the original. Nothing moves panes between the sides.
   Row with no pane behind it, `LooseRow` in UnifiedSidebar.tsx) or with no conversation (`label` / `icon` / `onPick` /
   `menu` / `drag`). A panel used to draw a look-alike for rows without a pane, which lost the status and unread dots
   (a folded group lit green with no row inside showing why); keep new row kinds in that one Row.
+- Closing (`actions/hosted.ts`; every pane's ×, its row's ×, ⌘W, a middle click): only a panel that calls
+  `useCodeCloseFallback` has tasks (the Superagent). There a conversation alone in its tab, or with only a Browser pane
+  or terminal beside it, is the task on screen: no ×, and closing it hands the pane to the panel. A tab holding two of
+  the list's things (conversations, or a conversation and a panel page) closes either as Code does. In any other panel
+  (内容) conversations close as in Code. Panel pages count as the list's things because counting only conversations
+  made a conversation beside an article impossible to close (2026-12-10).
 
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.
