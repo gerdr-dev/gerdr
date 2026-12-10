@@ -24,6 +24,13 @@ var pageExts = map[string]bool{".tsx": true, ".ts": true, ".jsx": true, ".js": t
 const pagesDir = "src/pages/"
 const layoutFile = "src/layout.tsx"
 
+// screenFile is a mounted panel's additions to its screen, the person's own file (not the panel author's): drawn out
+// of sight next to its pages, so only what it puts in Gerdr's regions shows (core UnderList / RightColumn, which draw
+// only from the mount that stands for the screen). The person's ⌥ arrangement is written there by the panel's agent,
+// and a panel's repository never ships it (work.excludeScreen), so an update of the panel can't conflict with it.
+// docs/dev/COMPOSE.md.
+const screenFile = "src/screen.tsx"
+
 func buildRoutes(files []string) []route {
 	var out []route
 	seen := map[string]bool{}
@@ -72,10 +79,13 @@ func buildRoutes(files []string) []route {
 // 它不自己挂载，导出 createApp() 交给运行时（runtime.go）：运行时先接好 React Refresh 再渲染，
 // 热更新整个换掉时也是拿新入口的 createApp 重新渲染。
 //
-// mount: the entry of a mounted UI (mounts.go): createApp({ path, onNavigate }) makes a memory router (the address bar
-// is the host page's), and its render errors count in __GERDR_MOUNT_ERRORS__ instead of the host's, so they don't
+// mount: the entry of a mounted UI (mounts.go): createApp({ path, onNavigate, onRouter }) makes a memory router (the
+// address bar is the host page's; onRouter hands it to the host), and its render errors count in __GERDR_MOUNT_ERRORS__ instead of the host's, so they don't
 // make the host page reload on its next hot update.
-func entrySource(routes []route, layout, base string, url func(file string) string, mount bool) string {
+//
+// screen: the mount's src/screen.tsx (screenFile), drawn hidden beside the layout with an error boundary of its own, so
+// a broken one leaves the panel's pages working.
+func entrySource(routes []route, layout, screen, base string, url func(file string) string, mount bool) string {
 	var b strings.Builder
 	b.WriteString(`import React from "react";
 import { createBrowserRouter, createMemoryRouter, RouterProvider, Outlet, Navigate, useLocation, useParams, useRouteError } from "react-router";
@@ -87,6 +97,11 @@ import { createBrowserRouter, createMemoryRouter, RouterProvider, Outlet, Naviga
 		fmt.Fprintf(&b, "import Layout from %q;\n", url(layout))
 	} else {
 		b.WriteString("const Layout = Outlet;\n")
+	}
+	if screen != "" {
+		fmt.Fprintf(&b, "import Screen from %q;\n", url(screen))
+	} else {
+		b.WriteString("const Screen = null;\n")
 	}
 	b.WriteString(`
 const h = React.createElement;
@@ -121,6 +136,17 @@ function NotFound() {
 function page(C) {
   return function Page() { return h(C, { params: useParams() }); };
 }
+// src/screen.tsx: out of sight, its regions portal onto the screen. Its own error boundary: an error there is reported
+// (gerdr panel status) and drops only what it adds
+class ScreenBoundary extends React.Component {
+  constructor(props) { super(props); this.state = { error: null }; }
+  static getDerivedStateFromError(error) { return { error: error }; }
+  componentDidCatch(e) { report(e, "render"); }
+  render() { return this.state.error ? null : this.props.children; }
+}
+function WithScreen() {
+  return h(React.Fragment, null, h(Layout), h("div", { hidden: true, "data-screen": "" }, h(ScreenBoundary, null, h(Screen))));
+}
 const children = [
 `)
 	notFound := "NotFound"
@@ -138,11 +164,13 @@ const children = [
 	b.WriteString(`];
 
 export function createApp(opts) {
-  const routes = [{ path: "/", Component: Layout, ErrorBoundary: RouteError, children: children }];
+  const routes = [{ path: "/", Component: Screen ? WithScreen : Layout, ErrorBoundary: RouteError, children: children }];
   if (MOUNT) {
     opts = opts || {};
     const router = createMemoryRouter(routes, { initialEntries: [opts.path || "/"] });
     if (opts.onNavigate) router.subscribe(function (s) { opts.onNavigate(s.location.pathname + s.location.search + s.location.hash); });
+    // The host can send the page somewhere (a pane's back button, its entry clicked again: WorkView MountRoot)
+    if (opts.onRouter) opts.onRouter(router);
     return h(RouterProvider, { router: router });
   }
   const router = createBrowserRouter(routes, BASENAME);

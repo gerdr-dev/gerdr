@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 // A panel's name and its button on the rail ("title", "icon", "color") come from two files:
@@ -48,12 +49,32 @@ func readJSONMap(p string) (map[string]any, error) {
 	return m, nil
 }
 
+// writeJSONMap writes the whole file at once (a temporary file renamed over it): written in place, a reader in
+// between (the panel list, another write's read) found it empty, took it for broken and went on without its keys,
+// which a composition saved then wrote back without the panel's title and icon (TestUIPrefsOverlappingSaves).
 func writeJSONMap(p string, m map[string]any) error {
 	out, _ := json.MarshalIndent(m, "", "  ")
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	return os.WriteFile(p, append(out, '\n'), 0o644)
+	tmp, err := os.CreateTemp(filepath.Dir(p), "."+filepath.Base(p)+".*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.Write(append(out, '\n'))
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), p)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
 // UIConfig is the panel's ui.json with this person's choices over it: what the rail shows. A broken user/ui.json is
@@ -78,6 +99,8 @@ func (r *Runner) UIConfig(key string) (map[string]any, error) {
 	return cfg, err
 }
 
+var uiPrefsMu sync.Mutex
+
 // SetUIPrefs records this person's name / icon / color for the panel in user/ui.json. An empty value is kept as ""
 // (not dropped): clearing a color has to hide the panel's own color, not fall back to it.
 func (r *Runner) SetUIPrefs(key string, vals map[string]string) error {
@@ -88,6 +111,9 @@ func (r *Runner) SetUIPrefs(key string, vals map[string]string) error {
 	}
 	ensureUserDir(dir)
 	p := filepath.Join(dir, UserDir, uiFile)
+	// One read-and-write at a time: two overlapping each wrote what it read, and one choice got lost
+	uiPrefsMu.Lock()
+	defer uiPrefsMu.Unlock()
 	mine, err := readJSONMap(p)
 	if err != nil {
 		mine = map[string]any{} // broken: what is being set now replaces it

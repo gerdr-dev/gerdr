@@ -1,6 +1,7 @@
 import { useContext, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { PanelKeyContext } from "./visible";
+import { usePhone } from "@/lib/phone";
+import { PanelKeyContext, PanelPaneContext } from "./visible";
 
 /**
  * A panel's own content in Gerdr's phone top bar. On a phone a panel sits under a 44px bar holding only ☰ (and the
@@ -28,10 +29,18 @@ export function usePhoneBarFilled(key: string | null | undefined): boolean {
   return useSyncExternalStore(subscribe, () => !!key && (filled.get(key) ?? 0) > 0);
 }
 
-/** Children in Gerdr's phone top bar when the panel is shown under one, else rendered in place. */
+/**
+ * Children in Gerdr's phone top bar when the panel is shown under one, else rendered in place. A panel's page in a
+ * pane or a section of another panel's screen (usePanelPane) isn't under that bar: its own screen's bar (kept mounted, hidden)
+ * would take the header out of sight. On a phone it gets a strip shaped like the bar instead, so a header written for
+ * the bar (flex-1 to fill its row) lays out the same: in place it filled the page's height and the title sat halfway
+ * down an empty screen (the person, the 内容 panel opened full screen from a chip in the drawer, 2026-12-09).
+ */
 export function PhoneBar({ children }: { children: ReactNode }) {
   const key = useContext(PanelKeyContext);
-  const slot = useSyncExternalStore(subscribe, () => (key ? slots.get(key) : undefined));
+  const pane = useContext(PanelPaneContext);
+  const phone = usePhone();
+  const slot = useSyncExternalStore(subscribe, () => (key && !pane ? slots.get(key) : undefined));
   useEffect(() => {
     if (!key || !slot) return;
     filled.set(key, (filled.get(key) ?? 0) + 1);
@@ -41,5 +50,7 @@ export function PhoneBar({ children }: { children: ReactNode }) {
       emit();
     };
   }, [key, slot]);
-  return slot ? createPortal(children, slot) : <>{children}</>;
+  if (slot) return createPortal(children, slot);
+  if (pane && phone) return <div className="flex h-11 shrink-0 items-center gap-1 border-b px-1.5">{children}</div>;
+  return <>{children}</>;
 }

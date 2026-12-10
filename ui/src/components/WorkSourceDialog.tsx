@@ -6,14 +6,16 @@ import { Input } from "@/components/ui/input";
 import { switchSpace } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { panelsChanged } from "@/lib/panels";
+import { loadPanels, panelsChanged, usePanels } from "@/lib/panels";
+import { showComposed } from "@/lib/compose";
 import { set, setMode, setWorkPanel, useStore } from "@/lib/store";
+import { PanelIcon } from "./PanelIcon";
 import { cn } from "@/lib/utils";
 
 /**
  * Adding a panel to a project (internal/work/source.go): installing one someone published (a git repository: its
- * pages, local functions, skills, schedules), or a blank one to build. Adding never replaces anything: the panel gets a
- * button of its own on the rail. Installing runs someone else's code on this computer (functions run commands,
+ * pages, local functions, skills, schedules), a blank one to build, or one on another's screen (lib/compose.ts: that
+ * screen, with what its code adds, other panels' pages in the regions; arranged with Alt held, its agent writing it). Adding never replaces anything: the panel gets a button of its own on the rail. Installing runs someone else's code on this computer (functions run commands,
  * schedules start by themselves), so the dialog says so before anything happens.
  */
 /** Panels published on GitHub carry this topic (README of gerdr-panel-superagent says so too). */
@@ -25,9 +27,13 @@ const RECOMMENDED = [{ name: "Superagent", url: "https://github.com/gerdr-dev/ge
 export function WorkSourceDialog() {
   const d = useStore((s) => s.dialog);
   const ask = d?.kind === "workSource" ? d : undefined;
-  // The two ways to add one, switchable in the dialog (the rail's + opens it on "install")
-  const [action, setAction] = useState<"install" | "new">("install");
+  // The ways to add one, switchable in the dialog (the rail's + opens it on "install")
+  const [action, setAction] = useState<"install" | "new" | "compose">("install");
   const install = action === "install";
+  const compose = action === "compose";
+  // The screen it is on: Code ("") or a panel of the project, the one on screen to start with
+  const [base, setBase] = useState("");
+  const onScreen = useStore((s) => (ask && s.mode === "work" ? (s.workPanels[ask.project] ?? "") : ""));
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,6 +44,7 @@ export function WorkSourceDialog() {
     setErr("");
     setBusy(false);
     if (ask) setAction(ask.action);
+    setBase(onScreen);
   }, [ask?.project, ask?.action]);
   const ready = install ? !!url.trim() : !!name.trim();
   const close = () => !busy && set({ dialog: null });
@@ -46,13 +53,23 @@ export function WorkSourceDialog() {
     setBusy(true);
     setErr("");
     try {
-      const r = install ? await api.installPanel(ask.project, url.trim(), name.trim() || undefined) : await api.newPanel(ask.project, name.trim());
+      const r = install
+        ? await api.installPanel(ask.project, url.trim(), name.trim() || undefined)
+        : compose
+          ? await api.newBasedPanel(ask.project, name.trim(), name.trim(), base || "code")
+          : await api.newPanel(ask.project, name.trim());
       set({ dialog: null });
-      panelsChanged();
       switchSpace(ask.project);
-      setWorkPanel(ask.project, r.key.split("/")[1] ?? "");
-      setMode("work");
-      toast.success(install ? t("workSource.installed") : t("workSource.created"));
+      if (compose) {
+        // Shown as its base, once the list knows it has one: before that it would be taken for a page of its own
+        const made = (await loadPanels(ask.project)).panels.find((p) => p.key === r.key);
+        if (made) showComposed(ask.project, made);
+      } else {
+        panelsChanged();
+        setWorkPanel(ask.project, r.key.split("/")[1] ?? "");
+        setMode("work");
+      }
+      if (!compose) toast.success(install ? t("workSource.installed") : t("workSource.created"));
     } catch (e: any) {
       setErr(e.message ?? String(e));
     } finally {
@@ -64,17 +81,17 @@ export function WorkSourceDialog() {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("workSource.add")}</DialogTitle>
-          <DialogDescription>{install ? t("workSource.installDesc") : t("workSource.newDesc")}</DialogDescription>
+          <DialogDescription>{install ? t("workSource.installDesc") : compose ? t("composeBlocks.newHint") : t("workSource.newDesc")}</DialogDescription>
         </DialogHeader>
         <div className="flex gap-0.5 self-start rounded-lg bg-muted p-0.5">
-          {(["install", "new"] as const).map((a) => (
+          {(["install", "new", "compose"] as const).map((a) => (
             <button
               key={a}
               disabled={busy}
               className={cn("h-7 rounded-md px-3 text-[12px]", action === a ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
               onClick={() => (setAction(a), setErr(""))}
             >
-              {a === "install" ? t("workSource.installTitle") : t("workSource.newTitle")}
+              {a === "install" ? t("workSource.installTitle") : a === "new" ? t("workSource.newTitle") : t("composeBlocks.newTitle")}
             </button>
           ))}
         </div>
@@ -104,6 +121,7 @@ export function WorkSourceDialog() {
             disabled={busy}
           />
         </form>
+        {compose && ask && <BasePicker project={ask.project} base={base} onPick={setBase} disabled={busy} />}
         {/* Picking one only fills the form: installing still goes through the button, under the trust note */}
         {install && (
           <div className="space-y-1.5">
@@ -148,5 +166,35 @@ export function WorkSourceDialog() {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** The screen a panel is on: Code, or one of the project's panels (its list and its splits). */
+function BasePicker({ project, base, onPick, disabled }: { project: string; base: string; onPick: (b: string) => void; disabled: boolean }) {
+  const { panels } = usePanels(project);
+  const choices = [{ name: "", title: t("composeBlocks.code"), icon: undefined as string | undefined, color: undefined as string | undefined }].concat(
+    panels.filter((p) => p.base === undefined && p.name).map((p) => ({ name: p.name, title: p.title, icon: p.icon, color: p.color })),
+  );
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[12px] text-muted-foreground">{t("composeBlocks.base")}</div>
+      <div className="flex flex-wrap gap-1.5">
+        {choices.map((c) => (
+          <button
+            key={c.name || "."}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPick(c.name)}
+            className={cn(
+              "flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors hover:bg-muted/60",
+              base === c.name ? "border-brand bg-brand/5" : "border-border",
+            )}
+          >
+            {c.name && <PanelIcon icon={c.icon} color={c.color} className="size-3.5" />}
+            {c.title}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

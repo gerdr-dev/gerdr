@@ -29,7 +29,7 @@ type Dialog =
   | { kind: "rename"; target: "tab" | "session" | "space" | "newSpace" | "panel"; id: string; value: string }
   | { kind: "newWorkspace" }
   | { kind: "editWorkspace"; id: string }
-  | { kind: "workSource"; project: string; action: "install" | "new" }
+  | { kind: "workSource"; project: string; action: "install" | "new" | "compose" }
   /** back: opened from Settings → Projects & panels, which it reopens when it closes (one dialog shows at a time) */
   | { kind: "panelIcon"; key: string; title: string; icon?: string; color?: string; back?: "settings" }
   /** a project's icon on the rail (layout.ts Space icon / color); project = its space id */
@@ -50,7 +50,7 @@ type Dialog =
   | { kind: "pickFile"; path: string; candidates: string[]; beside?: boolean; host?: string }
   | null;
 
-type State = {
+export type State = {
   ready: boolean;
   authError: boolean;
   connected: boolean;
@@ -131,6 +131,25 @@ type State = {
    * work.Runner panels). Per device, in localStorage, like the mode.
    */
   workPanels: Record<string, string>;
+  /**
+   * The panel on screen in each project whose screen is another panel's (its ui.json "base", lib/compose.ts), by
+   * name: its base is what workPanels / mode show, this says its code's additions are drawn and its button is the one
+   * lit. Per device, like workPanels.
+   */
+  composed: Record<string, string>;
+  /**
+   * Where Gerdr draws what a panel's code puts in the screen's regions (core UnderList / RightColumn): an element
+   * under the sidebar's list, the right column beside the panes, and the phone drawer's row of chips. Set while they
+   * are drawn.
+   */
+  regionSlots: { under: HTMLElement | null; right: HTMLElement | null; drawer: HTMLElement | null };
+  /** Panels whose code puts a right column on the screen (core RightColumn), by key: the column is drawn for them. */
+  rightCols: Record<string, true>;
+  /**
+   * The assistants in the right column, by whose ("" = the panel looked at; else a panel key), counted: a page of that
+   * panel in a pane then opens no column of its own for its agent (lib/compose.ts useAssistantBeside).
+   */
+  besideAssistants: Record<string, number>;
   /**
    * Panels whose page hosts Code (core CodeView), by key. While one of them is the panel shown, what the person sees
    * is Code's own layout (sidebar, tabs, panes) with the panel's part in it, not the panel's page over Code: codeShown.
@@ -280,6 +299,10 @@ export const useStore = create<State>(() => ({
   workPeek: null,
   mountWatch: {},
   workPanels: loadWorkPanels(),
+  composed: loadComposed(),
+  regionSlots: { under: null, right: null, drawer: null },
+  rightCols: {},
+  besideAssistants: {},
   codeHosts: loadCodeHosts(),
   codeDirs: {},
   codeNouns: {},
@@ -416,6 +439,25 @@ export function setWorkPanel(space: string, panel: string) {
   } catch {}
 }
 
+function loadComposed(): Record<string, string> {
+  try {
+    return JSON.parse(localStorage.getItem("gerdr.composed") || "{}") ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** Mark panel `name` (one with a base) as the one on screen in project `space` ("" = none): lib/compose.ts showComposed. */
+export function setComposed(space: string, name: string) {
+  if ((get().composed[space] ?? "") === name) return;
+  const composed = { ...get().composed, [space]: name };
+  if (!name) delete composed[space];
+  set({ composed });
+  try {
+    localStorage.setItem("gerdr.composed", JSON.stringify(composed));
+  } catch {}
+}
+
 /**
  * How a panel hosts Code (core CodeView). list: what becomes of Code's own list (its workspaces and "active") —
  * "add": it stays, the panel's part goes above it; "replace": the panel draws the whole list (its own grouping of
@@ -431,8 +473,11 @@ export function codeHost(s: Pick<State, "mode" | "layout" | "workPanels" | "code
   return s.codeHosts[panel ? `${space}/${panel}` : space];
 }
 
-/** color: the panel's colour for it (a CSS colour the person picked), on its folder icon. */
-export type CodeDir = { path: string; name?: string; color?: string };
+/**
+ * color: the panel's colour for it (a CSS colour the person picked), on its folder icon. default: the folder a new one
+ * starts in when its pane has none yet, instead of the home folder (a board whose tasks work in their own folders).
+ */
+export type CodeDir = { path: string; name?: string; color?: string; default?: boolean };
 
 /** The quick-pick folders of the hosting panel on screen, when it gave any (core useCodeDirs). */
 export function hostDirs(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts" | "codeDirs"> = get()): CodeDir[] | undefined {

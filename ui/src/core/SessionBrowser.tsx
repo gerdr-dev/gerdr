@@ -49,8 +49,10 @@ const Body = ({ children }: { children: ReactNode }) => <div className="relative
  * One page with its address bar, back / forward / reload and a ⋯ menu of the project's pages, clicked and typed into
  * as in Code's Browser pane (the App shows the real page). tab: the page to show; onTab: another one picked, or the
  * page moved (it opened a sign-in popup and sits hidden behind it, or the popup closed: followed as a pane is).
+ * lastURL / onURL: where it was, kept by the caller (a Browser section keeps it in the layout's slots), offered
+ * again when the page is gone; without them, kept while this is mounted.
  */
-function PageBrowser({
+export function PageBrowser({
   project,
   tab,
   onTab,
@@ -64,10 +66,16 @@ function PageBrowser({
   viewOnly,
   lead,
   compact,
+  lastURL,
+  onURL,
+  headClassName = "h-10",
 }: {
   project: string;
   tab?: number;
   onTab: (tab?: number) => void;
+  lastURL?: string;
+  onURL?: (url: string) => void;
+  headClassName?: string;
   extra?: ReactNode;
   lead?: ReactNode;
   /** BrowserScreen compact: the page's own buttons only */
@@ -106,11 +114,11 @@ function PageBrowser({
     <BrowserScreen
       project={project}
       tab={tab}
-      lastURL={url}
+      lastURL={url ?? lastURL}
       paneId={`page-browser${id}`}
       focused
       onShow={onTab}
-      onURL={setURL}
+      onURL={(u) => (setURL(u), onURL?.(u))}
       size={size}
       onSize={(f) => {
         setSize(f);
@@ -125,7 +133,7 @@ function PageBrowser({
       viewOnly={viewOnly}
       onFitDrawn={onFitDrawn}
       onFocus={() => {}}
-      headClassName="h-10"
+      headClassName={headClassName}
       onHeadPointerDown={onHeadPointerDown}
       extra={extra}
       lead={lead}

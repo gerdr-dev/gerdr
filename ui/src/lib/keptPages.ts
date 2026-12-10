@@ -1,0 +1,161 @@
+import type { Root } from "react-dom/client";
+import { allLeaves } from "./layout";
+import { mountName, type UIUpdate } from "./mounts";
+import { get, useStore } from "./store";
+
+/**
+ * A panel's page shown outside its own screen (a pane, inside another page or a section: core usePanelPane) whose place was
+ * unmounted, kept alive out of the document and put back when the place mounts again (WorkView MountRoot).
+ *
+ * Why: the page is a React root of its own, and everything the person did in it (a folder expanded, a filter, the
+ * article open) lives only in that root. Gerdr unmounts a pane for its own reasons: App keeps only the last keepTabs
+ * tabs mounted, a panel's own panes leave the screen with it (lib/hostView), moving a pane re-parents it, a composed
+ * panel's blocks go when another panel is shown. A conversation comes back whole (its transcript and drafts are in the
+ * store, useKept); a panel's page came back at its path with everything else reset (the person on a phone, 2026-12-09:
+ * a folder opened in the 内容 pane was closed again after a look at a few tasks). The panel's own page never had this:
+ * WorkView stays mounted once opened.
+ *
+ * Its scroll positions are recorded as they change (a detached element forgets them, and by the time a passive cleanup
+ * runs it is already detached) and put back on return. A kept page goes for good when its pane is in no layout any more
+ * (closed, on this device or another), when its module is replaced (a remount, another entry), and past MAX the one
+ * kept longest.
+ */
+export type PageBoxes = {
+  /** The root's container and the page's overlays' (PortalContext), moved into whichever place holds the page. */
+  el: HTMLDivElement;
+  portal: HTMLDivElement;
+  scroll: Map<Element, [number, number]>;
+  off: () => void;
+};
+
+export type KeptPage = PageBoxes & {
+  root: Root;
+  /** The panel key and the module entry the root runs: another entry is a fresh start. */
+  project: string;
+  entry: string;
+  /** The place's pane id (place "pane"): the page goes when no layout has it. */
+  pane?: string;
+  /** What the root calls when its router moves: the place holding it now sets it. */
+  nav: PageNav;
+};
+
+/**
+ * A page root's router, seen from outside: `current` is called when it moves (the place holding it now sets it),
+ * `path` is where it is, `router` its memory router when the page's entry hands it over (createApp onRouter), so
+ * the place can send it somewhere (WorkView MountRoot).
+ */
+export type PageNav = {
+  current?: (path: string) => void;
+  path?: string;
+  router?: { navigate: (to: string) => unknown };
+};
+
+const MAX = 8;
+const kept = new Map<string, KeptPage>();
+
+/** The two boxes a page root draws into, recording where they are scrolled. */
+export function pageBoxes(): PageBoxes {
+  const box = () => {
+    const d = document.createElement("div");
+    d.style.width = d.style.height = "100%";
+    return d;
+  };
+  const el = box();
+  const portal = document.createElement("div");
+  portal.setAttribute("data-gerdr-portal", "");
+  const scroll = new Map<Element, [number, number]>();
+  const f = (e: Event) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    scroll.set(t, [t.scrollTop, t.scrollLeft]);
+    if (scroll.size > 100) for (const k of scroll.keys()) if (!k.isConnected) scroll.delete(k);
+  };
+  for (const x of [el, portal]) x.addEventListener("scroll", f, { capture: true, passive: true });
+  return { el, portal, scroll, off: () => [el, portal].forEach((x) => x.removeEventListener("scroll", f, true)) };
+}
+
+/** The page kept for place `key` running `entry`, taken out of the store (else undefined: start a new one). */
+export function takePage(key: string, entry: string): KeptPage | undefined {
+  const k = kept.get(key);
+  if (!k) return;
+  kept.delete(key);
+  if (k.entry === entry) return k;
+  drop(k);
+}
+
+/** Put page `k` back into place: its boxes into `el` / `portal`, then its scroll positions. */
+export function restorePage(k: KeptPage, el: HTMLElement, portal: HTMLElement) {
+  el.appendChild(k.el);
+  portal.appendChild(k.portal);
+  for (const [x, [top, left]] of k.scroll) {
+    if (!k.el.contains(x) && !k.portal.contains(x)) k.scroll.delete(x);
+    else if (x.scrollTop !== top || x.scrollLeft !== left) x.scrollTo(left, top);
+  }
+}
+
+/** Keep page `k` of place `key`, its place unmounting. */
+export function keepPage(key: string, k: KeptPage) {
+  k.el.remove();
+  k.portal.remove();
+  const had = kept.get(key);
+  if (had && had !== k) drop(had);
+  kept.delete(key);
+  kept.set(key, k);
+  for (const [x, old] of kept) {
+    if (kept.size <= MAX) break;
+    kept.delete(x);
+    drop(old);
+  }
+  watch();
+  // The place may be going because its pane was closed: then there is nothing to come back to
+  setTimeout(prune);
+}
+
+/** Unmount a page for good. Not synchronously: this runs in React's commit, and unmounting a root there warns. */
+export function dropPage(k: Pick<KeptPage, "root" | "off" | "el" | "portal">) {
+  k.off();
+  setTimeout(() => {
+    k.root.unmount();
+    k.el.remove();
+    k.portal.remove();
+  });
+}
+const drop = dropPage;
+
+// While any page is kept: its pane closing, or its module being replaced, ends it
+let unwatch: (() => void) | null = null;
+function watch() {
+  if (unwatch) return;
+  const offStore = useStore.subscribe((s, prev) => {
+    if (s.layout !== prev.layout || s.stashed !== prev.stashed) prune();
+  });
+  const onUI = (e: Event) => {
+    const d = (e as CustomEvent<UIUpdate>).detail;
+    for (const [key, k] of kept) {
+      const name = mountName(k.project);
+      if (!d.remount?.includes(name) && d.mounts?.[name]?.entry === k.entry) continue;
+      kept.delete(key);
+      drop(k);
+    }
+    if (!kept.size) stop();
+  };
+  window.addEventListener("gerdr:ui", onUI);
+  unwatch = () => (offStore(), window.removeEventListener("gerdr:ui", onUI));
+}
+function stop() {
+  unwatch?.();
+  unwatch = null;
+}
+
+function prune() {
+  const s = get();
+  let panes: Set<string> | null = null;
+  for (const [key, k] of kept) {
+    if (!k.pane) continue;
+    panes ??= new Set([s.layout, ...Object.values(s.stashed)].flatMap((l) => allLeaves(l).map((x) => x.pane.id)));
+    if (panes.has(k.pane)) continue;
+    kept.delete(key);
+    drop(k);
+  }
+  if (!kept.size) stop();
+}

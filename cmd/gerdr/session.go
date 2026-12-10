@@ -1713,7 +1713,7 @@ func panelCmd() *cobra.Command {
 		return work.PanelKey(project(), arg)
 	}
 	client := func() (*apiClient, error) { return newAPIClient() }
-	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, install from git, add a blank one, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status)"}
+	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, install from git, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status)"}
 	cmd.PersistentFlags().StringVar(&projectArg, "project", "", "project id, or a panel's key (<project>/<name>) for run / functions / logs …  (default: the one the current directory belongs to, else the panel whose ctx.exec started this command)")
 	cmd.AddCommand(panelFnCmds(which)...)
 	cmd.AddCommand(&cobra.Command{
@@ -1753,23 +1753,58 @@ func panelCmd() *cobra.Command {
 	}
 	install.Flags().StringVar(&name, "name", "", "the panel's name (default: the repository's)")
 	cmd.AddCommand(install)
-	cmd.AddCommand(&cobra.Command{
+	var baseOf, newTitle string
+	newPanel := &cobra.Command{
 		Use:   "new <name>",
-		Short: "Add a blank panel for its agent to build",
-		Args:  cobra.ExactArgs(1),
+		Short: "Add a blank panel for its agent to build; --base <panel>: one on another panel's screen, its code adding other panels' parts, assistants and browsers there",
+		Long: `Add a panel to the project.
+
+  gerdr panel new board                          a blank panel, for its agent to build (code in its ui/)
+  gerdr panel new ops --base superagent          a panel on the Superagent's screen: its code adds to it
+  gerdr panel new ops --base code --title 运营      … on Code's list and splits; --title: its name on the rail
+
+A panel with a base shows that screen (Code, or another panel of the project: its own list and splits) with what its
+ui/src/screen.tsx adds, in the regions Gerdr gives a screen, with @gerdr/core. Any panel has that file for its own
+screen ("put 内容's list under the Superagent's tasks": the Superagent's screen.tsx, no new panel): the person's, kept
+out of the panel's git, never touched by an update.
+
+
+  <UnderList> under the sidebar's list, <RightColumn> a column right of the panes; in them
+  <Section id="log" panel="superagent" path="/part/log" />   a block showing another panel's page (a part)
+  <Tiles><Tile panel="content" path="/library" /></Tiles>   small entries, each opening a page in the main area
+  <Assistant />   the agent of the panel the main area is on;  <Browser id="browser" follow />   its page
+
+` + "`gerdr panel list`" + ` shows each panel's parts (config.parts; "page": true = a whole page, offer it as a Tile). Any panel's
+own code can use the same pieces (<Stack>, <PanelPart>). Heights, folding and the page each piece is on are the
+person's, kept by Gerdr, not in the code. The person arranges on the screen by holding Alt (⌥) and dragging; what they
+did comes to the panel's agent as a message, which changes screen.tsx. The panel's AGENTS.md has the details.`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
 			if err != nil {
 				return err
 			}
 			var out map[string]any
+			if baseOf != "" {
+				if err := c.do("POST", "/api/work/panels/based", map[string]any{"project": project(), "name": args[0], "title": newTitle, "base": baseOf}, &out); err != nil {
+					return err
+				}
+				printJSON(out)
+				return nil
+			}
+			if newTitle != "" {
+				return fmt.Errorf("%s", i18n.S("--title 只用于 --base；普通面板的名字用 gerdr panel rename", "--title goes with --base; name another panel with gerdr panel rename"))
+			}
 			if err := c.do("POST", "/api/work/panels", map[string]any{"project": project(), "name": args[0]}, &out); err != nil {
 				return err
 			}
 			printJSON(out)
 			return nil
 		},
-	})
+	}
+	newPanel.Flags().StringVar(&baseOf, "base", "", `put it on this screen: "code", or a panel of the project by name`)
+	newPanel.Flags().StringVar(&newTitle, "title", "", "with --base: its name on the rail (default: <name>)")
+	cmd.AddCommand(newPanel)
 	var updateAll bool
 	update := &cobra.Command{
 		Use:   "update [panel]",

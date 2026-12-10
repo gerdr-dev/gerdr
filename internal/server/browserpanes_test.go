@@ -37,3 +37,26 @@ func TestBrowserPanesClosePages(t *testing.T) {
 	}
 }
 
+// A Browser section showing a page (a layout's "slots", ui/src/core/sections.tsx) holds it like a pane: a page moved
+// there from a pane stays open, and goes when the section goes.
+func TestBrowserPanesSlots(t *testing.T) {
+	code := func(panes string) json.RawMessage {
+		return json.RawMessage(`{"workspaces":[{"id":"w","tabs":[{"id":"t","root":` + panes + `}]}]}`)
+	}
+	chat := `{"type":"pane","id":"c","sessionId":"S"}`
+	br := `{"type":"pane","id":"p1","browser":{"project":"default","tab":5}}`
+	panel := func(slots string) json.RawMessage { return json.RawMessage(`{"workspaces":[],"slots":` + slots + `}`) }
+	var bp browserPanes
+	no := func(string) bool { return false }
+	if got := bp.seen(code(`{"type":"split","id":"x","a":`+chat+`,"b":`+br+`}`), no, panel(`{}`)); got != nil {
+		t.Fatalf("first layout closed %v", got)
+	}
+	// the pane went, its page now in a block of a panel's layout: kept
+	if got := bp.seen(code(chat), no, panel(`{"b1":{"tab":5}}`)); got != nil {
+		t.Fatalf("a page moved into a block closed %v", got)
+	}
+	// the block closed: its page goes
+	if got := bp.seen(code(chat), no, panel(`{}`)); len(got) != 1 || got[0] != 5 {
+		t.Fatalf("closing the block: %v", got)
+	}
+}

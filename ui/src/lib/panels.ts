@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useStore } from "@/lib/store";
+import { parseParts, type PanelPart } from "@/lib/compose";
 
 /**
  * A project's panels (server work.Runner: its own Work, unless the user removed it, and the ones installed or added),
@@ -19,7 +20,26 @@ export type Panel = {
   source: { git: boolean; remote?: string; dirty?: boolean; behind?: number; web?: string };
   /** Its folder on this computer (an older backend: none). */
   dir?: string;
+  /**
+   * The panel whose screen this one's is (ui.json "base", lib/compose.ts): picking it shows that screen, with what its
+   * code adds. "" = Code's. Unset: a panel with a screen of its own.
+   */
+  base?: string;
+  /** Pages it offers to other panels' code (ui.json "parts"; core PanelPart, Section, Tile): what the layout tray lists. */
+  parts?: PanelPart[];
+  /**
+   * Its assistant, where an Assistant section shows the agent of what is looked at (lib/looked.ts): ui.json "assistant",
+   * a page of its own (the Superagent's secretary); unset, its Work agent, the column beside its page on its own
+   * screen; none when it draws its own chats instead ("chat": false) and names no page.
+   */
+  assistant?: { path: string } | { work: true } | null;
 };
+
+function assistantOf(config: Record<string, unknown>): Panel["assistant"] {
+  const path = str(config.assistant);
+  if (path) return { path: path.startsWith("/") ? path : `/${path}` };
+  return config.chat === false ? null : { work: true };
+}
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
 
@@ -122,27 +142,38 @@ export function movePanel(space: string, key: string, to: number) {
 
 const fromCache = (space: string) => ({ space, ...(cache[space] ?? { panels: [], codeAt: 0, ownRemoved: false }), loaded: !!cache[space] });
 
+/** Fetch a project's panels into the cache (what every usePanels of it shows); a caller that must see a new one waits on it. */
+export async function loadPanels(space: string): Promise<Cached> {
+  const r = await api.panels(space);
+  const panels = r.panels.map((p) => ({
+    key: p.key,
+    name: p.name,
+    // Its name (ui.json title, or the user's rename in user/ui.json); a panel without one goes by its directory's name
+    title: str(p.config.title) ?? (p.name || space),
+    icon: str(p.config.icon),
+    color: str(p.config.color),
+    source: p.source,
+    dir: p.dir,
+    ...(typeof p.config.base === "string" ? { base: p.config.base } : {}),
+    parts: parseParts(p.config.parts),
+    assistant: assistantOf(p.config),
+  }));
+  const c = { panels, codeAt: r.codeAt ?? 0, ownRemoved: r.ownRemoved };
+  cache[space] = c;
+  window.dispatchEvent(new CustomEvent("gerdr:panels-cache", { detail: space }));
+  window.dispatchEvent(new CustomEvent("gerdr:panels-loaded", { detail: space }));
+  return c;
+}
+
 export function usePanels(space: string): { panels: Panel[]; codeAt: number; ownRemoved: boolean; loaded: boolean } {
   const [state, setState] = useState(() => fromCache(space));
   useEffect(() => {
     let dead = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const load = () =>
-      api.panels(space).then(
-        (r) => {
-          const panels = r.panels.map((p) => ({
-            key: p.key,
-            name: p.name,
-            // Its name (ui.json title, or the user's rename in user/ui.json); a panel without one goes by its directory's name
-            title: str(p.config.title) ?? (p.name || space),
-            icon: str(p.config.icon),
-            color: str(p.config.color),
-            source: p.source,
-            dir: p.dir,
-          }));
-          const codeAt = r.codeAt ?? 0;
-          cache[space] = { panels, codeAt, ownRemoved: r.ownRemoved };
-          if (!dead) setState({ space, panels, codeAt, ownRemoved: r.ownRemoved, loaded: true });
+      loadPanels(space).then(
+        (c) => {
+          if (!dead) setState({ space, ...c, loaded: true });
         },
         () => {},
       );
@@ -177,4 +208,39 @@ export function usePanelUpdates() {
     const id = setInterval(() => void refreshPanelUpdates(), 30 * 60_000);
     return () => clearInterval(id);
   }, []);
+}
+
+/** A project's panels as last fetched by any usePanels (undefined: not yet), for code outside React (lib/compose.ts). */
+export const panelsOf = (space: string): Panel[] | undefined => cache[space]?.panels;
+
+/** Change a panel as already fetched, shown at once by every usePanels of its project (then saved and fetched again). */
+export function patchPanel(key: string, patch: Partial<Panel>) {
+  const space = key.split("/")[0];
+  const c = cache[space];
+  if (!c) return;
+  cache[space] = { ...c, panels: c.panels.map((p) => (p.key === key ? { ...p, ...patch } : p)) };
+  window.dispatchEvent(new CustomEvent("gerdr:panels-cache", { detail: space }));
+}
+
+/**
+ * What a panel's page at `path` is called outside its own screen: the panel's title, and the part's when the page is
+ * one the panel offers (its ui.json "parts"): "Superagent · 去向". The pane's title bar and the tab's name (the phone's
+ * top bar, the tab list, the window title) say the same.
+ */
+export function panelViewTitle(
+  key: string,
+  path: string | undefined,
+  info: Panel | undefined = panelsOf(key.split("/")[0] || "default")?.find((p) => p.key === key),
+  own?: string,
+) {
+  // The page named what it shows (core usePageTitle): an article's tab reads as the article, not "内容 · 内容列表"
+  if (own) return own;
+  const part = info?.parts?.find((x) => x.path === (path ?? "/"));
+  return `${info?.title || key.split("/").pop() || key}${part ? ` · ${part.title}` : ""}`;
+}
+
+/** One panel's entry (title, icon) by its key, from its project's list (usePanels): a pane or a block showing it. */
+export function usePanelInfo(key: string): Panel | undefined {
+  const { panels } = usePanels(key.split("/")[0] || "default");
+  return panels.find((p) => p.key === key);
 }

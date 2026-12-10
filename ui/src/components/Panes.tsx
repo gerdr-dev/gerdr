@@ -1,5 +1,6 @@
 import {
   Bot,
+  ChevronLeft,
   Columns2,
   Copy,
   CopyPlus,
@@ -60,6 +61,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import {
   basename,
   closeAt,
+  panelAway,
+  panelHome,
+  setPanelAssistant,
   closeSession,
   duplicateFocused,
   focusPane,
@@ -84,6 +88,7 @@ import {
   useBrowserTabs,
   useBrowserNews,
 } from "@/lib/actions";
+import { useAssistantBeside } from "@/lib/compose";
 import {
   allLeaves,
   dockedRoot,
@@ -110,7 +115,10 @@ import {
 import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
-import { codeHost, get, hostNoun, markRead, set, setLayout, useStore } from "@/lib/store";
+import { codeHost, codeShown, get, hostNoun, markRead, set, setLayout, useStore } from "@/lib/store";
+import { panelViewTitle, usePanelInfo } from "@/lib/panels";
+import { PanelIcon } from "./PanelIcon";
+import { PanelPaneBody } from "./PanelPane";
 import { activeIds, addToActive, removeActive } from "@/lib/overview";
 import { usePhone } from "@/lib/phone";
 import { useCaughtUp } from "@/lib/catchup";
@@ -785,9 +793,10 @@ type Count = { i: number; n: number; next: string };
  */
 /**
  * The title bars sit right beside the desktop sidebar's header, so they take that header's height and the bottom
- * borders line up. Split panes too, now that they are flat and start at the very top (no inset frame).
+ * borders line up. Split panes too, now that they are flat and start at the very top (no inset frame). The right
+ * column (core RightColumn) takes it for its first section's header too, for the same reason.
  */
-function usePaneHeadHeight(_framed: boolean) {
+export function usePaneHeadHeight(_framed?: boolean) {
   const phone = usePhone();
   const besideSidebar = useStore((s) => s.sidebar);
   return besideSidebar && !phone ? "h-10" : "h-8";
@@ -856,6 +865,7 @@ function PaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: T
   if (pane.file?.folder) return <FolderPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
   if (pane.file) return <FilePaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
   if (pane.browser) return <BrowserPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
+  if (pane.panel) return <PanelPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
   return <HeldSessionPane pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
 }
 
@@ -1274,6 +1284,79 @@ function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; 
       </div>
       <PaneBody>
         <Folder by={f.session ? { session: f.session } : { dir: f.path }} host={f.host} />
+      </PaneBody>
+    </div>
+  );
+}
+
+/** Another panel's page (PaneLeaf.panel, components/PanelPane.tsx): its icon and name, and the page. */
+function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
+  const v = pane.panel!;
+  const active = useContext(TabActive);
+  const focused = active && tab.focus === pane.id;
+  const onScreen = useStore((s) => codeShown(s)) && active;
+  const many = framed || zoomed;
+  const headH = usePaneHeadHeight(framed);
+  const info = usePanelInfo(v.key);
+  const title = panelViewTitle(v.key, v.path, info, v.title);
+  const drag = usePaneDrag(pane.id, { label: title }, tab);
+  // Alone on a phone the top bar (PhoneBar) says its title and has its ×: a bar here only said it again, over the
+  // page's own header (three rows of title, the person, 2026-12-09)
+  const alone = usePhone() && leaves(tab.root).length === 1;
+  // The screen's right column shows this panel's agent: no button for a second one here
+  const beside = useAssistantBeside(v.key);
+  const away = panelAway(v);
+  return (
+    <div
+      data-pane-id={pane.id}
+      data-panel-pane={pane.id}
+      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
+      onMouseDown={() => !focused && focusPane(pane.id)}
+    >
+      <div
+        ref={drag.head}
+        onPointerDown={drag.onPointerDown}
+        onAuxClick={drag.onAuxClick}
+        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD, alone && "hidden")}
+      >
+        {/* Its page moved on from where it was opened (an article from a list): the way back, as the list beside it on
+            its own screen would be */}
+        {away ? (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-ml-1.5 size-6 shrink-0"
+            title={t("panelPane.back", { name: panelViewTitle(v.key, v.home, info) })}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => panelHome(pane.id)}
+          >
+            <ChevronLeft className="size-4" />
+          </Button>
+        ) : (
+          <PanelIcon icon={info?.icon} color={info?.color} className="size-4 shrink-0" />
+        )}
+        <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
+        <div className="flex-1 self-stretch" style={drag.win} />
+        <PaneCount count={count} />
+        {/* Its Work agent beside the page, as on its own screen (a panel naming a page as its assistant shows that
+            in an Assistant section instead) */}
+        {info?.assistant && "work" in info.assistant && !beside && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn("size-6 shrink-0", v.assistant && !v.chat && "bg-accent text-foreground")}
+            title={t("panelPane.assistant")}
+            onClick={() => setPanelAssistant(pane.id, !(v.assistant && !v.chat))}
+          >
+            <Bot className="size-3.5" />
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
+          <X className="size-3.5" />
+        </Button>
+      </div>
+      <PaneBody>
+        <PanelPaneBody pane={pane} onScreen={onScreen} />
       </PaneBody>
     </div>
   );

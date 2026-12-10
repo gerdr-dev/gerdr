@@ -16,7 +16,7 @@ export type MountInfo = {
   config?: Record<string, unknown>;
 };
 
-type UIUpdate = { mounts: Record<string, MountInfo>; remount: string[] };
+export type UIUpdate = { mounts: Record<string, MountInfo>; remount: string[] };
 
 const page = () => (window as any).__GERDR_UI__ as { mounts?: Record<string, MountInfo> } | undefined;
 

@@ -1,6 +1,6 @@
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { addTab, tabName } from "@/lib/actions";
+import { addTab, closeAt, tabName } from "@/lib/actions";
 import { activeWs, allLeaves, currentSpace, findLeaf, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
 import { set, useStore } from "@/lib/store";
@@ -40,7 +40,11 @@ export function PhoneBar() {
   // stack another identical tab on top of it, so it's off.
   const shown = findLeaf(tab.root, tab.zoom ?? tab.focus);
   const starting = useStore((s) => !!shown && !!s.starting[shown.id]);
-  const onNewPage = !!shown && !shown.sessionId && !shown.sub && !shown.term && !shown.file && !shown.browser && !starting;
+  const onNewPage = !!shown && !shown.sessionId && !shown.sub && !shown.term && !shown.file && !shown.browser && !shown.panel && !starting;
+  // A panel's page alone in the page drawn: its pane draws no title bar on a phone (Panes.tsx PanelPaneView, one title
+  // a screen), so its × is here
+  const drawn = layout.workspaces.flatMap((w) => w.tabs).find((x) => x.id === (swipe.shown ?? tab.id));
+  const lonePanel = drawn?.root.type === "pane" && drawn.root.panel ? drawn.root.id : undefined;
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
   const waiting = new Set(
@@ -92,6 +96,11 @@ export function PhoneBar() {
       {/* Square 36px buttons with no gap between them (narrower boxes were tried and felt cramped) */}
       <div className="flex shrink-0 items-center">
         <InboxButton phone />
+        {lonePanel && (
+          <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePanel)}>
+            <X className="size-[18px]" />
+          </Button>
+        )}
         <Button variant="ghost" size="icon" className="size-9" aria-label={t("phoneBar.newTab")} disabled={onNewPage} onClick={() => addTab()}>
           <Plus className="size-[18px]" />
         </Button>

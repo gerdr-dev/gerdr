@@ -145,9 +145,10 @@ export const COL_EDGE = "z-20 cursor-col-resize touch-none bg-clip-content trans
 /**
  * Drag on a column resize handle: onDx gets the distance from where it started, at most once a frame (each call
  * re-renders the sidebar or the chat column; per pointer event that's several times a frame on a phone). Captured, so a
- * frame next to the handle (Work mode's site) can't swallow the moves.
+ * frame next to the handle (Work mode's site) can't swallow the moves. onEnd: let go, with the last distance (to save it
+ * once, not per frame).
  */
-export function startColResize(e: React.PointerEvent, onDx: (dx: number) => void, axis: "x" | "y" = "x") {
+export function startColResize(e: React.PointerEvent, onDx: (dx: number) => void, axis: "x" | "y" = "x", onEnd?: (dx: number) => void) {
   e.preventDefault();
   const el = e.currentTarget as HTMLElement;
   el.setPointerCapture(e.pointerId);
@@ -168,6 +169,7 @@ export function startColResize(e: React.PointerEvent, onDx: (dx: number) => void
     for (const t of ["pointerup", "pointercancel", "lostpointercapture"]) el.removeEventListener(t, end);
     el.removeEventListener("pointermove", move);
     document.body.style.cursor = "";
+    onEnd?.(x - x0);
   };
   document.body.style.cursor = axis === "x" ? "col-resize" : "row-resize";
   el.addEventListener("pointermove", move);

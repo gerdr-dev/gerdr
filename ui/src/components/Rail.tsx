@@ -10,6 +10,7 @@ import { solidIconColor } from "./AgentGlyph";
 import { TEXT_ICON } from "@/lib/iconImage";
 import { currentSpace, spaceInitials, spaceList, type Space } from "@/lib/layout";
 import { codeLayout, set, setMode, toggleSidebar, useStore } from "@/lib/store";
+import { leaveComposed } from "@/lib/compose";
 import { cn } from "@/lib/utils";
 import { nativeTitleBar, updateWaitsForClick } from "@/lib/native";
 import { StatusDot } from "./AgentIcon";
@@ -159,7 +160,9 @@ export function Rail() {
   // The mode you're in again: Code toggles its list (as an activity bar does). An icon in the capsule the panels share,
   // as wide as the project chips above (36px), the current one raised; the name is in the tooltip. Dragged and ordered
   // like a panel (PanelButtons), which hands it the drag props.
-  const codeOn = cur === "agents";
+  // A panel with Code as its base (lib/compose.ts) is its own button, lit instead of Code's
+  const composedOn = useStore((s) => !!s.composed[currentSpace(s.layout)]);
+  const codeOn = cur === "agents" && !composedOn;
   const code = {
     tip: codeOn ? `Code · ${sidebar ? t("nav.hideSessionList") : t("rail.showSessionList")}` : "Code",
     button: (drag: object) => (
@@ -167,12 +170,9 @@ export function Rail() {
         {...drag}
         aria-label="Code"
         aria-pressed={codeOn}
-        className={cn(
-          "flex size-8 items-center justify-center rounded-md",
-          codeOn ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-        )}
+        className={panelBtn(codeOn)}
         // Back to Code keeps the grid as it was: App.tsx only hides it while a panel shows (asked for)
-        onClick={() => (codeOn ? toggleSidebar() : setMode("agents"))}
+        onClick={() => (codeOn ? toggleSidebar() : (leaveComposed(), setMode("agents")))}
       >
         <Code2 className="size-4" />
       </button>
@@ -271,6 +271,16 @@ export function Rail() {
   );
 }
 
+/**
+ * The picked one in the capsule of Code and the panels: raised, and the bar at the rail's edge the picked project has.
+ * The raised tile alone was hardly told apart in the dark theme (the background colour there is darker than the
+ * capsule's: the person, 2026-12-09, "面板的激活状态不够明显"); a lighter tile there made the icon, which keeps its own
+ * colour, hard to see on it ("icon 和底色太接近"), so the bar is what marks it.
+ */
+const SEG_ON =
+  "relative bg-background text-foreground shadow-sm [&_svg]:text-foreground before:pointer-events-none before:absolute before:top-1.5 before:-left-2 before:h-5 before:w-1 before:rounded-r before:bg-foreground";
+// [&_svg]: a panel's line icon with no colour of its own is muted on itself (AgentGlyph), so the button's colour
+// didn't reach it: the picked one stayed as grey as the rest (the person: "icon 是不是应该亮一点")
 const panelBtn = (on: boolean) =>
-  cn("flex size-8 items-center justify-center rounded-md", on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground");
+  cn("flex size-8 items-center justify-center rounded-md", on ? SEG_ON : "text-muted-foreground hover:text-foreground hover:[&_svg]:text-foreground");
 const railBtn = "flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";

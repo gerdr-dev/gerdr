@@ -1,11 +1,11 @@
 import { ArrowDownRight, MessageSquare, Check, ChevronDown, Code2, History, MessageSquarePlus, RotateCw, Settings, X } from "lucide-react";
 import { DrawerButton } from "./DrawerButton";
 import { nativeTitleBar } from "@/lib/native";
-import { createElement, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
 import { PortalContext } from "@/core/portal";
-import { PanelKeyContext, setPanelShown } from "@/core/visible";
+import { PanelKeyContext, PanelPaneContext, setPanelShown, type PanelPlace } from "@/core/visible";
 import { setPhoneBarSlot, usePhoneBarFilled } from "@/core/phoneBar";
 import { useClearBadge } from "@/lib/badges";
 import { AgentIcon, StatusDot, dotRank, dotStatus } from "@/components/AgentIcon";
@@ -29,15 +29,19 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { spaceList, type Layout } from "@/lib/layout";
+import { currentSpace, spaceList, type Layout } from "@/lib/layout";
+import { leaveComposed } from "@/lib/compose";
 import { usePhone } from "@/lib/phone";
 import { codeLayout, dropGuessedHost, set, setMode, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { openInCode } from "@/core/sessions";
+import { SessionChat } from "@/core/SessionChat";
 import { useDark } from "@/core/theme";
 import { mountName, registerMount, useMount } from "@/lib/mounts";
+import { dropPage, keepPage, pageBoxes, restorePage, takePage, type KeptPage } from "@/lib/keptPages";
 import { askSecret, secretAsks } from "@/lib/workSecrets";
+import { panelMessagePane } from "@/lib/panelMessages";
 import { mountInfo } from "@/lib/mounts";
 import { PanelButtons, panelList } from "@/components/PanelButtons";
 import { panelOfKey, spaceOfKey } from "@/lib/work";
@@ -104,8 +108,10 @@ function ChatEdge({ width, onWidth, def = CHAT_W }: { width: number; onWidth: (w
 export function ModeSwitch() {
   const mode = useStore((s) => s.mode);
   const cur = mode === "work" ? "work" : "agents";
+  // A panel with Code as its base (lib/compose.ts) is its own button, lit instead of Code's
+  const composedOn = useStore((s) => !!s.composed[currentSpace(s.layout)]);
   // Back to Code keeps the grid as it was: App.tsx only hides it while a panel shows (asked for)
-  const go = (m: typeof cur) => setMode(m);
+  const go = (m: typeof cur) => (leaveComposed(), setMode(m));
   // Icons, not words: the project name next to it needs the room (the sidebar is 224px by default). Code sits among
   // the panels at its place in their order, dragged like them (PanelButtons)
   const code = {
@@ -116,7 +122,7 @@ export function ModeSwitch() {
         aria-label="Code"
         className={cn(
           "flex h-6 w-7 items-center justify-center rounded-md",
-          cur === "agents" ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+          cur === "agents" && !composedOn ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
         )}
         onClick={() => go("agents")}
       >
@@ -169,8 +175,20 @@ const pathKey = (project: string) => `gerdr.workPath.${project}`;
  * its router (a memory router: the address bar is gerdr's) and the path it was on (per project, in localStorage).
  * Rendered again only when its update couldn't be hot-replaced (useMount's seq).
  */
-function MountRoot({ project }: { project: string }) {
+/**
+ * A panel's page as a React root of its own. On its own page (WorkFrame) it remembers where it was per device; in a pane
+ * or inside another page or a section (`pane`, core usePanelPane) it starts at `path` and reports moves to
+ * `onNavigate`, and leaves alone what only its own page decides (whether it hosts Code, the phone bar's loading).
+ * There its root outlives the place: unmounted (its tab no longer kept, its panel's panes off screen, moved), it is kept
+ * out of the document and put back as it was when the place comes again (lib/keptPages).
+ */
+export function MountRoot({ project, pane, path: at, onNavigate }: { project: string; pane?: PanelPlace; path?: string; onNavigate?: (path: string) => void }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Read when the root is made, not followed: the page's own router moves it, and a new path must not remount it
+  const start = useRef(at);
+  start.current = at;
+  const navigate = useRef(onNavigate);
+  navigate.current = onNavigate;
   // The panel's overlays go in here (core usePortalContainer), so they're hidden with it when another panel or Code is shown
   const portal = useRef<HTMLDivElement>(null);
   const { info, seq } = useMount(project);
@@ -186,81 +204,142 @@ function MountRoot({ project }: { project: string }) {
   const [netFail, setNetFail] = useState(false);
   const autoTries = useRef(0);
   const ok = !!info?.entry;
-  useEffect(() => {
+  // Unmounting, as opposed to the effect below running again (a new module, another try): only then is a pane's page
+  // kept. Declared first, so its cleanup runs before that effect's.
+  const unmounting = useRef(false);
+  // Bumped to start the page again at `at` (below): a new root, the old one dropped, not kept
+  const [reset, setReset] = useState(0);
+  const navOf = useRef<KeptPage["nav"] | null>(null);
+  useLayoutEffect(() => {
+    unmounting.current = false;
+    return () => {
+      unmounting.current = true;
+    };
+  }, []);
+  // A layout effect: a page put back (lib/keptPages) is in place, scrolled where it was, before the frame is painted
+  useLayoutEffect(() => {
     const el = ref.current;
+    const host = portal.current;
     const base = entry.current;
-    if (!el || !base) return;
+    if (!el || !host || !base) return;
     const url = tries ? `${base}${base.includes("?") ? "&" : "?"}try=${tries}` : base;
-    let root: Root | null = null;
+    // A page outside its own screen is kept when its place unmounts, and put back here when the place comes again
+    const key = pane ? `${project}\n${pane.place}\n${pane.id}` : "";
+    const back = key ? takePage(key, base) : undefined;
+    const boxes = back ?? pageBoxes();
+    let root: Root | null = back?.root ?? null;
+    const nav: KeptPage["nav"] = back?.nav ?? {};
+    navOf.current = nav;
+    nav.current = (p) => {
+      nav.path = p;
+      navigate.current?.(p);
+    };
+    if (back) restorePage(back, el, host);
+    else {
+      el.appendChild(boxes.el);
+      host.appendChild(boxes.portal);
+    }
     let dead = false;
     let guess = 0;
     setFailed("");
     setNetFail(false);
-    setDrawn(el.childElementCount > 0);
-    const seen = new MutationObserver(() => el.childElementCount > 0 && setDrawn(true));
-    seen.observe(el, { childList: true });
+    setDrawn(boxes.el.childElementCount > 0);
+    const seen = new MutationObserver(() => boxes.el.childElementCount > 0 && setDrawn(true));
+    seen.observe(boxes.el, { childList: true });
     // A page that draws nothing at all still loses the loader, after a while
     const giveUp = setTimeout(() => setDrawn(true), 10_000);
-    (async () => {
-      await registerMount(project);
-      const app = await import(/* @vite-ignore */ url);
-      if (dead) return;
-      let path = "/";
-      try {
-        path = localStorage.getItem(pathKey(project)) || "/";
-      } catch {}
-      root = createRoot(el);
-      // Remembered as hosting Code (store loadCodeHosts) but no CodeView once it has had time to mount: show its page
-      guess = window.setTimeout(() => dropGuessedHost(project), 3000);
-      root.render(
-        createElement(
-          PanelKeyContext.Provider,
-          { value: project },
+    if (!back)
+      (async () => {
+        await registerMount(project);
+        const app = await import(/* @vite-ignore */ url);
+        if (dead) return;
+        let path = "/";
+        if (pane) nav.path = path = start.current || "/";
+        else
+          try {
+            path = localStorage.getItem(pathKey(project)) || "/";
+          } catch {}
+        root = createRoot(boxes.el);
+        // Loaded and drawn by now if it draws anything at once: a page that draws nothing here (an empty home page in a
+        // pane) shows its empty area instead of the loader for the 10 seconds above
+        window.setTimeout(() => !dead && setDrawn(true), 1500);
+        // Remembered as hosting Code (store loadCodeHosts) but no CodeView once it has had time to mount: show its page.
+        // Not from a pane: CodeView stays out there, so it would always look like a guess gone wrong
+        if (!pane) guess = window.setTimeout(() => dropGuessedHost(project), 3000);
+        root.render(
           createElement(
-            PortalContext.Provider,
-            { value: portal.current },
-            app.createApp({
-              path,
-              onNavigate: (p: string) => {
-                try {
-                  localStorage.setItem(pathKey(project), p);
-                } catch {}
-              },
-            }),
+            PanelKeyContext.Provider,
+            { value: project },
+            createElement(
+              PanelPaneContext.Provider,
+              { value: pane ?? null },
+              createElement(
+                PortalContext.Provider,
+                { value: boxes.portal },
+                app.createApp({
+                  path,
+                  // Its memory router, for sending it somewhere from outside (entries from older backends don't)
+                  onRouter: (r: KeptPage["nav"]["router"]) => {
+                    nav.router = r;
+                  },
+                  onNavigate: (p: string) => {
+                    if (pane) return nav.current?.(p);
+                    try {
+                      localStorage.setItem(pathKey(project), p);
+                    } catch {}
+                  },
+                }),
+              ),
+            ),
           ),
-        ),
-      );
-    })().catch((e) => {
-      if (dead) return;
-      const net = isNetFail(e);
-      if (net && autoTries.current < 2) {
-        autoTries.current++;
-        guess = window.setTimeout(() => setTries((n) => n + 1), 1500 * autoTries.current);
-        return;
-      }
-      setNetFail(net);
-      setFailed(String(e?.stack ?? e));
-      dropGuessedHost(project);
-    });
+        );
+      })().catch((e) => {
+        if (dead) return;
+        const net = isNetFail(e);
+        if (net && autoTries.current < 2) {
+          autoTries.current++;
+          guess = window.setTimeout(() => setTries((n) => n + 1), 1500 * autoTries.current);
+          return;
+        }
+        setNetFail(net);
+        setFailed(String(e?.stack ?? e));
+        if (!pane) dropGuessedHost(project);
+      });
     return () => {
       dead = true;
       seen.disconnect();
       clearTimeout(giveUp);
       clearTimeout(guess);
-      const r = root;
-      // Not during React's own render of this tree: unmounting another root synchronously from a cleanup warns
-      if (r) setTimeout(() => r.unmount());
+      if (root && key && unmounting.current)
+        return keepPage(key, { ...boxes, root, project, entry: base, pane: pane?.place === "pane" ? pane.id : undefined, nav });
+      if (root) dropPage({ ...boxes, root });
+      else {
+        boxes.off();
+        boxes.el.remove();
+        boxes.portal.remove();
+      }
     };
-  }, [project, seq, ok, tries]);
+  }, [project, seq, ok, tries, reset]);
+  // A pane's page follows its pane's path when that changes from outside (its back button, its entry clicked again):
+  // its router goes there, or, with an entry that doesn't hand its router over, the page starts again at it. A path the
+  // page reported itself is where it already is.
+  const inPane = !!pane;
+  useEffect(() => {
+    const nav = navOf.current;
+    if (!inPane || !at || !nav || nav.path === undefined || nav.path === at) return;
+    if (nav.router) nav.router.navigate(at);
+    else setReset((n) => n + 1);
+  }, [at, inPane]);
   const error = info?.error || failed;
   useEffect(() => {
-    if (error) dropGuessedHost(project);
-  }, [error, project]);
+    if (error && !pane) dropGuessedHost(project);
+  }, [error, project, pane]);
   const loading = !error && !drawn;
   useEffect(() => {
+    if (pane) return;
     setPageLoading(project, loading);
     return () => setPageLoading(project, false);
-  }, [project, loading]);
+  }, [project, loading, pane]);
   const manual = useRef(0);
   const retry = useCallback(() => {
     // A second failed try by hand: the failure may be a module the entry imports, which the browser can keep for this
@@ -283,9 +362,15 @@ function MountRoot({ project }: { project: string }) {
     // clip, not hidden: a hidden box is still a scroll container, and with the drawers' containing block here the
     // browser scrolled it sideways to reveal one focused while still sliding in off the right edge (the board jumped
     // left and slid back as the drawer came in)
-    <div className="relative size-full overflow-clip bg-background" style={{ transform: "translateZ(0)" }} {...{ [MOUNT_ATTR]: mountName(project) }}>
+    // Not in a sidebar block (core usePanelPane place "side"): a dialog the page opens there is for the whole window, and
+    // held to the block it was a few px of a form, cut off at the block's edge
+    <div
+      className="relative size-full overflow-clip bg-background"
+      style={pane?.place === "side" ? undefined : { transform: "translateZ(0)" }}
+      {...{ [MOUNT_ATTR]: mountName(project) }}
+    >
       <div ref={ref} className={cn("size-full", error && "hidden")} />
-      <div ref={portal} data-gerdr-portal="" />
+      <div ref={portal} />
       {error && <MountError project={project} error={error} net={netFail && !info?.error} onRetry={retry} />}
       {!error && !drawn && <LoadingScreen inline text={t("common.loading")} />}
     </div>
@@ -370,6 +455,8 @@ function WorkFrame({ project, active, onShowChat }: { project: string; active: b
     const f = (e: MessageEvent) => {
       if (e.origin !== location.origin || e.source !== window) return;
       const m = e.data ?? {};
+      // Another panel's (its page in a pane beside this one's list), or this panel's own page in a pane: not this page's
+      if ((typeof m.project === "string" && m.project !== project) || panelMessagePane(m)) return;
       if (m.type === "gerdr:ready") {
         toPage({ type: "gerdr:theme", dark: document.documentElement.classList.contains("dark") });
         toPage(LEGACY_SIDEBAR);
@@ -687,6 +774,52 @@ function WorkChat() {
   );
 }
 
+/**
+ * A panel's assistant (its Work agent, the column beside its page on its own screen) shown somewhere else: beside its
+ * page in a pane (PanelView.assistant), or as an Assistant section (core sections.tsx). The same conversations and header (history,
+ * new chat, which agent), of panel `project` rather than the one on screen. Why: a screen of several panels shows other
+ * panels' pages, and their agents were out of reach without switching to the panel (the person, 2026-12-09: asking the
+ * 内容 agent to change something from the Superagent's screen).
+ */
+export function PanelAssistant({ project, onHide }: { project: string; onHide?: () => void }) {
+  const id = useWorkSession(project);
+  const has = useStore((s) => !!id && !!s.sessions[id]);
+  const ready = useStore((s) => s.ready);
+  const [err, setErr] = useState("");
+  const open = useCallback(() => {
+    setErr("");
+    ensureWorkSession(project).catch((e) => setErr(e.message ?? String(e)));
+  }, [project]);
+  useEffect(() => {
+    if (ready && !has) open();
+  }, [ready, has, open]);
+  return (
+    <div className="flex size-full min-h-0 flex-col">
+      <ChatHeader project={project} onHide={onHide} inPage />
+      <div className="min-h-0 flex-1" data-composer-scope>
+        {has ? (
+          <SessionChat id={id!} />
+        ) : (
+          <div className="flex h-full items-center justify-center gap-2 p-6 text-center text-[12px] text-muted-foreground">
+            {err ? (
+              <div className="space-y-2">
+                <div className="text-bad">{t("workView.openFailed", { error: err })}</div>
+                <Button size="sm" variant="outline" onClick={open}>
+                  {t("common.retry")}
+                </Button>
+              </div>
+            ) : (
+              <>
+                <PixelLoader className="size-4" /> {t("workView.opening")}
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ago(iso: string) {
   const d = (Date.now() - new Date(iso).getTime()) / 1000;
   if (d < 3600) return t("nav.minutesAgo", { n: Math.max(1, Math.round(d / 60)) });
@@ -781,9 +914,23 @@ function ChatOpen({ onOpen, className }: { onOpen: () => void; className?: strin
 }
 
 // extra: after the hide button (the folded browser column's way back)
-function ChatHeader({ onHide, extra }: { onHide?: () => void; extra?: React.ReactNode }) {
-  const all = useWorkChats();
-  const current = useWorkSession();
+function ChatHeader({
+  onHide,
+  extra,
+  project: of,
+  inPage = false,
+}: {
+  onHide?: () => void;
+  extra?: React.ReactNode;
+  /** whose assistant (PanelAssistant); unset, the panel on screen */
+  project?: string;
+  /** drawn inside a pane or a block (PanelAssistant): lower, and not a handle that drags the window */
+  inPage?: boolean;
+}) {
+  const shown = useWorkProject();
+  const project = of ?? shown;
+  const all = useWorkChats(project);
+  const current = useWorkSession(project);
   const unread = useStore((s) => s.unread);
   const title = (s?: string) => (s && s !== "Work" ? s : t("workView.newChat"));
   const cur = all.find((c) => c.id === current);
@@ -791,17 +938,20 @@ function ChatHeader({ onHide, extra }: { onHide?: () => void; extra?: React.Reac
   const chats = all.filter((c) => c.id === current || !isEmptyChat(c));
   const agents = useStore((s) => s.agents);
   useStore((s) => s.config.workAgents); // re-render when the default changes
-  const defaultId = workAgent();
+  const defaultId = workAgent(project);
   const defaultName = agents.find((a) => a.id === defaultId)?.name ?? defaultId;
   // Kept the current, still-empty chat (newWorkChat): say so, or the button looks like it did nothing
   const fresh = (agent?: string) =>
-    newWorkChat(agent).then(
+    newWorkChat(agent, project).then(
       (id) => id === current && toast(t("workView.alreadyNew")),
       (e) => toast.error(e.message),
     );
   const noDrag = { WebkitAppRegion: "no-drag" } as any;
   return (
-    <div className="flex h-10 shrink-0 items-center gap-1 border-b px-2" style={{ WebkitAppRegion: "drag" } as any}>
+    <div
+      className={cn("flex shrink-0 items-center gap-1 border-b px-2", inPage ? "h-8" : "h-10")}
+      style={inPage ? undefined : ({ WebkitAppRegion: "drag" } as any)}
+    >
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="sm" className="h-7 min-w-0 gap-1.5 px-2 text-[12px]" title={t("workView.history")} style={noDrag}>
@@ -814,7 +964,7 @@ function ChatHeader({ onHide, extra }: { onHide?: () => void; extra?: React.Reac
           <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.history")}</DropdownMenuLabel>
           {chats.length === 0 && <DropdownMenuItem disabled>{t("workView.noChats")}</DropdownMenuItem>}
           {chats.map((c) => (
-            <DropdownMenuItem key={c.id} onClick={() => openWorkChat(c.id)}>
+            <DropdownMenuItem key={c.id} onClick={() => openWorkChat(c.id, project)}>
               <AgentIcon agent={c.agent} className="size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{title(c.title)}</span>
               <span className="shrink-0 text-[11px] text-muted-foreground">{ago(new Date(c.updatedAt).toISOString())}</span>

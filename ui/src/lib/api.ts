@@ -290,6 +290,9 @@ export const api = {
   /** A project's panels beyond its Work: install one from a repository, add a blank one, remove one (keys "<project>/<name>"). */
   installPanel: (project: string, url: string, name?: string) => req<{ key: string }>("POST", "/api/work/install", { project, url, name }),
   newPanel: (project: string, name: string) => req<{ key: string }>("POST", "/api/work/panels", { project, name }),
+  /** A panel on another's screen (lib/compose.ts): its ui.json "base", and code drawing what it adds (server work/compose.go). */
+  newBasedPanel: (project: string, name: string, title: string, base: string) =>
+    req<{ key: string }>("POST", "/api/work/panels/based", { project, name, title, base }),
   /** A panel's rail icon in its ui.json: the same kinds as an agent's (IconPicker), and a colour. */
   /** Rename a panel's directory, and so its key (server panelrename.go). */
   renamePanelDir: (key: string, name: string) => req<{ key: string; from: string }>("POST", "/api/work/panels/rename-dir", { key, name }),

@@ -45,6 +45,7 @@ import { openTerminal } from "./terminal";
 import { addTab } from "./tabs";
 import { showCode } from "./views";
 import { t } from "../i18n";
+import { panelViewTitle } from "../panels";
 import { subagentOpener } from "../subagents";
 
 // ---- panes ----
@@ -60,6 +61,10 @@ export function tabName(tab: Tab): string {
     if (p.term?.cwd) return basename(p.term.cwd);
     if (p.file) return basename(p.file.path);
     if (p.draft?.cwd) return basename(p.draft.cwd);
+    // Named "new" before: on a phone, where the top bar is the tab's name, a panel's page opened from a composed
+    // panel's chip was headed "new" (the person, 2026-12-09)
+    if (p.panel) return panelViewTitle(p.panel.key, p.panel.path, undefined, p.panel.title);
+    if (p.browser) return t("browser.empty");
   }
   return "new";
 }

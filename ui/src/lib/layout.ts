@@ -15,6 +15,9 @@ import type { ChipSpot } from "./chipDrag";
  * page number (gerdr browser -t), unset until a page is opened in it. project: whose browser. url: where it last was,
  * to open again after Gerdr restarted (pages don't outlive the backend). fit: the page's size picked in its ⋯ menu,
  * on every device showing it (FLOAT_FITS; unset = auto, the pane's own size); a floating pane's is its box's instead.
+ * panel: another panel's page drawn in this pane (components/PanelPane.tsx): key is the panel ("<project>/<name>"), path
+ * where its page is (the panel's own router; kept so the pane comes back there). Lets a panel be used beside another
+ * one's list without switching the whole screen to it (the person, 2026-12-08: 切了面板之后整个任务我就看不了了).
  */
 export type PaneLeaf = {
   type: "pane";
@@ -27,7 +30,35 @@ export type PaneLeaf = {
   /** host: on another computer (docs/dev/MULTIHOST.md) */
   file?: { path: string; host?: string; folder?: boolean; session?: string };
   browser?: { project: string; tab?: number; url?: string; fit?: FloatFit };
+  panel?: PanelView;
+  /**
+   * The section or tile it was opened from (its slot id, core/sections.tsx), when it was: opening that one again
+   * shows this pane, wherever its page went since, instead of a new one at its page (lib/actions/panelViews.ts
+   * openFromBlock).
+   */
+  block?: string;
 };
+/**
+ * A panel's page (PaneLeaf.panel). path unset = the panel's home page. chat: the conversation the page asked to show
+ * (its bridge's openChat / ask), drawn in a column of the pane where its own page has the panel agent's.
+ */
+/**
+ * chat: a conversation its page asked to show beside it; assistant: the panel's own agent beside it (PanelAssistant);
+ * home: the page it was opened at (unset: "/"), where its back button goes once its page has moved on.
+ */
+/**
+ * title: what the page itself calls what it shows (core usePageTitle: an article's name), for the pane's head, its row
+ * and its tab; the panel's name and part are the fallback. Dropped when the page moves to another path.
+ */
+export type PanelView = { key: string; path?: string; chat?: string; assistant?: boolean; home?: string; title?: string };
+/**
+ * The state of a piece a panel's code puts on the screen (core Section, Tile, PanelPart, Browser; the right column),
+ * by its slot id (core useSlotId: the panel and the piece's id): path, the page of a panel's part after its own router
+ * moved; tab / url, the page of a browser; height / folded, how the person left a section; width, the right column's.
+ * Kept in the layout, not the code: it changes as the person works, and it must be the same on every device (a browser
+ * page opened on one is the one the others show; server/browserpanes.go keeps it open while a piece shows it).
+ */
+export type SlotState = { path?: string; tab?: number; url?: string; height?: number; folded?: boolean; width?: number };
 export type PaneSplit = { type: "split"; id: string; dir: "row" | "col"; ratio: number; a: PaneNode; b: PaneNode };
 export type PaneNode = PaneLeaf | PaneSplit;
 
@@ -113,7 +144,8 @@ export type Workspace = {
 /** icon / color: its face on the rail, the same values a panel's icon takes (IconPicker); none = its initials. */
 /** paused: nothing wakes its agents by itself until resumed (internal/server/pause.go reads it). */
 export type Space = { id: string; name: string; active?: string; renamed?: true; icon?: string; color?: string; paused?: true };
-export type Layout = { version: 1; workspaces: Workspace[]; active: string; lastActive?: string; spaces?: Space[] };
+/** slots: the state of the sidebar blocks shown over this layout (SlotState), by block id. */
+export type Layout = { version: 1; workspaces: Workspace[]; active: string; lastActive?: string; spaces?: Space[]; slots?: Record<string, SlotState> };
 
 export const DEFAULT_SPACE = "default";
 
@@ -396,7 +428,7 @@ function rowTime(tab: Tab, pane: PaneLeaf, sessions: Record<string, Activity | u
   };
   if (pane.sessionId) return at(pane.sessionId) ?? -Infinity;
   if (pane.sub) return at(pane.sub.sessionId) ?? -Infinity;
-  if (!pane.term && !pane.file && !pane.browser) return Infinity;
+  if (!pane.term && !pane.file && !pane.browser && !pane.panel) return Infinity;
   const near = leaves(tab.root)
     .map((p) => at(p.sessionId))
     .filter((x) => x != null);
@@ -558,7 +590,7 @@ function keptFloat(f: Tab["float"], ls: PaneLeaf[], gone: string): Tab["float"] 
 }
 
 /** A pane with nothing in it yet: the new-conversation page (NewSession). */
-export const blankLeaf = (p: PaneLeaf) => !p.sessionId && !p.term && !p.sub && !p.file && !p.browser;
+export const blankLeaf = (p: PaneLeaf) => !p.sessionId && !p.term && !p.sub && !p.file && !p.browser && !p.panel;
 
 /**
  * The new-conversation page exists only while it is looked at: a blank pane that isn't the focused pane of the active

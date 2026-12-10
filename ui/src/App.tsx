@@ -37,6 +37,8 @@ import { AddonSlot as AddonSlotView } from "./components/AddonSlot";
 import { codeLayout, focusedSession, fontSizeOf, get, hostsCode, keyFor, prefOf, markUnread, set, useStore, visibleSessions } from "./lib/store";
 import { boot } from "./lib/sync";
 import { startHostViews } from "./lib/hostView";
+import { MAIN_MIN, startCompose } from "./lib/compose";
+import { LayoutTray, LayoutWindows, RightColumnArea, ScreenAdditions, useRightColumn } from "./components/LayoutEdit";
 import { BrowserWindow, browserOnly } from "./core/SessionBrowser";
 import type { SessionSummary } from "./lib/types";
 import { t } from "./lib/i18n";
@@ -161,6 +163,8 @@ export default function App() {
   const authError = useStore((s) => s.authError);
   const layout = useStore((s) => s.layout);
   const sidebar = useStore((s) => s.sidebar);
+  // A right column on screen (a panel's code put one there, core RightColumn): the splits keep MAIN_MIN beside it
+  const rightCol = useRightColumn();
   const prefix = useStore((s) => s.config.prefix);
   const phone = usePhone();
   useTheme();
@@ -172,6 +176,8 @@ export default function App() {
     boot().then(() => {
       // Code's and the panels' layouts kept apart (lib/hostView.ts): only once the real layout is in, as it may change it
       if (!browserOnly) startHostViews();
+      // A panel with a base shows the base's screen with what its code adds (lib/compose.ts)
+      if (!browserOnly) startCompose();
       reloadAddons();
       initAndroid();
       // ?settings=remote: a handoff from the phone App landed here to add a passkey (server enterHandoff)
@@ -347,16 +353,16 @@ export default function App() {
       <TooltipProvider delayDuration={400}>
         <div className="relative flex h-full">
           {/* gerdr's strip on the left in every mode (projects, Code / Work, add-ons, inbox, settings); Code mode's list
-              beside it. Work mode has no list: the rest is the Work site's, then its agent */}
+            beside it. Work mode has no list: the rest is the Work site's, then its agent */}
           {!phone && <Rail />}
           {!phone && <RailCorner />}
           {sidebar && !phone && codeOn && <UnifiedSidebar />}
           {/* 手机上侧栏是盖在上面的抽屉（并排放的话对话只剩一百多 px 宽） */}
           {phone && <PhoneDrawer />}
-          <div className="relative flex min-w-0 flex-1 flex-col">
+          <div className="relative flex min-w-0 flex-1 flex-col" style={rightCol && !phone ? { minWidth: MAIN_MIN } : undefined}>
             {/* Work mode covers the agent tabs instead of unmounting them: back in Code mode everything is where it was.
-                The same the other way: once opened the Work view stays mounted, only hidden in Code mode — unmounting it
-                would throw away the Work page's state, everything the user had open there (reported, back when it was a frame). */}
+              The same the other way: once opened the Work view stays mounted, only hidden in Code mode — unmounting it
+              would throw away the Work page's state, everything the user had open there (reported, back when it was a frame). */}
             {workKept && (
               // Hosting Code: the page stays mounted and counts as shown (its hooks run, its sidebar part is portaled
               // into Code's list), but it must not cover the panes. Its own overlays opt back in with `visible`.
@@ -370,8 +376,8 @@ export default function App() {
             {phone ? <PhoneBar /> : !(unified && sidebar) && <TabBar />}
             <div className="relative min-h-0 flex-1">
               {/* 按 id 排个固定顺序再画，不能直接用 kept（最近用的排最前）：那样每切一次 tab 顺序就变，React 会在 DOM 里
-                挪这些节点，而**挪动 DOM 节点会把里面的滚动位置清零** —— 切走的 tab 一藏起来就回到最顶上（踩过）。
-                顺序固定的话切 tab 只改 invisible，节点不动。 */}
+              挪这些节点，而**挪动 DOM 节点会把里面的滚动位置清零** —— 切走的 tab 一藏起来就回到最顶上（踩过）。
+              顺序固定的话切 tab 只改 invisible，节点不动。 */}
               {/* A phone swipes between conversations (PhonePager), drawing the same kept tabs as pages */}
               {phone ? (
                 <PhonePager
@@ -399,7 +405,15 @@ export default function App() {
               )}
             </div>
           </div>
+          {/* The right column a panel's code puts beside the panes (core RightColumn) */}
+          {!phone && codeOn && <RightColumnArea />}
         </div>
+        {/* Edit mode's tray of what can be added (Alt held, lib/layoutEdit.ts), over the bottom of the window, and the
+            steps for the panel's agent once Alt is let go */}
+        {!phone && <LayoutTray />}
+        {!phone && <LayoutWindows />}
+        {/* The code of a panel whose screen is another's (lib/compose.ts), mounted out of sight: it draws the regions */}
+        <ScreenAdditions />
         <Dialogs />
         {/* Add-ons' dialogs / drawers (g.slot("overlay")): always mounted, whatever the sidebar or mode is doing */}
         <AddonSlot name="overlay" />

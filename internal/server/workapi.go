@@ -255,6 +255,26 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 		_, _ = s.mountWork(key)
 		writeJSON(w, map[string]any{"key": key})
 	})
+	// A panel on another's screen (work/compose.go, docs/dev/COMPOSE.md): its ui.json names the base, its code adds to it.
+	mux.HandleFunc("POST /api/work/panels/based", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Project string `json:"project"`
+			Name    string `json:"name"`
+			Title   string `json:"title"`
+			Base    string `json:"base"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		key, err := s.Work.NewBasedPanel(b.Project, b.Name, b.Title, b.Base)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		_, _ = s.mountWork(key)
+		writeJSON(w, map[string]any{"key": key})
+	})
 	// A panel's name and its icon on the rail: "title", "icon" / "color" (icon: a glyph or line icon key, "sprite:<key>",
 	// "text:<1–3 characters>" or a small picture as a data URL, server/icon.go; color: a palette key or #rrggbb). This person's choice, so it goes in the panel's user/ui.json
 	// over its ui/ui.json (work/uiprefs.go): an installed panel's own files stay as published and updates never touch

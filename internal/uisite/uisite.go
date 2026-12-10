@@ -373,7 +373,7 @@ func (r *Renderer) build(files []string, sig string) *build {
 	b.importMap["react/jsx-dev-runtime"] = jsxShimURL
 	b.preload = append(b.preload, jsxShimURL)
 	sort.Strings(b.preload)
-	entry := entrySource(b.routes, b.layout, r.base, func(f string) string { return moduleURL(r.base, f, g.version[f]) }, false)
+	entry := entrySource(b.routes, b.layout, "", r.base, func(f string) string { return moduleURL(r.base, f, g.version[f]) }, false)
 	ev := shortHash(entry)
 	b.served["@entry.js"] = served{ver: ev, code: entry}
 	b.entry = moduleURL(r.base, "@entry.js", ev)

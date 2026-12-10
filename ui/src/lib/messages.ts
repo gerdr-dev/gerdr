@@ -16,6 +16,8 @@ import * as workbench from "./text/workbench";
 import * as workSource from "./text/workSource";
 import * as folder from "./text/folder";
 import * as browser from "./text/browser";
+import * as composeBlocks from "./text/composeBlocks";
+import * as layoutEdit from "./text/layoutEdit";
 
 const settingsZh = {
   "settings.title": "设置",
@@ -131,6 +133,8 @@ export const zh = {
   ...misc.zh,
   ...folder.zh,
   ...browser.zh,
+  ...composeBlocks.zh,
+  ...layoutEdit.zh,
 };
 
 export type MessageKey = keyof typeof zh;
@@ -255,4 +259,6 @@ export const en: Record<MessageKey, string> = {
   ...misc.en,
   ...folder.en,
   ...browser.en,
+  ...composeBlocks.en,
+  ...layoutEdit.en,
 };

@@ -45,7 +45,7 @@ export function remember(c: Closed) {
 }
 
 /** 里面什么都没有的 pane / tab（还没开会话的空 pane）。 */
-const blankLeaf = (p: PaneLeaf) => !p.sessionId && !p.term && !p.sub && !p.file && !p.browser;
+const blankLeaf = (p: PaneLeaf) => !p.sessionId && !p.term && !p.sub && !p.file && !p.browser && !p.panel;
 const blankTab = (t: Tab) => !t.name && t.root.type === "pane" && blankLeaf(t.root);
 /**
  * 空 tab 也要记：⌘T 开个新 tab 随手 ⌘W 关掉，再按 ⌘⇧T 却说「没有刚关掉的」，和浏览器对不上（用户报的）。

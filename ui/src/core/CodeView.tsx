@@ -29,7 +29,7 @@ import {
   hostOrder,
   useStore,
 } from "@/lib/store";
-import { PanelKeyContext } from "./visible";
+import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
 import { LooseRow, PaneRow } from "@/components/UnifiedSidebar";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 
@@ -50,27 +50,35 @@ import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
  */
 export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?: "add" | "replace" }) {
   const key = useContext(PanelKeyContext);
+  // The panel's page drawn in a pane or a sidebar block (core usePanelPane): Code is already around it there. Its own
+  // page still hosts Code; registering from here too would unregister it when the pane closes
+  const inPane = useContext(PanelPaneContext);
   useEffect(() => {
-    if (!key) return;
+    if (!key || inPane) return;
     setCodeHost(key, { list });
     return () => setCodeHost(key, null);
-  }, [key, list]);
+  }, [key, list, inPane]);
   // The slot is only there while this panel is the one shown (UnifiedSidebar): another hosting panel kept mounted,
   // hidden, must not draw into it
   const slot = useStore((s) => {
-    if (!key || s.mode !== "work") return null;
+    if (!key || inPane || s.mode !== "work") return null;
     const space = currentSpace(s.layout);
     const panel = s.workPanels[space];
     return (panel ? `${space}/${panel}` : space) === key ? s.codeSlot : null;
   });
-  return slot && sidebar ? createPortal(sidebar, slot) : null;
+  return slot && sidebar ? createPortal(<CodeSideContext.Provider value>{sidebar}</CodeSideContext.Provider>, slot) : null;
 }
 
 /** A row of Code's list: one pane of the current project (a conversation, a terminal, a file, a browser page…). */
 export type CodeRowInfo = {
   /** The pane's id: what CodeRow and focusCodeRow take. */
   pane: string;
-  kind: "session" | "terminal" | "file" | "browser" | "subagent" | "new";
+  kind: "session" | "terminal" | "file" | "browser" | "subagent" | "page" | "new";
+  /**
+   * A panel's page in a pane (kind "page"): which panel, which page, and what the page calls what it shows (core
+   * usePageTitle). The 内容 panel marks the open article in its own list by it.
+   */
+  page?: { key: string; path: string; title?: string };
   /** Its conversation (kind "session"; a subagent's pane: the conversation it belongs to). */
   session?: string;
   /** The directory it works in, when it has one. */
@@ -107,7 +115,20 @@ export function useCodeRows(of: "here" | "code" = "here"): CodeRowInfo[] {
         const s = pane.sessionId ? sessions[pane.sessionId] : undefined;
         out.push({
           pane: pane.id,
-          kind: pane.sessionId ? "session" : pane.term ? "terminal" : pane.file ? "file" : pane.browser ? "browser" : pane.sub ? "subagent" : "new",
+          kind: pane.sessionId
+            ? "session"
+            : pane.term
+              ? "terminal"
+              : pane.file
+                ? "file"
+                : pane.browser
+                  ? "browser"
+                  : pane.sub
+                    ? "subagent"
+                    : pane.panel
+                      ? "page"
+                      : "new",
+          ...(pane.panel ? { page: { key: pane.panel.key, path: pane.panel.path ?? "/", ...(pane.panel.title ? { title: pane.panel.title } : {}) } } : {}),
           session: pane.sessionId ?? pane.sub?.sessionId,
           cwd: s?.cwd ?? pane.term?.cwd ?? pane.draft?.cwd,
           workspace: { id: ws.id, name: ws.name, cwd: ws.cwd },
@@ -179,10 +200,11 @@ export function newCodeTab(opts?: { cwd?: string }) {
 /**
  * Show a conversation as a pane of the hosted Code: its pane when it has one, else a new tab in the workspace for its
  * directory. For the hosting panel's own conversations, which Gerdr otherwise hands back to the panel to show
- * (onShowSession): here "showing it" is a pane like any other.
+ * (onShowSession): here "showing it" is a pane like any other. `beside`: on the right of the tab in front instead (a
+ * page in a pane handing its item to an agent keeps the item in sight: the 内容 panel's article and its conversation).
  */
-export function showInCodeView(id: string, replace?: string) {
-  whenKnown(id, () => showKnown(id, replace));
+export function showInCodeView(id: string, replace?: string, opts?: { beside?: boolean }) {
+  whenKnown(id, () => (opts?.beside && !replace ? openBeside(id) : showKnown(id, replace)));
 }
 function showKnown(id: string, replace?: string) {
   // In its own side's panes: this panel's own for its conversations (lib/hostView.ts), on screen first

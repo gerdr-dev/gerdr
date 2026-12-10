@@ -1,7 +1,7 @@
 import { SquareTerminal } from "lucide-react";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
-import { mergeTab, movePane, moveTab, moveTabToWorkspace, moveWorkspace, placeRow, splitWithSession } from "@/lib/actions";
+import { mergeTab, movePane, moveTab, moveTabToWorkspace, moveWorkspace, placeRow, splitWithSession, type PaneSpot } from "@/lib/actions";
 import { activeWs, allLeaves, locateSession, type Side, type Workspace } from "@/lib/layout";
 import { activeIds, addActive } from "@/lib/overview";
 import { get, setLayout } from "@/lib/store";
@@ -167,6 +167,16 @@ export function startLooseDrag(e: React.PointerEvent<HTMLElement>, carry: Carry,
   startDrag(e, undefined, -1, undefined, ghost, undefined, carry);
 }
 
+/**
+ * Something outside the panes that opens as one where it is dropped (a section's or a tile's
+ * header, core/sections.tsx): onto a pane only, and `open` puts it there. from: a pane already showing it, which
+ * isn't a target (it would split beside itself).
+ */
+export type SplitOpen = { open: (to: PaneSpot) => void; from?: string };
+export function startOpenDrag(e: React.PointerEvent<HTMLElement>, what: SplitOpen, ghost: TabGhost) {
+  startDrag(e, undefined, -1, undefined, ghost, undefined, undefined, what);
+}
+
 function paneTarget(hit: Element | null, x: number, y: number): Extract<Target, { kind: "pane" }> | null {
   const paneEl = hit?.closest<HTMLElement>("[data-pane-id]");
   if (!paneEl) return null;
@@ -200,6 +210,7 @@ function startDrag(
   ghost: TabGhost,
   splitSession?: string,
   carry?: Carry,
+  splitOpen?: SplitOpen,
 ) {
   // 只认鼠标 / 触控笔左键；手指在 tab 栏上划是横向滚动，不抢。点按钮（关闭、⋯ 菜单）不算拖。
   if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
@@ -211,7 +222,7 @@ function startDrag(
   const sy = e.clientY;
   const pid = e.pointerId;
   const origActive = ws.activeTab;
-  const splitSource = splitSession ? locateSession(get().layout, splitSession)?.pane.id : undefined;
+  const splitSource = splitSession ? locateSession(get().layout, splitSession)?.pane.id : splitOpen?.from;
   let d: Drag | null = null;
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let shown = origActive; // 现在显示着的 tab（停住切过去之后就变了）
@@ -238,11 +249,11 @@ function startDrag(
   const detach = !!paneId && !sideRow;
 
   const locate = (x: number, y: number): Target | null => {
-    if (splitSession || carry) {
+    if (splitSession || carry || splitOpen) {
       const hit = document.elementFromPoint(x, y);
       const dropEl = carry ? hit?.closest<HTMLElement>("[data-row-drop]") : null;
       if (dropEl) return { kind: "drop", el: dropEl, pane: "", session: splitSession, carry, rect: box(dropEl.getBoundingClientRect()) };
-      const target = splitSession ? paneTarget(hit, x, y) : null;
+      const target = splitSession || splitOpen ? paneTarget(hit, x, y) : null;
       return target && target.paneId !== splitSource ? target : null;
     }
     // The window's edges: a pane of a split leaves as a new tab (a tab of one pane already is one)
@@ -382,6 +393,7 @@ function startDrag(
     const t0 = commit ? d.target : null;
     if (!tabId) {
       if (splitSession && t0?.kind === "pane") splitWithSession(splitSession, t0);
+      else if (splitOpen && t0?.kind === "pane") splitOpen.open(t0);
       else if (t0?.kind === "drop") t0.el.dispatchEvent(new CustomEvent(ROW_DROP, { detail: { pane: "", session: t0.session, drag: t0.carry } }));
       update(null);
       return;

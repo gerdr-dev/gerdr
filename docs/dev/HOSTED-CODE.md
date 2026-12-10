@@ -46,6 +46,10 @@ doesn't move the original. Nothing moves panes between the sides.
   (the first design) move to the panel's layout or go if it already shows them.
 - `useCodeRows()` gives the panel its own panes (on screen or not); `useCodeRows("code")` Code mode's (what 从 Code
   导入 offers).
+- A panel's own page in one of its panes (an article of 内容) is `kind: "page"` in `useCodeRows()`, with `page: { key,
+  path, title }`: the panel's list lights the item that is in front by it, and leaves those panes out of its rows.
+  `useOpenPage()` opens one from the panel's own list (see COMPOSE.md), `showInCodeView(id, undefined, { beside: true })`
+  splits a conversation beside the tab in front (the article and the conversation working on it side by side).
 - Every row of the panel's list is core `CodeRow`: by pane, by conversation (`session`, a closed tab's too: the same
   Row with no pane behind it, `LooseRow` in UnifiedSidebar.tsx) or with no conversation (`label` / `icon` / `onPick` /
   `menu` / `drag`). A panel used to draw a look-alike for rows without a pane, which lost the status and unread dots

@@ -124,6 +124,7 @@ type mountSpec struct {
 	prefix    string
 	routes    []route
 	layout    string
+	screen    string
 	cards     string
 	roots     []string
 	deps      map[string]string
@@ -163,6 +164,9 @@ func (r *Renderer) prepareMount(name, dir string, files []string) *mountSpec {
 		case layoutFile:
 			m.layout = m.prefix + f
 			m.roots = append(m.roots, m.layout)
+		case screenFile:
+			m.screen = m.prefix + f
+			m.roots = append(m.roots, m.screen)
 		case "src/cards.tsx", "src/cards.ts":
 			m.cards = m.prefix + f
 			m.roots = append(m.roots, m.cards)
@@ -199,7 +203,7 @@ func (r *Renderer) finishMount(b *build, m *mountSpec, g *graph, missing []strin
 		mi.Error = strings.Join(errs, "\n\n")
 	} else {
 		url := func(f string) string { return moduleURL(r.base, f, g.version[f]) }
-		src := entrySource(m.routes, m.layout, "", url, true)
+		src := entrySource(m.routes, m.layout, m.screen, "", url, true)
 		ev := shortHash(src)
 		key := m.prefix + "@entry.js"
 		b.served[key] = served{ver: ev, code: src}

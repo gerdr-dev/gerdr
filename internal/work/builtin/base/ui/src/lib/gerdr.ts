@@ -17,6 +17,9 @@
 // - secret(name, { label, note }): ask the user for a key (a password, a token) in gerdr's own dialog; it's saved for
 //   local functions' ctx.secrets.get and never passes through this page. secretNames() lists the saved names.
 // - The page follows gerdr's light / dark theme by itself (see the listener at the bottom).
+// - Every message names this panel (`project`): a panel's page can also be on screen in a split or inside another
+//   panel's page (core PanelPart / Section), beside another panel's list, all posting on the one window; gerdr hands
+//   each message to the place of the panel that sent it.
 // - The page is part of gerdr's own page (a React root of its own next to gerdr's, not a frame): gerdr's controls are on
 //   its strip left of it, nothing is drawn over this page. For gerdr's chat and more, import from "@gerdr/core"
 //   (src/gerdr-core.d.ts).
@@ -123,18 +126,18 @@ export function ask(text: string): Promise<string> {
   const id = ++askSeq;
   return new Promise((resolve, reject) => {
     asking.set(id, { resolve, reject });
-    window.parent.postMessage({ type: "gerdr:ask", id, text }, location.origin);
+    window.parent.postMessage({ project, type: "gerdr:ask", id, text }, location.origin);
   });
 }
 
 /** Shows a panel agent conversation (e.g. the one ask() resolved with) on the right; on a phone switches to its tab. */
 export function openChat(session: string) {
-  window.parent.postMessage({ type: "gerdr:openChat", session }, location.origin);
+  window.parent.postMessage({ project, type: "gerdr:openChat", session }, location.origin);
 }
 
 /** Shows a coding-agent conversation a local function started (ctx.sessions.start): switches to Code, at its pane. */
 export function openSession(session: string) {
-  window.parent.postMessage({ type: "gerdr:openSession", session }, location.origin);
+  window.parent.postMessage({ project, type: "gerdr:openSession", session }, location.origin);
 }
 
 /** jump: Gerdr scrolls the chat to the card with that ref (a panel tool's gerdrCard) instead of telling the page. */
@@ -150,18 +153,18 @@ export type SessionAction = { id: string; label: string; kind?: "primary" | "dan
 export type SessionItem = { text: string; jump?: string; action?: string };
 
 export function showSession(session: string, opts: { label?: string; actions?: SessionAction[]; items?: SessionItem[] } = {}) {
-  window.parent.postMessage({ type: "gerdr:showSession", session, ...opts }, location.origin);
+  window.parent.postMessage({ project, type: "gerdr:showSession", session, ...opts }, location.origin);
 }
 
 // An Esc nothing on the page used goes to gerdr: it closes the panel showSession opened (a drawer over the page).
 // A page's own dialogs that close on Esc should preventDefault it, as React UI libraries do.
 window.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && !e.defaultPrevented) window.parent.postMessage({ type: "gerdr:escape" }, location.origin);
+  if (e.key === "Escape" && !e.defaultPrevented) window.parent.postMessage({ project, type: "gerdr:escape" }, location.origin);
 });
 
 /** Closes the panel showSession opened. */
 export function hideSession() {
-  window.parent.postMessage({ type: "gerdr:hideSession" }, location.origin);
+  window.parent.postMessage({ project, type: "gerdr:hideSession" }, location.origin);
 }
 
 /** What happens to the panel: a button pressed (`action` = its id), or it closed (`action` undefined). Returns an unsubscribe. */
@@ -187,7 +190,7 @@ export function secret(name: string, opts: { label?: string; note?: string } = {
   const id = ++secretSeq;
   return new Promise((resolve, reject) => {
     secretAsks.set(id, { resolve, reject });
-    window.parent.postMessage({ type: "gerdr:secret", id, name, label: opts.label, note: opts.note }, location.origin);
+    window.parent.postMessage({ project, type: "gerdr:secret", id, name, label: opts.label, note: opts.note }, location.origin);
   });
 }
 
@@ -201,7 +204,7 @@ export async function secretNames(): Promise<string[]> {
 
 /** Opens gerdr's settings (e.g. "mcp" to sign in to an MCP server). */
 export function openSettings(tab?: string) {
-  window.parent.postMessage({ type: "gerdr:settings", tab }, location.origin);
+  window.parent.postMessage({ project, type: "gerdr:settings", tab }, location.origin);
 }
 
 window.addEventListener("message", (e) => {
@@ -228,4 +231,4 @@ window.addEventListener("message", (e) => {
     else p.resolve(e.data.session);
   }
 });
-window.parent.postMessage({ type: "gerdr:ready" }, location.origin);
+window.parent.postMessage({ project, type: "gerdr:ready" }, location.origin);

@@ -36,6 +36,55 @@ and their choices are what they set or wrote down, not what the code says.
 - When the user says "from now on…", "I'd rather…", "always…": change their setting or their skill (whichever
   holds it, by the question above), not the code.
 
+## Other panels' pages in yours
+
+A screen made of several panels is written as code, like any page: `@gerdr/core` has the pieces (types in
+`ui/src/gerdr-core.d.ts`).
+
+- `<PanelPart panel="content" path="/part/chats" />`: another panel's page drawn in a box of yours, at its own width.
+- `<Section id="chats" panel="content" path="/part/chats" />`: the same as a block, with a header (fold, title, ⋯ to
+  open it as a pane, drag onto a split) and a line above it to resize; or `<Section id="x" title="…">…</Section>` with
+  your own content. `<Assistant />` and `<Browser follow />` are blocks too.
+- `<Tiles><Tile panel="content" /></Tiles>`: small entries that open a page in the main area, for what is reached
+  rather than shown.
+- `<Stack>`: a column of blocks sharing its height, anywhere in your page (your CodeView `sidebar`).
+- `<UnderList>` / `<RightColumn>`: the parts of the screen Gerdr draws around yours, under the sidebar's list and right
+  of the panes. On a phone their pieces become chips in the drawer.
+
+`ui/src/screen.tsx` is what the person adds to this panel's screen, and it is theirs, not the panel's code: Gerdr
+draws it on this panel's screen (only what it puts in `<UnderList>` / `<RightColumn>` shows), keeps it out of the
+panel's git repository, and an update of the panel never touches it. So a panel never ships one; and what the person
+asks to have on this screen beside the panel's own pages (another panel's list under the task list, an assistant on
+the right) goes there, not into `layout.tsx` or a page:
+
+```tsx
+import { Assistant, RightColumn, Section, Tile, Tiles, UnderList } from "@gerdr/core";
+export default function Screen() {
+  return (
+    <>
+      <UnderList>
+        <Section id="log" panel="superagent" path="/part/log" />
+        <Tiles><Tile panel="content" /></Tiles>
+      </UnderList>
+      <RightColumn><Assistant /></RightColumn>
+    </>
+  );
+}
+```
+
+A panel can also be laid out on another's screen: `"base": "superagent"` (or `"code"`) in `ui/ui.json` (`gerdr panel
+new <name> --base superagent`, which starts its `screen.tsx`). Picking it shows the base's screen, its list and panes,
+with what this panel's `screen.tsx` adds.
+
+The structure is the code; what the person changes by hand as they work is theirs and Gerdr keeps it, not the code:
+a block's height, folded, the page it moved to, a browser's page, the right column's width (kept per block `id`, so
+keep the `id` when you move a block, and give two blocks of the same page two ids). `height` / `folded` on a block are
+only how it starts. The person rearranges the screen with ⌥ held (drag a block, × to take one out, a tray of what can
+be added); letting go hands you the steps as an instruction that names the code (`<Section id="log" …/>`) and where it
+goes. Change `ui/src/screen.tsx` to match (create it if there is none) and keep the rest as it is; the screen
+hot-reloads. A step on a piece another file of the panel draws (a `<Stack>` in a page) is the panel's own code: ask
+before changing it.
+
 ## Layout of this directory (this panel's directory)
 
 - `ui/` — the panel's page: a React site with **no build step**, same rules as Gerdr's own UI
@@ -49,6 +98,8 @@ and their choices are what they set or wrote down, not what the code says.
     area is the site's: nothing of Gerdr's is drawn over the page unless the page asks (`showSession`, `secret`),
     so there is nothing to line up with or leave room for. Keep a narrow-screen layout
     (layout.tsx switches the menu to tabs below `md`): on a phone the page is the whole screen.
+  - `ui/src/screen.tsx` (when the person has one) — what they added to this panel's screen around the page, theirs and
+    not the panel's: "Other panels' pages in yours" above.
   - `@gerdr/core` (types: `ui/src/gerdr-core.d.ts`) — Gerdr's own pieces for the page: `<SessionChat id>` (a whole
     conversation with its input box, anywhere in the page: a worker's chat in the page's own drawer or column),
     `<SessionBrowser session>` + `useSessionBrowser` (one conversation's pages from `gerdr browser open`, for a page that
@@ -84,6 +135,25 @@ and their choices are what they set or wrote down, not what the code says.
     the panel's own, for everyone who installs it. What the user picks from the button's right-click (or `gerdr panel
     rename` / `icon`) is kept in `user/ui.json` and wins over them, for this user only: to change the name they see
     after they picked one, change it there.
+  - Shown outside its own screen: the person can open this panel's pages in a split of Code (beside conversations),
+    or another panel's code can draw one inside its own screen (below, "Other panels' pages in yours"). It is the same
+    page; `usePanelPane()` from `@gerdr/core` says where: null on its own screen, `{ place: "pane" }` in a split,
+    `{ place: "side" }` inside another page or a block. There `layout.tsx` leaves out its own menu (just `<Outlet />`),
+    and pages lay out by their own box's width, not the window's (`md:` follows the window: measure the page's root with
+    a ResizeObserver). List the pages made for a list's width in `ui/ui.json` `"parts": [{ "path": "/part/log",
+    "title": "去向" }]` (other languages in `"titles": { "en": "Log" }`, a line `"icon"`): the person's edit mode offers
+    them, and a block of one takes its title and icon from there. A whole page that isn't made for a list's width but
+    should be reachable (settings, a library) is a part too, marked `"page": true`: offered as a small entry (a Tile)
+    that opens it in a split. An assistant block shows this panel's Work agent while the person is on this panel,
+    unless `ui/ui.json` names a page as its assistant (`"assistant": "/part/secretary"`, the agent a person talks to
+    about this panel's work). Inside another page or a block, `useOpenPage()` opens a page of this panel in a split on
+    the right (an item clicked in a narrow list opens there), and a conversation the page shows (`showSession`) opens
+    beside that split. A page in a split names what it shows with `usePageTitle(item.title)`, so its tab and header
+    read as the item, not the panel. Offer each list of yours as its own part (the 内容 panel: `/` its contents,
+    `/part/chats` its conversations). With CodeView, `useOpenPage()` works from your own list too (`sidebar`), and
+    `showInCodeView(id, undefined, { beside: true })` opens a conversation split beside the page in front.
+    On a Gerdr older than these, `import * as core from "@gerdr/core"` and check `core.usePanelPane` before calling it,
+    or raise `minGerdr`: a named import of a missing export stops the whole page from loading.
   - `ui/src/cards.tsx` (optional) — card types this panel draws in any conversation: `registerCard("task-step",
     TaskStep)`; a tool returns `{ gerdrCard: { type: "task-step", …, title, body } }` (FUNCTIONS.md). Gerdr loads it at
     start, so the cards are drawn in Code too; title / body are the fallback when the type isn't drawn. Types are this

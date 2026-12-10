@@ -63,8 +63,10 @@ export function workSessionOf(project: string): string | undefined {
   const c = getApp().config;
   return c.workSessions?.[project] ?? (project === "default" ? c.workSession : undefined);
 }
-export const useWorkSession = () => {
-  const key = useWorkProject();
+/** The current Work conversation of panel `project` (unset: the panel on screen). */
+export const useWorkSession = (project?: string) => {
+  const shown = useWorkProject();
+  const key = project ?? shown;
   return useStore((s) => s.config.workSessions?.[key] ?? (key === "default" ? s.config.workSession : undefined));
 };
 
@@ -77,9 +79,11 @@ function setWorkSession(project: string, id: string) {
  * The project's Work agent conversations (sessions opened in its Work directory), newest first. Not the ones the
  * panel's own code started (ctx.sessions.start tags them PanelTag): those run in the same directory too, e.g. the
  * Superagent's secretary, replaced dozens of times, filled the whole history and buried the agent's own chats.
+ * `of`: that panel's (its assistant shown elsewhere: a pane's column, an Assistant section); unset, the one on screen.
  */
-export function useWorkChats() {
-  const project = useWorkProject();
+export function useWorkChats(of?: string) {
+  const shown = useWorkProject();
+  const project = of ?? shown;
   const [d, setD] = useState(dirs[project] ?? "");
   const sessions = useStore((s) => s.sessions);
   useEffect(() => {
@@ -135,6 +139,18 @@ export function newWorkChat(agent?: string, project = workProject()): Promise<st
   });
   creating[project] = { agent: want, p };
   return p;
+}
+
+/**
+ * A new conversation with panel `project`'s Work agent that doesn't become the panel's current one: work handed over
+ * from elsewhere, shown in a place of its own (layout edit's floating windows), so the chat the person keeps with the
+ * agent on the right stays as it is.
+ */
+export async function startWorkChat(project: string): Promise<string> {
+  const dir = await workDir(project);
+  const s = await api.createSession({ agent: workAgent(project), cwd: dir });
+  setApp((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
+  return s.id;
 }
 
 export async function ensureWorkSession(project = workProject()): Promise<string> {

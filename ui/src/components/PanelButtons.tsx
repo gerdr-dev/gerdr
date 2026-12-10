@@ -4,7 +4,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { currentSpace } from "@/lib/layout";
 import { codeKey, movePanel, railItems, usePanels, type Panel } from "@/lib/panels";
-import { set, setMode, setWorkPanel, useStore } from "@/lib/store";
+import { set, setComposed, setMode, setWorkPanel, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PanelIcon } from "./PanelIcon";
 import { t } from "@/lib/i18n";
@@ -39,6 +39,8 @@ export function PanelButtons({
   const { panels, codeAt, loaded } = usePanels(space);
   const mode = useStore((s) => s.mode);
   const chosen = useStore((s) => s.workPanels[space] ?? "");
+  // A panel on its base's screen (lib/compose.ts) is the one lit, not its base, which is what workPanels / mode show
+  const composed = useStore((s) => s.composed[space] ?? "");
   // The chosen one is gone (removed here or elsewhere, the project's own Work too): the first there is
   const cur = !loaded || panels.some((p) => p.name === chosen) ? chosen : (panels[0]?.name ?? "");
   useEffect(() => {
@@ -48,7 +50,16 @@ export function PanelButtons({
     <>
       {railItems(panels, codeAt).map((p, i, all) =>
         p ? (
-          <PanelButton key={p.key} p={p} i={i} n={all.length} on={mode === "work" && p.name === cur} className={className} size={size} space={space} />
+          <PanelButton
+            key={p.key}
+            p={p}
+            i={i}
+            n={all.length}
+            on={composed ? p.name === composed : mode === "work" && p.name === cur}
+            className={className}
+            size={size}
+            space={space}
+          />
         ) : (
           <CodeButton key="." code={code} i={i} n={all.length} size={size} space={space} />
         ),
@@ -145,7 +156,10 @@ function PanelButton({
   const axis = size === "rail" ? "y" : "x";
   const src = p.source;
   const label = p.title;
+  // A panel with a base asked for this way shows its base (lib/compose.ts); the mark of one on screen goes first, as
+  // picking its base itself means the base alone
   const go = () => {
+    setComposed(space, "");
     setWorkPanel(space, p.name);
     setMode("work");
   };

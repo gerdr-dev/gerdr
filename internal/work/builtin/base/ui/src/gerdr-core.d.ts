@@ -252,6 +252,88 @@ declare module "@gerdr/core" {
    */
   export function usePanelVisible(): boolean;
 
+  /**
+   * Where this page is drawn when it isn't the panel's own whole screen (null there): a split ("pane"), or inside
+   * another panel's page or a block of one ("side": PanelPart, Section). id: the pane's or the piece's. Such a page has
+   * only that width and Gerdr's list beside it: leave out its own menu column, and lay out by its own width, not the
+   * window's (a single column when narrow: the list, and the picked item in its place or, from a block, on the right
+   * with useOpenPage). A page that works this way can be put anywhere, by anyone.
+   */
+  export function usePanelPane(): { id: string; place: "pane" | "side" } | null;
+
+  /**
+   * In a list a list's width: another page or a block (usePanelPane place "side") or your own list in your own Code (CodeView's
+   * `sidebar`). Opens page `path` of this panel on the right, in a pane, while the list stays (one already showing that
+   * page comes forward). Null elsewhere: navigate yourself there.
+   *   const open = useOpenPage(); onClick={() => (open ? open(`/a/${id}`) : navigate(`/a/${id}`))}
+   */
+  export function useOpenPage(): ((path: string) => void) | null;
+
+  /**
+   * In a pane (usePanelPane place "pane"): what this page shows, named (an article's title), for the pane's head, its
+   * row and its tab, instead of the panel's name. Nothing elsewhere. Call it with the item's current title, so a rename
+   * follows; undefined while it loads.
+   */
+  export function usePageTitle(title: string | undefined): void;
+
+  /**
+   * Another panel's page drawn in this box, laid out by the box's width (usePanelPane() there: place "side").
+   * `panel`: its name in this project ("content") or a key ("p/content"); `path`: one of the parts its ui.json lists,
+   * or any page of it (default its home). The page it moves to is the person's, kept by Gerdr under `id` (default
+   * panel + path): two of the same page need two ids. A conversation it asks for opens on the right.
+   */
+  export function PanelPart(props: { panel: string; path?: string; id?: string; className?: string }): ReactNode;
+
+  /**
+   * The parts of the screen Gerdr draws around a panel: under the sidebar's list, and a column right of the panes.
+   * Drawn while this panel is on screen, or while it is shown on its base's screen (ui.json "base": "superagent" |
+   * "code": the base's list and panes with what this code adds; the root is mounted out of sight then, and what is
+   * inside these is shown regardless). On a phone their pieces become chips in the drawer. Written in ui/src/screen.tsx,
+   * the person's own file of what they add to this panel's screen (drawn out of sight, so only these show from it).
+   * AGENTS.md "Other panels' pages in yours".
+   */
+  export function UnderList(props: { children: ReactNode }): ReactNode;
+  export function RightColumn(props: { children: ReactNode }): ReactNode;
+  /** A column of blocks anywhere in your own page (a CodeView `sidebar`, a page's side), sharing its height. */
+  export function Stack(props: { id?: string; className?: string; children: ReactNode }): ReactNode;
+
+  /**
+   * A block, in UnderList / RightColumn / Stack: a header (fold, icon, title, ⋯ opens it as a pane, dragging it onto a
+   * split puts it there) over a body, resized by the line above it. `panel` + `path`: another panel's page (a
+   * PanelPart), named and iconed from that panel's ui.json parts; else `children` under `title` / `icon`. `id`: its
+   * name in this code, what the person's height / folded / page are kept under: keep it when moving the block.
+   * `height` (px), `folded`: how it starts, until the person changes it.
+   */
+  export function Section(props: {
+    id: string;
+    panel?: string;
+    path?: string;
+    title?: string;
+    icon?: ReactNode;
+    height?: number;
+    folded?: boolean;
+    children?: ReactNode;
+  }): ReactNode;
+
+  /** A row of small entries, wrapping: for pages reached rather than shown. */
+  export function Tiles(props: { children: ReactNode }): ReactNode;
+  /**
+   * An entry in Tiles: panel `panel`'s page `path` (default its home) as its icon and name. A click opens it in the
+   * main area (the pane opened from it before, as it was left); again while in front, back to its own page.
+   */
+  export function Tile(props: { id?: string; panel: string; path?: string; title?: string }): ReactNode;
+
+  /**
+   * A block with an assistant: of `panel` (pinned), else of the panel looked at last, else of the one on screen. A
+   * panel's assistant is the page its ui.json names ("assistant"), else its Work agent. `id` default "assistant".
+   */
+  export function Assistant(props: { id?: string; panel?: string; height?: number; folded?: boolean }): ReactNode;
+  /**
+   * A block with a browser (the project's own): its own page starting at `url`, or with `follow`, the page of what the
+   * main area is on (the one shown for it last, else the last its agent opened). `id` default "browser".
+   */
+  export function Browser(props: { id?: string; url?: string; follow?: boolean; height?: number; folded?: boolean }): ReactNode;
+
   /** One row of this panel's part of the phone drawer (usePhoneMenu). */
   export interface PhoneMenuItem {
     /** Stable per item (defaults to the label). */
@@ -336,7 +418,9 @@ declare module "@gerdr/core" {
   export type CodeRowInfo = {
     /** The pane's id: what CodeRow takes. */
     pane: string;
-    kind: "session" | "terminal" | "file" | "browser" | "subagent" | "new";
+    kind: "session" | "terminal" | "file" | "browser" | "subagent" | "page" | "new";
+    /** A panel's page in a pane (kind "page"): which panel and page, and the title the page gave it (usePageTitle). */
+    page?: { key: string; path: string; title?: string };
     /** Its conversation (kind "session"; a subagent's pane: the conversation it belongs to). */
     session?: string;
     cwd?: string;
@@ -425,8 +509,11 @@ declare module "@gerdr/core" {
    * With CodeView: the folders the new-conversation page offers as quick picks while this panel shows, in place of
    * Code's own (the project's workspaces): your own idea of where work goes (the repositories in your settings).
    */
-  /** color: a CSS colour for its folder icon (e.g. the colour the person gave a repository). */
-  export type CodeDir = { path: string; name?: string; color?: string };
+  /**
+   * color: a CSS colour for its folder icon (e.g. the colour the person gave a repository). default: where a new one
+   * starts when its pane has no folder of its own yet (otherwise the home folder): for a panel whose work has one usual place.
+   */
+  export type CodeDir = { path: string; name?: string; color?: string; default?: boolean };
   export function useCodeDirs(dirs: CodeDir[]): void;
   /**
    * With CodeView: what this panel calls a new one. The new-conversation page's title and an empty pane's tab say
@@ -479,8 +566,9 @@ declare module "@gerdr/core" {
    * With CodeView: show a conversation as a pane of Code (its pane, else a new tab in the workspace for its directory).
    * Call it from onShowSession too, so this panel's conversations brought up from a notification open as panes.
    * Under list="add", this panel's conversations aren't listed in Code's workspaces while the panel shows: list them in `sidebar`.
+   * `beside`: split on the right of the tab in front (your page in a pane handing its item to an agent, the item kept in sight).
    */
-  export function showInCodeView(session: string, replace?: string): void;
+  export function showInCodeView(session: string, replace?: string, opts?: { beside?: boolean }): void;
   /** showInCodeView, then scroll its chat to the card with `ref` (a panel tool's gerdrCard.ref) and flash it. */
   export function jumpInCode(session: string, ref: string): void;
   /** With CodeView: the conversation in Code's focused pane, to mark its row in `sidebar`. */

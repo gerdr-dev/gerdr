@@ -339,6 +339,7 @@ func (r *Runner) install(dir string) error {
 		return err
 	}
 	ensureUserDir(dir)
+	excludeScreen(dir)
 	liftUIPrefs(dir)
 	marks := map[string]string{}
 	markFile := filepath.Join(dir, ".builtin.json")

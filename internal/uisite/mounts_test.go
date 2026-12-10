@@ -93,6 +93,44 @@ func TestMountSharesTheHostGraph(t *testing.T) {
 	}
 }
 
+// A panel's src/screen.tsx (the person's additions to its screen) is drawn by its entry, hidden beside its layout; a
+// panel without one gets none, and one added later is picked up by the next build.
+func TestMountScreen(t *testing.T) {
+	host, work := t.TempDir(), t.TempDir()
+	writeFiles(t, host, map[string]string{
+		"package.json":        `{"dependencies":{"react":"19.3.1","react-dom":"19.3.1","react-router":"7.18.5","react-refresh":"0.19.0"}}`,
+		"src/pages/index.tsx": `export default function P() { return null }`,
+	})
+	writeFiles(t, work, map[string]string{
+		"package.json":        `{"dependencies":{}}`,
+		"src/pages/index.tsx": `export default function P() { return null }`,
+	})
+	r := New(host, t.TempDir(), nil)
+	r.Mount("lb", work)
+	entry := func(b *build) string {
+		t.Helper()
+		if mi := b.mounts["lb"]; mi.Error != "" || mi.Entry == "" {
+			t.Fatalf("mount: %+v", mi)
+		}
+		return b.served["@m/lb/@entry.js"].code
+	}
+	if code := entry(r.ensure()); !strings.Contains(code, "const Screen = null;") {
+		t.Fatalf("no screen.tsx, yet the entry draws one:\n%s", code)
+	}
+	writeFiles(t, work, map[string]string{"src/screen.tsx": `export default function Screen() { return null }`})
+	r.mu.Lock()
+	r.cur.sig = ""
+	r.mu.Unlock()
+	b := r.ensure()
+	code := entry(b)
+	if !strings.Contains(code, `import Screen from "/_ui/m/@m/lb/src/screen.tsx?v=`) || !strings.Contains(code, "Screen ? WithScreen : Layout") {
+		t.Fatalf("screen.tsx not drawn:\n%s", code)
+	}
+	if _, ok := b.served["@m/lb/src/screen.tsx"]; !ok {
+		t.Fatal("screen.tsx not served")
+	}
+}
+
 // A mount's broken file is the mount's error: the host page builds and isn't overlaid.
 func TestMountErrorStaysInTheMount(t *testing.T) {
 	host, work := t.TempDir(), t.TempDir()

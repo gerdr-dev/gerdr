@@ -5,7 +5,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { switchSpace } from "@/lib/actions";
 import { currentSpace, spaceList, type Space } from "@/lib/layout";
 import { railItems, usePanels } from "@/lib/panels";
-import { codeLayout, set, setMode, setWorkPanel, useStore } from "@/lib/store";
+import { codeLayout, set, setComposed, setMode, setWorkPanel, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 import { PanelIcon } from "./PanelIcon";
@@ -101,10 +101,14 @@ export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void;
   const mode = useStore((s) => s.mode);
   const chosen = useStore((s) => s.workPanels[sp.id] ?? "");
   // Only the project on screen marks what shows; another one's last view would be a guess
-  const on = (panel: string | null) => here && (panel === null ? mode !== "work" : mode === "work" && panel === (chosen || panels[0]?.name));
+  // A panel on its base's screen (lib/compose.ts) is the one marked, not its base
+  const composed = useStore((s) => s.composed[sp.id] ?? "");
+  const on = (panel: string | null) =>
+    here && (composed ? panel === composed : panel === null ? mode !== "work" : mode === "work" && panel === (chosen || panels[0]?.name));
   // switchSpace first: it restores the project's own last mode, which the pick then overrides. setMode closes the drawer
   const go = (panel: string | null) => {
     switchSpace(sp.id);
+    setComposed(sp.id, "");
     if (panel === null) setMode("agents");
     else {
       setWorkPanel(sp.id, panel);

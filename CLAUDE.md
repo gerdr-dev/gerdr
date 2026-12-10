@@ -41,6 +41,12 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
 - A panel showing Code with its own list (CodeView list="replace", the Superagent panel) has its own panes, stored and
   held apart from Code mode's (its `user/layout.json`, `store/layoutSync.ts`, `lib/hostView.ts`); never have a device
   decide whose a pane is and write that to shared data: docs/dev/HOSTED-CODE.md.
+- Screens of several panels are code: `@gerdr/core` PanelPart / Section / Tiles / UnderList / RightColumn
+  (`core/parts.tsx`, `core/sections.tsx`); what the person adds to any panel's screen is their own file, the panel's
+  `ui/src/screen.tsx` (kept out of the panel's git, never shipped by a panel); a panel on another's screen by ui.json
+  `base` (`lib/compose.ts`); the ⌥ edit mode that writes its steps into the panel's AI window (`lib/layoutEdit.ts`,
+  `components/LayoutEdit.tsx`); a panel's page in a split (`usePanelPane`, ui.json `parts`, `PanelPane.tsx`):
+  docs/dev/COMPOSE.md.
 - 后台常驻（launchd，`internal/service`、`cmd/gerdr/attach.go`）和 App 怎么分工、怎么跟着 App 升级：docs/dev/SERVICE.md。
 - iOS Safari / the iOS App / anything WebKit stutters where Android doesn't (the pager's WebKit branch, style recalc
   costs, measuring on an iPhone through a paired computer): docs/dev/WEBKIT.md.

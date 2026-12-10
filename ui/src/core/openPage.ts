@@ -1,0 +1,32 @@
+import { useContext, useEffect, useMemo } from "react";
+import { openPanelView, setPanelPaneTitle } from "@/lib/actions";
+import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
+
+/**
+ * For a list a panel draws as a list's width: another page or a section (core PanelPart / Section, usePanelPane place "side") or the
+ * panel's own list in its own Code (CodeView's sidebar). Opens page `path` of this panel on the right, in a pane (one
+ * already showing that page comes forward), while the list stays as it is: the 内容 panel's articles, the list on the
+ * left, the article on the right. Null anywhere else: the page navigates itself there.
+ */
+export function useOpenPage(): ((path: string) => void) | null {
+  const key = useContext(PanelKeyContext);
+  const where = useContext(PanelPaneContext);
+  const side = useContext(CodeSideContext);
+  const on = !!key && (where?.place === "side" || (side && !where));
+  // Its home is where it was opened: the list it came from is beside it, so no "‹" back to the panel's home page
+  return useMemo(() => (on ? (path: string) => openPanelView({ key: key!, path, home: path }) : null), [key, on]);
+}
+
+/**
+ * The page in a pane names what it shows (an article's title): the pane's head, its row and its tab say that instead
+ * of the panel's name. Anywhere else (its own screen, a sidebar block) it does nothing. Kept in the layout, so a tab
+ * still says it while its page isn't drawn; a page that moves to another path drops it.
+ */
+export function usePageTitle(title: string | undefined) {
+  const where = useContext(PanelPaneContext);
+  const pane = where?.place === "pane" ? where.id : undefined;
+  const name = title?.trim() || undefined;
+  useEffect(() => {
+    if (pane) setPanelPaneTitle(pane, name);
+  }, [pane, name]);
+}

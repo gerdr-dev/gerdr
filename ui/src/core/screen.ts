@@ -2,7 +2,7 @@ import { useContext, useEffect, useSyncExternalStore } from "react";
 import { mountInfo } from "@/lib/mounts";
 import { get as getApp, useStore } from "@/lib/store";
 import { workSessionOf } from "@/lib/work";
-import { PanelKeyContext, isPanelShown } from "./visible";
+import { PanelKeyContext, PanelPaneContext, isPanelShown, isPlaceShown, onShownChange } from "./visible";
 
 /**
  * What the user has on screen in a panel, handed to that panel's conversations with the message they send, so "this
@@ -23,7 +23,9 @@ export type ScreenContext = {
   text?: string;
 };
 
-type PanelScreen = { page: ScreenContext[]; file?: string };
+/** `place`: the pane or block the page is drawn in (core usePanelPane), unset on the panel's own screen. */
+type PageEntry = ScreenContext & { place?: string };
+type PanelScreen = { page: PageEntry[]; file?: string };
 
 const screens = new Map<string, PanelScreen>();
 const skipped = new Map<string, string>(); // session → the block the person dismissed (the chip's ×)
@@ -35,6 +37,8 @@ const emit = () => {
   for (const f of listeners) f();
 };
 const subscribe = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));
+// A pane coming to the front or going behind another changes which page is the one on screen
+onShownChange(emit);
 const of = (key: string) => {
   let s = screens.get(key);
   if (!s) screens.set(key, (s = { page: [] }));
@@ -47,10 +51,11 @@ const of = (key: string) => {
  */
 export function useScreenContext(ctx: ScreenContext | null) {
   const key = useContext(PanelKeyContext);
+  const place = useContext(PanelPaneContext)?.id;
   const json = ctx ? JSON.stringify(ctx) : "";
   useEffect(() => {
     if (!key || !json) return;
-    const entry = JSON.parse(json) as ScreenContext;
+    const entry: PageEntry = { ...(JSON.parse(json) as ScreenContext), ...(place ? { place } : {}) };
     of(key).page.push(entry);
     emit();
     return () => {
@@ -58,7 +63,7 @@ export function useScreenContext(ctx: ScreenContext | null) {
       s.page = s.page.filter((e) => e !== entry);
       emit();
     };
-  }, [key, json]);
+  }, [key, json, place]);
 }
 
 /** Folder.tsx: the file open in a panel's folder view (null: none / a folder). */
@@ -105,14 +110,18 @@ function build(session: string): { block: string; summary: string } {
   const key = panelOf(session);
   const s = key && screens.get(key);
   if (!s) return { block: "", summary: "" };
-  const page = s.page[s.page.length - 1];
-  if (!page && !s.file) return { block: "", summary: "" };
-  const summary = [page?.title, s.file && base(s.file)].filter(Boolean).join(" · ");
+  // The latest page that is on screen: a page in a pane behind another tab stays mounted, and an article left in a
+  // background tab went along as "what I'm looking at" while the person looked at a conversation (2026-12-10)
+  const page = [...s.page].reverse().find((e) => !e.place || isPlaceShown(key, e.place));
+  // The folder view's file is that page's: none on screen, none of its files either
+  const file = page || !s.page.length ? s.file : undefined;
+  if (!page && !file) return { block: "", summary: "" };
+  const summary = [page?.title, file && base(file)].filter(Boolean).join(" · ");
   const lines = [
     `<gerdr-screen summary="${attr(summary)}">`,
     'What the user had on screen in this panel when sending the message below. It is what they mean by "this", "here", "this file":',
     ...(page ? [`- Page: ${page.title}`, ...(page.text ? page.text.split("\n").map((l) => `  ${l}`) : [])] : []),
-    ...(s.file ? [`- File open in the folder view: ${s.file}`] : []),
+    ...(file ? [`- File open in the folder view: ${file}`] : []),
     "</gerdr-screen>",
   ];
   return { block: lines.join("\n"), summary };

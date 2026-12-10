@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -244,6 +244,7 @@ project is the current directory's (or `--project`). A panel is named by its nam
 gerdr panel list                                   # key, name, config (title, icon, color), where it came from
 gerdr panel install owner/repo [--name board]      # clone a published panel (its code runs here: confirm with the user)
 gerdr panel new <name>                             # a blank one, for its agent to build
+gerdr panel new <name> --base superagent [--title 运营]   # one on another panel's (or code's) screen, adding to it (below)
 gerdr panel check                                  # fetch the panels' repositories, list those with new commits (nothing applied)
 gerdr panel update [<panel>]                       # git pull; the user's own changes stay on top
 gerdr panel update --all                           # every panel with new commits, in every project
@@ -270,6 +271,38 @@ The order (`move`) is this person's, kept in the project's `panels/.order.json`;
 
 rename / icon are the user's own choice: kept in the panel's `user/ui.json` over its `ui/ui.json`, never shared, and
 an update leaves them alone. A panel's name for everyone who installs it (its author's) is `title` in `ui/ui.json`.
+
+**A screen of several panels.** When the user wants a screen put together from what panels already have ("the
+Superagent's tasks with the articles of 内容 under them and the secretary on the right", "a browser beside my list"),
+make a panel on the base's screen: `gerdr panel new ops --base superagent` (`--base code`: Code's list and splits).
+Picking it on the rail shows the base's screen with what its `ui/src/screen.tsx` adds: other panels' pages,
+assistants and browsers under the list (`<UnderList>`) and in a column right of the splits (`<RightColumn>`), as JSX
+from `@gerdr/core`. Any panel has the same file for its own screen ("put 内容's list under the Superagent's tasks":
+the Superagent's `ui/src/screen.tsx`, no new panel needed). It is the user's, not the panel's code: kept out of the
+panel's repository, never touched by an update.
+
+```tsx
+<UnderList>
+  <Section id="log" panel="superagent" path="/part/log" />     {/* a block: another panel's page, header, resizable */}
+  <Tiles><Tile panel="content" /><Tile panel="content" path="/library" /></Tiles>   {/* small entries */}
+</UnderList>
+<RightColumn><Assistant /><Browser id="web" follow /></RightColumn>
+```
+
+A block's page is one of the `parts` its panel lists in its ui.json (`gerdr panel list`: `config.parts`; none = its
+home page); a part marked `"page": true` (a whole page, e.g. 内容's 资料库 / 写法) goes in as a `<Tile>`, not a block.
+`<Assistant />` follows the panel the main area is on (`panel="content"` pins one): the page its ui.json names in
+`"assistant"` (the Superagent: `/part/secretary`), else its Work agent. `<Browser follow />` shows the page of what
+the main area is on; `url="…"` starts its own. Write it, or hand it to that panel's agent (its folder is the panel's):
+the components and how to use them are in its `ui/src/gerdr-core.d.ts` and AGENTS.md "Other panels' pages in yours".
+Heights, folding, the page a block moved to and the right column's width are the user's, kept by Gerdr per block `id`,
+never in the code. The user rearranges any panel's screen too: holding Alt (⌥) shows a tray of everything that can be
+added and lets blocks be dragged in, moved or taken out (×); letting go opens the panel's AI window with the steps
+typed into its input box, and once sent the panel's agent edits its `screen.tsx`. Tell the user about the Alt hold
+when they ask how to change the layout themselves. Any panel's own page can draw another's the same way (`<PanelPart
+panel=… path=… />`, `<Section>`, `<Stack>`).
+
+On the rail it is one more panel: rename, icon, move, badge and rm work on it as on any other.
 
 `rename --dir` renames the panel's directory, so its key changes: Gerdr moves its conversations, inbox, badges,
 agent chat, rail place, schedules' state, logs and artifacts along. Agents already running for it keep working (the

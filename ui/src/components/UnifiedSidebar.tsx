@@ -112,6 +112,8 @@ import { HostTag } from "./HostTag";
 import { Elapsed } from "./Elapsed";
 import { ListHeader, SidebarBottom, SidebarEdge, SidebarHeader } from "./SidebarChrome";
 import { WsDot } from "./WsDot";
+import { DrawerSlot, UnderListSlot } from "./LayoutEdit";
+import { panelTitle } from "@/lib/panels";
 import { TabDragLayer, startLooseDrag, startPaneDrag, startSessionSplitDrag, startWsDrag, useDrag } from "./TabDrag";
 import { t } from "@/lib/i18n";
 import { useWorkProject } from "@/lib/work";
@@ -208,6 +210,10 @@ function paneLabel(p: PaneLeaf, s: SessionSummary | undefined): { title: string;
   if (p.file) return { title: basename(p.file.path), sub: t("unifiedSidebar.file") };
   if (p.sub) return { title: p.sub.title || t("unifiedSidebar.subagent"), sub: t("unifiedSidebar.subagent") };
   if (p.browser) return { title: p.browser.url ? hostOf(p.browser.url) : t("browser.tag"), sub: t("browser.tag") };
+  if (p.panel) {
+    const name = p.panel.title ?? panelTitle(p.panel.key) ?? p.panel.key.split("/").pop() ?? p.panel.key;
+    return { title: name, sub: t("panelPane.tag") };
+  }
   return { title: t("unifiedSidebar.newSession"), sub: p.draft?.cwd ? basename(p.draft.cwd) : "" };
 }
 
@@ -590,6 +596,10 @@ export function UnifiedSidebar({ className }: { className?: string }) {
             </div>
           </>
         )}
+        {/* What a panel's code puts under the list (core UnderList): other panels' pages, a browser */}
+        {!searching && !panelMenu?.length && !roomy && <UnderListSlot />}
+        {/* The phone's drawer: a chip per piece instead, each opening it full screen */}
+        {!searching && roomy && <DrawerSlot />}
         {className && <SidebarBottom sidebarToggle />}
         <TabDragLayer />
       </div>
