@@ -114,6 +114,7 @@ function ProfileCard({ p }: { p: BrowserProfile }) {
         <span className="shrink-0 text-[11px] text-ok">{t("browserSettings.connected")}</span>
         <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{t("browserSettings.version", { version: p.version })}</span>
       </div>
+      {p.files && <div className="text-[12px] text-warn">{t("browserSettings.stale", { files: p.files, version: p.version })}</div>}
       {!p.name && <div className="text-[12px] text-muted-foreground">{t("browserSettings.unnamedHint")}</div>}
       {p.sites.length ? (
         <>

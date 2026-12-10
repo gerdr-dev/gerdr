@@ -503,6 +503,7 @@ type browserState struct {
 		ID      string   `json:"id"`
 		Name    string   `json:"name"`
 		Version string   `json:"version"`
+		Files   string   `json:"files"`
 		Sites   []string `json:"sites"`
 	} `json:"profiles"`
 	Tabs []struct {
@@ -538,6 +539,10 @@ func (st *browserState) text() string {
 			fmt.Fprintf(&b, "chrome %q %s (extension %s)\n", p.Name, p.ID, p.Version)
 		} else {
 			fmt.Fprintf(&b, "chrome %s (extension %s)\n", p.ID, p.Version)
+		}
+		if p.Files != "" {
+			fmt.Fprintf(&b, i18n.S("  插件文件已是 %s，Chrome 还在跑旧代码 %s：请用户在 chrome://extensions 里点 Gerdr 插件的重新加载\n",
+				"  the extension's files are %s but Chrome still runs the old code %s: ask the user to reload Gerdr in chrome://extensions\n"), p.Files, p.Version)
 		}
 		for _, s := range p.Sites {
 			fmt.Fprintf(&b, "  allowed %s\n", s)

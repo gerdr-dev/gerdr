@@ -125,7 +125,10 @@ type Conn struct {
 	wm sync.Mutex // gorilla allows one writer at a time
 
 	ID      string // random id the extension keeps in this profile
-	Version string
+	Version string // of the code running in Chrome
+	// Files: the manifest's version when it differs from the running code's: Chrome took the new files' manifest but
+	// still runs the old service worker, until the extension is reloaded in chrome://extensions
+	Files string
 
 	mu         sync.Mutex
 	sites      []string // allowed sites, Chrome match patterns like https://www.doubao.com/*
@@ -170,6 +173,7 @@ type helloInfo struct {
 	BrowserOnly bool     `json:"browserOnly"` // the projects' browser while the App is closed, not the App
 	ID          string   `json:"id"`
 	Version     string   `json:"version"`
+	Manifest    string   `json:"manifest"` // the manifest's version (extension 0.3.6+; older ones sent only version)
 	Sites       []string `json:"sites"`
 	LastActive  int64    `json:"lastActive"`
 	Name        string   `json:"name"`
@@ -193,6 +197,9 @@ func (b *Bridge) Serve(ctx context.Context, ws *websocket.Conn) {
 		return
 	}
 	c.ID, c.Version = h.ID, h.Version
+	if h.Manifest != "" && h.Manifest != h.Version {
+		c.Files = h.Manifest
+	}
 	if h.App {
 		b.mu.Lock()
 		b.appEngine, b.appDataDir, b.appArgs, b.appKind, b.appOnly = h.Engine, h.DataDir, h.Args, h.Kind, h.BrowserOnly
@@ -210,7 +217,7 @@ func (b *Bridge) Serve(ctx context.Context, ws *websocket.Conn) {
 	b.conns[c.ID] = c
 	b.mu.Unlock()
 	b.changed()
-	b.Log.Info("chromeext: extension connected", "id", c.ID, "version", c.Version)
+	b.Log.Info("chromeext: extension connected", "id", c.ID, "version", c.Version, "files", c.Files)
 	select {
 	case <-c.done:
 	case <-ctx.Done():
@@ -384,6 +391,7 @@ type Profile struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name,omitempty"`
 	Version    string   `json:"version"`
+	Files      string   `json:"files,omitempty"` // see Conn.Files: set = reload the extension
 	Sites      []string `json:"sites"`
 	LastActive int64    `json:"lastActive"`
 }
@@ -403,7 +411,7 @@ func (b *Bridge) Profiles() []Profile {
 	out := []Profile{}
 	for _, c := range b.conns_() {
 		c.mu.Lock()
-		out = append(out, Profile{ID: c.ID, Name: c.name, Version: c.Version, Sites: append([]string{}, c.sites...), LastActive: c.lastActive})
+		out = append(out, Profile{ID: c.ID, Name: c.name, Version: c.Version, Files: c.Files, Sites: append([]string{}, c.sites...), LastActive: c.lastActive})
 		c.mu.Unlock()
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].LastActive > out[j].LastActive })

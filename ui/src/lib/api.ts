@@ -87,7 +87,8 @@ export type BrowserTab = {
 };
 
 /** A Chrome profile connected through the Gerdr browser extension (chromeext.Profile). */
-export type BrowserProfile = { id: string; name?: string; version: string; sites: string[]; lastActive: number };
+/** files: the extension's files are this newer version while Chrome still runs the old code (needs a reload). */
+export type BrowserProfile = { id: string; name?: string; version: string; files?: string; sites: string[]; lastActive: number };
 
 /** One action in a browser tab (chromeext.View): ScreenInput plus what only a page has. */
 export type BrowserInput =

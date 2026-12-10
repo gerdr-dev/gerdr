@@ -15,7 +15,12 @@
 import { overlay } from './overlay.js'
 
 const HOST = 'com.gerdr.browser'
-const VERSION = chrome.runtime.getManifest().version
+// The code's own version, written here rather than read from the manifest, and bumped together with manifest.json
+// (a Go test checks they match). Chrome loads an unpacked extension's manifest and its service worker separately, so
+// after the files change it can keep running the old worker while the manifest already says the new version: that
+// left untitled tab groups on every window for days (2026-12-10). hello reports both, and Gerdr asks for a reload
+// when they differ.
+const VERSION = '0.3.6'
 
 let port = null
 // Gerdr has spoken on this port (its hello came through the host): the port alone only says Chrome started a host,
@@ -139,7 +144,7 @@ function send(msg) {
 
 async function hello() {
   const { name = '' } = await chrome.storage.local.get('name')
-  return { id: await profileId(), name, version: VERSION, ua: navigator.userAgent, sites: await sites(), lastActive }
+  return { id: await profileId(), name, version: VERSION, manifest: chrome.runtime.getManifest().version, ua: navigator.userAgent, sites: await sites(), lastActive }
 }
 
 // The name the user gives this profile in the popup ("Work"), so they can tell an agent which Chrome to use.
