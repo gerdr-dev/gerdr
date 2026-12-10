@@ -223,10 +223,31 @@ func (s *shell) applyUpdate(ask, confirmed bool) {
 		if !ask || !s.up.AppStillNewer() {
 			return
 		}
+		// One install at a time. installApp takes 10-30s (mount the dmg, copy ~300MB) and the button stayed clickable
+		// meanwhile, so a second click ran a second installApp on the same staged bundle: its RemoveAll deleted the
+		// first copy while ditto was still writing it, ditto carried on with what was left (Contents/MacOS and later,
+		// no Frameworks or Info.plist), and the first swap script put that in /Applications. A user's App then crashed
+		// at launch on "Library not loaded: Electron Framework" (v0.2.80, the first whole-App update in months).
+		// upgrading makes the status say "applying", which disables the button (ui/src/lib/native.ts canApply).
+		s.upMu.Lock()
+		if s.applying {
+			s.upMu.Unlock()
+			return
+		}
+		s.applying = true
+		s.upgrading = upgradeMark{p.Version, time.Now()}
+		s.upMu.Unlock()
+		s.pushUpdate()
 		log.Printf("update: installing the %s App", p.Version)
 		if s.installApp(p.File) {
-			s.app.Quit()
+			s.app.Quit() // applying stays set: nothing more until we're gone
+			return
 		}
+		s.upMu.Lock()
+		s.applying = false
+		s.upgrading = upgradeMark{}
+		s.upMu.Unlock()
+		s.pushUpdate()
 		return
 	}
 	// A backend whose core or shell script differ from this one's (HotID) takes effect only in a new App process

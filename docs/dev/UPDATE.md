@@ -46,6 +46,15 @@ unwritable dir) → open the dmg instead.
   0.2.54 dmg. Now a same-shell feed without this platform's backend offers nothing ("no package for …"), and the
   release job doesn't run when a job it needs was cancelled.
 
+- **One App install at a time, and only a whole bundle** (2026-12-10). After v0.2.80 sent Macs to the 0.2.54 dmg, a
+  user's /Applications/Gerdr.app was left without `Contents/Frameworks` and `Info.plist` and crashed at launch
+  ("Library not loaded: Electron Framework"). The App branch of `applyUpdate` had no in-flight guard and the button
+  stayed clickable through the 10-30s of mounting and copying, so a second click ran a second `installApp` on the same
+  staged bundle and the same mount point, with two swap scripts racing over `Gerdr.app` / `Gerdr.app.old`. Now the App
+  branch holds `applying` (the status says "applying", which disables the button), and `installApp` runs
+  `codesign --verify --deep --strict` on the copy before scheduling the swap (0.2s; a bundle missing any file fails
+  it), falling back to opening the dmg.
+
 ### Incremental releases
 
 The workflow's `plan` job only rebuilds what changed, judged from the latest release's own feeds plus git:

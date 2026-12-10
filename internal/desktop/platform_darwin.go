@@ -92,6 +92,12 @@ func (s *shell) installApp(file string) bool {
 				if out, err := exec.Command("ditto", filepath.Join(mnt, n.Name()), staged).CombinedOutput(); err != nil {
 					return fmt.Errorf("ditto: %v %s", err, out)
 				}
+				// Never swap in a bundle that isn't whole: the old one is deleted after the swap, so a partial copy
+				// leaves the person with an App that crashes at launch and nothing to go back to (it happened once,
+				// see applyUpdate). The signature covers every file of the bundle, so this catches any missing one.
+				if out, err := exec.Command("codesign", "--verify", "--deep", "--strict", staged).CombinedOutput(); err != nil {
+					return fmt.Errorf("the copied App doesn't verify: %v %s", err, out)
+				}
 				return nil
 			}
 		}
