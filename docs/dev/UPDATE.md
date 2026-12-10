@@ -43,8 +43,10 @@ unwritable dir) → open the dmg instead.
   release (below), so under the same shell an `app` entry is the package this shell came from. v0.2.80 went out as
   latest with the Windows backend alone (the macOS job got no runner and was cancelled, and the release job's
   `!failure()` let a cancelled job through): every Mac saw 0.2.80, found no backend for itself and fell back to the
-  0.2.54 dmg. Now a same-shell feed without this platform's backend offers nothing ("no package for …"), and the
-  release job doesn't run when a job it needs was cancelled.
+  0.2.54 dmg. Now a same-shell feed without this platform's backend offers nothing ("no package for …"). The release
+  job needs mac and windows to have succeeded, and checks before publishing that update.json has every desktop
+  platform's backend: v0.2.81 went out the same way under `!contains(needs.*.result, 'cancelled')`, so the result a
+  job that never got a runner reports can't be relied on.
 
 - **One App install at a time, and only a whole bundle** (2026-12-10). After v0.2.80 sent Macs to the 0.2.54 dmg, a
   user's /Applications/Gerdr.app was left without `Contents/Frameworks` and `Info.plist` and crashed at launch

@@ -259,10 +259,11 @@ jobs:
 
   # Runs also when the android job was skipped (apk reused); not when anything failed
   release:
-    # A job that didn't run to the end (cancelled for want of a runner, as v0.2.80's macOS job was twice) stops the
-    # release too: !failure() lets a cancelled job through, and the release went out as latest with Windows alone,
-    # the macOS backend missing from update.json. Skipped stays fine: plan skips what it reuses.
-    if: ${{ !cancelled() && !failure() && !contains(needs.*.result, 'cancelled') && startsWith(github.ref, 'refs/tags/v') }}
+    # mac and windows always run (plan only decides what they build), so both must have succeeded. v0.2.80 and
+    # v0.2.81 went out as latest with Windows alone: the macOS job got no runner ("not acquired"), and both
+    # `!failure()` and then `!contains(needs.*.result, 'cancelled')` let the release run anyway, so the result such a
+    # job reports isn't what it looks like. Hence also the feed check before publishing, which doesn't depend on it.
+    if: ${{ !cancelled() && !failure() && needs.mac.result == 'success' && needs.windows.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     needs: [plan, mac, android, windows]
     runs-on: ubuntu-latest
     steps:
@@ -290,6 +291,13 @@ jobs:
       # update.json: what desktop/updater.js reads (releases/latest/download/update.json). Shell unchanged since the
       # App people have → they only download the compressed backend (~10MB) instead of the dmg
       - run: ./desktop/feed.sh ${{ needs.plan.outputs.version }} out
+      # Every desktop platform's backend must be in the feed: one missing makes that platform's Apps see a new version
+      # without a backend for them, and older Apps then fall back to the whole App, an old dmg (docs/dev/UPDATE.md)
+      - name: Check the feed is complete
+        run: |
+          for p in darwin-arm64 darwin-x64 win32-x64; do
+            jq -e --arg p "$p" '.backend[$p].file' out/update.json >/dev/null || { echo "update.json has no backend for $p"; exit 1; }
+          done
       - env:
           GH_TOKEN: ${{ github.token }}
         run: cd out && gh release create "$GITHUB_REF_NAME" Gerdr-* gerdr-* update.json android.json --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
