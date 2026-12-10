@@ -302,7 +302,8 @@ declare module "@gerdr/core" {
    * split puts it there) over a body, resized by the line above it. `panel` + `path`: another panel's page (a
    * PanelPart), named and iconed from that panel's ui.json parts; else `children` under `title` / `icon`. `id`: its
    * name in this code, what the person's height / folded / page are kept under: keep it when moving the block.
-   * `height` (px), `folded`: how it starts, until the person changes it.
+   * `height` (px), `folded`: how it starts, until the person changes it. `actions`: your own buttons on its header,
+   * before the ⋯ (a list's +), hidden while it is folded.
    */
   export function Section(props: {
     id: string;
@@ -312,6 +313,7 @@ declare module "@gerdr/core" {
     icon?: ReactNode;
     height?: number;
     folded?: boolean;
+    actions?: ReactNode;
     children?: ReactNode;
   }): ReactNode;
 

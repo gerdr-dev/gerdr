@@ -288,11 +288,14 @@ function Shell({
   height,
   folded: foldedAt,
   head: ownHead,
+  actions,
   children,
 }: {
   id: string;
   title: string;
   icon: ReactNode;
+  /** the block's own buttons on its header, before the ⋯ (a list's +) */
+  actions?: ReactNode;
   /** how the code names it, for edit mode's instructions: `<Section id="log" panel="superagent" path="/part/log" />` */
   code: string;
   open?: (to?: PaneSpot) => void;
@@ -359,6 +362,12 @@ function Shell({
       {chevron}
       {icon}
       <span className="ml-0.5 min-w-0 flex-1 truncate font-medium text-foreground/80">{title}</span>
+      {/* Pressing one doesn't start the header's drag, clicking one doesn't fold it */}
+      {actions && !folded && (
+        <div className="flex shrink-0 items-center" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+          {actions}
+        </div>
+      )}
       {items && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -538,6 +547,7 @@ export function Section({
   icon,
   height,
   folded,
+  actions,
   children,
 }: {
   id: string;
@@ -547,6 +557,7 @@ export function Section({
   icon?: ReactNode;
   height?: number;
   folded?: boolean;
+  actions?: ReactNode;
   children?: ReactNode;
 }) {
   const space = useStore((s) => currentSpace(s.layout));
@@ -565,7 +576,19 @@ export function Section({
     : undefined;
   const code = `<Section id="${id}"${panel ? ` panel="${panel}"` : ""}${path ? ` path="${path}"` : ""}${children ? ">…</Section>" : " />"}`;
   return (
-    <Shell id={id} title={name} icon={ic} code={code} open={open} looked={key || undefined} panel={panel} path={path} height={height} folded={folded}>
+    <Shell
+      id={id}
+      title={name}
+      icon={ic}
+      code={code}
+      open={open}
+      looked={key || undefined}
+      panel={panel}
+      path={path}
+      height={height}
+      folded={folded}
+      actions={actions}
+    >
       {panel ? <PanelPart panel={panel} path={path} id={id} className="h-full" /> : children}
     </Shell>
   );
