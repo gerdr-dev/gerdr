@@ -1646,11 +1646,15 @@ const ComposerImpl = forwardRef<
               </DropdownMenu>
             )}
             {compact ? (
+              // The same model pill as the full row (the agent's icon, the chip, the arrow), the mode folded into it:
+              // drawn as plain text it read as another chat's UI in a narrow column (user report)
               <OptionsMenu
                 agentName={agentName}
                 mode={modeGroup}
                 groups={optGroups}
                 short={tight}
+                icon={agentIcon}
+                chevron
                 scrollable
                 onSetDefault={
                   defaults && (() => defaults.setAll(Object.fromEntries((modeGroup ? [modeGroup, ...optGroups] : optGroups).map((g) => [g.id, g.value]))))
