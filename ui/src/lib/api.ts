@@ -103,6 +103,7 @@ export type BrowserInput =
   | { kind: "bg"; text: string }
   | { kind: "back" | "forward" | "reload" };
 
+/** A panel's intake (intakes/<id>.json): fn = the panel's own (switch only), prompt + own = a bot the person made. */
 export type BotIntake = {
   key: string;
   panel: string;
