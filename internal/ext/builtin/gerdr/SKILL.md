@@ -1,6 +1,6 @@
 ---
 name: gerdr
-description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one as your child and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again. Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
+description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one as your child and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again; hand a thing to the panel that owns that kind of work (`gerdr panel intakes / intake`, e.g. save and analyse a link). Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
 ---
 
 # Gerdr：和其他会话协作
@@ -84,6 +84,20 @@ Pick by what the work needs:
 
 When unsure and the user didn't say: a sub-agent for research inside your task, a session for work that deserves its
 own tab.
+
+## A panel that owns this kind of work: intakes
+
+Some panels take a kind of work from elsewhere (an intake: the content panel's "save and analyse" for a good video or
+post someone saw, say). Handing it there files the result where the person looks for it, instead of in a stray
+conversation. Before starting a session for something like that, look:
+
+```bash
+gerdr panel intakes                     # [{ key, panel, name, description, fn }]: what each panel takes
+gerdr panel intake default/content:collect "收藏并分析 https://…" --from "飞书 张三"   # prints { summary, session?, folder? }
+```
+
+Pass the work as it came (the link, the person's words); `--file` hands files over, `--from-task tN` notes the task.
+Say the returned `summary` to the person. A panel's own function does the same with `ctx.intakes.send`.
 
 ## 开一个新会话派活
 

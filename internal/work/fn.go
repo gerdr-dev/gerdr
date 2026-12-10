@@ -395,7 +395,9 @@ func (r *runner) ctxObject() jsValue {
 		// What on this panel needs the user, in Gerdr's inbox and the phone's notifications (inbox.go)
 		"inbox": r.inboxObject(),
 		// A dot / number on this panel's rail button: something new, nothing asked (badge.go)
-		"badge":     r.badgeObject(),
+		"badge": r.badgeObject(),
+		// Other panels' intakes: what work each takes from elsewhere, and passing work to one (intake.go)
+		"intakes":   r.intakesObject(),
 		"workspace": map[string]any{"project": r.project, "dir": r.dir, "logs_dir": r.r.logDir(r.project)},
 		// gerdr's interface is Chinese: messages meant for the user can follow this
 		"locale": "zh",

@@ -92,6 +92,8 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
   agents cut the rest, so a topic that doesn't fit gets its own skill), and the CLI help. A feature only in the UI
   gets missed: project skills shipped UI-only, and an agent asked to write one for a project said Gerdr had no
   per-project skills and put it in the global pool. Check this before calling a feature done.
+- Intakes (a panel declares the kinds of work it takes from elsewhere, `intakes/<id>.json`; the secretary hands work
+  to the panel that owns it: `internal/work/intake.go`, `ctx.intakes`, `gerdr panel intakes / intake`): docs/dev/INTAKES.md.
 - Events (chat messages, mentions… as one record; `internal/events`, `work/trigger.go`, `gerdr event`) and waiting
   for a state (an MR's reviews / pipeline / merge: `internal/waits`, `server/waitsapi.go`, `gerdr wait`, triggers with
   `until`): docs/dev/EVENTS.md. Sources are polls / add-ons, never built into Gerdr; panels subscribe with triggers/*.json.

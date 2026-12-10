@@ -438,6 +438,21 @@ interface Ctx {
     add(n?: number): void;
     clear(): void;
   };
+  /**
+   * Intakes: the kinds of work a panel takes from elsewhere, declared in its `intakes/<id>.json`
+   * (`{ "name", "description", "fn" }`; the person switches one off with a copy in `user/intakes/` with `"off": true`).
+   * Whoever receives everything (the Superagent's secretary) hands a thing to the panel that owns that kind of work
+   * instead of doing it in a generic conversation. Also `gerdr panel intakes` / `gerdr panel intake <key> "<text>"`.
+   */
+  intakes: {
+    /** Every panel's intakes that are on, this one's included. */
+    list(): Intake[];
+    /**
+     * Hands work to an intake (key `<panel>:<id>`): runs its function with the input, `from.panel` set to this panel
+     * unless given, and resolves with what it returned (by convention `{ summary, session?, folder? }`).
+     */
+    send(key: string, input: IntakeInput): Promise<any>;
+  };
   /** This panel: its id, this directory, where its run logs are. */
   workspace: { project: string; dir: string; logs_dir: string };
   /** gerdr's interface language, for messages meant for the user. */
@@ -646,4 +661,32 @@ interface ArtifactItem {
   at: number;
   /** the conversation that recorded it */
   session?: string;
+}
+
+/** One panel's intake (`intakes/<id>.json`), as ctx.intakes.list() gives it. */
+interface Intake {
+  /** `<panel>:<id>`, what ctx.intakes.send takes. */
+  key: string;
+  /** The panel's key (`default/content`). */
+  panel: string;
+  id: string;
+  name: string;
+  /** What work it takes: what a router judges by. */
+  description: string;
+  /** The panel's function it runs (`favorites.intake`). */
+  fn: string;
+}
+
+/**
+ * What an intake's function gets (plus `intake`: its key). A function declared as an intake takes this as its input
+ * and returns what it did, by convention `{ summary: string; session?: string; folder?: string }`.
+ */
+interface IntakeInput {
+  /** The work in words: what to do, the link, the message as it came. */
+  text?: string;
+  /** Files handed over with it (absolute paths). */
+  files?: { path: string; name?: string }[];
+  /** Where it came from: the panel passing it on, the conversation and task, a label in words (飞书 张三). */
+  from?: { panel?: string; session?: string; task?: string; label?: string };
+  intake?: string;
 }

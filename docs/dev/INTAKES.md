@@ -1,0 +1,43 @@
+# Intakes: handing work to the panel that owns it
+
+`internal/work/intake.go`, `cmd/gerdr/intakecmd.go`, `ctx.intakes`.
+
+## Why
+
+The person has one receiver for everything: the Superagent's secretary, with the triggers for their chats and mail.
+Some work belongs to another panel, though: a good video seen in passing should be analysed and kept in the content
+panel's 收藏夹, next to the person's articles and numbers, not become a task in the Superagent or a conversation in a
+`misc` folder. The person (2026-12-10) first asked for "bots" (fixed entry points with their own skills and MCP, no
+naming, easy to find), then saw that such a bot lives with its results, in its own panel, while the secretary stays
+the one receiver. What was missing was only a way for the receiver to know which panel takes what.
+
+So an intake is a panel's declaration "I take this kind of work", with a description a router judges by and the
+function that takes it. A "bot" is an intake plus the conversations its function starts; the secretary is the
+receiver that routes, and itself an intake (`default/superagent:secretary`) other panels hand back to.
+
+## Shape
+
+`intakes/<id>.json` in a panel directory, `user/intakes/<id>.json` over it (the person's copy, `"off": true` to
+switch one off), parsed like triggers (`overlayJSON`):
+
+```json
+{ "name": "收藏并分析", "description": "…", "fn": "favorites.intake" }
+```
+
+Key `<panel key>:<id>` (`default/content:collect`); the last `:` splits it, panel keys have none. The function gets
+`{ text, files?, from?: { panel, session?, task?, label? }, intake }` and returns what it did, by convention
+`{ summary, session?, folder? }`.
+
+- Listing reads files only (`Runner.Intakes`, every project's panels), so `gerdr panel intakes` works without the
+  server. A broken file hides that panel's intakes and is reported (stderr, `errs`), the others still listed.
+- Passing on is a plain function run (`Runner.Run`, the `gerdr panel run` path): no queue, nothing kept running. From
+  a panel `ctx.intakes.send` fills `from.panel` with the caller; from the CLI the session id, `--from-task`, `--from`
+  and the panel that ran the command (`GERDR_PANEL`) go in `from`.
+
+## Rules worth keeping
+
+- Only the receiver routes. A panel given work that isn't its own hands it back to the receiver's intake, never
+  sideways to a third panel: work circling between panels is invisible to the person.
+- The description is the whole contract a router sees. Write it like a skill's description.
+- Intakes are mechanism; what a panel does with the work (where it files it, which skill its conversation reads) is
+  the panel's own code and prose.

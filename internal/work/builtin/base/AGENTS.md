@@ -30,11 +30,28 @@ and their choices are what they set or wrote down, not what the code says.
   - **Both need it** (the repository list the code offers and the router picks from, the default model an agent
     may override): a setting, one copy, and the code writes it into the agent's message (its first message, the
     hand-over). The agent never reads the settings file, and there is no second copy in prose to drift.
-  - **When things run**: `schedules/`, `triggers/`, `streams/`.
+  - **When things run**: `schedules/`, `triggers/`, `streams/`. **What work it takes from elsewhere**: `intakes/`.
 - Either way, the code holds a careful default for whoever hasn't chosen (nothing merged, pushed or deleted
   behind their back). It never becomes an `if` on someone's name, a constant, or a value baked into a prompt.
 - When the user says "from now on…", "I'd rather…", "always…": change their setting or their skill (whichever
   holds it, by the question above), not the code.
+
+## Work from elsewhere: intakes
+
+A panel that owns a kind of work (analysing a video someone saw, filing an expense) says so in `intakes/<id>.json`,
+so whoever receives everything (the Superagent's secretary, wired to the person's chats and mail) hands that work
+here instead of doing it in a generic conversation, and the result lands in this panel's own lists:
+
+    intakes/collect.json  { "name": "收藏并分析", "description": "what it takes, for a router to judge by", "fn": "favorites.intake" }
+
+- `fn` gets `{ text, files?, from?: { panel, session?, task?, label? }, intake }` and returns what it did, by
+  convention `{ summary, session?, folder? }` (summary: one line the sender records). Usually it files the thing in
+  this panel's data and starts a conversation of its own for it (`ctx.sessions.start`).
+- The `description` is all a router sees: write it like a skill's, what this takes and what it doesn't.
+- Passing work on: `ctx.intakes.list()` / `ctx.intakes.send(key, input)`, or `gerdr panel intakes` /
+  `gerdr panel intake <panel>:<id> "<text>"`. Only the panel that receives everything routes; another panel's work
+  that isn't its own goes back to that one (its intake), not sideways, so work doesn't circle between panels.
+- The person switches one off with a copy in `user/intakes/<id>.json` with `"off": true`.
 
 ## Other panels' pages in yours
 
