@@ -196,6 +196,13 @@ is in `tasks/work-on-content.md`, not in code.
   a relative symlink to the new one: the conversation's prompt still names the old path. Sessions a panel started
   for a task (tags `panel` + `task`) resolve to that task's own folder (`Store.ForSession`), which repairs the
   conversations started before this; it assumes the panel's folder key is its `task` tag, as Superagent's is.
+- **A rename moves the conversations working in it (2026-12-09).** `ctx.artifacts.rename` used to move only the
+  folder: a conversation whose cwd was the folder kept the old path, alive only through the symlink, and its agent's
+  next start, `gerdr session cwd` and the artifacts pane all named a path that no longer was the folder.
+  `workHost.ArtifactsRename` now calls `Hub.MoveDir` for the old path and for its symlink-resolved spelling (a cwd is
+  recorded resolved: `/tmp` → `/private/tmp`), so cwd, workdir and artifacts folder follow; a running agent keeps its
+  process in the old path (the symlink) until it restarts. The 内容 panel goes further and names each content's
+  folder by its number (`内容/c3`), never renaming it: a title changes often, a path under a working agent shouldn't.
 - Checked in a debug instance with playwright: records, tree, preview, rich editing (a save changes only the edited
   line: front matter, compact tables, `snake_case` kept), the "changed meanwhile" bar.
 

@@ -480,7 +480,20 @@ func (h workHost) ArtifactsRename(panel, key, name string) (string, error) {
 	if h.s.Artifacts == nil {
 		return "", errors.New("artifacts are off")
 	}
-	return h.s.Artifacts.Rename(artifacts.Owner{Panel: keyOr(panel), Task: key}, name)
+	o := artifacts.Owner{Panel: keyOr(panel), Task: key}
+	from := h.s.Artifacts.PathOf(o)
+	to, err := h.s.Artifacts.Rename(o, name)
+	// The conversations working in it follow (cwd, artifacts folder; next spawn): the link left at the old path is for
+	// a turn running there now, not something to lean on. A conversation whose cwd was the folder (the 内容 panel's
+	// workers) kept the old path for good, and once that link went (renamed again, removed in Finder) it ran nowhere.
+	if err == nil && from != "" && to != "" && to != from && h.s.Hub != nil {
+		h.s.Hub.MoveDir(from, to, nil)
+		// A cwd is recorded with symlinks resolved (/tmp → /private/tmp): that spelling moves too, to the same spelling
+		if real, err := filepath.EvalSymlinks(filepath.Dir(from)); err == nil && real != filepath.Dir(from) {
+			h.s.Hub.MoveDir(filepath.Join(real, filepath.Base(from)), filepath.Join(real, filepath.Base(to)), nil)
+		}
+	}
+	return to, err
 }
 
 func (h workHost) ArtifactsItems(dir string) ([]map[string]any, error) {

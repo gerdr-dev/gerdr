@@ -267,6 +267,15 @@ func (s *Store) Rename(o Owner, name string) (string, error) {
 	return to, nil
 }
 
+// PathOf: where the owner's folder is or will be ("" when it has none): its path, or the one reserved for it.
+func (s *Store) PathOf(o Owner) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ix := s.loadIndex()
+	p, _ := s.known(&ix, o)
+	return p
+}
+
 // known: where the owner's folder is, when it has one (repairing the index when it moved).
 func (s *Store) known(ix *index, o Owner) (string, bool) {
 	id, ok := ix.Owners[o.key()]
