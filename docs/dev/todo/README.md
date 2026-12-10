@@ -13,3 +13,4 @@ both once the work is done.
 - [Tab switches: what's left](tab-switches.md)
 - [Developer ID signing for the Mac App, TestFlight for iOS (needs the paid Apple account)](apple-signing-ci.md)
 - [Compile the UI's Tailwind in the backend, not the browser](tailwind-server.md)
+- [Sign in with Google to use a Google AI plan (blocked on Google's app allowlist)](google-ai-plan-signin.md)
