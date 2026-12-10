@@ -82,7 +82,7 @@ func serveWorkMCP(api *apiClient, project, session string) error {
 			reply(m.ID, map[string]any{
 				"protocolVersion": p.ProtocolVersion,
 				"capabilities":    map[string]any{"tools": map[string]any{}},
-				"serverInfo":      map[string]any{"name": "gerdr-work", "version": "1"},
+				"serverInfo":      map[string]any{"name": "gerdr-panel", "version": "1"},
 				"instructions":    intro,
 			}, nil)
 		case "ping":
@@ -99,9 +99,15 @@ func serveWorkMCP(api *apiClient, project, session string) error {
 				reply(m.ID, nil, err)
 				continue
 			}
+			// alwaysLoad: Claude Code otherwise defers MCP tools behind its tool search, and a worker calling
+			// ask_human / hand_back straight away (they are named in its instructions) never saw the schema, guessed
+			// the fields and failed again and again; each failure also came back with the whole schema appended by
+			// Claude Code (2026-12-10). The panel's tools are the few the conversation works through, so they are
+			// always in the prompt.
+			meta := map[string]any{"anthropic/alwaysLoad": true}
 			tools := []map[string]any{}
 			for _, t := range res.List {
-				tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema})
+				tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.InputSchema, "_meta": meta})
 			}
 			reply(m.ID, map[string]any{"tools": tools}, nil)
 		case "tools/call":

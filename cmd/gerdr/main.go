@@ -783,7 +783,9 @@ func sessionSkills(dir string, layout *config.Store, em *ext.Manager) func(hub.R
 }
 
 // workMCP: ... and its Work tools, as `gerdr panel mcp` for that conversation (cmd/gerdr/workmcp.go). The binary is
-// this one, so the tools speak to the backend that started the agent.
+// this one, so the tools speak to the backend that started the agent. Named "panel": the name is what the agent sees
+// (mcp__panel__ask_human) and what a tool call's title starts with ("panel · ask_human"); it was "work", the panels'
+// old name, which meant nothing to the user reading the chat.
 func workMCP(dir string) func(hub.Record) []acp.McpServer {
 	of := workOf(dir)
 	bin, _ := os.Executable()
@@ -793,6 +795,6 @@ func workMCP(dir string) func(hub.Record) []acp.McpServer {
 			return nil
 		}
 		env := []acp.EnvVariable{{Name: "GERDR_DIR", Value: dir}}
-		return []acp.McpServer{{Stdio: &acp.McpServerStdio{Name: "work", Command: bin, Args: []string{"panel", "mcp", "--project", project, "--session", rec.ID}, Env: env}}}
+		return []acp.McpServer{{Stdio: &acp.McpServerStdio{Name: "panel", Command: bin, Args: []string{"panel", "mcp", "--project", project, "--session", rec.ID}, Env: env}}}
 	}
 }

@@ -616,7 +616,9 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
 - **Work tools** (`work/tools.go`, `cmd/gerdr/workmcp.go`, `hub.Options.MCP`). A Work's local functions declared in
   `export const tools` are served to the same sessions that get its skills, over MCP: `gerdr panel mcp --project P
   --session S` is a stdio server the hub hands the adapter as a client MCP server on new / resume / load (claude
-  allows client MCP tools by name, `--allowedTools mcp__work`). Each call goes to `/api/work/tools/{name}` and runs the
+  allows client MCP tools by name, `--allowedTools mcp__panel`). Its tools/list marks every tool `_meta["anthropic/alwaysLoad"]`, so Claude
+  Code puts their schemas in the prompt instead of behind its tool search (deferred, workers called ask_human with
+  guessed fields). Each call goes to `/api/work/tools/{name}` and runs the
   function with `ctx.caller.session` = S. Tools, not text an agent ends its reply with: it can act mid-turn, undo
   what it did, and gets an answer; the board's old ```gerdr-task``` block could only add, once per turn, and was
   parsed out of prose. A failing function is the tool's `isError` result, not a JSON-RPC error, so the agent reads why.
