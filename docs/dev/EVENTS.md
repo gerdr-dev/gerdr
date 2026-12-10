@@ -199,6 +199,10 @@ Many users have no Slack; others have Feishu. So a panel never lists sources in 
   `data.context: [{who, me, text, at}]` (oldest first, a handful; `me`: the person this Gerdr is for). Only others'
   messages are events, and a reply alone ("新版没用，我看看老版本的") means nothing without the question it answers;
   a subscriber shows it to whoever judges the message. slack-me does (2026-11-13).
+- The person's own words there are their own kind, `mine` (`data.me: true`, same key as the conversation; not what the
+  add-on posted itself): a colleague's DM question waited in the Superagent's to-do list for hours after the person had
+  answered it in Slack, as nothing told the board (2026-12-10). Its own kind, so "a task per DM" subscriptions never
+  fire on it; the Superagent subscribes `*/mine` and only tells the tasks following that conversation. slack-me 0.8.0.
 
 An agent's approvals and questions can be answered from a chat the same way, without the chat knowing: the
 `remote-answer` add-on gets them from Gerdr (a service with `"pending": true`, docs/dev/ADDONS.md), posts through the
