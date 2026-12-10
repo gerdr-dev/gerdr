@@ -201,6 +201,19 @@ declare module "@gerdr/core" {
   export function useDark(): boolean;
 
   /**
+   * The interface's language on this device ("zh" | "en": the person's pick in Gerdr's settings, else the system's).
+   * Fixed for the life of the page (a change reloads it), so a plain function: call it at render or at module load.
+   */
+  export function locale(): "zh" | "en";
+
+  /**
+   * Text this panel stored for people to read as `{ key, vars }` (a key of its i18n/<locale>.json, {name}
+   * placeholders filled from vars, which may be key texts too) as a sentence in this device's language; a plain
+   * string comes back as it is. A key no dictionary has gives `fallback`, else the key.
+   */
+  export function sayText(text: unknown, fallback?: string): string;
+
+  /**
    * Ask the user for a key (a password, a token) in gerdr's own dialog; it's saved for local functions'
    * ctx.secrets.get(name) and never passes through this page. Resolves false when they cancel.
    */

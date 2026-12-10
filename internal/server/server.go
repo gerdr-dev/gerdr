@@ -216,6 +216,39 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/pending", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.pending(r)) })
 	mux.HandleFunc("GET /api/inbox", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.InboxItems()) })
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.busy()) })
+	// The language picked in the computer's own App also becomes the backend's (internal/i18n SetPicked): what
+	// schedules, triggers and notices write is shared by every device, so it follows the person at this computer
+	// Panels' and add-ons' dictionaries for a language (work.Runner.Texts, addons.Manager.Texts): stored text given as
+	// { key, vars } (a fold line, an inbox item) is shown in each device's language with these
+	mux.HandleFunc("GET /api/i18n", func(w http.ResponseWriter, r *http.Request) {
+		loc := r.URL.Query().Get("locale")
+		out := map[string]string{}
+		if s.Addons != nil {
+			for k, v := range s.Addons.Texts(loc) {
+				out[k] = v
+			}
+		}
+		if s.Work != nil {
+			for k, v := range s.Work.Texts(loc) {
+				out[k] = v
+			}
+		}
+		writeJSON(w, out)
+	})
+	mux.HandleFunc("PUT /api/language", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Language string `json:"language"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		if err := i18n.SetPicked(b.Language); err != nil {
+			httpError(w, 500, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true, "backend": string(i18n.Current())})
+	})
 	s.appUpdateRoutes(mux)
 	debugRoutes(mux)
 	// A session's slash commands by the key in its summary (hub cmdSets). The key is a hash of the content, so the

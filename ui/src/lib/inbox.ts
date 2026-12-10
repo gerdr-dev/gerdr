@@ -1,4 +1,5 @@
 import { createElement } from "react";
+import { sayText } from "./texts";
 import { toast } from "sonner";
 import { create } from "zustand";
 import { api, type PanelInboxItem, type PendingReq } from "./api";
@@ -469,7 +470,15 @@ export function syncPanelInbox(list: PanelInboxItem[]) {
   const fresh: InboxItem[] = [];
   for (const [id, x] of ids)
     if (!have.has(id) && !skip.has(id))
-      fresh.push({ id, kind: "panel", at: x.at || Date.now(), panel: x.panel, sessionId: x.session || undefined, title: x.title, body: x.body });
+      fresh.push({
+        id,
+        kind: "panel",
+        at: x.at || Date.now(),
+        panel: x.panel,
+        sessionId: x.session || undefined,
+        title: sayText(x.titleText, x.title),
+        body: x.bodyText ? sayText(x.bodyText, x.body) : x.body,
+      });
   const quiet = fresh.every((x) => !!x.sessionId && seen(x.sessionId));
   add(fresh.reverse(), quiet, panelPrimed && !quiet);
   panelPrimed = true;

@@ -48,6 +48,8 @@ func (s *Session) SendFrom(ctx context.Context, content []acp.ContentBlock, clie
 type SendOpts struct {
 	ClientID, From, Fold  string
 	Urgent, Show, InPlace bool
+	// FoldText: Fold as a dictionary key and variables (chatlog.Event.FoldText), drawn in each device's language
+	FoldText json.RawMessage
 }
 
 // SendWith is SendFrom with every option.
@@ -86,6 +88,11 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 	}
 	if o.Show {
 		fold = ""
+	}
+	// The key form only goes with the sender's own fold line, never with one made from the text
+	var foldText json.RawMessage
+	if fold != "" && strings.TrimSpace(o.Fold) != "" {
+		foldText = o.FoldText
 	}
 	if idErr == nil {
 		msgID = clientID
@@ -238,7 +245,7 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 		// promptRequired 有两种可能：这一轮刚好结束了（等 running 落下来，按新一轮发），或者
 		// 这一轮还没在 agent 那边真正开始（比如 claude 进程还在启动）——那就隔一会儿再插一次。
 		for i := 0; i < 100; i++ {
-			e := &Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, Now: urgent, From: from, Fold: fold, InPlace: o.InPlace}
+			e := &Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, Now: urgent, From: from, Fold: fold, FoldText: foldText, InPlace: o.InPlace}
 			outcome, err := s.steer(ctx, c, agentSID, content, e, person)
 			if err != nil {
 				return SendResult{}, err
@@ -276,7 +283,7 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 				s.personSaid = PersonSaid{Text: contentText(raw), At: now()}
 			}
 			s.mu.Unlock()
-			s.emit(&Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, From: from, Fold: fold, InPlace: o.InPlace})
+			s.emit(&Event{Kind: EvUser, MessageID: msgID, Content: raw, Steer: true, From: from, Fold: fold, FoldText: foldText, InPlace: o.InPlace})
 			s.touchTitle(content)
 			go s.autoTitle()
 			go s.runTurn(c, agentSID, msgID, turnID, gen, content)
@@ -307,7 +314,7 @@ func (s *Session) sendWith(ctx context.Context, content []acp.ContentBlock, o Se
 	}
 	s.mu.Unlock()
 
-	s.emit(&Event{Kind: EvUser, MessageID: msgID, Content: raw, From: from, Fold: fold})
+	s.emit(&Event{Kind: EvUser, MessageID: msgID, Content: raw, From: from, Fold: fold, FoldText: foldText})
 	s.emit(&Event{Kind: EvTurnStart, MessageID: msgID})
 	s.touchTitle(content)
 	s.setStatus()

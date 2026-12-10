@@ -1,4 +1,5 @@
 import { api, uuid } from "../api";
+import { localFold } from "../texts";
 import { Transcript } from "../transcript";
 import type { ContentBlock, HubEvent } from "../types";
 import { get, set } from "../store";
@@ -33,6 +34,8 @@ export function subTranscript(id: string, sub: string): Transcript {
 }
 
 export function applyEvents(id: string, events: HubEvent[], reset: boolean, older = false) {
+  // A fold line given as a key (a panel's, in its dictionary) becomes this device's sentence before the chat sees it
+  if (events.some((e) => (e as { foldText?: unknown }).foldText)) events = events.map(localFold);
   const t = transcript(id);
   if (reset) {
     t.reset(events);

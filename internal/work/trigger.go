@@ -497,7 +497,11 @@ func (r *runner) eventsObject() map[string]any {
 			if bus == nil {
 				r.throw(errors.New("ctx.events: not available here (needs Gerdr's server)"))
 			}
-			return bus.Catalog()
+			list := bus.Catalog()
+			for i := range list {
+				list[i] = list[i].Localized(r.locale())
+			}
+			return list
 		},
 		// ctx.events.reply(event, text, data?) → { event, fresh }: answers through the event's own reply address, so
 		// a panel answers a Slack DM and a Feishu message the same way. Throws when the event has none.

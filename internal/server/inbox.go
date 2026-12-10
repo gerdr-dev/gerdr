@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"sort"
 	"sync"
@@ -102,7 +103,13 @@ func (s *Server) SetInbox(panel string, items []work.InboxItem) error {
 		}
 		next = append(next, it)
 	}
-	if slices.Equal(next, s.inbox.items[panel]) {
+	// Compared by value: the key forms are raw JSON (not comparable), so compare them as text
+	same := func(a, b work.InboxItem) bool {
+		ta, tb, ba, bb := string(a.TitleText), string(b.TitleText), string(a.BodyText), string(b.BodyText)
+		a.TitleText, b.TitleText, a.BodyText, b.BodyText = nil, nil, nil, nil
+		return ta == tb && ba == bb && reflect.DeepEqual(a, b)
+	}
+	if slices.EqualFunc(next, s.inbox.items[panel], same) {
 		s.inbox.mu.Unlock()
 		return nil
 	}

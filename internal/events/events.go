@@ -73,6 +73,27 @@ type Source struct {
 	Seen int64 `json:"seen,omitempty"`
 	// Scopes: key patterns its add-on offers for taking part of it (one mailbox of several), to pick from
 	Scopes []Scope `json:"scopes,omitempty"`
+	// Texts: Title / Description in other languages, by locale (the add-on's i18n "emits"); Localized applies one
+	Texts map[string]SourceText `json:"-"`
+}
+
+// SourceText is a source's title and description in one language.
+type SourceText struct {
+	Title       string
+	Description string
+}
+
+// Localized is s with its texts in locale laid over the base ones (what's missing keeps the base).
+func (s Source) Localized(locale string) Source {
+	if t, ok := s.Texts[locale]; ok {
+		if t.Title != "" {
+			s.Title = t.Title
+		}
+		if t.Description != "" {
+			s.Description = t.Description
+		}
+	}
+	return s
 }
 
 // Scope is a key pattern a subscriber can narrow a source to, with a name for it (addons.Scope).

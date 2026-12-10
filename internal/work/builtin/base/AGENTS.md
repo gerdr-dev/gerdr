@@ -173,6 +173,16 @@ before changing it.
     `showInCodeView(id, undefined, { beside: true })` opens a conversation split beside the page in front.
     On a Gerdr older than these, `import * as core from "@gerdr/core"` and check `core.usePanelPane` before calling it,
     or raise `minGerdr`: a named import of a missing export stops the whole page from loading.
+  - Languages: Gerdr's interface is Chinese or English, per device. A page's own text follows it with `locale()` from
+    `@gerdr/core` (fixed while the page is open; changing the language reloads it): keep each text as a pair, e.g. a
+    helper `L("任务", "Tasks")` returning the one for `locale()`, so both are edited together. Text a local function
+    returns that people read (labels, errors) follows `ctx.locale`: the calling page's language when a page called it,
+    else the computer's. Text it **stores** for people (its data shown later, a fold line, an inbox item) is read by
+    every device, each in its own language, so store a key and variables, `{ key, vars }`, not a sentence: the keys
+    live in this panel's `i18n/zh.json` and `i18n/en.json` (keys prefixed with the panel's name), the page turns one
+    into its sentence with `sayText` from `@gerdr/core`, and Gerdr does for `foldText` / an inbox item's
+    `titleText` (`local/ctx.d.ts` `KeyText`). A local function can import those JSON files to make the sentence
+    itself (in `ctx.locale`) where it hands text to an agent. Prompts to agents can stay in one language.
   - `ui/src/cards.tsx` (optional) — card types this panel draws in any conversation: `registerCard("task-step",
     TaskStep)`; a tool returns `{ gerdrCard: { type: "task-step", …, title, body } }` (FUNCTIONS.md). Gerdr loads it at
     start, so the cards are drawn in Code too; title / body are the fallback when the type isn't drawn. Types are this

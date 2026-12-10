@@ -2,6 +2,17 @@
 // This file is the reference (gerdr installs and updates it; don't edit it). It declares globals, so no import is needed.
 // Every async call finishes before the next line runs (there's no event loop): `await` works as usual.
 
+/**
+ * Text for people stored as a key and variables instead of a sentence: `key` is in this panel's dictionaries,
+ * `i18n/zh.json` and `i18n/en.json` at the panel's root (flat `{ "mypanel.wait.came": "等到了：{what}" }`, keys
+ * prefixed with the panel's name), `vars` fill its `{name}` placeholders and may be key texts too. Stored text is
+ * shared by every device while each picks its own language, so Gerdr makes the sentence where it is shown.
+ */
+interface KeyText {
+  key: string;
+  vars?: Record<string, string | number | KeyText>;
+}
+
 /** What a conversation waits on a person for (`ctx.sessions.pending`). */
 interface PendingRequest {
   session: string;
@@ -247,8 +258,10 @@ interface Ctx {
      * check's findings). Without `fold`, a message from code folds to its first line anyway (only what a person types
      * shows whole, besides the agent's own replies); `show: true` shows it whole, for what the person should read (a
      * worker's answer passed on, their own words relayed).
+     * `foldText`: `fold` as a key of this panel's dictionary with its variables (`{ key, vars }`, see `KeyText`):
+     * each device shows the line in its own language; `fold` is what shows where it can't.
      */
-    send(id: string, text: string, opts?: { attachments?: string[]; now?: boolean; fold?: string; show?: boolean }): Promise<Session>;
+    send(id: string, text: string, opts?: { attachments?: string[]; now?: boolean; fold?: string; foldText?: KeyText; show?: boolean }): Promise<Session>;
     /**
      * Leaves `text` for the conversation's next message, whoever sends it (the person typing in its chat, `send`,
      * another agent): it goes in front of that message, not as a turn of its own, and the chat shows it as one line
@@ -306,8 +319,10 @@ interface Ctx {
     folder(opts: { key: string; name?: string; under?: string; untitled?: boolean }): { path: string; exists: boolean; id?: string };
     /**
      * The thing was renamed: its folder takes the new name when it is free (created first if it doesn't exist yet),
-     * and the old path stays as a link to it, since a conversation given the old path keeps using it. → where it is
-     * now ("" = it has none).
+     * and the old path stays as a link to it, since a conversation given the old path keeps using it. Conversations
+     * working in it (their working directory or artifacts folder in it) move along, from their agent's next start.
+     * → where it is now ("" = it has none). A thing whose title changes often is better given a folder named by its
+     * id (`folder({ key: id, name: id })`) and never renamed: its agent's path never changes under it.
      */
     rename(key: string, name: string): string;
     /** The folder's records, oldest first. [] when it doesn't exist. */
@@ -424,7 +439,9 @@ interface Ctx {
    * its page the `id` (@gerdr/core onShowInboxItem) to show that thing. At most 50.
    */
   inbox: {
-    set(items: { id: string; title: string; body?: string; session?: string }[]): void;
+    /** titleText / bodyText: title / body as a key of this panel's dictionary (`KeyText`), shown in each device's
+     * language; title / body show where it can't (notifications, an older Gerdr). */
+    set(items: { id: string; title: string; body?: string; titleText?: KeyText; bodyText?: KeyText; session?: string }[]): void;
   };
   /**
    * A red dot or a number on this panel's button in the rail: something new here (a board changed, new messages).
@@ -455,8 +472,12 @@ interface Ctx {
   };
   /** This panel: its id, this directory, where its run logs are. */
   workspace: { project: string; dir: string; logs_dir: string };
-  /** gerdr's interface language, for messages meant for the user. */
-  locale: "zh";
+  /**
+   * The language for text people read that a function returns or writes (card titles, inbox lines, errors, labels):
+   * called from a page, that device's interface language; from a schedule, a trigger or an agent's tool call, the
+   * computer's (Gerdr's backend texts use it too). A page's own text follows `locale()` from "@gerdr/core".
+   */
+  locale: "zh" | "en";
 }
 
 interface ExecOptions {

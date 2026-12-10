@@ -440,7 +440,12 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 				"can't tell which panel to run this in: the current directory isn't a panel's and this isn't called from a Gerdr conversation or panel. Name it with --project <project>/<panel> (gerdr panel list --project <project> shows the keys)"))
 			return
 		}
-		run := s.Work.StartAs(b.Project, b.Fn, b.Input, b.From)
+		// A page's call runs in that device's language (the cookie ui/src/lib/i18n.ts keeps); an agent's has none
+		locale := ""
+		if c, err := r.Cookie("gerdr-lang"); err == nil && b.From == "" {
+			locale = c.Value
+		}
+		run := s.Work.StartIn(b.Project, b.Fn, b.Input, b.From, locale)
 		if strings.Contains(r.Header.Get("Accept"), "text/event-stream") {
 			streamRun(w, r, run)
 			return

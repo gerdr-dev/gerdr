@@ -48,6 +48,10 @@ export { usePending, PendingActions } from "./pending";
 export { onShowSession, onShowInboxItem } from "@/lib/panelRoute";
 export { inboxItemShown } from "@/lib/inbox";
 export { useDark } from "./theme";
+// The interface's language on this device, for a panel's own texts (fixed for the page's life: a change reloads)
+export { locale } from "@/lib/i18n";
+// Text a panel stored as { key, vars } (its i18n/<locale>.json) as a sentence in this device's language
+export { sayText } from "@/lib/texts";
 export { askSecret } from "@/lib/workSecrets";
 export { registerCard, type CardProps } from "@/lib/cards";
 export { BuiltinCard as DefaultCard, type Card, type CardDone } from "@/components/chat/ToolCard";

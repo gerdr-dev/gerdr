@@ -83,6 +83,9 @@ type SendOptions struct {
 	// text block's _meta.gerdr.fold). For inputs code hands an agent that the person reads past; the agent gets the
 	// whole message either way.
 	Fold string `json:"fold,omitempty"`
+	// FoldText: Fold as a key in this panel's dictionary (i18n/<locale>.json) with its variables,
+	// { key, vars }: each device shows the line in its own language; Fold is what shows where it can't.
+	FoldText json.RawMessage `json:"foldText,omitempty"`
 	// Show: shown whole. A message from code otherwise folds to its first line (no Fold given): for what the person
 	// should read (a worker's answer passed on, their own words relayed).
 	Show bool `json:"show,omitempty"`

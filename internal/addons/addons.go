@@ -143,7 +143,35 @@ func (m *Manager) Emits() []events.Source {
 			if src == "" {
 				src = id
 			}
-			out = append(out, events.Source{On: src + "/" + e.Kind, Title: e.Title, Description: e.Description, Addon: id, CanReply: e.Reply != ""})
+			var texts map[string]events.SourceText
+			for loc, mt := range mf.I18n {
+				if t, ok := mt.Emits[e.Kind]; ok {
+					if texts == nil {
+						texts = map[string]events.SourceText{}
+					}
+					texts[loc] = events.SourceText{Title: t.Title, Description: t.Description}
+				}
+			}
+			out = append(out, events.Source{On: src + "/" + e.Kind, Title: e.Title, Description: e.Description, Addon: id, CanReply: e.Reply != "", Texts: texts})
+		}
+	}
+	return out
+}
+
+// Texts is the switched-on add-ons' dictionaries for locale merged (addon.json i18n.<locale>.texts).
+func (m *Manager) Texts(locale string) map[string]string {
+	st := m.readState()
+	out := map[string]string{}
+	for _, id := range m.ids() {
+		if st.disabled(id) {
+			continue
+		}
+		mf, err := readManifest(filepath.Join(m.dir, id))
+		if err != nil || mf == nil {
+			continue
+		}
+		for k, v := range mf.I18n[locale].Texts {
+			out[k] = v
 		}
 	}
 	return out
@@ -155,6 +183,17 @@ type ManifestText struct {
 	Description string `json:"description,omitempty"`
 	// Settings: by setting key
 	Settings map[string]SettingText `json:"settings,omitempty"`
+	// Emits: by the event's kind, its title / description in a panel's list of sources (ctx.events.catalog)
+	Emits map[string]EmitText `json:"emits,omitempty"`
+	// Texts: the add-on's dictionary in this language, { key: text } with {name} placeholders, for what its service
+	// stores for people to read as a key and variables (shown in each device's language, GET /api/i18n)
+	Texts map[string]string `json:"texts,omitempty"`
+}
+
+// EmitText is one emitted kind's texts in one language.
+type EmitText struct {
+	Title       string `json:"title,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 // SettingText is one setting's texts in one language. Options: option label by the option's value (as a string).

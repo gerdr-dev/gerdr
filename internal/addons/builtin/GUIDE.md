@@ -86,7 +86,10 @@ the base text:
 }
 ```
 
-A setting's entry can have `title`, `description`, `unit` and `options` (label by the option's value). The store shows
+A setting's entry can have `title`, `description`, `unit` and `options` (label by the option's value); `"emits"` gives
+your emitted events' `title` / `description` by kind (`"emits": { "dm": { "title": "Slack DM" } }`), which panels list
+in the reader's language; `"texts"` is your dictionary (`{ "myaddon.sent": "Sent to {to}" }`) for text your service
+stores for people as a key and variables, shown in each device's language. The store shows
 `README.<locale>.md` (`README.zh.md`) in that language instead of `README.md`. In code, `g.locale()` is `"zh"` or
 `"en"`: pick the texts your components draw from it.
 

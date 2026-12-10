@@ -18,6 +18,10 @@ type InboxItem struct {
 	ID    string `json:"id"`    // stable per thing: the same id across calls is the same item (no second notification)
 	Title string `json:"title"`
 	Body  string `json:"body,omitempty"`
+	// TitleText / BodyText: Title / Body as a key in the panel's dictionary with its variables, { key, vars }, shown
+	// in each device's language; Title / Body are what shows where it can't (notifications, an older UI)
+	TitleText json.RawMessage `json:"titleText,omitempty"`
+	BodyText  json.RawMessage `json:"bodyText,omitempty"`
 	// The conversation it's about: opening the item shows it (in the panel, when the panel started it)
 	Session string `json:"session,omitempty"`
 	At      int64  `json:"at,omitempty"` // since when, unix ms; Gerdr sets it the first time it sees the item

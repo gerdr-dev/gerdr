@@ -422,7 +422,7 @@ func (h workHost) Send(ctx context.Context, project, id, text string, o work.Sen
 	if err != nil {
 		return nil, err
 	}
-	if _, err := sess.SendWith(ctx, blocks, hub.SendOpts{Urgent: o.Now, Fold: o.Fold, Show: o.Show}); err != nil {
+	if _, err := sess.SendWith(ctx, blocks, hub.SendOpts{Urgent: o.Now, Fold: o.Fold, FoldText: o.FoldText, Show: o.Show}); err != nil {
 		return nil, err
 	}
 	return h.view(sess.Summary(), nil), nil

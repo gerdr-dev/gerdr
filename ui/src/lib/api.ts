@@ -251,7 +251,17 @@ export type AwakeStatus = {
 
 /** One approval / question waiting on someone (hub.PendingReq). */
 /** A panel's inbox item (internal/work/inbox.go InboxItem). */
-export type PanelInboxItem = { panel: string; id: string; title: string; body?: string; session?: string; at: number };
+export type PanelInboxItem = {
+  panel: string;
+  id: string;
+  title: string;
+  body?: string;
+  /** title / body as { key, vars } in the panel's dictionary (lib/texts.ts) */
+  titleText?: unknown;
+  bodyText?: unknown;
+  session?: string;
+  at: number;
+};
 
 export type PendingReq = {
   sessionId: string;

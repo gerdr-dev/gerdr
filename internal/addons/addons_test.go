@@ -463,3 +463,24 @@ func TestInstallDefaults(t *testing.T) {
 		t.Fatalf("offered = %v", got)
 	}
 }
+
+// An emitted kind's title in another language (i18n "emits") reaches the catalog's source, laid over by Localized.
+func TestEmitsTexts(t *testing.T) {
+	m := New(t.TempDir(), slog.Default())
+	if err := m.Install(); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(m.Dir(), "fs", "addon.json"), `{"name":"飞书","version":"1.0.0",
+		"emits":[{"kind":"dm","title":"飞书私信","description":"有人私信你"}],
+		"i18n":{"en":{"emits":{"dm":{"title":"Feishu DM"}}}}}`)
+	src := m.Emits()
+	if len(src) != 1 {
+		t.Fatalf("emits = %+v", src)
+	}
+	if en := src[0].Localized("en"); en.Title != "Feishu DM" || en.Description != "有人私信你" {
+		t.Fatalf("en = %+v", en)
+	}
+	if zh := src[0].Localized("zh"); zh.Title != "飞书私信" {
+		t.Fatalf("zh = %+v", zh)
+	}
+}

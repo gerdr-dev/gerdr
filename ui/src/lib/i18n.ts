@@ -32,10 +32,30 @@ export function systemLocale(): Locale {
 const resolve = (p: LanguagePref): Locale => (p === "system" ? systemLocale() : p);
 
 let current: Locale = resolve(languagePref());
-if (typeof document !== "undefined") document.documentElement.lang = current === "zh" ? "zh-CN" : "en";
+if (typeof document !== "undefined") {
+  document.documentElement.lang = current === "zh" ? "zh-CN" : "en";
+  // Panels' functions a page calls answer in this device's language (server workapi.go → ctx.locale)
+  document.cookie = `gerdr-lang=${current}; path=/; max-age=31536000; SameSite=Lax`;
+}
 
 /** The language the interface is in. */
 export const locale = (): Locale => current;
+
+// The computer's own App (Electron's bridge; not a phone, not a browser) also hands its pick to the backend
+// (server PUT /api/language → internal/i18n SetPicked): what the backend writes (schedules, triggers, notices, the CLI)
+// is shared by every device, so it follows the person at this computer. Plain fetch: api.ts imports this file.
+const isApp = () => typeof window !== "undefined" && !!(window as any).gerdrNative;
+function tellBackend(p: LanguagePref): Promise<unknown> {
+  if (!isApp()) return Promise.resolve();
+  return fetch("/api/language", {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-Gerdr": "1" },
+    body: JSON.stringify({ language: p }),
+  }).catch(() => {});
+}
+// Once per load too: a pick made before the backend learned of it (or by an older backend) catches up
+if (isApp()) void tellBackend(languagePref());
 
 /** Pick a language: reloads the page when that changes what's shown. */
 export function setLanguage(p: LanguagePref) {
@@ -43,7 +63,9 @@ export function setLanguage(p: LanguagePref) {
     if (p === "system") localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, p);
   } catch {}
-  if (resolve(p) !== current) location.reload();
+  void tellBackend(p).then(() => {
+    if (resolve(p) !== current) location.reload();
+  });
 }
 
 // "Follow the system" follows it while open too (the system language changed under the page)

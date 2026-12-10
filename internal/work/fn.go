@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/i18n"
+
 	"github.com/MoeForge/moejs"
 	"github.com/MoeForge/moejs/engine"
 	"github.com/evanw/esbuild/pkg/api"
@@ -200,6 +202,16 @@ type runner struct {
 	depth   int          // events this run emits: one deeper than the event that triggered it (trigger.go depthOf)
 	bodies  []*fetchBody // fetch response bodies, closed at the end if still open
 	getter  *jsValue     // defineGetter's helper, made on first use
+}
+
+type localeKey struct{}
+
+// locale is ctx.locale: the language of the page that called this run, else the computer's.
+func (r *runner) locale() string {
+	if l, ok := r.ctx.Value(localeKey{}).(string); ok {
+		return l
+	}
+	return string(i18n.Current())
 }
 
 func (r *Runner) runCode(ctx context.Context, project, dir, file, fn string, prog *moejs.Script, input any, emit func(Event)) (any, error) {
@@ -399,8 +411,9 @@ func (r *runner) ctxObject() jsValue {
 		// Other panels' intakes: what work each takes from elsewhere, and passing work to one (intake.go)
 		"intakes":   r.intakesObject(),
 		"workspace": map[string]any{"project": r.project, "dir": r.dir, "logs_dir": r.r.logDir(r.project)},
-		// gerdr's interface is Chinese: messages meant for the user can follow this
-		"locale": "zh",
+		// The page's language when a page called it (StartIn), else the computer's (internal/i18n), the one the
+		// backend's own texts use: schedules, triggers and agents' tool calls write for every device
+		"locale": r.locale(),
 		"progress": func(v jsValue) {
 			r.emit(Event{Type: "progress", Data: toPlain(r.toGo(v))})
 		},

@@ -119,11 +119,21 @@ func (r *Runner) Start(project, name string, input any) *Run {
 
 // StartAs is Start for a call made by a conversation (a Work tool): ctx.caller.session is that session's id.
 func (r *Runner) StartAs(project, name string, input any, caller string) *Run {
+	return r.StartIn(project, name, input, caller, "")
+}
+
+// StartIn is StartAs for a caller that knows the language of the person it runs for (a page: that device's), which
+// the function sees as ctx.locale instead of the computer's: what it returns to that page reads in its language.
+func (r *Runner) StartIn(project, name string, input any, caller, locale string) *Run {
 	project = r.Canon(project) // an old name of a renamed panel (rename.go)
 	if project == "" {
 		project = DefaultProject
 	}
-	ctx, cancel := context.WithTimeout(context.WithValue(context.Background(), callerKey{}, caller), runTimeout)
+	base := context.WithValue(context.Background(), callerKey{}, caller)
+	if locale == "zh" || locale == "en" {
+		base = context.WithValue(base, localeKey{}, locale)
+	}
+	ctx, cancel := context.WithTimeout(base, runTimeout)
 	rn := &Run{ID: fmt.Sprintf("r%d", time.Now().UnixNano()), Project: project, Fn: name, Started: time.Now(), cancel: cancel, wake: make(chan struct{})}
 	rn.forget = func(after time.Duration) {
 		time.AfterFunc(after, func() {

@@ -230,6 +230,8 @@ export type AddonText = {
   name?: string;
   description?: string;
   settings?: Record<string, { title?: string; description?: string; unit?: string; label?: string; options?: Record<string, string> }>;
+  /** By emitted kind: its title / description where panels list event sources (server-side, ctx.events.catalog). */
+  emits?: Record<string, { title?: string; description?: string }>;
 };
 /** A store (internal/addons StoreView): a GitHub repository, or a local folder while writing one. */
 export type AddonStore = { source: string; local?: boolean; default?: boolean; fetchedAt?: number; error?: string; addons: StoreAddon[] };

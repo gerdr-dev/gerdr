@@ -31,7 +31,8 @@ var (
 	current Locale
 )
 
-// Current is the backend's language: GERDR_LANG if set (zh / en), else the system's (macOS: the first preferred
+// Current is the backend's language: GERDR_LANG if set (zh / en), else the one picked in the computer's own App
+// (Settings → Language, saved by SetPicked), else the system's (macOS: the first preferred
 // language; elsewhere LC_ALL / LC_MESSAGES / LANG). Chinese in any form is zh, everything else en.
 //
 // Under `go test` it is zh unless GERDR_LANG says otherwise, so tests that check texts don't depend on the machine's
@@ -53,6 +54,9 @@ func detect() Locale {
 	}
 	if testing.Testing() {
 		return ZH
+	}
+	if l, ok := Picked(); ok {
+		return l
 	}
 	// macOS: launchd and the App don't set LANG, and LANG in a terminal often says en_US.UTF-8 whatever the user
 	// picked in System Settings; AppleLanguages is what the system UI itself follows.
@@ -79,6 +83,62 @@ func detect() Locale {
 		}
 	}
 	return EN
+}
+
+// The language picked in the App on this computer: a file in Gerdr's directory, so every gerdr process (the server,
+// the CLI agents run, a service restarted later) reads the same choice. Only the computer's own App writes it: a phone
+// picks for its own screen, and the backend's text is shared by every device, so it follows the person at the
+// computer (2026-12-10: the App in English, the system in Chinese, and the panels' wait lines still came in Chinese).
+func pickedFile() string {
+	dir := os.Getenv("GERDR_DIR")
+	if dir == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return ""
+		}
+		dir = home + "/.gerdr"
+	}
+	return dir + "/language"
+}
+
+// Picked is the language picked in the App, if one is ("" / "system" in the file: none).
+func Picked() (Locale, bool) {
+	f := pickedFile()
+	if f == "" {
+		return "", false
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return "", false
+	}
+	switch v := strings.TrimSpace(string(b)); v {
+	case "zh", "en":
+		return Locale(v), true
+	}
+	return "", false
+}
+
+// SetPicked saves the App's pick ("zh", "en", or "system" for none) and makes it this process's language at once
+// (GERDR_LANG still wins). Other processes read it when they start.
+func SetPicked(v string) error {
+	if v != "zh" && v != "en" {
+		v = "system"
+	}
+	if f := pickedFile(); f != "" {
+		if err := os.WriteFile(f, []byte(v+"\n"), 0o644); err != nil {
+			return err
+		}
+	}
+	if os.Getenv("GERDR_LANG") != "" {
+		return nil
+	}
+	once.Do(func() {})
+	if v == "system" {
+		current = detect()
+	} else {
+		current = Locale(v)
+	}
+	return nil
 }
 
 func parse(v string) Locale {
