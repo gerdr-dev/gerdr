@@ -40,7 +40,7 @@ The person wanted to make a bot in the UI. A function is code, so an intake may 
 (exactly one, like triggers): `{ name, description, prompt, agent?, cwd? }` (`internal/work/bot.go`). Handing it
 something opens a conversation (`Host.StartSession`) with the prompt, the text and where it came from as the first
 message, on `agent` (a role: its own prompt, skills, MCP — how a bot gets tools of its own), in `cwd` or the bot's
-own artifacts folder `~/Gerdr/<project>/Bot/<name>`, tagged `bot=<key>`. It needs the server, so the CLI hands a
+own artifacts folder `~/Gerdr/<project>/Bot/<name>`, tagged `bot=<key>`. It is started as its panel's own conversation (`StartSession` with the panel key): it gets that panel's skills on top of its role's — a panel's skills are the shared way of working of everyone in it, the bot's prompt and role are its own — and shows in that panel's conversation list. It needs the server, so the CLI hands a
 prompt bot over through `POST /api/bots/send`.
 
 Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's

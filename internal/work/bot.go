@@ -194,7 +194,6 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 	if r.Host == nil {
 		return nil, errors.New("bots need Gerdr's server (no session host here)")
 	}
-	project, _ := SplitKey(in.Panel)
 	cwd, artifacts := in.Cwd, ""
 	if cwd == "" {
 		f, err := r.Host.ArtifactsFolder(in.Panel, "bot-"+in.ID, in.Name, "Bot")
@@ -237,7 +236,9 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 	if utf8.RuneCountInString(title) > 30 {
 		title = string([]rune(title)[:30]) + "…"
 	}
-	s, err := r.Host.StartSession(ctx, project, StartOptions{
+	// Started as the bot's panel's own conversation (the panel key, not just its project): it gets that panel's skills
+	// with its role's, and shows in that panel's conversations, where the bot lives.
+	s, err := r.Host.StartSession(ctx, in.Panel, StartOptions{
 		Cwd:          cwd,
 		Prompt:       msg.String(),
 		Agent:        in.Agent,

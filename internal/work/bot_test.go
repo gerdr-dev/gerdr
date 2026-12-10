@@ -47,8 +47,8 @@ func TestBots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.started) != 1 {
-		t.Fatalf("started %v", f.started)
+	if len(f.started) != 1 || f.project != key {
+		t.Fatalf("started %v in %s", f.started, f.project)
 	}
 	o := f.started[0]
 	if o.Cwd != work || o.Agent != "tr" || o.Tags[BotTag] != b.Key || !strings.HasPrefix(o.Prompt, "Translate it.") ||
