@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -201,6 +201,22 @@ menu → Skills & memory → Switched-off. `gerdr config keys projects` has the 
 ```bash
 gerdr config set projects.default.disabledSkills '["lb-cli", "deva"]'
 gerdr config set projects.default.disabledMcp '["okr"]'
+```
+
+## Bots (Settings → Bots)
+
+A bot is a fixed entry for one kind of work ("analyse the videos I send", "translate this into English"): the
+secretary hands it what matches its description, and it opens a conversation of its own for each thing, in its
+folder (~/Gerdr/<project>/Bot/<name>), on the agent role chosen for it. Give it its own skills / MCP by making a
+role first (above) and naming it with `--agent`. It lives in the panel its work belongs to.
+
+```bash
+gerdr bot new --panel default/content --name 英文翻译 \
+  --description "要翻成英文的文字" --prompt "把交来的内容翻成地道英文，存成 译文.md" [--agent <role id>] [--cwd <dir>]
+gerdr bot list                         # bots and panels' own intakes (key <panel>:<id>, own, off)
+gerdr bot edit default/content:<id> --prompt "…"   # only your own; a panel's own intake: gerdr bot off / on
+gerdr bot send default/content:<id> "…"            # try it: prints { summary, session, folder }
+gerdr bot rm default/content:<id>
 ```
 
 ## Add-ons (Settings → Add-ons)

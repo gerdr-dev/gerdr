@@ -93,6 +93,16 @@ is printed; progress goes to stderr. --file attaches a file (repeat it); paths a
 				}
 				input["files"] = fs
 			}
+			if in.Prompt != "" {
+				// A bot: the server opens its conversation
+				var out map[string]any
+				body := map[string]any{"key": in.Key, "text": text, "from": input["from"], "files": input["files"]}
+				if err := c.do("POST", "/api/bots/send", body, &out); err != nil {
+					return err
+				}
+				printJSON(out["result"])
+				return nil
+			}
 			return c.workRun(in.Panel, in.Fn, work.IntakeInput(in, input, ""))
 		},
 	}

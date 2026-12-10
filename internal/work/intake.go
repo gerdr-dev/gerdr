@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -36,13 +37,28 @@ type Intake struct {
 	ID          string `json:"id"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
-	Fn          string `json:"fn"`
-	Off         bool   `json:"off,omitempty"`
+	Fn          string `json:"fn,omitempty"`
+	// Prompt instead of fn: no code, a bot. Gerdr opens a conversation for each thing handed over, with this as its
+	// instructions, on Agent (a role: its own prompt, skills, MCP; "" = the default agent), working in Cwd ("" = the
+	// bot's own folder, ~/Gerdr/<project>/Bot/<name>). bot.go, docs/dev/INTAKES.md.
+	Prompt string `json:"prompt,omitempty"`
+	Agent  string `json:"agent,omitempty"`
+	Cwd    string `json:"cwd,omitempty"`
+	Off    bool   `json:"off,omitempty"`
+	// Own: only in the person's user/intakes/ (made in Settings → Bots or `gerdr bot new`), so theirs to edit and
+	// remove; a panel's shipped intake is only switched off.
+	Own bool `json:"own,omitempty"`
 }
 
 func (in *Intake) check() error {
 	if strings.TrimSpace(in.Description) == "" {
 		return errors.New(i18n.S("要写 description：这个收件口接哪类活（分派的人凭它判断）", "description is required: what work this intake takes (routers judge by it)"))
+	}
+	if (in.Fn == "") == (in.Prompt == "") {
+		return errors.New(i18n.S("fn 和 prompt 要有且只有一个", "exactly one of fn and prompt"))
+	}
+	if in.Prompt != "" {
+		return nil
 	}
 	if file, fn, ok := strings.Cut(in.Fn, "."); !ok || file == "" || fn == "" || strings.Contains(fn, ".") {
 		return errors.New(i18n.S("fn 要写成 文件.导出名（favorites.intake）", "fn should look like file.export (favorites.intake)"))
@@ -73,6 +89,8 @@ func ParseIntakes(dir, panel string) ([]Intake, error) {
 		}
 		in.ID, in.Panel, in.Key = id, panel, panel+":"+id
 		in.Name, in.Description, in.Fn = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Fn)
+		in.Prompt, in.Agent, in.Cwd = strings.TrimSpace(in.Prompt), strings.TrimSpace(in.Agent), strings.TrimSpace(in.Cwd)
+		in.Own = strings.HasPrefix(f.rel, UserDir+"/") && !shipped(dir, id)
 		if in.Name == "" {
 			in.Name = id
 		}
@@ -86,7 +104,12 @@ func ParseIntakes(dir, panel string) ([]Intake, error) {
 
 // Intakes lists every panel's intakes that are on, across projects. errs: panels whose intakes/ can't be read, by
 // panel key (the rest are still listed).
-func (r *Runner) Intakes() (list []Intake, errs map[string]error) {
+func (r *Runner) Intakes() (list []Intake, errs map[string]error) { return r.intakes(false) }
+
+// AllIntakes is Intakes with the switched-off ones too (Settings → Bots shows them).
+func (r *Runner) AllIntakes() (list []Intake, errs map[string]error) { return r.intakes(true) }
+
+func (r *Runner) intakes(withOff bool) (list []Intake, errs map[string]error) {
 	list = []Intake{}
 	for _, key := range r.Projects() {
 		dir, err := r.Dir(key)
@@ -102,7 +125,7 @@ func (r *Runner) Intakes() (list []Intake, errs map[string]error) {
 			continue
 		}
 		for _, in := range ins {
-			if !in.Off {
+			if withOff || !in.Off {
 				list = append(list, in)
 			}
 		}
@@ -178,7 +201,16 @@ func (r *Runner) SendIntake(ctx context.Context, key string, input map[string]an
 			return nil, errors.New(i18n.S("交给收件口要有 text（要它做的事、链接），或者 files", "handing to an intake needs text (what to do, the link) or files"))
 		}
 	}
+	if in.Prompt != "" {
+		return r.startBot(ctx, in, IntakeInput(in, input, fromPanel))
+	}
 	return r.Run(ctx, in.Panel, in.Fn, IntakeInput(in, input, fromPanel))
+}
+
+// shipped: the panel itself has intakes/<id>.json (not only the person's copy).
+func shipped(dir, id string) bool {
+	_, err := os.Stat(filepath.Join(dir, IntakesDir, id+".json"))
+	return err == nil
 }
 
 // intakesObject is ctx.intakes: list() every panel's intakes; send(key, input) passes work to one and resolves with

@@ -1,0 +1,82 @@
+package work
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// A bot made without code: saved in the panel's user/intakes/, listed as the person's own, handed a thing it opens a
+// conversation for, switched off, removed; a panel's shipped intake only switched off.
+func TestBots(t *testing.T) {
+	r := New(t.TempDir(), nil)
+	key, err := r.NewPanel("default", "c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := r.Dir(key)
+	_ = os.MkdirAll(filepath.Join(dir, IntakesDir), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, IntakesDir, "collect.json"), []byte(`{"description":"d","fn":"f.intake"}`), 0o644)
+
+	if _, err := r.SaveBot(BotSpec{Panel: key, Name: "x", Description: "d"}); err == nil {
+		t.Fatal("a bot without a prompt saved")
+	}
+	work := t.TempDir()
+	b, err := r.SaveBot(BotSpec{Panel: key, Name: "English Translate", Description: "text to translate", Prompt: "Translate it.", Agent: "tr", Cwd: work})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Key != "default/c:english-translate" || !b.Own || b.Prompt != "Translate it." {
+		t.Fatalf("saved %+v", b)
+	}
+	// A second of the same name gets its own id; a non-ASCII name an id of its own
+	b2, _ := r.SaveBot(BotSpec{Panel: key, Name: "English Translate", Description: "d", Prompt: "p"})
+	b3, _ := r.SaveBot(BotSpec{Panel: key, Name: "英文翻译", Description: "d", Prompt: "p"})
+	if b2.ID != "english-translate-2" || !strings.HasPrefix(b3.ID, "bot-") {
+		t.Fatalf("ids %s %s", b2.ID, b3.ID)
+	}
+	if _, err := r.SaveBot(BotSpec{Panel: key, ID: "collect", Name: "n", Description: "d", Prompt: "p"}); err == nil {
+		t.Fatal("overwrote a shipped intake")
+	}
+
+	f := &fakeHost{}
+	r.Host = f
+	res, err := r.SendIntake(context.Background(), b.Key, map[string]any{"text": "hello there", "from": map[string]any{"label": "chat"}}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.started) != 1 {
+		t.Fatalf("started %v", f.started)
+	}
+	o := f.started[0]
+	if o.Cwd != work || o.Agent != "tr" || o.Tags[BotTag] != b.Key || !strings.HasPrefix(o.Prompt, "Translate it.") ||
+		!strings.Contains(o.Prompt, "hello there") || !strings.Contains(o.Prompt, "chat") || res.(map[string]any)["session"] != "s1" {
+		t.Fatalf("started %+v → %v", o, res)
+	}
+
+	if err := r.SetIntakeOff(b.Key, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SetIntakeOff("default/c:collect", true); err != nil {
+		t.Fatal(err)
+	}
+	on, _ := r.Intakes()
+	all, _ := r.AllIntakes()
+	if len(on) != 2 || len(all) != 4 {
+		t.Fatalf("on %d all %d", len(on), len(all))
+	}
+	if _, err := r.SendIntake(context.Background(), b.Key, map[string]any{"text": "x"}, ""); err == nil {
+		t.Fatal("a switched-off bot took work")
+	}
+	if err := r.RemoveBot("default/c:collect"); err == nil {
+		t.Fatal("removed a shipped intake")
+	}
+	if err := r.RemoveBot(b.Key); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := r.AllIntakes(); len(all) != 3 {
+		t.Fatalf("after rm: %d", len(all))
+	}
+}

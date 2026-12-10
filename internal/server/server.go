@@ -265,6 +265,7 @@ func (s *Server) Handler() http.Handler {
 	s.badgeRoutes(mux)
 	s.llmRoutes(mux)
 	s.memoryRoutes(mux)
+	s.botRoutes(mux)
 	s.importRoutes(mux)
 	s.doctorRoutes(mux)
 	s.browserRoutes(mux)

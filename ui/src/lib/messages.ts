@@ -18,6 +18,7 @@ import * as folder from "./text/folder";
 import * as browser from "./text/browser";
 import * as composeBlocks from "./text/composeBlocks";
 import * as layoutEdit from "./text/layoutEdit";
+import * as bots from "./text/bots";
 
 const settingsZh = {
   "settings.title": "设置",
@@ -133,6 +134,7 @@ export const zh = {
   ...misc.zh,
   ...folder.zh,
   ...browser.zh,
+  ...bots.zh,
   ...composeBlocks.zh,
   ...layoutEdit.zh,
 };
@@ -259,6 +261,7 @@ export const en: Record<MessageKey, string> = {
   ...misc.en,
   ...folder.en,
   ...browser.en,
+  ...bots.en,
   ...composeBlocks.en,
   ...layoutEdit.en,
 };

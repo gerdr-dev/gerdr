@@ -103,6 +103,21 @@ export type BrowserInput =
   | { kind: "bg"; text: string }
   | { kind: "back" | "forward" | "reload" };
 
+export type BotIntake = {
+  key: string;
+  panel: string;
+  id: string;
+  name: string;
+  description: string;
+  fn?: string;
+  prompt?: string;
+  agent?: string;
+  cwd?: string;
+  off?: boolean;
+  own?: boolean;
+};
+export type BotSpec = { panel: string; id?: string; name: string; description: string; prompt: string; agent?: string; cwd?: string; off?: boolean };
+
 export class ApiError extends Error {
   status: number;
   /** 远程那条路上的细分原因：reason="stepup"（再加 passkey 前先验一次）、need="pair" | "passkey"（见 docs/dev/REMOTE.md） */
@@ -370,6 +385,12 @@ export const api = {
   llmModels: (p: LLMProvider) => req<{ models: string[] }>("POST", "/api/llm/models", p),
   // 设置 →「记忆」：三家 agent 的长期记忆，只能读写它们记忆目录里的 .md
   memory: () => req<{ stores: MemoryStore[] }>("GET", "/api/memory"),
+  // Settings → Bots: every panel's intakes and the person's own prompt bots (server/botsapi.go, docs/dev/INTAKES.md)
+  bots: () => req<{ list: BotIntake[]; panels: { key: string; title: string }[]; errors?: Record<string, string> }>("GET", "/api/bots"),
+  saveBot: (b: BotSpec) => req<{ bot: BotIntake }>("POST", "/api/bots", b),
+  removeBot: (key: string) => req<{ ok: boolean }>("DELETE", "/api/bots?key=" + encodeURIComponent(key)),
+  setBotOff: (key: string, off: boolean) => req<{ ok: boolean }>("POST", "/api/bots/off", { key, off }),
+  sendBot: (key: string, text: string) => req<{ result: { summary?: string; session?: string; folder?: string } }>("POST", "/api/bots/send", { key, text }),
   memoryRead: (path: string) => req<{ content: string }>("GET", `/api/memory/file?path=${encodeURIComponent(path)}`),
   memoryWrite: (path: string, content: string) => req("PUT", "/api/memory/file", { path, content }),
   memoryDelete: (path: string) => req("DELETE", `/api/memory/file?path=${encodeURIComponent(path)}`),

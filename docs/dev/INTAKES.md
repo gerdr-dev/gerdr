@@ -26,13 +26,26 @@ switch one off), parsed like triggers (`overlayJSON`):
 
 Key `<panel key>:<id>` (`default/content:collect`); the last `:` splits it, panel keys have none. The function gets
 `{ text, files?, from?: { panel, session?, task?, label? }, intake }` and returns what it did, by convention
-`{ summary, session?, folder? }`.
+`{ summary, session?, folder? }`. Or `prompt` instead of `fn`: a bot (below).
 
 - Listing reads files only (`Runner.Intakes`, every project's panels), so `gerdr panel intakes` works without the
   server. A broken file hides that panel's intakes and is reported (stderr, `errs`), the others still listed.
 - Passing on is a plain function run (`Runner.Run`, the `gerdr panel run` path): no queue, nothing kept running. From
   a panel `ctx.intakes.send` fills `from.panel` with the caller; from the CLI the session id, `--from-task`, `--from`
   and the panel that ran the command (`GERDR_PANEL`) go in `from`.
+
+## Bots: an intake without code
+
+The person wanted to make a bot in the UI. A function is code, so an intake may have `prompt` instead of `fn`
+(exactly one, like triggers): `{ name, description, prompt, agent?, cwd? }` (`internal/work/bot.go`). Handing it
+something opens a conversation (`Host.StartSession`) with the prompt, the text and where it came from as the first
+message, on `agent` (a role: its own prompt, skills, MCP — how a bot gets tools of its own), in `cwd` or the bot's
+own artifacts folder `~/Gerdr/<project>/Bot/<name>`, tagged `bot=<key>`. It needs the server, so the CLI hands a
+prompt bot over through `POST /api/bots/send`.
+
+Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
+`user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or
+removed; a panel's shipped intake is only switched off (`user/intakes/<id>.json` with `"off": true`).
 
 ## Rules worth keeping
 

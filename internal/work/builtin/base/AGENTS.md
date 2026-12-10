@@ -52,6 +52,8 @@ here instead of doing it in a generic conversation, and the result lands in this
   `gerdr panel intake <panel>:<id> "<text>"`. Only the panel that receives everything routes; another panel's work
   that isn't its own goes back to that one (its intake), not sideways, so work doesn't circle between panels.
 - The person switches one off with a copy in `user/intakes/<id>.json` with `"off": true`.
+- No code needed for a plain one: `prompt` instead of `fn` makes a bot that opens a conversation for each thing
+  (Settings → Bots, `gerdr bot new`); write a function only when the work should land in this panel's own data.
 
 ## Other panels' pages in yours
 

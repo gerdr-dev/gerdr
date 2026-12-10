@@ -673,8 +673,14 @@ interface Intake {
   name: string;
   /** What work it takes: what a router judges by. */
   description: string;
-  /** The panel's function it runs (`favorites.intake`). */
-  fn: string;
+  /** The panel's function it runs (`favorites.intake`); or, for a bot made without code, `prompt` instead. */
+  fn?: string;
+  /** A bot: each thing handed over opens a conversation with this as instructions, on `agent`, in `cwd`. */
+  prompt?: string;
+  agent?: string;
+  cwd?: string;
+  /** Made by the person (Settings → Bots, `gerdr bot`), so theirs to edit; the rest come with their panels. */
+  own?: boolean;
 }
 
 /**

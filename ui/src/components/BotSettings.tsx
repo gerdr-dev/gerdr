@@ -1,0 +1,325 @@
+import { Bot, Loader2, MessageSquare, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { api, type BotIntake, type BotSpec } from "@/lib/api";
+import { focusSession } from "@/lib/actions/sessions";
+import { askConfirm } from "@/lib/confirm";
+import { t } from "@/lib/i18n";
+import { closeDialog, useStore } from "@/lib/store";
+
+// Settings → Bots: every panel's intakes (what work each takes from elsewhere, docs/dev/INTAKES.md) grouped by panel,
+// and the person's own bots: an intake with a prompt instead of code, made here (or `gerdr bot new`). A bot's tools
+// come from the role it runs on, so the page sends the person to Roles for skills / MCP rather than repeating them.
+
+const DEFAULT = "__default";
+const stop = (e: React.KeyboardEvent) => e.stopPropagation();
+
+type Panel = { key: string; title: string };
+
+export function BotSettings({ open, onRoles }: { open: boolean; onRoles?: () => void }) {
+  const [list, setList] = useState<BotIntake[] | null>(null);
+  const [panels, setPanels] = useState<Panel[]>([]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  // The form: a new bot (no id) or one of the person's own
+  const [form, setForm] = useState<BotSpec | null>(null);
+
+  const load = () =>
+    api
+      .bots()
+      .then((r) => {
+        setList(r.list);
+        setPanels(r.panels);
+        setErrors(r.errors ?? {});
+      })
+      .catch((e) => toast.error(t("bots.loadFailed", { error: e.message })));
+  useEffect(() => {
+    if (open) load();
+  }, [open]);
+
+  const groups = useMemo(() => {
+    const by = new Map<string, BotIntake[]>();
+    for (const b of list ?? []) by.set(b.panel, [...(by.get(b.panel) ?? []), b]);
+    for (const k of Object.keys(errors)) if (!by.has(k)) by.set(k, []);
+    return [...by.entries()];
+  }, [list, errors]);
+  const titleOf = (key: string) => panels.find((p) => p.key === key)?.title ?? key;
+
+  const fresh = (): BotSpec => ({ panel: panels[0]?.key ?? "", name: "", description: "", prompt: "", agent: "", cwd: "" });
+
+  return (
+    <div className="space-y-4">
+      <p className="text-[12px] text-muted-foreground">
+        {t("bots.intro")}{" "}
+        {onRoles && (
+          <button className="text-brand hover:underline" onClick={onRoles}>
+            {t("bots.rolesLink")}
+          </button>
+        )}
+      </p>
+      {form ? (
+        <BotForm
+          spec={form}
+          panels={panels}
+          onCancel={() => setForm(null)}
+          onSaved={() => {
+            setForm(null);
+            load();
+          }}
+        />
+      ) : (
+        <Button size="sm" onClick={() => setForm(fresh())} disabled={!list}>
+          <Plus className="size-4" />
+          {t("bots.new")}
+        </Button>
+      )}
+      {!list ? (
+        <Loader2 className="size-4 animate-spin text-muted-foreground" />
+      ) : groups.length === 0 ? (
+        <p className="text-[13px] text-muted-foreground">{t("bots.empty")}</p>
+      ) : (
+        groups.map(([panel, bots]) => (
+          <div key={panel} className="space-y-1.5">
+            <div className="text-[12px] font-medium text-muted-foreground">{titleOf(panel)}</div>
+            {errors[panel] && <div className="rounded-md border border-bad/40 px-3 py-2 text-[12px] text-bad">{errors[panel]}</div>}
+            {bots.map((b) => (
+              <BotRow
+                key={b.key}
+                bot={b}
+                onEdit={() =>
+                  setForm({
+                    panel: b.panel,
+                    id: b.id,
+                    name: b.name,
+                    description: b.description,
+                    prompt: b.prompt ?? "",
+                    agent: b.agent ?? "",
+                    cwd: b.cwd ?? "",
+                  })
+                }
+                onChanged={load}
+              />
+            ))}
+          </div>
+        ))
+      )}
+    </div>
+  );
+}
+
+function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void; onChanged: () => void }) {
+  const [off, setOff] = useState(!!bot.off);
+  const [trying, setTrying] = useState(false);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [session, setSession] = useState("");
+  useEffect(() => setOff(!!bot.off), [bot.off]);
+
+  const toggle = async (on: boolean) => {
+    setOff(!on);
+    try {
+      await api.setBotOff(bot.key, !on);
+      onChanged();
+    } catch (e: any) {
+      setOff(on);
+      toast.error(e.message);
+    }
+  };
+  const remove = async () => {
+    const ok = await askConfirm({
+      title: t("bots.deleteTitle", { name: bot.name }),
+      description: t("bots.deleteDescription"),
+      action: t("common.delete"),
+      destructive: true,
+    });
+    if (!ok) return;
+    try {
+      await api.removeBot(bot.key);
+      toast.success(t("bots.deleted"));
+      onChanged();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+  const send = async () => {
+    if (!text.trim()) return;
+    setSending(true);
+    setSession("");
+    try {
+      const r = await api.sendBot(bot.key, text.trim());
+      toast.success(r.result?.summary || t("bots.saved"));
+      setText("");
+      if (r.result?.session) setSession(r.result.session);
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <div className="rounded-lg border px-3 py-2">
+      <div className="flex items-center gap-2">
+        <Bot className="size-4 shrink-0 text-muted-foreground" />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5">
+            <span className="truncate text-[13px] font-medium">{bot.name}</span>
+            <span className="shrink-0 rounded-sm bg-muted px-1.5 text-[11px] text-muted-foreground">{bot.own ? t("bots.mine") : t("bots.shipped")}</span>
+          </div>
+          <div className="truncate text-[12px] text-muted-foreground">{bot.description}</div>
+        </div>
+        <Button size="sm" variant="ghost" disabled={off} onClick={() => setTrying(!trying)}>
+          <Send className="size-3.5" />
+          {t("bots.try")}
+        </Button>
+        {bot.own && (
+          <>
+            <Button size="icon" variant="ghost" className="size-7" onClick={onEdit} aria-label={t("bots.edit")}>
+              <Pencil className="size-3.5" />
+            </Button>
+            <Button size="icon" variant="ghost" className="size-7" onClick={remove} aria-label={t("common.delete")}>
+              <Trash2 className="size-3.5" />
+            </Button>
+          </>
+        )}
+        <Switch checked={!off} onCheckedChange={toggle} />
+      </div>
+      {trying && (
+        <div className="mt-2 flex items-center gap-2">
+          <Input
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              stop(e);
+              if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
+            }}
+            placeholder={t("bots.tryPh")}
+            className="h-8 text-[13px]"
+          />
+          <Button size="sm" onClick={send} disabled={sending || !text.trim()}>
+            {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
+            {t("bots.send")}
+          </Button>
+          {session && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                closeDialog();
+                focusSession(session);
+              }}
+            >
+              <MessageSquare className="size-3.5" />
+              {t("bots.openChat")}
+            </Button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BotForm({ spec, panels, onCancel, onSaved }: { spec: BotSpec; panels: Panel[]; onCancel: () => void; onSaved: () => void }) {
+  const agents = useStore((s) => s.agents);
+  const [f, setF] = useState<BotSpec>(spec);
+  const [busy, setBusy] = useState(false);
+  const put = (p: Partial<BotSpec>) => setF((x) => ({ ...x, ...p }));
+  const save = async () => {
+    setBusy(true);
+    try {
+      await api.saveBot({ ...f, agent: f.agent || undefined, cwd: f.cwd?.trim() || undefined });
+      toast.success(t("bots.saved"));
+      onSaved();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const field = (label: string, hint: string | null, el: React.ReactNode) => (
+    <label className="block space-y-1">
+      <div className="text-[13px] font-medium">{label}</div>
+      {hint && <div className="text-[12px] text-muted-foreground">{hint}</div>}
+      {el}
+    </label>
+  );
+  return (
+    <div className="space-y-3 rounded-lg border p-3" onKeyDown={stop}>
+      <div className="text-[13px] font-semibold">{spec.id ? t("bots.edit") : t("bots.new")}</div>
+      {field(
+        t("bots.name"),
+        null,
+        <Input value={f.name} onChange={(e) => put({ name: e.target.value })} placeholder={t("bots.namePh")} className="h-8 text-[13px]" />,
+      )}
+      {field(
+        t("bots.description"),
+        t("bots.descriptionHint"),
+        <Textarea
+          value={f.description}
+          onChange={(e) => put({ description: e.target.value })}
+          placeholder={t("bots.descriptionPh")}
+          rows={2}
+          className="text-[13px]"
+        />,
+      )}
+      {field(
+        t("bots.prompt"),
+        t("bots.promptHint"),
+        <Textarea value={f.prompt} onChange={(e) => put({ prompt: e.target.value })} placeholder={t("bots.promptPh")} rows={4} className="text-[13px]" />,
+      )}
+      <div className="grid grid-cols-2 gap-3">
+        {field(
+          t("bots.panel"),
+          t("bots.panelHint"),
+          <Select value={f.panel} onValueChange={(v) => put({ panel: v })} disabled={!!spec.id}>
+            <SelectTrigger className="h-8 w-full text-[13px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {panels.map((p) => (
+                <SelectItem key={p.key} value={p.key}>
+                  {p.title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>,
+        )}
+        {field(
+          t("bots.agent"),
+          t("bots.agentHint"),
+          <Select value={f.agent || DEFAULT} onValueChange={(v) => put({ agent: v === DEFAULT ? "" : v })}>
+            <SelectTrigger className="h-8 w-full text-[13px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={DEFAULT}>{t("bots.agentDefault")}</SelectItem>
+              {agents.map((a) => (
+                <SelectItem key={a.id} value={a.id}>
+                  {a.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>,
+        )}
+      </div>
+      {field(
+        t("bots.cwd"),
+        null,
+        <Input value={f.cwd ?? ""} onChange={(e) => put({ cwd: e.target.value })} placeholder={t("bots.cwdPh")} className="h-8 text-[13px]" />,
+      )}
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onCancel}>
+          {t("common.cancel")}
+        </Button>
+        <Button size="sm" onClick={save} disabled={busy || !f.name.trim() || !f.description.trim() || !f.prompt.trim() || !f.panel}>
+          {busy && <Loader2 className="size-3.5 animate-spin" />}
+          {t("bots.save")}
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,133 @@
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"github.com/spf13/cobra"
+
+	"github.com/gerdr-dev/gerdr/internal/config"
+	"github.com/gerdr-dev/gerdr/internal/work"
+)
+
+// botCmd: `gerdr bot …`, Settings → Bots from the command line (internal/work/bot.go). A bot is an intake with a
+// prompt instead of a function: everything but `send` works on the panels' files alone.
+func botCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "bot",
+		Short: "Bots: a fixed entry for one kind of work, made without code (Settings → Bots): list, new, edit, rm, on / off, send",
+		Long: `A bot takes one kind of work: the secretary (or anyone) hands it a thing, and it opens a conversation of its
+own for it, with the bot's prompt as instructions, on the agent role chosen for it (the role brings its own prompt,
+skills and MCP servers: gerdr agent create), working in its folder (~/Gerdr/<project>/Bot/<name> unless --cwd).
+Its conversations are tagged bot=<key>. A bot lives in a panel, the one its work belongs to, as that panel's
+user/intakes/<id>.json; the key is <panel>:<id>. Panels' own intakes (with a function) are listed too and can
+only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs/dev/INTAKES.md.`,
+	}
+	runner := func() *work.Runner { return work.New(config.FromEnv().Dir, nil) }
+	cmd.AddCommand(&cobra.Command{
+		Use:   "list",
+		Short: "Every bot and panel intake, switched-off ones too (JSON)",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			list, errs := runner().AllIntakes()
+			for k, err := range errs {
+				fmt.Fprintf(os.Stderr, "%s: %v\n", k, err)
+			}
+			printJSON(list)
+			return nil
+		},
+	})
+	var spec work.BotSpec
+	flags := func(c *cobra.Command) {
+		c.Flags().StringVar(&spec.Panel, "panel", "", "the panel it lives in (gerdr panel list: default/content)")
+		c.Flags().StringVar(&spec.Name, "name", "", "its name")
+		c.Flags().StringVar(&spec.Description, "description", "", "what work it takes: the secretary judges by this")
+		c.Flags().StringVar(&spec.Prompt, "prompt", "", "how it works: its instructions for each thing handed over")
+		c.Flags().StringVar(&spec.Agent, "agent", "", "the agent role it runs on (its skills / MCP); default: Gerdr's default agent")
+		c.Flags().StringVar(&spec.Cwd, "cwd", "", "its working directory; default: its own folder under ~/Gerdr")
+		c.Flags().StringVar(&spec.ID, "id", "", "its id (default: from the name)")
+	}
+	newCmd := &cobra.Command{
+		Use:   "new",
+		Short: "Make a bot: gerdr bot new --panel default/content --name 英文翻译 --description … --prompt … [--agent role]",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			in, err := runner().SaveBot(spec)
+			if err != nil {
+				return err
+			}
+			printJSON(in)
+			return nil
+		},
+	}
+	flags(newCmd)
+	_ = newCmd.MarkFlagRequired("panel")
+	cmd.AddCommand(newCmd)
+	editCmd := &cobra.Command{
+		Use:   "edit <panel>:<id>",
+		Short: "Change one of your bots: only the flags given change",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(c *cobra.Command, args []string) error {
+			r := runner()
+			in, err := findIntake(r, args[0])
+			if err != nil {
+				return err
+			}
+			if !in.Own {
+				return fmt.Errorf("%s comes with its panel: only gerdr bot off / on", in.Key)
+			}
+			cur := work.BotSpec{Panel: in.Panel, ID: in.ID, Name: in.Name, Description: in.Description, Prompt: in.Prompt, Agent: in.Agent, Cwd: in.Cwd, Off: in.Off}
+			for name, dst := range map[string]*string{"name": &cur.Name, "description": &cur.Description, "prompt": &cur.Prompt, "agent": &cur.Agent, "cwd": &cur.Cwd} {
+				if c.Flags().Changed(name) {
+					*dst = map[string]string{"name": spec.Name, "description": spec.Description, "prompt": spec.Prompt, "agent": spec.Agent, "cwd": spec.Cwd}[name]
+				}
+			}
+			out, err := r.SaveBot(cur)
+			if err != nil {
+				return err
+			}
+			printJSON(out)
+			return nil
+		},
+	}
+	flags(editCmd)
+	cmd.AddCommand(editCmd)
+	cmd.AddCommand(&cobra.Command{
+		Use:   "rm <panel>:<id>",
+		Short: "Remove one of your bots (its conversations stay)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			return runner().RemoveBot(args[0])
+		},
+	})
+	for _, op := range []string{"on", "off"} {
+		cmd.AddCommand(&cobra.Command{
+			Use:   op + " <panel>:<id>",
+			Short: map[string]string{"on": "Switch a bot / intake back on", "off": "Switch a bot / intake off: nothing is handed to it"}[op],
+			Args:  cobra.ExactArgs(1),
+			RunE: func(_ *cobra.Command, args []string) error {
+				return runner().SetIntakeOff(args[0], op == "off")
+			},
+		})
+	}
+	// send = gerdr panel intake
+	for _, c := range intakeCmds() {
+		if c.Name() == "intake" {
+			c.Use = "send <panel>:<id> <text>"
+			c.Short = "Hand a bot something: it opens a conversation for it (same as gerdr panel intake)"
+			cmd.AddCommand(c)
+		}
+	}
+	return cmd
+}
+
+// findIntake: one intake by key, switched off or not.
+func findIntake(r *work.Runner, key string) (work.Intake, error) {
+	list, _ := r.AllIntakes()
+	for _, in := range list {
+		if in.Key == key {
+			return in, nil
+		}
+	}
+	return work.Intake{}, fmt.Errorf("no bot %s (gerdr bot list)", key)
+}
