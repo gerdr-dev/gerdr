@@ -130,19 +130,32 @@ export function setCodePaneTag(key: string, fn: CodePaneTagFn | null) {
 export const subscribePaneTags = (f: () => void) => (tagSubs.add(f), () => void tagSubs.delete(f));
 export const paneTagVersion = () => tagVersion;
 
-/** The hosting panel's tags for a pane, while that panel is the one shown. */
+// Gerdr's own tags, before any panel's and wherever the pane is (core BotGroups: which bot a conversation is with)
+let gerdrTag: CodePaneTagFn | null = null;
+export function setGerdrPaneTag(fn: CodePaneTagFn | null) {
+  gerdrTag = fn;
+  tagVersion++;
+  for (const f of tagSubs) f();
+}
+
+const tagList = (got: ReturnType<CodePaneTagFn>) => (Array.isArray(got) ? got : got ? [got] : []).filter(Boolean);
+
+/** Gerdr's tags for a pane, then the hosting panel's while that panel is the one shown. */
 export function codePaneTags(pane: string, session?: string): CodePaneTag[] {
+  let own: CodePaneTag[] = [];
+  try {
+    own = tagList(gerdrTag?.({ pane, session }));
+  } catch {}
   const s = get();
-  if (s.mode !== "work") return [];
+  if (s.mode !== "work") return own;
   const space = currentSpace(s.layout);
   const panel = s.workPanels[space];
   const key = panel ? `${space}/${panel}` : space;
-  if (!s.codeHosts[key]) return [];
+  if (!s.codeHosts[key]) return own;
   try {
-    const got = tagByPanel.get(key)?.({ pane, session });
-    return (Array.isArray(got) ? got : got ? [got] : []).filter(Boolean);
+    return [...own, ...tagList(tagByPanel.get(key)?.({ pane, session }))];
   } catch {
-    return [];
+    return own;
   }
 }
 

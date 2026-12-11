@@ -10,7 +10,7 @@ import { focusedSession, get, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { CodeRow, type CodeRowProps, codeSessionMenu, showInCodeView } from "./CodeView";
 import { AgentIcon } from "@/components/AgentIcon";
-import { setGerdrCodeMenu, type CodeMenuItem } from "@/lib/codeMenu";
+import { setGerdrCodeMenu, setGerdrPaneTag, type CodeMenuItem, type CodePaneTag } from "@/lib/codeMenu";
 import { useSession, useSessions } from "./sessions";
 
 // A panel's bots in its list, each a group as the Superagent's secretary is (the person, 2026-12-11: 「bot 应该显式出来
@@ -45,6 +45,7 @@ function load() {
     .then((r) => {
       cache = r.list;
       listeners.forEach((f) => f(r.list));
+      setGerdrPaneTag(botPaneTag); // the names are in: draw the tags again
     })
     .catch(() => {})
     .finally(() => (loading = false));
@@ -398,3 +399,21 @@ function botChatMenu(session: string): CodeMenuItem[] {
   return out;
 }
 setGerdrCodeMenu(({ session }) => (session ? botChatMenu(session) : []));
+
+/**
+ * After the title of a bot's conversation: the bot's name. The secretary's chats had a 聊天 tag drawn by the
+ * Superagent panel and other bots' had nothing (the person, 2026-12-12: "既然都是 bot，为什么两处不一样"), so it is
+ * Gerdr's, for every bot. Not on a main conversation: its title is the bot's name already.
+ */
+function botPaneTag({ session }: { session?: string }): CodePaneTag | null {
+  const tags = session ? get().sessions[session]?.tags : undefined;
+  if (!tags?.bot || tags.botMain) return null;
+  if (!cache) {
+    load();
+    return null;
+  }
+  const bot = cache.find((b) => b.key === tags.bot);
+  if (!bot) return null;
+  return { label: bot.name, icon: <Bot />, title: t("bots.tag.title", { name: bot.name }) };
+}
+setGerdrPaneTag(botPaneTag);
