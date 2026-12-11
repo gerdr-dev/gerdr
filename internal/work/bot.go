@@ -36,6 +36,7 @@ type BotSpec struct {
 	Agent       string `json:"agent,omitempty"`
 	Cwd         string `json:"cwd,omitempty"`
 	Off         bool   `json:"off,omitempty"`
+	Main        bool   `json:"main,omitempty"`
 }
 
 // botID: an id for a new bot from its name (letters / digits kept, the rest a dash), else bot-<time>.
@@ -110,6 +111,9 @@ func (r *Runner) SaveBot(spec BotSpec) (Intake, error) {
 	}
 	if spec.Off {
 		file["off"] = true
+	}
+	if spec.Main {
+		file["main"] = true
 	}
 	b, _ := json.MarshalIndent(file, "", "  ")
 	ensureUserDir(dir)
@@ -246,6 +250,9 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 	if utf8.RuneCountInString(title) > 30 {
 		title = string([]rune(title)[:30]) + "…"
 	}
+	if input["main"] == true {
+		title = in.Name // the bot's own conversation goes by its name
+	}
 	// Started as the bot's panel's own conversation (the panel key, not just its project): it gets that panel's skills
 	// with its role's, and shows in that panel's conversations, where the bot lives.
 	s, err := r.Host.StartSession(ctx, in.Panel, StartOptions{
@@ -254,7 +261,7 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 		Agent:        in.Agent,
 		SystemFile:   sys,
 		Title:        title,
-		Tags:         map[string]string{BotTag: in.Key},
+		Tags:         botTags(in.Key, input["main"] == true),
 		Attachments:  files,
 		ArtifactsDir: artifacts,
 		// Not placed in Code's layout: the panel's list shows it, and opening it there puts it in the panel's own panes
@@ -344,6 +351,10 @@ func expandHome(p string) string {
 // stopped, the conversation kept. The secretary's chats work so (its chats.json closedAt), and bots are one with it.
 const BotClosedTag = "botClosed"
 
+// BotMainTag marks a bot's main conversation (Intake.Main): its row opens it; not among its listed conversations,
+// not reused by + and not closed for the bot by its pane's ×.
+const BotMainTag = "botMain"
+
 // botChats: bot key's conversations that aren't closed, most recently active first.
 func (r *Runner) botChats(key string) []map[string]any {
 	if r.Host == nil {
@@ -351,7 +362,7 @@ func (r *Runner) botChats(key string) []map[string]any {
 	}
 	var out []map[string]any
 	for _, s := range r.Host.Sessions("", map[string]string{BotTag: key}) {
-		if tagOf(s, BotClosedTag) == "" {
+		if tagOf(s, BotClosedTag) == "" && tagOf(s, BotMainTag) == "" {
 			out = append(out, s)
 		}
 	}
@@ -395,8 +406,61 @@ func (r *Runner) CloseBotChat(ctx context.Context, id string) error {
 	if tagOf(s, BotTag) == "" {
 		return fmt.Errorf(i18n.S("%s 不是 bot 的对话", "%s isn't a bot's conversation"), id)
 	}
+	if tagOf(s, BotMainTag) != "" {
+		return fmt.Errorf(i18n.S("%s 是 bot 的主对话，不能关", "%s is the bot's main conversation and isn't closed"), id)
+	}
 	if _, err := r.Host.Tag(id, map[string]string{BotClosedTag: fmt.Sprint(time.Now().UnixMilli())}); err != nil {
 		return err
 	}
 	return r.Host.Close(ctx, id)
+}
+
+// MainBotChat: the bot's main conversation (Intake.Main), its id. A prompt bot's is started when there is none
+// (empty, its prompt as system text, tagged botMain); a function bot's panel tags its own, so none yet is an error.
+func (r *Runner) MainBotChat(ctx context.Context, key string) (string, error) {
+	in, err := r.Intake(key)
+	if err != nil {
+		return "", err
+	}
+	if !in.Main {
+		return "", fmt.Errorf(i18n.S("bot %s 没有主对话", "the bot %s has no main conversation"), key)
+	}
+	if r.Host == nil {
+		return "", errors.New("bots need Gerdr's server (no session host here)")
+	}
+	for _, s := range r.Host.Sessions("", map[string]string{BotTag: key, BotMainTag: "1"}) {
+		if id, _ := s["id"].(string); id != "" {
+			return id, nil
+		}
+	}
+	if in.MainFn != "" {
+		out, err := r.Run(ctx, in.Panel, in.MainFn, map[string]any{"intake": in.Key})
+		if err != nil {
+			return "", err
+		}
+		m, _ := out.(map[string]any)
+		for _, k := range []string{"session", "main"} {
+			if id, _ := m[k].(string); id != "" {
+				return id, nil
+			}
+		}
+		return "", fmt.Errorf("%s returned no session", in.MainFn)
+	}
+	if in.Prompt == "" {
+		return "", fmt.Errorf(i18n.S("bot %s 的主对话还没开（由它的面板开）", "the bot %s's main conversation isn't there yet (its panel starts it)"), key)
+	}
+	res, err := r.startBot(ctx, in, map[string]any{"main": true})
+	if err != nil {
+		return "", err
+	}
+	id, _ := res.(map[string]any)["session"].(string)
+	return id, nil
+}
+
+func botTags(key string, main bool) map[string]string {
+	t := map[string]string{BotTag: key}
+	if main {
+		t[BotMainTag] = "1"
+	}
+	return t
 }

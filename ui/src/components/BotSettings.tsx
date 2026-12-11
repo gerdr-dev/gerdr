@@ -118,6 +118,7 @@ const specOf = (b: BotIntake): BotSpec => ({
   prompt: b.prompt ?? "",
   agent: b.agent ?? "",
   cwd: b.cwd ?? "",
+  main: !!b.main,
 });
 
 function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void; onChanged: () => void }) {
@@ -320,6 +321,13 @@ function BotForm({ spec, panels, onCancel, onSaved }: { spec: BotSpec; panels: P
         null,
         <Input value={f.cwd ?? ""} onChange={(e) => put({ cwd: e.target.value })} placeholder={t("bots.cwdPh")} className="h-8 text-[13px]" />,
       )}
+      <label className="flex items-start justify-between gap-3">
+        <span className="min-w-0">
+          <span className="block text-[13px] font-medium">{t("bots.main")}</span>
+          <span className="block text-[12px] text-muted-foreground">{t("bots.mainHint")}</span>
+        </span>
+        <Switch checked={!!f.main} onCheckedChange={(v) => put({ main: v })} />
+      </label>
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t("common.cancel")}

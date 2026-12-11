@@ -113,13 +113,25 @@ export type BotIntake = {
   fn?: string;
   /** With fn: the panel's function that opens an empty conversation with it (the group's +). */
   open?: string;
+  /** It has a main conversation: its row in the list opens it (POST /api/bots/main). */
+  main?: boolean;
   prompt?: string;
   agent?: string;
   cwd?: string;
   off?: boolean;
   own?: boolean;
 };
-export type BotSpec = { panel: string; id?: string; name: string; description: string; prompt: string; agent?: string; cwd?: string; off?: boolean };
+export type BotSpec = {
+  panel: string;
+  id?: string;
+  name: string;
+  description: string;
+  prompt: string;
+  agent?: string;
+  cwd?: string;
+  off?: boolean;
+  main?: boolean;
+};
 
 export class ApiError extends Error {
   status: number;
@@ -404,6 +416,7 @@ export const api = {
   removeBot: (key: string) => req<{ ok: boolean }>("DELETE", "/api/bots?key=" + encodeURIComponent(key)),
   setBotOff: (key: string, off: boolean) => req<{ ok: boolean }>("POST", "/api/bots/off", { key, off }),
   openBot: (key: string) => req<{ result: { session?: string; folder?: string } }>("POST", "/api/bots/open", { key }),
+  mainBotChat: (key: string) => req<{ session: string }>("POST", "/api/bots/main", { key }),
   closeBotChat: (session: string) => req<{ ok: boolean }>("POST", "/api/bots/close", { session }),
   switchBotChat: (session: string, agent: string) => req<{ session: string }>("POST", "/api/bots/switch", { session, agent }),
   sendBot: (key: string, text: string) => req<{ result: { summary?: string; session?: string; folder?: string } }>("POST", "/api/bots/send", { key, text }),

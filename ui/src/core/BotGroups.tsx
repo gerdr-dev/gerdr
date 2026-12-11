@@ -1,17 +1,16 @@
-import { Bot, ChevronRight, Loader2, MoreHorizontal, Plus, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Bot, ChevronRight, Loader2, Plus, Settings, X } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, type BotIntake } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { locateSession } from "@/lib/layout";
 import { hostedClose } from "@/lib/actions/hosted";
-import { get, set, useStore } from "@/lib/store";
+import { focusedSession, get, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { CodeRow, type CodeRowProps, codeSessionMenu, showInCodeView } from "./CodeView";
 import { AgentIcon } from "@/components/AgentIcon";
 import { setGerdrCodeMenu, type CodeMenuItem } from "@/lib/codeMenu";
-import { useSessions } from "./sessions";
+import { useSession, useSessions } from "./sessions";
 
 // A panel's bots in its list, each a group as the Superagent's secretary is (the person, 2026-12-11: 「bot 应该显式出来
 // 吧」「应该参考 superagent 给秘书对话一样」): the bot's row heads its conversations (tag bot=<key>), folds them, and has
@@ -66,6 +65,17 @@ function useBots(panel: string) {
   return useMemo(() => (list ?? []).filter((b) => b.panel === panel && !b.off).sort((a, b) => a.name.localeCompare(b.name)), [list, panel]);
 }
 
+/** One bot by key, from the same fetch (undefined until it's in). */
+function useBot(key: string) {
+  const [list, setList] = useState(cache);
+  useEffect(() => {
+    listeners.add(setList);
+    if (!cache) load();
+    return () => void listeners.delete(setList);
+  }, []);
+  return useMemo(() => (list ?? []).find((b) => b.key === key), [list, key]);
+}
+
 /**
  * A bot's conversations as its group lists them, the secretary's chats' rules for every bot (the person, 2026-12-11:
  * bots and the secretary are one thing, 「一样的代码，一样的结果」): every conversation not closed — its ×, ⌘W or
@@ -84,7 +94,7 @@ export function useBotChats(key: string) {
     const onScreen = (id: string) => panes.split(" ").includes(id);
     const at = (s: Sess) => s.turn?.startedAt ?? s.updatedAt ?? s.createdAt ?? 0;
     const listed = mine
-      .filter((s) => !s.tags?.botClosed && (s.lastSeq || s.title || onScreen(s.id)))
+      .filter((s) => !s.tags?.botClosed && !s.tags?.botMain && (s.lastSeq || s.title || onScreen(s.id)))
       .sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || at(b) - at(a));
     const recent = listed.filter((s) => Date.now() - at(s) < WEEK || onScreen(s.id) || s.status === "running" || s.status === "waiting");
     const older = listed.filter((s) => !recent.includes(s));
@@ -161,7 +171,7 @@ export function BotGroups({ panel, exclude, className }: { panel: string; exclud
   return (
     <div className={cn("pt-1 pb-1", className)}>
       {bots.map((b) => (
-        <BotGroup key={b.key} bot={b} />
+        <BotGroup key={b.key} bot={b.key} />
       ))}
     </div>
   );
@@ -171,22 +181,59 @@ function foldKey(key: string) {
   return "gerdr.botGroup." + key;
 }
 
-function BotGroup({ bot }: { bot: BotIntake }) {
-  const [open, setOpen] = useState(() => localStorage.getItem(foldKey(bot.key)) !== "0");
+/** What a panel that draws a bot's row itself (the Superagent's secretary) puts on it; see BotGroup. */
+export type BotGroupProps = {
+  /** The bot's key (<panel key>:<intake id>). */
+  bot: string;
+  /** Its name on the row; default the bot's. */
+  name?: ReactNode;
+  /** Before the name, instead of the bot icon (a ⌘ number while ⌘ is held). */
+  lead?: ReactNode;
+  /** After the name, where the main conversation's status dot is otherwise (the secretary's 等你 N). */
+  badge?: ReactNode;
+  /** The row's tooltip; default the bot's description. */
+  title?: string;
+  /** How the panel brings a conversation up; default Code's. */
+  show?: (session: string) => void;
+  /** The gear; default the bot in Settings → Bots (a panel's own bot: its panel's settings). */
+  onSettings?: () => void;
+  /** What each conversation row adds (BotChats `row`). */
+  row?: (session: string) => Partial<CodeRowProps>;
+  /** Folded or not, remembered by the panel; default remembered here per bot. */
+  open?: boolean;
+  onFold?: () => void;
+};
+
+/**
+ * One bot's row and its conversations under it, the same for every bot (the person, 2026-12-11: the secretary is a
+ * bot, 「一样的代码，一样的结果」). The row: the bot's name, the arrow folding its conversations, a gear to its settings,
+ * a + for a new conversation (BotChats, openBotChat). A bot with a main conversation (Intake.main: the secretary's,
+ * where outside messages come in) opens it from a click on the row, which shows its status; one without folds.
+ */
+export function BotGroup(props: BotGroupProps) {
+  const { bot: key } = props;
+  const bot = useBot(key);
+  const show = props.show ?? ((id: string) => showInCodeView(id));
+  const [ownOpen, setOwnOpen] = useState(() => localStorage.getItem(foldKey(key)) !== "0");
+  const open = props.open ?? ownOpen;
   const [asking, setAsking] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const { listed, working } = useBotChats(bot.key);
+  const { listed, working } = useBotChats(key);
+  const mainId = useSessions((s) => s.tags?.bot === key && !!s.tags?.botMain)[0]?.id;
+  const main = useSession(mainId);
+  const current = useStore((st) => !!mainId && focusedSession(st.layout) === mainId);
 
   const fold = () => {
-    localStorage.setItem(foldKey(bot.key), open ? "0" : "1");
-    setOpen(!open);
+    if (props.onFold) return props.onFold();
+    localStorage.setItem(foldKey(key), open ? "0" : "1");
+    setOwnOpen(!open);
   };
   const plus = async () => {
-    if (!bot.prompt && !bot.open) return setAsking((a) => !a);
+    if (bot && !bot.prompt && !bot.open) return setAsking((a) => !a);
     setBusy(true);
     try {
-      await openBotChat(bot.key);
+      await openBotChat(key, show);
       if (!open) fold();
     } catch (e: any) {
       toast.error(e.message);
@@ -194,69 +241,69 @@ function BotGroup({ bot }: { bot: BotIntake }) {
       setBusy(false);
     }
   };
+  const talk = async () => {
+    if (!bot?.main) return fold();
+    try {
+      show(mainId ?? (await api.mainBotChat(key)).session);
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
   const hand = async () => {
     const s = text.trim();
     if (!s) return;
     setBusy(true);
     try {
-      const r = await api.sendBot(bot.key, s);
+      const r = await api.sendBot(key, s);
       setText("");
       setAsking(false);
       if (r.result?.summary) toast.success(r.result.summary);
-      if (r.result?.session) showInCodeView(r.result.session);
+      if (r.result?.session) show(r.result.session);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
       setBusy(false);
     }
   };
-  const edit = () => set({ dialog: { kind: "settings", tab: "bots", bot: bot.key } });
-  const off = async () => {
-    try {
-      await api.setBotOff(bot.key, true);
-      toast.success(t("bots.group.off", { name: bot.name }));
-      load();
-    } catch (e: any) {
-      toast.error(e.message);
-    }
-  };
+  const settings = props.onSettings ?? (() => set({ dialog: { kind: "settings", tab: "bots", bot: key } }));
+  const status = main?.status;
 
   return (
     <>
       <div
         role="button"
-        title={bot.description}
-        onClick={fold}
-        className="group relative flex min-h-7 cursor-default items-center gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-[12px] text-foreground/90 select-none hover:bg-accent/60 max-md:min-h-11 max-md:py-1.5"
+        title={props.title ?? (bot?.main ? t("bots.group.openMain") : bot?.description)}
+        onClick={() => void talk()}
+        className={cn(
+          "group relative flex min-h-7 cursor-default items-center gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-[12px] text-foreground/90 select-none hover:bg-accent/60 max-md:min-h-11 max-md:py-1.5",
+          current && "bg-accent",
+        )}
       >
-        <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />
-        <span className="min-w-0 truncate font-medium">{bot.name}</span>
-        <span
-          className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground"
+        {props.lead ?? <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
+        <span className="min-w-0 truncate font-medium">{props.name ?? bot?.name ?? key}</span>
+        <button
+          className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
           title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: listed.length })}
+          onClick={(e) => (e.stopPropagation(), fold())}
         >
           <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
-        </span>
+        </button>
         <span className="flex-1" />
         {!open && working && <span className="size-2 shrink-0 animate-pulse rounded-full bg-ok" />}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-muted hover:text-foreground data-[state=open]:opacity-100 max-md:opacity-100"
-              title={t("bots.group.more")}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <MoreHorizontal className="size-3.5" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
-            <DropdownMenuItem onClick={edit}>{t("bots.group.edit")}</DropdownMenuItem>
-            <DropdownMenuItem onClick={off}>{t("bots.group.switchOff")}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {props.badge ||
+          (status && status !== "idle" && (
+            <span className={cn("size-2 shrink-0 rounded-full", status === "running" ? "bg-ok" : status === "error" ? "bg-bad" : "bg-warn")} />
+          ))}
         <button
           className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={bot.prompt || bot.open ? t("bots.group.new") : t("bots.group.hand")}
+          title={t("bots.group.settings")}
+          onClick={(e) => (e.stopPropagation(), settings())}
+        >
+          <Settings className="size-3.5" />
+        </button>
+        <button
+          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+          title={!bot || bot.prompt || bot.open ? t("bots.group.new") : t("bots.group.hand")}
           disabled={busy}
           onClick={(e) => (e.stopPropagation(), plus())}
         >
@@ -282,8 +329,8 @@ function BotGroup({ bot }: { bot: BotIntake }) {
       )}
       {open && (
         <div className="pl-3">
-          <BotChats bot={bot.key} />
-          {!listed.length && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
+          <BotChats bot={key} row={props.row} />
+          {!listed.length && !bot?.main && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
         </div>
       )}
     </>
@@ -296,7 +343,8 @@ const switching = new Set<string>();
 function botChatMenu(session: string): CodeMenuItem[] {
   const st = get();
   const s = st.sessions[session];
-  if (!s?.tags?.bot || s.tags.botClosed) return [];
+  // Not its main conversation: that one is the bot's row, never closed (its panel says which agent runs it)
+  if (!s?.tags?.bot || s.tags.botClosed || s.tags.botMain) return [];
   const agents = st.agents.filter((a) => a.available && a.id !== s.agent);
   const out: CodeMenuItem[] = [];
   if (agents.length)

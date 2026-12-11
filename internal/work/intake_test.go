@@ -71,6 +71,17 @@ export function open(input) { return { session: 'opened ' + input.intake } }`)
 		t.Fatalf("open = %v, %v", opened, err)
 	}
 
+	// A function bot's main conversation comes from its function ("main": a function name)
+	write("local/b.ts", `export function take(input, ctx) { return { summary: 'took it', input, caller: ctx.workspace.project } }
+export function open(input) { return { session: 'opened ' + input.intake } }
+export function main() { return { main: 'm9' } }`)
+	write("intakes/take.json", `{ "name": "Take", "description": "anything to take", "fn": "b.take", "open": "b.open", "main": "b.main" }`)
+	r.Host = &fakeHost{list: []map[string]any{}}
+	if id, err := r.MainBotChat(t.Context(), "default/b:take"); err != nil || id != "m9" {
+		t.Fatalf("main fn: %q %v", id, err)
+	}
+	r.Host = nil
+
 	// A broken file is an error for its panel, the other panels still listed
 	write("intakes/broken.json", `{ "fn": "b.take" }`)
 	list2, errs := r.Intakes()

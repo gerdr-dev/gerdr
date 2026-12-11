@@ -84,6 +84,27 @@ func TestBots(t *testing.T) {
 	if err := r.CloseBotChat(context.Background(), "s1"); err != nil || f.tagged[BotClosedTag] == "" || len(f.closed) != 1 || f.closed[0] != "s1" {
 		t.Fatalf("close: %v tagged %v closed %v", err, f.tagged, f.closed)
 	}
+	// A main conversation: only for a bot made with one; started (tagged botMain) when there's none, never closed
+	if _, err := r.MainBotChat(context.Background(), b.Key); err == nil {
+		t.Fatal("a bot without main has a main conversation")
+	}
+	if _, err := r.SaveBot(BotSpec{Panel: key, ID: b.ID, Name: b.Name, Description: "d", Prompt: "p", Cwd: work, Main: true}); err != nil {
+		t.Fatal(err)
+	}
+	f.list = []map[string]any{}
+	n := len(f.started)
+	if id, err := r.MainBotChat(context.Background(), b.Key); err != nil || id != "s1" || len(f.started) != n+1 || f.started[n].Tags[BotMainTag] != "1" || f.started[n].Prompt != "" {
+		t.Fatalf("main: %q %v %+v", id, err, f.started)
+	}
+	f.list = []map[string]any{{"id": "m1", "tags": map[string]string{BotTag: b.Key, BotMainTag: "1"}}}
+	if id, _ := r.MainBotChat(context.Background(), b.Key); id != "m1" || len(f.started) != n+1 {
+		t.Fatalf("main again: %q", id)
+	}
+	f.list = nil
+	f.s1Tags = map[string]string{BotTag: b.Key, BotMainTag: "1"}
+	if err := r.CloseBotChat(context.Background(), "s1"); err == nil {
+		t.Fatal("closed a main conversation")
+	}
 
 	if err := r.SetIntakeOff(b.Key, true); err != nil {
 		t.Fatal(err)

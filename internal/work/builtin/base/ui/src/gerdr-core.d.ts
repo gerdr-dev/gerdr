@@ -313,6 +313,24 @@ declare module "@gerdr/core" {
   /** Those conversations as Code's rows, with the bot's 更换 agent / 关闭这条对话; `row` adds a panel's own (where, untitled, current). */
   export function BotChats(props: { bot: string; row?: (session: string) => { where?: ReactNode; untitled?: string; current?: boolean } }): ReactNode;
   /**
+   * One bot's row and its conversations under it (what BotGroups draws per bot), for a panel that places a bot itself
+   * (the Superagent's secretary): name, fold, a gear (default Settings → Bots), a +; a bot with a main conversation
+   * (intake `main`) opens it from a click on the row. `name` / `lead` / `badge` / `title` / `show` / `onSettings` /
+   * `row` / `open`+`onFold` let the panel put its own on it.
+   */
+  export function BotGroup(props: {
+    bot: string;
+    name?: ReactNode;
+    lead?: ReactNode;
+    badge?: ReactNode;
+    title?: string;
+    show?: (session: string) => void;
+    onSettings?: () => void;
+    row?: (session: string) => { where?: ReactNode; untitled?: string; current?: boolean };
+    open?: boolean;
+    onFold?: () => void;
+  }): ReactNode;
+  /**
    * A bot's +: an empty conversation with it (an empty one already open comes back), shown by `show` (default: Code's
    * way) with the cursor in its message box; its id.
    */

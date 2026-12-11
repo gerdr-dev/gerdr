@@ -46,6 +46,7 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 		c.Flags().StringVar(&spec.Agent, "agent", "", "the agent role it runs on (its skills / MCP); default: Gerdr's default agent")
 		c.Flags().StringVar(&spec.Cwd, "cwd", "", "its working directory; default: its own folder under ~/Gerdr")
 		c.Flags().StringVar(&spec.ID, "id", "", "its id (default: from the name)")
+		c.Flags().BoolVar(&spec.Main, "main", false, "it has a main conversation: its row in the list opens it (gerdr bot main)")
 	}
 	newCmd := &cobra.Command{
 		Use:   "new",
@@ -76,11 +77,14 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 			if !in.Own {
 				return fmt.Errorf("%s comes with its panel: only gerdr bot off / on", in.Key)
 			}
-			cur := work.BotSpec{Panel: in.Panel, ID: in.ID, Name: in.Name, Description: in.Description, Prompt: in.Prompt, Agent: in.Agent, Cwd: in.Cwd, Off: in.Off}
+			cur := work.BotSpec{Panel: in.Panel, ID: in.ID, Name: in.Name, Description: in.Description, Prompt: in.Prompt, Agent: in.Agent, Cwd: in.Cwd, Off: in.Off, Main: in.Main}
 			for name, dst := range map[string]*string{"name": &cur.Name, "description": &cur.Description, "prompt": &cur.Prompt, "agent": &cur.Agent, "cwd": &cur.Cwd} {
 				if c.Flags().Changed(name) {
 					*dst = map[string]string{"name": spec.Name, "description": spec.Description, "prompt": spec.Prompt, "agent": spec.Agent, "cwd": spec.Cwd}[name]
 				}
+			}
+			if c.Flags().Changed("main") {
+				cur.Main = spec.Main
 			}
 			out, err := r.SaveBot(cur)
 			if err != nil {
@@ -129,6 +133,23 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 	})
 	// A bot's conversations behave as the secretary's chats: + reuses an empty one, closing takes one out of the bot's
 	// group (kept), and one can go on with another agent
+	cmd.AddCommand(&cobra.Command{
+		Use:   "main <panel>:<id>",
+		Short: "A bot's main conversation (its row in the list, when made with --main); prints { session }",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			var out map[string]any
+			if err := c.do("POST", "/api/bots/main", map[string]any{"key": args[0]}, &out); err != nil {
+				return err
+			}
+			printJSON(out)
+			return nil
+		},
+	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "close <session>",
 		Short: "Close one of a bot's conversations: out of the bot's group in the list, its agent stopped, the conversation kept",

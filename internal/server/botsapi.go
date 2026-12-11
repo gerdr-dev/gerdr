@@ -90,6 +90,22 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	// A bot's main conversation (its row in the list, when it has one: Intake.Main), started when a prompt bot has none
+	mux.HandleFunc("POST /api/bots/main", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key string `json:"key"`
+		}
+		if err := decode(r, &b); err != nil || s.Work == nil || b.Key == "" {
+			httpError(w, 400, "bad request")
+			return
+		}
+		id, err := s.Work.MainBotChat(r.Context(), b.Key)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"session": id})
+	})
 	// Close one of a bot's conversations (its row's ×, ⌘W, the menu's 关闭这条对话): out of the bot's group, kept
 	mux.HandleFunc("POST /api/bots/close", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

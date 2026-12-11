@@ -42,6 +42,12 @@ type Intake struct {
 	// chat like any other (model, mode, attachments) whose agent takes what the person says there. Without it the +
 	// only takes a line for fn. The person, 2026-12-11: 「和 bot 对话为什么这么简陋？不应该和聊天窗口一样吗」.
 	Open string `json:"open,omitempty"`
+	// Main: the bot has one main conversation besides the ones per thing — its row in the list opens it (the
+	// Superagent's secretary: where outside messages come in). Tagged botMain; never listed or closed with the others.
+	// In the file `"main": true` (a prompt bot's: Gerdr starts it when missing) or a panel function that returns it,
+	// opening it if need be ({ session } or { main }: MainFn, the secretary's "secretary.open"). bot.go MainBotChat.
+	Main   bool   `json:"main,omitempty"`
+	MainFn string `json:"mainFn,omitempty"`
 	// Prompt instead of fn: no code, a bot. Gerdr opens a conversation for each thing handed over, with this as its
 	// instructions, on Agent (a role: its own prompt, skills, MCP; "" = the default agent), working in Cwd ("" = the
 	// bot's own folder, ~/Gerdr/<project>/Bot/<name>). bot.go, docs/dev/INTAKES.md.
@@ -64,7 +70,7 @@ func (in *Intake) check() error {
 	if in.Prompt != "" {
 		return nil
 	}
-	for _, f := range []string{in.Fn, in.Open} {
+	for _, f := range []string{in.Fn, in.Open, in.MainFn} {
 		if f == "" {
 			continue
 		}
@@ -92,9 +98,25 @@ func ParseIntakes(dir, panel string) ([]Intake, error) {
 		if err != nil {
 			return nil, err
 		}
-		var in Intake
-		if err := json.Unmarshal(b, &in); err != nil {
+		// "main" is true or a function name: read apart from the rest
+		var aux struct {
+			Intake
+			Main json.RawMessage `json:"main"`
+		}
+		if err := json.Unmarshal(b, &aux); err != nil {
 			return nil, fmt.Errorf(i18n.S("%s 格式不对：%w", "%s is malformed: %w"), f.rel, err)
+		}
+		in := aux.Intake
+		if len(aux.Main) > 0 {
+			var on bool
+			var fn string
+			if json.Unmarshal(aux.Main, &on) == nil {
+				in.Main = on
+			} else if json.Unmarshal(aux.Main, &fn) == nil && strings.TrimSpace(fn) != "" {
+				in.Main, in.MainFn = true, strings.TrimSpace(fn)
+			} else {
+				return nil, fmt.Errorf(i18n.S("%s：main 要写 true 或一个函数名", "%s: main is true or a function name"), f.rel)
+			}
 		}
 		in.ID, in.Panel, in.Key = id, panel, panel+":"+id
 		in.Name, in.Description, in.Fn, in.Open = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Fn), strings.TrimSpace(in.Open)

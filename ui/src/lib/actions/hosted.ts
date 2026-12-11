@@ -76,7 +76,7 @@ export function hostedClose(paneId: string, whole: boolean) {
   // A bot's conversation (tag bot): closing it closes it for the bot too, out of its group with the agent stopped, as
   // the secretary's chats close (the person, 2026-12-11: bots and the secretary are one, 「一样的代码，一样的结果」)
   const tags = id ? get().sessions[id]?.tags : undefined;
-  if (id && tags?.bot && !tags.botClosed && (!split || itemsIn(at.tab) < 2))
+  if (id && tags?.bot && !tags.botClosed && !tags.botMain && (!split || itemsIn(at.tab) < 2))
     void api.closeBotChat(id).catch((e) => console.error("closing a bot's conversation", e));
   // The panel's to answer: a conversation alone on screen, in a panel that took closing (it may hand it back)
   if (!hostedEmpty(id) && hostTasks() && (!split || itemsIn(at.tab) < 2) && codeCloseFallback(paneId, id)) return;

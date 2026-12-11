@@ -60,6 +60,15 @@ its menus (`POST /api/bots/switch`, `gerdr bot switch`) carries it on in a new c
 and tags (hub continueFrom, or fresh when nothing was said), the old one closed. The menu items are Gerdr's
 (`setGerdrCodeMenu`), before the panel's; the close is in `hostedClose`.
 
+A bot may have a main conversation (`"main": true`, or for a panel intake the name of a function `file.export` that
+opens it and returns `{ session }`). The person asked why the secretary alone could be talked to by its row and had a
+gear (2026-12-11); the answer was to make that a bot property, the secretary only one bot with it on. Clicking the
+group's row opens it (`MainBotChat`, `POST /api/bots/main`, `gerdr bot main`): the conversation tagged
+`botMain=1` with the bot's key, started (prompt bot) or asked of the function the first time. It is never listed under
+the group, never reused by + and never closed. The row (core `BotGroup`, which a panel can draw itself with its own
+badge and title, as Superagent does for the secretary) has a gear: the bot's settings by default, a panel passes
+`onSettings` to point it elsewhere (the secretary's goes to the panel's settings).
+
 Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or
 removed; a panel's shipped intake is only switched off (`user/intakes/<id>.json` with `"off": true`).
