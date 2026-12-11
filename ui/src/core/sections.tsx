@@ -497,7 +497,7 @@ function Pending({ before, dock, inRow }: { before: string | null; dock: string 
   );
   if (!here.length) return null;
   const chip = (x: (typeof here)[number]) => (
-    <span key={x.i} className="flex h-7 shrink-0 items-center gap-1 rounded-md border border-dashed border-brand bg-brand/10 pr-0.5 pl-2 text-[12px]">
+    <span key={x.i} className="flex h-6 shrink-0 items-center gap-1 rounded-md border border-dashed border-brand bg-brand/10 pr-0.5 pl-1.5 text-[12px]">
       <span className="max-w-32 truncate">{x.title}</span>
       <PendingX i={x.i} />
     </span>
@@ -862,7 +862,9 @@ export function Tiles({ children }: { children: ReactNode }) {
         data-piece="dock"
         data-id={dock}
         data-title={t("layoutEdit.tiles")}
-        className="flex shrink-0 flex-wrap content-center gap-1 border-t px-2 py-1.5"
+        // As tall as a block's header (h-7): with its own padding round a header-tall entry, the row was half as tall again
+        // and stood out between the blocks (the person, 2026-12-11: "这个 padding 太大了，和下面的不一样")
+        className="flex min-h-7 shrink-0 flex-wrap content-center gap-1 border-t px-1 py-0.5"
         style={{ flex: "0 0 auto" }}
       >
         <DockContext.Provider value={dock}>{children}</DockContext.Provider>
@@ -883,7 +885,7 @@ const DockContext = createContext<string | null>(null);
  */
 function TileSlot() {
   return (
-    <div className="relative -ml-1 h-7 w-0">
+    <div className="relative -ml-1 h-6 w-0">
       <div className="absolute inset-y-0 -left-[3px] w-1 rounded-full bg-brand" />
     </div>
   );
@@ -956,7 +958,7 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
         <button
           type="button"
           className={cn(
-            "flex h-7 max-w-full cursor-pointer items-center gap-1.5 rounded-md border px-2 text-[12px] select-none hover:bg-accent",
+            "flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border px-1.5 text-[12px] select-none hover:bg-accent",
             picked ? "border-transparent bg-accent text-accent-foreground" : "text-foreground/80",
           )}
           title={t("composeBlocks.entryHint", { alt: ALT })}
