@@ -329,9 +329,9 @@ function Shell({
   // Where a dragged one would go: room opens before it, pushing what is below down (a phone's home screen)
   const slot = inStack(drop, stack) && drop.before === id && !drop.dock;
   const fold = () => setSlot(sid, { folded: !folded });
-  // The right column's top row, level with the panes' title bars: its first section's header, open or folded. It was
-  // the first open one's, so a folded one above it (or all of them folded) sat in that row at a header's height, its
-  // line off the panes' (reported)
+  // The right column's top row, level with the panes' title bars: its first section's header, open or folded. Every
+  // header in the column is that tall: with only the top one so, a column of folded headers had one taller than the
+  // rest (the person picked equal rows over 12px saved per header, 2026-12-11)
   const top = !!stack?.top && stack.head === id;
   const headDown = (e: React.PointerEvent<HTMLElement>) => {
     pressToEdit(e, press);
@@ -357,7 +357,8 @@ function Shell({
     <div
       className={cn(
         "flex shrink-0 cursor-grab items-center gap-1 pr-1 pl-1 text-[12px] text-muted-foreground select-none",
-        top ? cn(paneHead, "border-b") : "h-7",
+        stack?.top ? paneHead : "h-7",
+        top && "border-b",
       )}
       onPointerDown={headDown}
       onClick={folded ? fold : undefined}
