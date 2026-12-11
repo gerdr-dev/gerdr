@@ -297,6 +297,22 @@ declare module "@gerdr/core" {
    * (`import * as core`) and skip it when undefined. What a bot is: Gerdr's docs/dev/INTAKES.md.
    */
   export function BotGroups(props: { panel: string; className?: string }): ReactNode;
+  /**
+   * A bot's conversations as its group lists them (the Superagent secretary's chats' rules, one implementation for every
+   * bot): `listed` every one not closed (closing — its ×, ⌘W, 关闭这条对话 — tags it botClosed), one nothing was said in
+   * only while on screen, running first then most recently active; `recent` / `older` (quiet a week, folded under 更早).
+   * `key`: the bot's key (<panel key>:<intake id>). Absent before 2026-12-11.
+   */
+  export function useBotChats(key: string): {
+    listed: { id: string; title?: string; agent: string; cwd: string; status: string; tags?: Record<string, string>; [k: string]: unknown }[];
+    recent: { id: string; title?: string; agent: string; cwd: string; status: string; tags?: Record<string, string>; [k: string]: unknown }[];
+    older: { id: string; title?: string; agent: string; cwd: string; status: string; tags?: Record<string, string>; [k: string]: unknown }[];
+    working: boolean;
+  };
+  /** Those conversations as Code's rows, with the bot's 更换 agent / 关闭这条对话; `row` adds a panel's own (where, untitled, current). */
+  export function BotChats(props: { bot: string; row?: (session: string) => { where?: ReactNode; untitled?: string; current?: boolean } }): ReactNode;
+  /** A bot's +: an empty conversation with it (an empty one already open comes back), its id; the caller shows it. */
+  export function openBotChat(key: string): Promise<string | undefined>;
 
   /**
    * Another panel's page drawn in this box, laid out by the box's width (usePanelPane() there: place "side").

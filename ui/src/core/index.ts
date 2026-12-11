@@ -60,7 +60,7 @@ export { usePortalContainer } from "./portal";
 export { usePanelVisible, usePanelPane } from "./visible";
 export { useOpenPage, usePageTitle } from "./openPage";
 export { PanelPart } from "./parts";
-export { BotGroups } from "./BotGroups";
+export { BotChats, BotGroups, openBotChat, useBotChats } from "./BotGroups";
 export { Section, Tiles, Tile, Assistant, Browser, Stack, UnderList, RightColumn } from "./sections";
 export { onPanelFiles, usePanelChange } from "./panelData";
 export { usePhoneMenu, type PhoneMenuItem } from "./phoneMenu";
