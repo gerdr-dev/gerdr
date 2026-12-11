@@ -15,6 +15,7 @@ import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { currentSpace, type SlotState } from "@/lib/layout";
 import { dropStep, enterEdit, piecesIn, recordEdit, startEditDrag, useEditMark, useLayoutEdit, type EditDrop, type Piece } from "@/lib/layoutEdit";
+import { pagePiece, useShownPiece } from "@/lib/shownPieces";
 import { LOOKED_ATTR, frontLeaf, useLooked } from "@/lib/looked";
 import { usePanelInfo, usePanels } from "@/lib/panels";
 import { usePhone } from "@/lib/phone";
@@ -317,6 +318,8 @@ function Shell({
   const h = stack?.live?.[id] ?? st?.height ?? height ?? DEFAULT_HEIGHT;
   const { on: editing, drop } = useLayoutEdit();
   const mark = useEditMark(sid);
+  // On screen: the panes opened from it are its own, not rows of the lists (lib/shownPieces.ts)
+  useShownPiece(sid);
   const paneHead = usePaneHeadHeight();
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changed = stack?.changed;
@@ -590,6 +593,8 @@ export function Section({
   const name = title ?? (panel ? `${info?.title ?? panel}${part ? ` · ${part.title}` : ""}` : id);
   const ic = icon ?? (panel ? <PanelIcon icon={part?.icon ?? info?.icon} color={info?.color} className="size-3.5 shrink-0" /> : null);
   const where = at ?? path;
+  // Folded, its page isn't drawn, but the block is still the way back to what that page opened (lib/shownPieces.ts)
+  useShownPiece(panel ? pagePiece(key, path) : undefined);
   // home: the block's page, where the pane's back button goes
   const open = panel
     ? (to?: PaneSpot) =>
@@ -637,6 +642,8 @@ export function Assistant({ id = "assistant", panel, height, folded }: { id?: st
   const part = helper?.path ? info?.parts?.find((x) => x.path === helper.path) : undefined;
   const title = helper ? `${t("composeBlocks.assistant")} · ${part?.title ?? info?.title ?? helper.key.split("/").pop()}` : t("composeBlocks.assistant");
   const sid = useSlotId(id);
+  // The page it shows (the secretary) leads back to what it opened, folded too (lib/shownPieces.ts)
+  useShownPiece(helper?.path ? pagePiece(helper.key, helper.path) : undefined);
   const isFolded = useStore((s) => s.layout.slots?.[sid]?.folded ?? folded ?? false);
   const phone = usePhone();
   const whose = panel ? panelRef(panel, space) : "";
@@ -654,7 +661,7 @@ export function Assistant({ id = "assistant", panel, height, folded }: { id?: st
       title={title}
       icon={helper ? <PanelIcon icon={info?.icon} color={info?.color} className="size-3.5 shrink-0" /> : <Bot className="size-3.5 shrink-0" />}
       code={`<Assistant id="${id}"${panel ? ` panel="${panel}"` : ""} />`}
-      open={helper ? (to) => openAssistant(helper.key, helper.path, to) : undefined}
+      open={helper ? (to) => openAssistant(helper.key, helper.path, to, sid) : undefined}
       looked={helper?.key}
       height={height}
       folded={folded}
@@ -691,7 +698,18 @@ function AssistantOf({ id, h, on }: { id: string; h: Helper; on: boolean }) {
   const info = usePanelInfo(h.key);
   if (!info) return <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.missing", { name: h.key })}</p>;
   if (h.path)
-    return <PanelPage panel={h.key} id={id} place="side" path={h.path} onScreen={on} onChat={(s) => s && showPanelChat(h.key, s, h.path)} onPath={() => {}} />;
+    return (
+      <PanelPage
+        panel={h.key}
+        id={id}
+        from={pagePiece(h.key, h.path)}
+        place="side"
+        path={h.path}
+        onScreen={on}
+        onChat={(s) => s && showPanelChat(h.key, s, h.path)}
+        onPath={() => {}}
+      />
+    );
   if (info.assistant === null) return <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.assistantNoneOf", { name: info.title })}</p>;
   return <PanelAssistant project={h.key} />;
 }
@@ -892,6 +910,8 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
   const label = title ?? ((path && part?.title) || info?.title || panel);
   const { on: editing, drop } = useLayoutEdit();
   const mark = useEditMark(sid);
+  // On screen: the panes opened from it are its own, not rows of the lists (lib/shownPieces.ts)
+  useShownPiece(sid);
   const stack = useContext(StackContext);
   const dock = useContext(DockContext);
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);

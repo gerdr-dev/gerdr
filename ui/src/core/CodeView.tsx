@@ -6,6 +6,7 @@ import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
 import { activeTab, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
+import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
 import {
   type CodeCloseFn,
@@ -105,6 +106,13 @@ export type CodeRowInfo = {
    * pane with its conversation, not as a row of its own.
    */
   owner?: string;
+  /**
+   * Reached through a screen piece on screen now: one that opened it (a Section's ⋯, a Tile) or one drawing the page
+   * that did (an article picked in the 内容 list, from that list on any screen). Which, as an id. The piece is its way
+   * back (it lights what is in front, a click there brings the pane up), so a list leaves the row out; with no such
+   * piece drawn the row is listed again (lib/shownPieces.ts).
+   */
+  inBlock?: string;
 };
 
 /**
@@ -118,6 +126,7 @@ export function useCodeRows(of: "here" | "code" = "here"): CodeRowInfo[] {
   const key = useContext(PanelKeyContext);
   const layout = useStore((s) => (of === "code" ? codeLayout(s) : (key && layoutOf(key, s)) || (panelsApart() ? EMPTY : codeLayout(s))));
   const sessions = useStore((s) => s.sessions);
+  const shown = useShownPieces();
   return useMemo(() => {
     if (layout === EMPTY) return [];
     const cur = activeTab(layout);
@@ -146,10 +155,11 @@ export function useCodeRows(of: "here" | "code" = "here"): CodeRowInfo[] {
           workspace: { id: ws.id, name: ws.name, cwd: ws.cwd },
           current: tab.id === cur.id && tab.focus === pane.id,
           owner: pane.sessionId ? undefined : leaves(tab.root).find((x) => x.sessionId)?.sessionId,
+          ...(openedFromShown(pane, shown) ? { inBlock: openedFromShown(pane, shown) } : {}),
         });
       }
     return out;
-  }, [layout, sessions, of]);
+  }, [layout, sessions, of, shown]);
 }
 
 const EMPTY: Layout = { version: 1, workspaces: [], active: "" };

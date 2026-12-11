@@ -98,6 +98,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { codeHost, focusedSession, get, hostOrder, hostTasks, markRead, set, useStore } from "@/lib/store";
 import { panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
@@ -648,11 +649,13 @@ export function CodeList() {
   // In Code mode too, any panel's (overviewState.panelOwned): Code and the panels are kept apart both ways.
   const theirs = (id?: string) => !!id && panelOwned(sessions[id]);
   const groups = sideRows(layout, undefined, sessions);
+  // A pane opened from a screen piece on screen (a block under this list) is that piece's, not a row (lib/shownPieces.ts)
+  const shownPieces = useShownPieces();
   // A workspace holding nothing but the panel's conversations (made for a worker's directory, where the person has
   // nothing open) isn't listed at all: it would be a title over "empty" for every repository a worker touched
   const onlyTheirs = new Set<string>();
   for (const [id, rows] of groups) {
-    const rest = rows.filter((r) => !theirs(r.pane.sessionId));
+    const rest = rows.filter((r) => !theirs(r.pane.sessionId) && !openedFromShown(r.pane, shownPieces));
     if (rows.length && !rest.length) onlyTheirs.add(id);
     // Not the new-conversation page either: it is gone as soon as it's left (layout.dropIdleBlanks), and its row was
     // that empty state shown a second time (the person, 2026-12-07: 这行都不显示). The workspace's title stays.

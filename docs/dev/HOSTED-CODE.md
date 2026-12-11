@@ -48,6 +48,9 @@ doesn't move the original. Nothing moves panes between the sides.
   导入 offers).
 - A panel's own page in one of its panes (an article of 内容) is `kind: "page"` in `useCodeRows()`, with `page: { key,
   path, title }`: the panel's list lights the item that is in front by it, and leaves those panes out of its rows.
+  A pane a screen piece leads back to (opened from a block, or from the page a block draws: an article from the 内容
+  block) has `inBlock` set: the piece is its entry, so the panel's list leaves it out too (COMPOSE.md, "What a piece
+  opened is the piece's").
   `useOpenPage()` opens one from the panel's own list (see COMPOSE.md), `showInCodeView(id, undefined, { beside: true })`
   splits a conversation beside the tab in front (the article and the conversation working on it side by side).
 - Every row of the panel's list is core `CodeRow`: by pane, by conversation (`session`, a closed tab's too: the same

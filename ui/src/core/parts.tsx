@@ -5,6 +5,7 @@ import { useAssistantBeside } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { currentSpace } from "@/lib/layout";
 import { usePanelInfo } from "@/lib/panels";
+import { pagePiece, useShownPiece } from "@/lib/shownPieces";
 import { get, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { openWorkChat } from "@/lib/work";
@@ -43,6 +44,9 @@ export function PanelPart({ panel, path, id, className }: { panel: string; path?
   const key = panelRef(panel, space);
   const sid = useSlotId(id ?? `${panel}${path ?? "/"}`);
   const at = useStore((s) => s.layout.slots?.[sid]?.path);
+  // Drawn: the panes its page opened have their way back here (lib/shownPieces.ts). A Section says so too, folded
+  const page = pagePiece(key, path);
+  useShownPiece(page);
   const info = usePanelInfo(key);
   const beside = useAssistantBeside(key);
   const region = useContext(RegionShownContext);
@@ -60,6 +64,8 @@ export function PanelPart({ panel, path, id, className }: { panel: string; path?
           // A part is a list's width: the conversation its page asks for opens on the right, with the page
           onChat={(s, how) => s && (beside && how === "open" ? openWorkChat(s, key) : showPanelChat(key, s, where))}
           onPath={(to) => setSlot(sid, { path: to })}
+          // What it opens is reached through this page while one is drawn, for the lists (lib/shownPieces.ts)
+          from={page}
         />
       ) : (
         <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.missing", { name: panel })}</p>

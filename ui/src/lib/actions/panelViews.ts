@@ -18,6 +18,7 @@ import {
   type SlotState,
   type Side,
 } from "../layout";
+import { openedFromShown, shownNow } from "../shownPieces";
 import { get, setLayout } from "../store";
 import { mergeTab, movePane } from "./tabs";
 import { selectTabIn } from "./shared";
@@ -59,13 +60,17 @@ export function placeLeaf(content: Omit<PaneLeaf, "type" | "id">, to?: PaneSpot)
 /**
  * Show panel page `v`: its pane when one is open (focused, or moved to `to`), else a new pane, as a tab of its own in
  * the workspace on screen or, with `to`, split beside pane `to.paneId` (a block dragged onto a split). `v.chat` opens
- * that conversation in the pane's column.
+ * that conversation in the pane's column. `from`: the screen piece it is opened from (PaneLeaf.from), when it is. An
+ * open pane whose recorded piece isn't drawn now (it came from another list, a block since taken out, or from before
+ * panes kept where they came from) becomes this piece's: the piece is how it is reached now, and otherwise it stayed a
+ * second row in the list for good (a pane recorded under an old block id never left 其他).
  */
-export function openPanelView(v: PanelView, to?: PaneSpot) {
+export function openPanelView(v: PanelView, to?: PaneSpot, from?: string) {
   const open = panelViewPane(get().layout, v);
   if (open) {
     showLeaf(open, to);
     if (v.chat && open.pane.panel?.chat !== v.chat) setLayout((l) => setPane(l, open.pane.id, { panel: { ...open.pane.panel!, chat: v.chat } }));
+    if (from && !openedFromShown(open.pane, shownNow())) setLayout((l) => setPane(l, open.pane.id, { from }));
     return;
   }
   placeLeaf(
@@ -76,6 +81,7 @@ export function openPanelView(v: PanelView, to?: PaneSpot) {
         ...(v.chat ? { chat: v.chat } : {}),
         ...(v.home && v.home !== "/" ? { home: v.home } : {}),
       },
+      ...(from ? { from } : {}),
     },
     to,
   );
@@ -150,14 +156,14 @@ export function setPanelAssistant(paneId: string, on: boolean) {
  * right"): the page it names (`path`, Panel.assistant) like any page of it; else its Work agent beside a page of it,
  * in the pane in front when that is one, else in the one opened last, else in a new one.
  */
-export function openAssistant(key: string, path: string | undefined, to?: PaneSpot) {
-  if (path) return openPanelView({ key, path }, to);
+export function openAssistant(key: string, path: string | undefined, to?: PaneSpot, from?: string) {
+  if (path) return openPanelView({ key, path }, to, from);
   const l = get().layout;
   const ws = activeWs(l);
   const tab = ws.tabs.find((x) => x.id === ws.activeTab);
   const mine = allLeaves(l).filter((x) => x.pane.panel?.key === key);
   const at = mine.find((x) => x.tab.id === tab?.id && x.pane.id === tab?.focus) ?? mine.at(-1);
-  if (!at) return void placeLeaf({ panel: { key, assistant: true } }, to);
+  if (!at) return void placeLeaf({ panel: { key, assistant: true }, ...(from ? { from } : {}) }, to);
   showLeaf(at, to);
   setPanelAssistant(at.pane.id, true);
 }

@@ -14,7 +14,10 @@ export function useOpenPage(): ((path: string) => void) | null {
   const side = useContext(CodeSideContext);
   const on = !!key && (where?.place === "side" || (side && !where));
   // Its home is where it was opened: the list it came from is beside it, so no "‹" back to the panel's home page
-  return useMemo(() => (on ? (path: string) => openPanelView({ key: key!, path, home: path }) : null), [key, on]);
+  // Opened from a page drawn in a screen piece (an article from the 内容 list): left out of the lists while a piece
+  // draws that page (PaneLeaf.from, lib/shownPieces.ts)
+  const from = where?.from;
+  return useMemo(() => (on ? (path: string) => openPanelView({ key: key!, path, home: path }, undefined, from) : null), [key, on, from]);
 }
 
 /**

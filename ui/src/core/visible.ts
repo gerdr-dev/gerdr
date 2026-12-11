@@ -13,7 +13,13 @@ export const PanelKeyContext = createContext<string | null>(null);
  * components/PanelPane.tsx) or a page inside a panel's page or a screen region ("side", core PanelPart / Section), `id` being the pane's or the
  * piece's.
  */
-export type PanelPlace = { id: string; place: "pane" | "side" };
+export type PanelPlace = {
+  id: string;
+  place: "pane" | "side";
+  /** drawn in a screen piece (core PanelPart, a Section's, an Assistant's page): lib/shownPieces pagePiece, recorded as
+   * PaneLeaf.from on the panes it opens */
+  from?: string;
+};
 export const PanelPaneContext = createContext<PanelPlace | null>(null);
 
 /**

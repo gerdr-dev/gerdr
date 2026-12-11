@@ -37,6 +37,12 @@ export type PaneLeaf = {
    * openFromBlock).
    */
   block?: string;
+  /**
+   * The page drawn in a screen piece that opened this (core useOpenPage in a Section's or an Assistant's page; an article
+   * picked in the 内容 list): lib/shownPieces pagePiece, the panel and that page. While a piece on screen draws that
+   * page it is the pane's way back, so lists leave the pane out.
+   */
+  from?: string;
 };
 /**
  * A panel's page (PaneLeaf.panel). path unset = the panel's home page. chat: the conversation the page asked to show

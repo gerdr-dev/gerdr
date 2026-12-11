@@ -39,10 +39,13 @@ export function PanelPage({
   onChat,
   onPath,
   keep,
+  from,
 }: {
   panel: string;
   id: string;
   place: PanelPlace["place"];
+  /** drawn in a screen piece: what the panes it opens came from (PanelPlace.from) */
+  from?: string;
   path?: string;
   onScreen: boolean;
   onChat: (session: string | undefined, how?: "open" | "show") => void;
@@ -100,7 +103,7 @@ export function PanelPage({
     return () => window.removeEventListener("message", f);
   }, [key, id, onScreen]);
 
-  const where = useMemo(() => ({ id, place }), [id, place]);
+  const where = useMemo(() => ({ id, place, ...(from ? { from } : {}) }), [id, place, from]);
   return <MountRoot project={key} pane={where} path={path} onNavigate={onPath} keep={keep} />;
 }
 

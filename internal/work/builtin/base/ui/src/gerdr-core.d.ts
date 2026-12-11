@@ -493,6 +493,13 @@ declare module "@gerdr/core" {
     current: boolean;
     /** For a pane that isn't a conversation (a browser page, a terminal, a file): the conversation in the same tab, the one it belongs to. */
     owner?: string;
+    /**
+     * Reached through a screen piece drawn now: one that opened it (a Section's ⋯, a Tile) or one drawing the page that
+     * did (an article picked in the 内容 list, from that list on any screen). Which, as an id. The piece is its way back
+     * (it lights what is in front, a click brings the pane up), so leave the row out of your list; with no such piece
+     * drawn this is unset and the row is listed again.
+     */
+    inBlock?: string;
   };
   /**
    * With CodeView: the current project's panes as Code lists them. Follow the conversations' state with useSessions.

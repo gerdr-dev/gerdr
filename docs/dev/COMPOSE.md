@@ -261,6 +261,19 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
 - **`useOpenPage()`** (inside another page or a section, and in a panel's own list in its own Code, CodeView's
   `sidebar`: `CodeSideContext`) opens a page of the panel in a split on the right, so an item clicked in a narrow list
   opens beside it.
+- **What a piece opened is the piece's, not a list's row** (ui/src/lib/shownPieces.ts). A pane a piece opened itself
+  (a Section's ⋯, a Tile: `PaneLeaf.block`, its slot id) or one a page drawn in a piece opened (an article picked in
+  the 内容 block: `PaneLeaf.from`, `pagePiece(key, path)`, the panel and the piece's page) is left out of the lists
+  while a piece on screen leads back to it: the sidebar's workspaces, and `useCodeRows()` marks it `inBlock` for a
+  hosting panel's list (the Superagent's 其他). The piece lights what is in front and a click there brings the pane up,
+  so a row of its own showed the 内容 block's articles a second time (2026-12-11: "我在内容打开的东西，会出现在
+  other"; "内容列表本来就有入口了，再来一次是不是就重复了"). Pieces say they are drawn as they mount (Section and
+  Assistant for their page too, so a folded block still counts): a block taken out, its screen not the one shown, the
+  right column hidden, and the panes are listed again, nothing open out of reach. `from` is by page, not slot: the
+  Superagent's screen and a panel laid out on it each have a 内容 block, and by slot the articles came back under 其他
+  on the other screen, beside the list showing them. A pane reached again from a piece while what it recorded isn't
+  drawn (another list, a block since taken out, an old block id) is recorded under that piece (`openPanelView`):
+  otherwise a pane opened before this stayed a second row for good.
 - **`usePageTitle(title)`** (only in a split): the page names what it shows (`PanelView.title`), so the pane's head, its
   row and its tab read "串门…" rather than "内容 · 内容列表". Dropped when the page moves on.
 - **A page in a pane can go back** to the page it was opened at (`PanelView.home`): the pane bar's "‹" once it has
