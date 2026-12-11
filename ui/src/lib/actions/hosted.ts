@@ -11,6 +11,7 @@ import { focusedSession, get, hostOrder, hostTasks, markRead, useStore } from ".
 import { toggleOverview } from "../overview";
 import { closePaneAt, focusPane } from "./panes";
 import { addTabForSession, closeTab } from "./tabs";
+import { closeWorkspace } from "./workspaces";
 
 type Run = () => void;
 
@@ -73,6 +74,10 @@ export function hostedClose(paneId: string, whole: boolean) {
   const id = at.pane.sessionId;
   // The panel's to answer: a conversation alone on screen, in a panel that took closing (it may hand it back)
   if (!hostedEmpty(id) && hostTasks() && (!split || itemsIn(at.tab) < 2) && codeCloseFallback(paneId, id)) return;
+  // The workspace's last tab: the workspace goes too. Code keeps an empty tab there (removeTab) so a workspace doesn't
+  // vanish from its sidebar, but this list shows no workspaces: the blank came up as a "New session" row in the
+  // folder of what was closed, and its × made another (the person, 2026-12-11: 「点击关闭之后，关不掉」)
+  if ((whole || leaves(at.tab.root).length === 1) && at.ws.tabs.length === 1 && l.workspaces.length > 1) return closeWorkspace(at.ws.id);
   // What comes up after is the one seen before, as after any close of the tab in front (actions/nav.ts backAfterClose)
   if (whole) closeTab(at.tab.id, true);
   else closePaneAt(paneId, true);

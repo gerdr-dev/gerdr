@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, type BotIntake } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { set } from "@/lib/store";
+import { locateSession } from "@/lib/layout";
+import { set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { CodeRow, showInCodeView } from "./CodeView";
 import { useSessions } from "./sessions";
@@ -14,8 +15,6 @@ import { useSessions } from "./sessions";
 // a + — a prompt bot opens an empty conversation the person talks into (POST /api/bots/open), a panel's own intake
 // (a function) takes a line or a link (POST /api/bots/send) — and a ⋯ to edit it in Settings → Bots or switch it off.
 // A bot is a panel's intake (docs/dev/INTAKES.md); which bots a panel has is Gerdr's (GET /api/bots), not the panel's.
-
-const WEEK = 7 * 86400_000;
 
 type Sess = { id: string; updatedAt?: number; createdAt?: number; status?: string; tags?: Record<string, string> };
 
@@ -78,7 +77,14 @@ function BotGroup({ bot }: { bot: BotIntake }) {
   const [busy, setBusy] = useState(false);
   const at = (s: Sess) => s.updatedAt ?? s.createdAt ?? 0;
   const sorted = useMemo(() => mine.slice().sort((a, b) => at(b) - at(a)), [mine]);
-  const recent = sorted.filter((s) => Date.now() - at(s) < WEEK || s.status === "running" || s.status === "waiting");
+  // Shown: what is open (has a pane), running, waiting or unread; the rest is closed and folds away, so a row's ×
+  // takes it out of the group as it does from Code's list (it used to stay, listed by age: 「点击关闭之后，关不掉」)
+  const shown = useStore((st) => {
+    const ids = new Set<string>();
+    for (const s of mine) if (st.unread[s.id] || s.status === "running" || s.status === "waiting" || locateSession(st.layout, s.id)) ids.add(s.id);
+    return [...ids].sort().join(" ");
+  });
+  const recent = sorted.filter((s) => shown.split(" ").includes(s.id));
   const older = sorted.filter((s) => !recent.includes(s));
   const working = mine.some((s) => s.status === "running");
 
