@@ -157,12 +157,32 @@ class CardBoundary extends Component<{ fallback: ReactNode; children: ReactNode 
 export type CardDone = { value?: string; dropped?: boolean; note?: ReactNode; action?: ReactNode };
 
 /**
+ * A kicker's words, then a wrapping card type's buttons at the line's right end. In the line's flow, so long words wrap
+ * before them: laid over the card, they sat on the words of a kicker longer than 等你 (a panel's list naming the task
+ * there, 2026-12-11: "这个按钮有点问题，重叠看不清"). Level with the first line and no taller than it, so the card keeps
+ * its height when they go (an ✕ that goes once the question is answered).
+ */
+/** Tells a panel that BuiltinCard (core DefaultCard) takes `corner`: one written for an older Gerdr lays its buttons over the card. */
+export const cardCorner = true;
+
+function Kicker({ text, corner }: { text?: ReactNode; corner?: ReactNode }) {
+  if (!corner) return <span>{text}</span>;
+  return (
+    <>
+      <span className="min-w-0 flex-1">{text}</span>
+      <span className="-my-1 -mr-1 flex shrink-0 items-center self-start">{corner}</span>
+    </>
+  );
+}
+
+/**
  * The built-in card (title, body, answerable choices with undo). core exports it as DefaultCard, for a card type to
  * wrap. Its height doesn't change with its state: open, sending, sent and settled (`done`) all draw the same rows,
  * the last one (the "other" box while open) turning into the status line — a card that shrank when answered moved
- * the chat under the reader's eyes.
+ * the chat under the reader's eyes. `corner`: the wrapping card type's own buttons (an ✕ to ignore, ↗ to open),
+ * at the right end of the kicker's line — see Kicker.
  */
-export function BuiltinCard({ card, done, undoMs }: { card: Card; done?: CardDone; undoMs?: number }) {
+export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?: CardDone; undoMs?: number; corner?: ReactNode }) {
   const ms = undoMs != null && Number.isFinite(undoMs) && undoMs >= 0 ? undoMs : UNDO_MS;
   const key = card.ref ?? card.title;
   const { p, rerender } = usePick(key);
@@ -201,9 +221,9 @@ export function BuiltinCard({ card, done, undoMs }: { card: Card; done?: CardDon
   if (!ch && !done && (card.tone === "info" || card.tone === "ok"))
     return (
       <ChoiceCard className={cn("border-l-2", card.tone === "ok" ? "border-l-ok" : "border-l-border")}>
-        {card.kicker && (
+        {(card.kicker || corner) && (
           <ChoiceKicker icon={card.tone === "ok" ? <Check className="size-3.5 text-ok" /> : <Info className="size-3.5 text-muted-foreground" />}>
-            <span>{card.kicker}</span>
+            <Kicker text={card.kicker} corner={corner} />
           </ChoiceKicker>
         )}
         <ChoiceTitle>{card.title}</ChoiceTitle>
@@ -233,7 +253,7 @@ export function BuiltinCard({ card, done, undoMs }: { card: Card; done?: CardDon
           )
         }
       >
-        <span>{card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))}</span>
+        <Kicker text={card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))} corner={corner} />
       </ChoiceKicker>
       <ChoiceTitle className={cn(grey && "text-muted-foreground line-through")}>{card.title}</ChoiceTitle>
       {card.body && (

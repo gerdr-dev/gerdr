@@ -653,8 +653,13 @@ declare module "@gerdr/core" {
    * `done` rather than swapping it for a smaller card once answered: a card that shrinks moves the chat being read.
    * `undoMs`: how long a pick waits, undoable, before it's sent (default 3000; a panel setting can give its own).
    * Gerdr before 2026-11-23 ignores it and waits 6s.
+   * `corner`: your card type's own buttons (an ✕ to ignore, ↗ to open), at the right end of the kicker's line, which
+   * wraps before them; keep them 24px or smaller. Don't lay buttons over the card instead: a long kicker runs under them.
+   * A Gerdr before 2026-12-11 ignores it: check `cardCorner`.
    */
-  export function DefaultCard(props: { card: Card; done?: CardDone; undoMs?: number }): ReactNode;
+  export function DefaultCard(props: { card: Card; done?: CardDone; undoMs?: number; corner?: ReactNode }): ReactNode;
+  /** True when DefaultCard takes `corner` (absent in a Gerdr before 2026-12-11). */
+  export const cardCorner: boolean | undefined;
 
   /** gerdr's toasts. */
   export const toast: {
