@@ -376,10 +376,13 @@ export function MountRoot({
     // browser scrolled it sideways to reveal one focused while still sliding in off the right edge (the board jumped
     // left and slid back as the drawer came in)
     // Not in a sidebar block (core usePanelPane place "side"): a dialog the page opens there is for the whole window, and
-    // held to the block it was a few px of a form, cut off at the block's edge
+    // held to the block it was a few px of a form, cut off at the block's edge.
+    // In a block it is on its column's colour (the list's, the right column's), as a block of the panel's own list is:
+    // the page background (this class, and the panel's `body` rule, scoped to this box) laid a lighter layer over the
+    // sidebar (the person, 2026-12-11: "有一层灰底"). Inline, so it wins over whatever a panel's stylesheet says
     <div
-      className="relative size-full overflow-clip bg-background"
-      style={pane?.place === "side" ? undefined : { transform: "translateZ(0)" }}
+      className={cn("relative size-full overflow-clip", pane?.place !== "side" && "bg-background")}
+      style={pane?.place === "side" ? { background: "transparent" } : { transform: "translateZ(0)" }}
       {...{ [MOUNT_ATTR]: mountName(project) }}
     >
       <div ref={ref} className={cn("size-full", error && "hidden")} />

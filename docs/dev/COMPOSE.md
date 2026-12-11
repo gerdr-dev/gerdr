@@ -87,6 +87,8 @@ badge, rename, removal and `gerdr panel` work unchanged.
   and the page drawn there is told so (`usePanelPane().inList`) and leaves its own side margins out: on the bare column
   with margins of its own, the 内容 list's rows stood 2–3px off the rows above on each side and its + 7px off the ⋯ and
   the bots' +s (2026-12-11, "我感觉这三处都没有对其"). The right column's bodies stay edge to edge (a chat, the flow).
+  A page in a block is drawn on its column's colour, not its page background (`MountRoot` transparent for place
+  "side"): inset under the list, the 内容 page's background read as a lighter layer over the sidebar ("有一层灰底").
 - **`Tiles` / `Tile`**: a wrapping row of small icon + name entries; a click opens the page in the main area (the pane
   opened from it before, as it was left: `openFromBlock`, `PaneLeaf.block`), again while in front goes back to its home
   page, a drag puts it on a split, and it is lit while its page is in front. Why: every page the person wanted to reach
