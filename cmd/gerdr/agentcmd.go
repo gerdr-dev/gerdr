@@ -1,7 +1,7 @@
 package main
 
-// gerdr agent create / show / rm: one step for a whole agent (role) — the agent itself (config.json agents), the
-// skills and MCP servers it brings (into gerdr's pool, <GERDR_DIR>/skills and ext.json), and its new-session
+// gerdr agent create / show / rm: one step for a whole agent (who runs a conversation) — the agent itself (config.json
+// agents), the skills and MCP servers an old spec's define still brings (into gerdr's pool, <GERDR_DIR>/skills and ext.json), and its new-session
 // defaults (defaultModes / defaultConfig). The storage stays a shared pool (skills and MCP servers are reused across
 // agents, MCP OAuth is keyed by server name, the secrets live in one place); this only spares the caller the four
 // separate edits and the half-done state when one of them fails. `show` prints an agent in the same shape, so its
@@ -24,21 +24,15 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/hub"
 )
 
-const agentSpecHelp = `The spec is one JSON object: the agent's own fields (` + "`gerdr config keys agents`" + `) plus two optional keys:
+const agentSpecHelp = `The spec is one JSON object: the agent's own fields (` + "`gerdr config keys agents`" + `) plus optional
+defaults, new sessions' defaults: {"mode": "plan", "config": {"model": "opus", "effort": "high"}}. (An old key,
+define, still adds skills / MCP servers to the global pool; give a project or a bot its own instead: gerdr skill /
+mcp … --project / --bot.)
 
-  define    skills / MCP servers to add to gerdr's pool along with it:
-              {"skills": [{"name": "code-review", "content": "---\nname: code-review\ndescription: …\n---\n…"},
-                          {"name": "pdf-tools", "dir": "/path/to/a/skill/folder"}],
-               "mcp":    [{"name": "github", "url": "https://…", "headers": {"Authorization": "Bearer …"}},
-                          {"name": "fs", "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "/tmp"]}]}
-            Their names are added to the agent's skills / mcp list when it has one. One that already exists with
-            the same content is left alone; with different content it is refused unless --replace.
-  defaults  new sessions' defaults: {"mode": "plan", "config": {"model": "opus", "effort": "high"}}
-
-  gerdr agent create '{"id": "reviewer", "name": "Reviewer", "base": "claude", "prompt": "Review only, don't edit.",
-    "skills": ["code-review"], "mcp": [], "define": {"skills": [{"name": "code-review", "content": "…"}]},
+  gerdr agent create '{"id": "claude-2", "name": "Claude 2", "base": "claude",
+    "env": {"CLAUDE_CONFIG_DIR": "~/.claude-2"}, "prompt": "Say what you are doing as you go.",
     "defaults": {"mode": "plan"}}'
-  gerdr agent create --file reviewer.json`
+  gerdr agent create --file claude-2.json`
 
 type skillDef struct {
 	Name    string `json:"name"`
@@ -145,9 +139,11 @@ func strList(m map[string]any, k string) (list []string, ok bool) {
 func agentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "Create, show or remove an agent (role) together with its skills, MCP servers and defaults",
-		Long: `Create, show or remove an agent (role in Settings → Agent) together with its skills, MCP servers and
-new-session defaults, in one step. Open windows update within seconds. List the agents with ` + "`gerdr session agents`" + `,
+		Short: "Create, show or remove an agent (who runs a conversation: engine, account, prompt) with its defaults",
+		Long: `Create, show or remove an agent (Settings → Agent): who runs a conversation (an engine, its account or
+environment, Gerdr Agent's providers, a short prompt correcting its habits) and its new-session defaults, in one step.
+Skills and MCP servers aren't an agent's: they go by layer, global → project → bot (gerdr skill / mcp, --project,
+--bot). An agent's old skills / mcp lists still apply; don't add new ones. Open windows update within seconds. List the agents with ` + "`gerdr session agents`" + `,
 and reorder them with ` + "`gerdr config set agentOrder '[\"id1\",\"id2\",…]'`" + `.
 
 ` + agentSpecHelp,

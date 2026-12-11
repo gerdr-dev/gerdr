@@ -851,7 +851,19 @@ function Editor({
           </>
         </div>
 
-        {role && <ExtPicker kind={d.kind as "claude" | "codex" | "native"} skills={d.skills} mcp={d.mcp} onChange={(p) => set(p)} />}
+        {/* An agent only says who runs (the person, 2026-12-11): skills and MCP are the layers' (global → project → bot).
+            A list made before that still applies, so it shows until cleared, with no way to grow it. */}
+        {role && (d.skills || d.mcp) && (
+          <div className="space-y-2 rounded-md border border-warn/40 p-2.5">
+            <div className="flex items-start gap-2">
+              <div className="flex-1 text-[12px] text-muted-foreground">{t("agentSettings.legacyExt")}</div>
+              <Button size="sm" variant="outline" className="shrink-0 text-[12px]" onClick={() => set({ skills: null, mcp: null })}>
+                {t("agentSettings.legacyExtClear")}
+              </Button>
+            </div>
+            <ExtPicker kind={d.kind as "claude" | "codex" | "native"} skills={d.skills} mcp={d.mcp} onChange={(p) => set(p)} />
+          </div>
+        )}
 
         <DefaultsEditor
           id={d.id}

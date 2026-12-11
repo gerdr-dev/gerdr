@@ -7,6 +7,7 @@ import type {
   ExtSettings,
   ExtSkill,
   ExtView,
+  MCPServer,
   Hello,
   ConnectStatus,
   HostInfo,
@@ -123,6 +124,8 @@ export type BotIntake = {
   off?: boolean;
   own?: boolean;
 };
+/** A bot's layer.json: its own MCP servers and the names it switches off of what its project gives. */
+export type BotLayer = { mcp: MCPServer[]; disabledSkills?: string[]; disabledMcp?: string[] };
 export type BotSpec = {
   panel: string;
   id?: string;
@@ -646,6 +649,15 @@ export const api = {
     req<{ skills: ExtSkill[] }>("PUT", `/api/projects/${encodeURIComponent(project)}/skills/${encodeURIComponent(name)}`, { content }),
   deleteProjectSkill: (project: string, name: string) =>
     req<{ skills: ExtSkill[] }>("DELETE", `/api/projects/${encodeURIComponent(project)}/skills/${encodeURIComponent(name)}`),
+  // A bot's own layer (internal/work/botlayer.go): its MCP servers, what it switches off, its own skills
+  botLayer: (key: string) => req<{ layer: BotLayer }>("GET", `/api/bots/layer?key=${encodeURIComponent(key)}`),
+  saveBotLayer: (key: string, layer: BotLayer) => req<{ ok: true }>("PUT", "/api/bots/layer", { key, layer }),
+  botSkills: (key: string) => req<{ skills: ExtSkill[] }>("GET", `/api/bots/skills?key=${encodeURIComponent(key)}`),
+  readBotSkill: (key: string, name: string) => req<{ content: string }>("GET", `/api/bots/skills/${encodeURIComponent(name)}?key=${encodeURIComponent(key)}`),
+  writeBotSkill: (key: string, name: string, content: string) =>
+    req<{ skills: ExtSkill[] }>("PUT", `/api/bots/skills/${encodeURIComponent(name)}?key=${encodeURIComponent(key)}`, { content }),
+  deleteBotSkill: (key: string, name: string) =>
+    req<{ skills: ExtSkill[] }>("DELETE", `/api/bots/skills/${encodeURIComponent(name)}?key=${encodeURIComponent(key)}`),
   // MCP OAuth (Settings → MCP): sign-in state of every remote server; refresh = probe them all now
   mcpAuth: (refresh?: boolean) => req<MCPAuth[]>("GET", `/api/mcp/auth${refresh ? "?refresh=1" : ""}`),
   mcpAuthStart: (name: string, url: string) => req<{ url: string }>("POST", `/api/mcp/auth/${encodeURIComponent(name)}/start`, { url }),

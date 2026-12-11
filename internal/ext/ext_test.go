@@ -247,6 +247,49 @@ func TestForProject(t *testing.T) {
 	}
 }
 
+// Global → project → bot: each layer switches names off and brings MCP servers of its own; the bot's are the last word.
+func TestForSessionLayers(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	g := New(t.TempDir())
+	g.SetLayers(func(p string) Layer {
+		if p == "default" {
+			return Layer{Off: Only{Skills: []string{"lark-im"}}, MCP: []MCPServer{{Name: "okr", Command: "okr-mcp"}, {Name: "wiki", URL: "https://w/mcp", Type: "http"}}}
+		}
+		return Layer{}
+	}, func(b string) Layer {
+		if b == "default/s:jokes" {
+			return Layer{Off: Only{MCP: []string{"okr"}}, MCP: []MCPServer{{Name: "jokes", Command: "jokes-mcp"}, {Name: "wiki", Command: "my-wiki"}}}
+		}
+		return Layer{}
+	})
+	if g.ForSession("lb", "") != g {
+		t.Fatal("a layer giving nothing must change nothing")
+	}
+	p := g.ForSession("default", "")
+	if p.AllowSkill("lark-im") || len(p.LayerMCP()) != 2 {
+		t.Fatalf("project: off %+v mcp %+v", p.off, p.LayerMCP())
+	}
+	b := g.ForSession("default", "default/s:jokes")
+	names := map[string]string{}
+	for _, s := range b.LayerMCP() {
+		names[s.Name] = s.Command
+	}
+	if _, ok := names["okr"]; ok || names["jokes"] != "jokes-mcp" || names["wiki"] != "my-wiki" || b.AllowSkill("lark-im") || b.AllowMCP("okr") {
+		t.Fatalf("bot: off %+v mcp %+v", b.off, b.LayerMCP())
+	}
+	if b.Fingerprint() == p.Fingerprint() {
+		t.Fatal("a bot's own servers must change the fingerprint")
+	}
+	// Given whatever the source: the source is "agent" here, yet claude and codex get the layer's servers
+	args := strings.Join(b.ClaudeArgs("x", t.TempDir(), nil), " ")
+	if !strings.Contains(args, "jokes-mcp") || strings.Contains(args, "--strict-mcp-config") {
+		t.Fatalf("claude args: %s", args)
+	}
+	if o := b.CodexMCPOverrides(); o["mcp_servers.jokes"] == nil {
+		t.Fatalf("codex: %v", o)
+	}
+}
+
 // A role's list leaves the repository's own skills alone (no picker can name them); the project can still drop one.
 func TestRepoSkillsOutsideRoleList(t *testing.T) {
 	h := t.TempDir()

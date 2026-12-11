@@ -647,7 +647,7 @@ export function MCPSettings({ open }: { open: boolean }) {
   );
 }
 
-function MCPEditor({
+export function MCPEditor({
   server,
   taken,
   onCancel,

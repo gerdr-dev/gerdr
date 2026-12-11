@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/ext"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/work"
 )
@@ -91,6 +92,105 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	// A bot's main conversation (its row in the list, when it has one: Intake.Main), started when a prompt bot has none
+	// A bot's own layer (work/botlayer.go): its MCP servers and switched-off names, and its own skills
+	botSkills := func(w http.ResponseWriter, key string) {
+		d, err := s.Work.BotSkillsDir(key)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"skills": nz(ext.ScanSkills(d, ext.OriginBot))})
+	}
+	mux.HandleFunc("GET /api/bots/layer", func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Query().Get("key")
+		if s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		l, err := s.Work.ReadBotLayer(key)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		if l.MCP == nil {
+			l.MCP = []ext.MCPServer{}
+		}
+		writeJSON(w, map[string]any{"layer": l})
+	})
+	mux.HandleFunc("PUT /api/bots/layer", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key   string        `json:"key"`
+			Layer work.BotLayer `json:"layer"`
+		}
+		if err := decode(r, &b); err != nil || s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		if err := s.Work.SaveBotLayer(b.Key, b.Layer); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("GET /api/bots/skills", func(w http.ResponseWriter, r *http.Request) {
+		if s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		botSkills(w, r.URL.Query().Get("key"))
+	})
+	mux.HandleFunc("GET /api/bots/skills/{name}", func(w http.ResponseWriter, r *http.Request) {
+		if s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		d, err := s.Work.BotSkillsDir(r.URL.Query().Get("key"))
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		c, err := ext.ReadSkillAt(d, r.PathValue("name"))
+		if err != nil {
+			httpError(w, 404, err.Error())
+			return
+		}
+		writeJSON(w, map[string]string{"content": c})
+	})
+	mux.HandleFunc("PUT /api/bots/skills/{name}", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Content string `json:"content"`
+		}
+		key := r.URL.Query().Get("key")
+		if err := decode(r, &b); err != nil || s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		d, err := s.Work.BotSkillsDir(key)
+		if err == nil {
+			err = ext.WriteSkillAt(d, r.PathValue("name"), b.Content)
+		}
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		botSkills(w, key)
+	})
+	mux.HandleFunc("DELETE /api/bots/skills/{name}", func(w http.ResponseWriter, r *http.Request) {
+		key := r.URL.Query().Get("key")
+		if s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		d, err := s.Work.BotSkillsDir(key)
+		if err == nil {
+			err = ext.DeleteSkillAt(d, r.PathValue("name"))
+		}
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		botSkills(w, key)
+	})
 	mux.HandleFunc("POST /api/bots/main", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Key string `json:"key"`

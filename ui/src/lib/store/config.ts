@@ -1,6 +1,7 @@
 import { thinkingMode, type ThinkingDisplay } from "@gerdr/chat";
 import { DEFAULT_KEYS, IS_MAC, type KeyAction } from "../keys";
 import type { ActiveConf } from "../overviewState";
+import type { MCPServer } from "../types";
 
 export type { ThinkingDisplay };
 export type Theme = "system" | "light" | "dark";
@@ -116,7 +117,8 @@ export type LLMProvider = { id: string; name?: string; api?: "anthropic" | "gemi
 export type LLMConfig = { providers?: LLMProvider[]; defaultModel?: string; smallModel?: string; imageModel?: string };
 
 /** What a project switches off, by name. */
-export type ProjectConf = { disabledSkills?: string[]; disabledMcp?: string[] };
+/** A project's layer (global → project → bot): what it switches off, its own MCP servers (ext.Layer). */
+export type ProjectConf = { disabledSkills?: string[]; disabledMcp?: string[]; mcp?: MCPServer[] };
 
 /** config.json 里的 agents：agent = 一个引擎（base = claude / codex / native，或者外部 ACP agent 的 command）+ 自己的配置。
  *  prompt 是追加的系统提示；skills / mcp 是只给的那几个（按名字），不写 = 照全局设置，空数组 = 一个都不给（后端 hub.AgentDef）。 */

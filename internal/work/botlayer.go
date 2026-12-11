@@ -1,0 +1,136 @@
+package work
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/gerdr-dev/gerdr/internal/ext"
+	"github.com/gerdr-dev/gerdr/internal/i18n"
+)
+
+// A bot's own skills and MCP servers, and what it switches off of what its project gives: the last of the three layers
+// a conversation's skills and MCP come from (global → project → bot; the person, 2026-12-11, choosing this over a
+// bot copying the roles' pick-list: "I want the joke bot to have a skill of its own"). The same two things as a
+// project's (ext.Layer), kept in the bot's panel as the person's (user/bots/<id>/), so a panel's own intake (the
+// Superagent's secretary) has one too and a panel update leaves it alone:
+//
+//	user/bots/<id>/skills/<name>/SKILL.md   its own skills, a skill root of its conversations (tag bot=<key>)
+//	user/bots/<id>/layer.json               { mcp: [...], disabledSkills: [...], disabledMcp: [...] }
+//
+// Applied before a conversation's next turn, as a project's are (ext.Manager.ForSession, agentwire.BotKey).
+
+// BotLayer is a bot's layer.json.
+type BotLayer struct {
+	MCP            []ext.MCPServer `json:"mcp,omitempty"`
+	DisabledSkills []string        `json:"disabledSkills,omitempty"`
+	DisabledMCP    []string        `json:"disabledMcp,omitempty"`
+}
+
+// BotDir is the bot's own folder in its panel (user/bots/<id>), whether or not it exists yet.
+func (r *Runner) BotDir(key string) (string, error) {
+	panel, id, ok := SplitIntakeKey(key)
+	if !ok || !scheduleIDRe.MatchString(id) {
+		return "", fmt.Errorf(i18n.S("bot 要写成 <面板>:<id>，不是 %q", "a bot is <panel>:<id>, not %q"), key)
+	}
+	dir, err := r.Dir(r.Canon(panel))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, UserDir, "bots", id), nil
+}
+
+// BotSkillsDir is where the bot's own skills are.
+func (r *Runner) BotSkillsDir(key string) (string, error) {
+	d, err := r.BotDir(key)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "skills"), nil
+}
+
+// ReadBotLayer is the bot's layer.json (empty when there is none).
+func (r *Runner) ReadBotLayer(key string) (BotLayer, error) {
+	var l BotLayer
+	d, err := r.BotDir(key)
+	if err != nil {
+		return l, err
+	}
+	b, err := os.ReadFile(filepath.Join(d, "layer.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		return l, nil
+	}
+	if err != nil {
+		return l, err
+	}
+	if err := json.Unmarshal(b, &l); err != nil {
+		return l, fmt.Errorf(i18n.S("%s 的 layer.json 格式不对：%w", "%s: layer.json is malformed: %w"), key, err)
+	}
+	return l, nil
+}
+
+// SaveBotLayer writes the bot's layer.json, checked as Gerdr's own MCP list is (names, command or URL).
+func (r *Runner) SaveBotLayer(key string, l BotLayer) error {
+	if _, err := r.intake(key); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for i, s := range l.MCP {
+		s.Name = strings.TrimSpace(s.Name)
+		if !ext.ValidName(s.Name) || seen[s.Name] {
+			return fmt.Errorf(i18n.S("MCP 名字 %q 不合法或重复", "MCP name %q is invalid or taken twice"), s.Name)
+		}
+		if s.Command == "" && s.URL == "" {
+			return fmt.Errorf(i18n.S("MCP %s 要有命令或 URL", "MCP %s needs a command or a URL"), s.Name)
+		}
+		seen[s.Name] = true
+		s.Enabled = true
+		l.MCP[i] = s
+	}
+	l.DisabledSkills, l.DisabledMCP = cleanNames(l.DisabledSkills), cleanNames(l.DisabledMCP)
+	d, err := r.BotDir(key)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(l, "", "  ")
+	return os.WriteFile(filepath.Join(d, "layer.json"), append(b, '\n'), 0o644)
+}
+
+// BotExtLayer is the bot's layer for ext.Manager.ForSession (empty for a key that isn't a bot here).
+func (r *Runner) BotExtLayer(key string) ext.Layer {
+	l, err := r.ReadBotLayer(key)
+	if err != nil {
+		return ext.Layer{}
+	}
+	return ext.Layer{Off: ext.Only{Skills: l.DisabledSkills, MCP: l.DisabledMCP}, MCP: l.MCP}
+}
+
+// intake finds one intake by key, switched-off ones too.
+func (r *Runner) intake(key string) (Intake, error) {
+	list, _ := r.intakes(true)
+	for _, in := range list {
+		if in.Key == key {
+			return in, nil
+		}
+	}
+	return Intake{}, fmt.Errorf(i18n.S("没有 bot %s", "no bot %s"), key)
+}
+
+func cleanNames(in []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range in {
+		n = strings.TrimSpace(n)
+		if n != "" && !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}

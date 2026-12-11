@@ -1,4 +1,4 @@
-import { Bot, Loader2, MessageSquare, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Bot, Loader2, MessageSquare, Pencil, Plus, Puzzle, Send, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { api, type BotIntake, type BotSpec } from "@/lib/api";
 import { focusSession } from "@/lib/actions/sessions";
 import { askConfirm } from "@/lib/confirm";
 import { t } from "@/lib/i18n";
-import { closeDialog, useStore } from "@/lib/store";
+import { closeDialog, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 // Settings → Bots: every panel's intakes (what work each takes from elsewhere, docs/dev/INTAKES.md) grouped by panel,
@@ -183,6 +183,14 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
           </div>
           <div className="truncate text-[12px] text-muted-foreground">{bot.description}</div>
         </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => set({ dialog: { kind: "botExt", bot: bot.key, project: bot.panel.split("/")[0], name: bot.name, back: "settings" } })}
+        >
+          <Puzzle className="size-3.5" />
+          {t("bots.ext")}
+        </Button>
         <Button size="sm" variant="ghost" disabled={off} onClick={() => setTrying(!trying)}>
           <Send className="size-3.5" />
           {t("bots.try")}

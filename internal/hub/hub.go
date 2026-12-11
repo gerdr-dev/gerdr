@@ -273,6 +273,9 @@ func (h *Hub) extMeta(rec Record, meta map[string]any) {
 	if p != "" {
 		meta["project"] = p
 	}
+	if b := rec.Tags["bot"]; b != "" {
+		meta["bot"] = b // agentwire.BotKey: the bot's own MCP and what it switches off
+	}
 	if rec.SystemFile != "" {
 		meta["systemFile"] = rec.SystemFile
 	}

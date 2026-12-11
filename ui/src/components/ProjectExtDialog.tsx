@@ -12,32 +12,51 @@ import { ProjectSkills } from "./ProjectSkills";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { get, set, setConfig, useStore, type ProjectConf } from "@/lib/store";
-import type { ExtView } from "@/lib/types";
+import type { ExtView, MCPServer } from "@/lib/types";
+import { LayerMCP } from "./LayerMCP";
 
 /**
- * A project's own skills and memory, and what it switches off. Skills and memory (<GERDR_DIR>/projects/<id>/…) save on
- * their own, like Settings → Skills / Memory; the switched-off lists save with the footer's button.
+ * One layer's skills and MCP: a project's or a bot's, the same dialog (the person, 2026-12-11: global → project → bot,
+ * each the same two things). Its own skills and MCP servers, given only to its sessions whatever agent runs them, and
+ * what it switches off of the layers above. A project also has its memory here. Skills save on their own, like
+ * Settings → Skills; the own MCP list saves on each change; the switched-off lists with the footer's button.
  *
- * What a project switches off (config.json projects.<id>.disabledSkills / disabledMcp): those names aren't given to its
- * sessions, whatever agent runs them; the rest is as usual. One agent then works the way each project needs, instead
- * of one role per project offered in every project. Applied by the backend before each session's next turn
- * (ext.Manager.ForProject).
+ * Where it is kept: a project's in config.json projects.<id> (disabledSkills / disabledMcp / mcp) and
+ * <GERDR_DIR>/projects/<id>/skills; a bot's in its panel's user/bots/<id>/ (layer.json, skills/). Applied by the
+ * backend before each session's next turn (ext.Manager.ForSession).
  */
 export function ProjectExtDialog() {
   const d = useStore((s) => s.dialog);
-  const ask = d?.kind === "projectExt" ? d : undefined;
+  const ask = d?.kind === "projectExt" || d?.kind === "botExt" ? d : undefined;
+  const bot = ask?.kind === "botExt" ? ask.bot : undefined;
   const [skillsOff, setSkillsOff] = useState<string[]>([]);
   const [mcpOff, setMcpOff] = useState<string[]>([]);
+  const [ownMcp, setOwnMcp] = useState<MCPServer[]>([]);
   const [view, setView] = useState<ExtView | null>(null);
   const [tab, setTab] = useState("skills");
   const version = useStore((s) => s.extVersion);
+  const projectMcp = useStore((s) => (ask && !bot ? s.config.projects?.[ask.project]?.mcp : undefined));
   useEffect(() => {
     if (!ask) return;
+    setTab(ask.tab ?? "skills");
+    if (bot) {
+      api
+        .botLayer(bot)
+        .then(({ layer }) => {
+          setSkillsOff(layer.disabledSkills ?? []);
+          setMcpOff(layer.disabledMcp ?? []);
+          setOwnMcp(layer.mcp ?? []);
+        })
+        .catch((e) => toast.error(e.message));
+      return;
+    }
     const cur = get().config.projects?.[ask.project];
     setSkillsOff(cur?.disabledSkills ?? []);
     setMcpOff(cur?.disabledMcp ?? []);
-    setTab(ask.tab ?? "skills");
-  }, [ask?.project, ask?.tab]);
+  }, [ask?.kind, ask?.project, bot, ask?.tab]);
+  useEffect(() => {
+    if (!bot) setOwnMcp(projectMcp ?? []);
+  }, [projectMcp, bot]);
   useEffect(() => {
     if (!ask) return;
     api
@@ -45,38 +64,71 @@ export function ProjectExtDialog() {
       .then(setView)
       .catch((e) => toast.error(t("agentSettings.extLoadFailed", { error: e.message })));
   }, [!!ask, version]);
-  const save = () => {
+  // Writes the layer: a bot's layer.json whole, a project's entry in config.json
+  const write = async (c: { off?: [string[], string[]]; mcp?: MCPServer[] }) => {
     if (!ask) return;
+    const [sOff, mOff] = c.off ?? [skillsOff, mcpOff];
+    const mcp = c.mcp ?? ownMcp;
+    if (bot) {
+      try {
+        await api.saveBotLayer(bot, { mcp, disabledSkills: sOff, disabledMcp: mOff });
+      } catch (e: any) {
+        toast.error(e.message);
+        throw e;
+      }
+      return;
+    }
     const { [ask.project]: _, ...rest } = get().config.projects ?? {};
     const conf: ProjectConf = {};
-    if (skillsOff.length) conf.disabledSkills = skillsOff;
-    if (mcpOff.length) conf.disabledMcp = mcpOff;
-    setConfig({ projects: skillsOff.length || mcpOff.length ? { ...rest, [ask.project]: conf } : rest });
-    set({ dialog: null });
+    if (sOff.length) conf.disabledSkills = sOff;
+    if (mOff.length) conf.disabledMcp = mOff;
+    if (mcp.length) conf.mcp = mcp;
+    setConfig({ projects: Object.keys(conf).length ? { ...rest, [ask.project]: conf } : rest });
+  };
+  const save = async () => {
+    await write({ off: [skillsOff, mcpOff] });
+    close();
   };
   const c = view ? candidates(view, "project") : null;
+  // Opened from Settings → Bots: back there when it closes (one dialog shows at a time)
+  const close = () => set({ dialog: ask?.kind === "botExt" && ask.back === "settings" ? { kind: "settings", tab: "bots", bot } : null });
   return (
-    <Dialog open={!!ask} onOpenChange={(o) => !o && set({ dialog: null })}>
+    <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
       {/* Taller than a phone's screen with both lists: scroll inside instead of losing the title and buttons */}
       <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{t("projectExt.title", { name: ask?.name ?? "" })}</DialogTitle>
-          <DialogDescription>{t("projectExt.intro")}</DialogDescription>
+          <DialogTitle>{t(bot ? "botExt.title" : "projectExt.title", { name: ask?.name ?? "" })}</DialogTitle>
+          <DialogDescription>{t(bot ? "botExt.intro" : "projectExt.intro")}</DialogDescription>
         </DialogHeader>
         <Tabs value={tab} onValueChange={setTab} className="min-w-0">
           <TabsList>
             <TabsTrigger value="skills">{t("projectExt.tabSkills")}</TabsTrigger>
-            <TabsTrigger value="memory">{t("projectExt.tabMemory")}</TabsTrigger>
+            <TabsTrigger value="mcp">MCP</TabsTrigger>
+            {!bot && <TabsTrigger value="memory">{t("projectExt.tabMemory")}</TabsTrigger>}
             <TabsTrigger value="off">{t("projectExt.tabOff")}</TabsTrigger>
           </TabsList>
           <TabsContent value="skills" className="pt-2">
-            {ask && <ProjectSkills project={ask.project} open={tab === "skills"} />}
+            {ask && <ProjectSkills project={ask.project} bot={bot} open={tab === "skills"} />}
           </TabsContent>
-          <TabsContent value="memory" className="pt-2">
-            {ask && <MemorySettings project={ask.project} open={tab === "memory"} />}
+          <TabsContent value="mcp" className="pt-2">
+            {ask && (
+              <LayerMCP
+                list={ownMcp}
+                intro={t(bot ? "botExt.mcpIntro" : "projectExt.mcpIntro")}
+                onChange={async (l) => {
+                  await write({ mcp: l });
+                  setOwnMcp(l);
+                }}
+              />
+            )}
           </TabsContent>
+          {!bot && (
+            <TabsContent value="memory" className="pt-2">
+              {ask && <MemorySettings project={ask.project} open={tab === "memory"} />}
+            </TabsContent>
+          )}
           <TabsContent value="off" className="space-y-3 pt-2">
-            <div className="text-[12px] text-muted-foreground">{t("projectExt.desc")}</div>
+            <div className="text-[12px] text-muted-foreground">{t(bot ? "botExt.offDesc" : "projectExt.desc")}</div>
             {!c ? (
               <div className="text-[12px] text-muted-foreground">{t("agentSettings.extLoading")}</div>
             ) : (
@@ -86,10 +138,10 @@ export function ProjectExtDialog() {
               </div>
             )}
             <DialogFooter>
-              <Button variant="outline" onClick={() => set({ dialog: null })}>
+              <Button variant="outline" onClick={close}>
                 {t("common.cancel")}
               </Button>
-              <Button onClick={save}>{t("common.save")}</Button>
+              <Button onClick={() => void save()}>{t("common.save")}</Button>
             </DialogFooter>
           </TabsContent>
         </Tabs>

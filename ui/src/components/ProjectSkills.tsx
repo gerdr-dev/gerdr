@@ -14,23 +14,37 @@ import type { ExtSkill } from "@/lib/types";
  * only to the project's sessions, whatever agent runs them, before Gerdr's skills of the same name. A session that is
  * running picks an added or removed one up before its next turn; an edit is live.
  */
-export function ProjectSkills({ project, open }: { project: string; open: boolean }) {
+export function ProjectSkills({ project, bot, open }: { project: string; bot?: string; open: boolean }) {
+  // The same list for a bot's own skills (its panel's user/bots/<id>/skills): global → project → bot, one way to keep them
+  const io = bot
+    ? {
+        list: () => api.botSkills(bot),
+        read: (n: string) => api.readBotSkill(bot, n),
+        write: (n: string, c: string) => api.writeBotSkill(bot, n, c),
+        del: (n: string) => api.deleteBotSkill(bot, n),
+      }
+    : {
+        list: () => api.projectSkills(project),
+        read: (n: string) => api.readProjectSkill(project, n),
+        write: (n: string, c: string) => api.writeProjectSkill(project, n, c),
+        del: (n: string) => api.deleteProjectSkill(project, n),
+      };
   const [skills, setSkills] = useState<ExtSkill[] | null>(null);
   const [edit, setEdit] = useState<{ name: string; content: string; isNew: boolean } | null>(null);
   // Bumped by the backend when any skill folder changes (an agent or `gerdr skill` adding one): refetch
   const version = useStore((s) => s.extVersion);
   const load = () =>
-    api
-      .projectSkills(project)
+    io
+      .list()
       .then((r) => setSkills(r.skills))
       .catch((e) => toast.error(t("projectSkills.loadFailed", { error: e.message })));
   useEffect(() => {
     if (open) load();
-  }, [open, project, version]);
+  }, [open, project, bot, version]);
 
   const openEdit = async (name: string) => {
     try {
-      const r = await api.readProjectSkill(project, name);
+      const r = await io.read(name);
       setEdit({ name, content: r.content, isNew: false });
     } catch (e: any) {
       toast.error(e.message);
@@ -45,7 +59,7 @@ export function ProjectSkills({ project, open }: { project: string; open: boolea
     });
     if (!ok) return;
     try {
-      setSkills((await api.deleteProjectSkill(project, dirName(sk))).skills);
+      setSkills((await io.del(dirName(sk))).skills);
     } catch (e: any) {
       toast.error(e.message);
     }
@@ -62,7 +76,7 @@ export function ProjectSkills({ project, open }: { project: string; open: boolea
             return;
           }
           try {
-            setSkills((await api.writeProjectSkill(project, name, content)).skills);
+            setSkills((await io.write(name, content)).skills);
             setEdit(null);
           } catch (e: any) {
             toast.error(e.message);
@@ -74,7 +88,7 @@ export function ProjectSkills({ project, open }: { project: string; open: boolea
   return (
     <div className="min-w-0 space-y-2 text-[13px]">
       <div className="flex items-start gap-2">
-        <div className="flex-1 text-[12px] text-muted-foreground">{t("projectSkills.intro")}</div>
+        <div className="flex-1 text-[12px] text-muted-foreground">{t(bot ? "botExt.skillsIntro" : "projectSkills.intro")}</div>
         <Button size="sm" variant="outline" className="shrink-0 text-[12px]" onClick={() => setEdit({ name: "", content: "", isNew: true })}>
           <Plus className="size-3.5" /> {t("extSettings.new")}
         </Button>
@@ -82,7 +96,9 @@ export function ProjectSkills({ project, open }: { project: string; open: boolea
       {!skills ? (
         <div className="py-4 text-[12px] text-muted-foreground">{t("common.loading")}</div>
       ) : skills.length === 0 ? (
-        <div className="rounded-md border border-dashed px-3 py-6 text-center text-[12px] text-muted-foreground">{t("projectSkills.empty")}</div>
+        <div className="rounded-md border border-dashed px-3 py-6 text-center text-[12px] text-muted-foreground">
+          {t(bot ? "botExt.skillsEmpty" : "projectSkills.empty")}
+        </div>
       ) : (
         <div className="divide-y rounded-md border">
           {skills.map((sk) => (

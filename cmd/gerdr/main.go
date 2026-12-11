@@ -334,6 +334,18 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 		p := c.Projects[project]
 		return ext.Only{Skills: p.Skills, MCP: p.MCP}
 	})
+	// The project's and the bot's own MCP servers and switched-off names (ext.Layer): config.json projects.<id>.mcp,
+	// the bot's panel's user/bots/<id>/layer.json (work/botlayer.go)
+	botRunner := work.New(env.Dir, nil)
+	em.SetLayers(func(project string) ext.Layer {
+		var c struct {
+			Projects map[string]struct {
+				MCP []ext.MCPServer `json:"mcp"`
+			} `json:"projects"`
+		}
+		_ = json.Unmarshal(cfg.Get(), &c)
+		return ext.Layer{MCP: c.Projects[project].MCP}
+	}, botRunner.BotExtLayer)
 	// Artifacts folders (docs/dev/ARTIFACTS.md): under config.json artifactsRoot, ~/Gerdr by default
 	arts := artifacts.New(func() string {
 		var c struct {
@@ -772,9 +784,17 @@ func workSkills(dir string) func(hub.Record) []string {
 // sessionSkills: a session's own skill folders, its panel's (workSkills) and its project's (ext.ProjectSkillsDir).
 // The panel's come first: claude links the first of two same-named skills.
 func sessionSkills(dir string, layout *config.Store, em *ext.Manager) func(hub.Record) []string {
+	bots := work.New(dir, nil)
 	work, project := workSkills(dir), sessionProject(dir, layout)
 	return func(rec hub.Record) []string {
-		out := work(rec)
+		var out []string
+		// The bot's own skills first (the most specific layer: global → project → bot), then its panel's, its project's
+		if b := rec.Tags["bot"]; b != "" {
+			if d, err := bots.BotSkillsDir(b); err == nil {
+				out = append(out, d)
+			}
+		}
+		out = append(out, work(rec)...)
 		if d, err := em.ProjectSkillsDir(project(rec)); err == nil {
 			out = append(out, d)
 		}

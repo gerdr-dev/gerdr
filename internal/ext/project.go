@@ -24,6 +24,9 @@ import (
 // OriginProject is a skill of the session's Gerdr project (<GERDR_DIR>/projects/<id>/skills).
 const OriginProject = "project"
 
+// OriginBot is a skill of the bot the session works for (its panel's user/bots/<id>/skills).
+const OriginBot = "bot"
+
 // ValidProject mirrors work.validProject (ext can't import work): a project id is also a directory name.
 func ValidProject(id string) bool {
 	if id == "" || utf8.RuneCountInString(id) > 64 || strings.TrimSpace(id) != id {
@@ -69,19 +72,41 @@ func (m *Manager) ProjectSkills(project string) []Skill {
 	return scanSkills(d, OriginProject)
 }
 
-func (m *Manager) projectSkillPath(project, name string) (string, error) {
+func (m *Manager) ReadProjectSkill(project, name string) (string, error) {
 	d, err := m.ProjectSkillsDir(project)
 	if err != nil {
 		return "", err
 	}
+	return ReadSkillAt(d, name)
+}
+
+func (m *Manager) WriteProjectSkill(project, name, content string) error {
+	d, err := m.ProjectSkillsDir(project)
+	if err != nil {
+		return err
+	}
+	return WriteSkillAt(d, name, content)
+}
+
+func (m *Manager) DeleteProjectSkill(project, name string) error {
+	d, err := m.ProjectSkillsDir(project)
+	if err != nil {
+		return err
+	}
+	return DeleteSkillAt(d, name)
+}
+
+// SkillFile / ReadSkillAt / WriteSkillAt / DeleteSkillAt / AddSkillDirAt: a skill in a folder of skills of one layer
+// (a project's, a bot's: <root>/<name>/SKILL.md), the same rules for every layer.
+func SkillFile(root, name string) (string, error) {
 	if !ValidName(name) {
 		return "", fmt.Errorf(i18n.S("skill 名字 %q 不合法：只能用字母、数字、- 和 _", "invalid skill name %q: use only letters, digits, - and _"), name)
 	}
-	return filepath.Join(d, name, "SKILL.md"), nil
+	return filepath.Join(root, name, "SKILL.md"), nil
 }
 
-func (m *Manager) ReadProjectSkill(project, name string) (string, error) {
-	p, err := m.projectSkillPath(project, name)
+func ReadSkillAt(root, name string) (string, error) {
+	p, err := SkillFile(root, name)
 	if err != nil {
 		return "", err
 	}
@@ -89,8 +114,8 @@ func (m *Manager) ReadProjectSkill(project, name string) (string, error) {
 	return string(b), err
 }
 
-func (m *Manager) WriteProjectSkill(project, name, content string) error {
-	p, err := m.projectSkillPath(project, name)
+func WriteSkillAt(root, name, content string) error {
+	p, err := SkillFile(root, name)
 	if err != nil {
 		return err
 	}
@@ -100,12 +125,20 @@ func (m *Manager) WriteProjectSkill(project, name, content string) error {
 	return os.WriteFile(p, []byte(content), 0o644)
 }
 
-func (m *Manager) DeleteProjectSkill(project, name string) error {
-	p, err := m.projectSkillPath(project, name)
+func DeleteSkillAt(root, name string) error {
+	p, err := SkillFile(root, name)
 	if err != nil {
 		return err
 	}
 	return os.RemoveAll(filepath.Dir(p))
+}
+
+// AddSkillDirAt copies a whole skill folder (SKILL.md plus its scripts / references) into root as name.
+func AddSkillDirAt(root, name, src string, replace bool) error {
+	if _, err := SkillFile(root, name); err != nil {
+		return err
+	}
+	return addSkillDir(root, name, src, replace)
 }
 
 // projectsSignature: every project's skills (name, size, time), for Signature: open Settings pages refetch after
@@ -148,9 +181,9 @@ func ScanSkills(root, origin string) []Skill { return scanSkills(root, origin) }
 // AddProjectSkillDir copies a whole skill folder into a project's skills as name (the CLI's `skill add --dir
 // --project`; any local path, as for AddSkillDir).
 func (m *Manager) AddProjectSkillDir(project, name, src string, replace bool) error {
-	p, err := m.projectSkillPath(project, name)
+	d, err := m.ProjectSkillsDir(project)
 	if err != nil {
 		return err
 	}
-	return addSkillDir(filepath.Dir(filepath.Dir(p)), name, src, replace)
+	return AddSkillDirAt(d, name, src, replace)
 }

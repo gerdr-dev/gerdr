@@ -74,11 +74,12 @@ func ExternalMCP(em *ext.Manager, meta map[string]any, caps acp.McpCapabilities)
 		return nil
 	}
 	m := forSession(em, meta)
-	if !m.GerdrMCPOn(m.Settings()) {
-		return nil
+	list := m.LayerMCP()
+	if m.GerdrMCPOn(m.Settings()) {
+		list = resolveMCP(m)
 	}
 	var out []acp.McpServer
-	for _, s := range resolveMCP(m) {
+	for _, s := range list {
 		headers := []acp.HttpHeader{}
 		for k, v := range s.Headers {
 			headers = append(headers, acp.HttpHeader{Name: k, Value: v})

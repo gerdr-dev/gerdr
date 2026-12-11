@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gerdr-dev/gerdr/internal/ext"
 )
 
 // A bot made without code: saved in the panel's user/intakes/, listed as the person's own, handed a thing it opens a
@@ -128,5 +130,50 @@ func TestBots(t *testing.T) {
 	}
 	if all, _ := r.AllIntakes(); len(all) != 3 {
 		t.Fatalf("after rm: %d", len(all))
+	}
+}
+
+// A bot's own layer (botlayer.go): its MCP servers and switched-off names in its panel's user/bots/<id>/, for a
+// panel's own intake too; checked when saved, handed to ext as a Layer, gone with the bot.
+func TestBotLayer(t *testing.T) {
+	r := New(t.TempDir(), nil)
+	key, _ := r.NewPanel("default", "c")
+	dir, _ := r.Dir(key)
+	_ = os.MkdirAll(filepath.Join(dir, IntakesDir), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, IntakesDir, "collect.json"), []byte(`{"description":"d","fn":"f.intake"}`), 0o644)
+	b, err := r.SaveBot(BotSpec{Panel: key, Name: "jokes", Description: "d", Prompt: "p"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveBotLayer(key+":nope", BotLayer{}); err == nil {
+		t.Fatal("a layer for no bot saved")
+	}
+	if err := r.SaveBotLayer(b.Key, BotLayer{MCP: []ext.MCPServer{{Name: "a.b", Command: "x"}}}); err == nil {
+		t.Fatal("a bad MCP name saved")
+	}
+	if err := r.SaveBotLayer(b.Key, BotLayer{MCP: []ext.MCPServer{{Name: "j"}}}); err == nil {
+		t.Fatal("an MCP server without command or URL saved")
+	}
+	err = r.SaveBotLayer(b.Key, BotLayer{MCP: []ext.MCPServer{{Name: "j", Command: "jokes-mcp"}}, DisabledSkills: []string{" lark-im ", "lark-im"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := r.BotExtLayer(b.Key)
+	if len(l.MCP) != 1 || !l.MCP[0].Enabled || len(l.Off.Skills) != 1 || l.Off.Skills[0] != "lark-im" {
+		t.Fatalf("layer %+v", l)
+	}
+	// A panel's own intake has one too, kept in the person's user/
+	if err := r.SaveBotLayer(key+":collect", BotLayer{DisabledMCP: []string{"okr"}}); err != nil {
+		t.Fatal(err)
+	}
+	sk, _ := r.BotSkillsDir(key + ":collect")
+	if !strings.HasPrefix(sk, filepath.Join(dir, UserDir)) {
+		t.Fatalf("skills dir %s", sk)
+	}
+	if err := r.RemoveBot(b.Key); err != nil {
+		t.Fatal(err)
+	}
+	if d, _ := r.BotDir(b.Key); fileExists(d) {
+		t.Fatal("the bot's own folder stayed after it was removed")
 	}
 }

@@ -71,7 +71,8 @@ export const zh = {
   "agentSettings.err.providerRequired": "至少勾一个服务商",
   "agentSettings.added": "加好了：新建会话时选「{name}」",
   "agentSettings.savedRestarted": "已保存：Agent 已重启，之后发的消息按新配置走",
-  "agentSettings.intro": "新建会话时选的就是它们：一个引擎，加上自己的提示词、Skill / MCP、新会话默认。同一个引擎可以建好几个。",
+  "agentSettings.intro":
+    "新建会话时选的就是它们：谁来跑这段对话。一个引擎，加上它的账号 / 环境、补充说明和新会话默认；同一个引擎可以建好几个（比如第二个 Claude 账号）。Skill 和 MCP 不在这里：放进项目或 bot。",
   "agentSettings.engineOf": "引擎 {name}",
   "agentSettings.builtinSuffix": " · 内置",
   "agentSettings.available": "可用",
@@ -84,7 +85,7 @@ export const zh = {
   "agentSettings.restore": "放回列表",
   "agentSettings.restoreOne": "恢复 {name}",
   "agentSettings.defaultsSummary": "新会话默认：{summary}",
-  "agentSettings.newRoleName": "新角色",
+  "agentSettings.newRoleName": "新 Agent",
   "agentSettings.new": "新建",
   "agentSettings.titleNew": "新建 Agent",
   "agentSettings.titleEdit": "编辑「{name}」",
@@ -121,7 +122,10 @@ export const zh = {
   "agentSettings.providers": "服务商",
   "agentSettings.providersHint": "只用勾上的这几家的模型，至少勾一个。服务商在下面「引擎 → Gerdr」里配。",
   "agentSettings.prompt": "提示词",
-  "agentSettings.promptPlaceholder": "这个角色是干什么的、要守什么规矩。比如：你是代码审查员，只读代码、不改文件，按严重程度列出问题。",
+  "agentSettings.promptPlaceholder": "补给这个 agent 的话，矫正它的习惯。比如：主动干活，比用户多想一步；干活时随时说进度。要它干一类专门的活，做成 bot。",
+  "agentSettings.legacyExt":
+    "这个 Agent 还带着以前的「只给这些 Skill / MCP」清单，照样生效。现在 Skill 和 MCP 放在项目或 bot 里（右键项目 → Skill 与记忆；设置 → Bot → Skill 与 MCP），Agent 只管谁来跑。清掉后照全局和项目的来。",
+  "agentSettings.legacyExtClear": "清掉",
   "agentSettings.promptHint": "追加在 Agent 自己的系统提示后面（CLAUDE.md / AGENTS.md 照样读）。",
   "agentSettings.promptHintExternal": "外部 Agent 没法改系统提示，每个会话的第一条消息前会带上它（AGENTS.md 等它自己照样读）。",
   "agentSettings.advanced": "高级：换账号 / 可执行文件 / 启动参数",
@@ -381,7 +385,7 @@ export const en: Record<keyof typeof zh, string> = {
   "agentSettings.added": "Added: pick “{name}” when you start a session",
   "agentSettings.savedRestarted": "Saved: the agent restarted, and your next messages use the new setup",
   "agentSettings.intro":
-    "These are what you pick when starting a session: an engine plus its own prompt, skills / MCP and new-session defaults. One engine can back several agents.",
+    "These are what you pick when starting a session: who runs it. An engine plus its account / environment, a short prompt and new-session defaults; one engine can back several (a second Claude account). Skills and MCP aren't here: they go in a project or a bot.",
   "agentSettings.engineOf": "{name} engine",
   "agentSettings.builtinSuffix": " · Built-in",
   "agentSettings.available": "Available",
@@ -394,7 +398,7 @@ export const en: Record<keyof typeof zh, string> = {
   "agentSettings.restore": "Put it back on the list",
   "agentSettings.restoreOne": "Restore {name}",
   "agentSettings.defaultsSummary": "New sessions: {summary}",
-  "agentSettings.newRoleName": "New role",
+  "agentSettings.newRoleName": "New agent",
   "agentSettings.new": "New",
   "agentSettings.titleNew": "New agent",
   "agentSettings.titleEdit": "Edit “{name}”",
@@ -432,7 +436,10 @@ export const en: Record<keyof typeof zh, string> = {
   "agentSettings.providersHint": "Only models from the checked providers; pick at least one. Providers are set up under Engines → Gerdr below.",
   "agentSettings.prompt": "Prompt",
   "agentSettings.promptPlaceholder":
-    "What this role does and the rules it follows. E.g.: You are a code reviewer. Read code only, never edit files, and list issues by severity.",
+    "Words for this agent that fix its habits, e.g. be proactive, think a step ahead; say what you are doing as you go. For one kind of work, make a bot.",
+  "agentSettings.legacyExt":
+    "This agent still has an old “only these skills / MCP” list, which still applies. Skills and MCP now go in a project or a bot (right-click the project → Skills & memory; Settings → Bots → Skills & MCP); an agent only says who runs. Clear it to go by the global and project settings.",
+  "agentSettings.legacyExtClear": "Clear",
   "agentSettings.promptHint": "Appended to the agent's own system prompt (CLAUDE.md / AGENTS.md are still read).",
   "agentSettings.promptHintExternal":
     "An external agent's system prompt can't be changed, so this goes in front of each conversation's first message (it still reads its own AGENTS.md and the like).",

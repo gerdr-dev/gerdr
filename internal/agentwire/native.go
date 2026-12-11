@@ -88,12 +88,17 @@ func resolveMCP(m *ext.Manager) []ext.MCPServer {
 		return nil
 	}
 	var out []ext.MCPServer
+	layer := map[string]bool{}
+	for _, s := range m.LayerMCP() {
+		layer[s.Name] = true
+	}
 	for _, s := range m.Settings().MCP {
-		if s.Enabled && m.AllowMCP(s.Name) {
+		if s.Enabled && m.AllowMCP(s.Name) && !layer[s.Name] {
 			out = append(out, s)
 		}
 	}
-	return out
+	// The project's / bot's own MCP servers, whatever the rest says
+	return append(out, m.LayerMCP()...)
 }
 
 // skillsFor：给这个 agent 的 skill —— 内置的（gerdr、gerdr-ui）总是给；「agent 自己的」当成 Claude Code 的那份

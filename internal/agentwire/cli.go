@@ -23,11 +23,17 @@ type claudeExt struct{ m *ext.Manager }
 // limit applies on top of the agent's (ext.Manager.ForProject).
 const ProjectKey = "project"
 
-// forSession is m narrowed to the session's project.
+// BotKey is the _meta key the hub puts the bot a session works for in (its tag bot): the bot's own MCP servers and
+// what it switches off apply on top of its project's (ext.Manager.ForSession).
+const BotKey = "bot"
+
+// forSession is m narrowed to the session's project and bot.
 func forSession(m *ext.Manager, meta map[string]any) *ext.Manager {
 	p, _ := acpx.GetMeta(meta, ProjectKey)
 	s, _ := p.(string)
-	return m.ForProject(s)
+	b, _ := acpx.GetMeta(meta, BotKey)
+	bot, _ := b.(string)
+	return m.ForSession(s, bot)
 }
 
 func (x claudeExt) Fingerprint(meta map[string]any) string {

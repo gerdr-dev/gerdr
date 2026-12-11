@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); agents (roles) with their own prompt, skills and MCP servers (`gerdr agent / skill / mcp`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's own skills and shared memory (`gerdr skill --project`); per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation (`gerdr agent`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's shared memory; per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -69,7 +69,7 @@ gerdr workspace close <ws>;  gerdr tab close <tab>             # only empty ones
 ## Changing Gerdr's settings
 
 When the user asks to change a Gerdr setting (theme, send key, default agent / mode / model, shortcuts, agents
-in Settings → Agent → Roles, Gerdr Agent's model providers…), use `gerdr config`, not an editor on config.json:
+in Settings → Agent, Gerdr Agent's model providers…), use `gerdr config`, not an editor on config.json:
 it changes one field, checks the value, and open windows update within seconds.
 
 ```bash
@@ -107,34 +107,51 @@ API keys read back as `<hidden>`; the real ones are in secrets.json. Don't open 
 environment variables named in `apiKeyEnv`: whatever you read ends up in this transcript. To set a key the
 user gives you, `gerdr config set llm.providers.<id>.apiKey <key>`.
 
-## Setting up an agent (role)
+## Skills and MCP: global → project → bot
 
-An agent in Settings → Agent → Roles is an engine (claude / codex / native) plus its own prompt, skills, MCP servers and
-new-session defaults. Skills and MCP servers live in one shared pool; an agent lists the names it gets.
+Who gets which skills and MCP servers is three layers, each doing the same two things: having its own (given only to
+its sessions, whatever agent runs them, winning over a same-named one from above) and switching off what the layers
+above give (by name; Claude Code's own skills, plugins' and claude.ai connectors included).
 
-1. Read what exists: `gerdr config keys agents` (every field), `gerdr skill list`, `gerdr mcp list`, `gerdr session agents`.
-2. Create it in one step with a spec — the agent's fields, plus `define` for skills / MCP servers that don't exist yet,
-   plus `defaults`. `gerdr agent create --help` has the full shape:
+- **Global**: Gerdr's pool (`gerdr skill add` / `gerdr mcp add`, no flag), Claude Code's / Codex's own, and the source
+  setting (`gerdr skill source`, `gerdr mcp source`) deciding which of those the engines get.
+- **A project** (`--project <id>`): every session in it. Its id is in your system prompt ("Project memory (Gerdr
+  project …)"). The user's way: the project's right-click menu → Skills & memory.
+- **A bot** (`--bot <panel>:<id>`, the key from `gerdr bot list`): its conversations only (tag bot). The user's way:
+  Settings → Bots → the bot → Skills & MCP. Kept in its panel's `user/bots/<id>/`, so a panel's own (the secretary) has
+  one too.
 
-   ```bash
-   gerdr agent create --file reviewer.json   # or the JSON as an argument, or on stdin
-   ```
+```bash
+gerdr skill add jokes --bot default/superagent:jokes --file ./SKILL.md   # or --dir ./jokes (with scripts); --replace
+gerdr mcp add jokes --bot default/superagent:jokes -- npx -y jokes-mcp   # or --url …; only that bot connects
+gerdr skill disable lark-im --project lb      # lb's sessions don't get it; enable puts it back
+gerdr mcp disable okr --bot default/superagent:jokes
+gerdr skill list --bot default/superagent:jokes   # its own, and what it switches off; rm <name> deletes one
+```
 
-   It writes everything or nothing; an existing skill / MCP server with different content is refused unless `--replace`.
-3. Done when `gerdr agent show <id>` prints the agent with its skills / MCP and stderr had no `note:` lines left
-   unexplained (a `note:` names a skill / MCP that doesn't exist or is switched off).
+A skill or server meant for one project or one bot goes there, not in the global pool or `~/.claude/skills`: nothing
+to hide from everyone else. Running sessions pick a change up before their next turn.
 
-Changing one later: `gerdr config set agents.<id>.<field> …` (`skills` / `mcp` take the whole list), new pool entries with
-`gerdr skill add` / `gerdr mcp add`, removal with `gerdr agent rm <id>` (`--prune` also deletes the pool entries only it
-used). An agent's `skills` / `mcp` list gets exactly those names whatever the global source; leaving the field out means
-"what the global settings give"; `[]` means none. Skills that come with the repository being worked on are given
-either way.
+## Setting up an agent
+
+An agent (Settings → Agent) says who runs a conversation: an engine (claude / codex / native, or an external ACP
+command), its account or environment (a second Claude login, an API key), Gerdr Agent's model providers, new-session
+defaults, and a short prompt that corrects the engine's habits ("say what you're doing as you go"). It does not decide
+skills or MCP servers: those are the layers above. Work of one kind with its own instructions and tools is a bot
+(below), not an agent.
+
+1. Read what exists: `gerdr config keys agents` (every field), `gerdr session agents`.
+2. Create it with a spec (`gerdr agent create --help` has the shape), or change one field with
+   `gerdr config set agents.<id>.<field> …`; `gerdr agent rm <id>` removes it.
+
+An agent made before this may still have `skills` / `mcp` lists ("only these"); they still apply. Don't add new ones:
+put the skill / server in the project or the bot, and `gerdr config unset agents.<id>.skills` to clear an old list.
 
 The built-in agents (`claude`, `codex`, `native`) are edited the same way: an entry in `agents` with that id changes
-its name, icon, prompt, skills / MCP, `showThinking` (`expanded` | `latest` | `collapsed`), launch settings (its
+its name, icon, prompt, `showThinking` (`expanded` | `latest` | `collapsed`), launch settings (its
 engine is always itself; `gerdr config set agents.codex.showThinking latest` seeds the entry if needed, or
-`gerdr agent create` adds one). `gerdr agent rm claude` only takes it off the lists — sessions on it and roles on its
-engine keep working — and `gerdr agent restore claude` puts it back. Antigravity (id `agy`, command `agy acp`) is listed by itself once `agy` is installed (unless a role already
+`gerdr agent create` adds one). `gerdr agent rm claude` only takes it off the lists — sessions on it and agents on its
+engine keep working — and `gerdr agent restore claude` puts it back. Antigravity (id `agy`, command `agy acp`) is listed by itself once `agy` is installed (unless another agent already
 runs agy) and is edited / removed / restored the same way. To change the display order in Settings → Agent
 and the new-session picker, set `agentOrder` to the ordered list of agent ids (`gerdr config set agentOrder '["reviewer","claude","codex"]'`;
 unlisted ones follow in default order).
@@ -162,15 +179,7 @@ gerdr project pause lb    # nothing wakes its agents by itself (panels' schedule
 gerdr project resume lb   # reports, event watches, waits): held, sent on resume; what a person sends still goes
 ```
 
-- **Skills**: when a skill is meant for one project (its deploy routine, its team's tools), put it there, not in
-  gerdr's pool or `~/.claude/skills`: no source to switch, no other project to hide it from. A same-named gerdr skill
-  loses to it. Sessions already running get an added / removed one before their next turn.
-
-  ```bash
-  gerdr skill list --project lb
-  gerdr skill add deploy --project lb --file ./SKILL.md     # or --dir ./deploy (with scripts); --replace to update
-  gerdr skill rm deploy --project lb
-  ```
+- **Skills / MCP**: its own and what it switches off, the project layer above (`--project <id>`).
 
 - **Memory**: `<GERDR_DIR>/projects/<id>/memory/`, one .md per fact plus the `MEMORY.md` index, the format of Claude
   Code's auto memory. Every session of the project starts with the index. Edit the files directly; keep the index in
@@ -192,27 +201,22 @@ gerdr memory list                  # the repositories with notes
 
 ### Per project instead of per agent
 
-When the difference is between projects (one project needs company skills / MCP servers, another doesn't), switch
-them off in the project, not with a new agent: a role is offered in every project, so a role per project means picking
-the right one each time. `projects.<id>.disabledSkills` / `.disabledMcp` take names out of every session in that
-project, whatever agent runs it; everything else is given as usual. The user's way is the project's right-click
-menu → Skills & memory → Switched-off. `gerdr config keys projects` has the rest.
-
-```bash
-gerdr config set projects.default.disabledSkills '["lb-cli", "deva"]'
-gerdr config set projects.default.disabledMcp '["okr"]'
-```
+When the difference is between projects (one needs company skills / MCP servers, another doesn't), use the project
+layer, not a new agent: an agent is offered in every project, so one per project means picking the right one each
+time. Switched-off names are `projects.<id>.disabledSkills` / `.disabledMcp` in config.json and its own servers
+`projects.<id>.mcp` (`gerdr skill/mcp disable … --project <id>` writes them); `gerdr config keys projects` has the rest.
 
 ## Bots (Settings → Bots)
 
 A bot is a fixed entry for one kind of work ("analyse the videos I send", "translate this into English"): the
 secretary hands it what matches its description, and it opens a conversation of its own for each thing, in its
-folder (~/Gerdr/<project>/Bot/<name>), on the agent role chosen for it. Give it its own skills / MCP by making a
-role first (above) and naming it with `--agent`. It lives in the panel its work belongs to.
+folder (~/Gerdr/<project>/Bot/<name>), run by the agent chosen for it (`--agent`, who runs). Its own skills / MCP
+servers and what it switches off are its layer (above: `gerdr skill/mcp … --bot <key>`). It lives in the panel its
+work belongs to.
 
 ```bash
 gerdr bot new --panel default/content --name 英文翻译 \
-  --description "要翻成英文的文字" --prompt "把交来的内容翻成地道英文，存成 译文.md" [--agent <role id>] [--cwd <dir>] [--main] [--settings panel|bot]
+  --description "要翻成英文的文字" --prompt "把交来的内容翻成地道英文，存成 译文.md" [--agent <agent id>] [--cwd <dir>] [--main] [--settings panel|bot]
 gerdr bot list                         # bots and panels' own intakes (key <panel>:<id>, own, off)
 gerdr bot edit default/content:<id> --prompt "…"   # only your own; a panel's own intake: gerdr bot off / on
 gerdr bot send default/content:<id> "…"            # try it: prints { summary, session, folder }

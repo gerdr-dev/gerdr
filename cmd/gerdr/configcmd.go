@@ -54,8 +54,8 @@ var configKeys = map[string]configKey{
 	"defaultModes":    {kind: "object", desc: `per agent id: the mode new sessions start in, e.g. {"claude": "acceptEdits"}`},
 	"defaultConfig":   {kind: "object", desc: `per agent id: option id → value for new sessions, e.g. {"claude": {"model": "opus", "effort": "high"}}`},
 	"pinnedCommands":  {kind: "array", desc: "slash commands (no /) pinned beside the input box"},
-	"agents":          {kind: "array", desc: "agents (roles) from Settings → Agent: {id, name, base: claude|codex|native, prompt, skills, mcp, providers, showThinking, env…}; address one as agents.<id>; `gerdr config keys agents` for every field", more: agentsHelp},
-	"agentOrder":      {kind: "array", desc: "display order of agents in Settings → Agent and the new-session picker: list of agent ids (claude, codex, native, or role ids); unlisted ones follow in default order"},
+	"agents":          {kind: "array", desc: "agents from Settings → Agent (who runs a conversation): {id, name, base: claude|codex|native, prompt, providers, showThinking, env…; skills / mcp: old lists, still applied}; address one as agents.<id>; `gerdr config keys agents` for every field", more: agentsHelp},
+	"agentOrder":      {kind: "array", desc: "display order of agents in Settings → Agent and the new-session picker: list of agent ids (claude, codex, native, or your agents' ids); unlisted ones follow in default order"},
 	"projects":        {kind: "object", desc: "per project id (default, or the id of a project you made): skills / MCP servers its sessions don't get, {\"default\": {\"disabledSkills\": [...], \"disabledMcp\": [...]}}; `gerdr config keys projects` for more", more: projectsHelp},
 	"agentBins":       {kind: "object", desc: "which claude / codex executable to run: {\"claude\": \"/path/to/claude\"}"},
 	"llm":             {kind: "object", desc: "Gerdr Agent's model providers: {providers: [{id, name, api (omit = OpenAI-compatible, \"anthropic\" = Anthropic Messages, \"gemini\" = Google's native Gemini API), baseUrl, apiKey, apiKeyEnv, models: [{id, kind, window, compactAt, efforts, maxOutput, images, thinking}]}], defaultModel: \"provider/model\", smallModel: \"provider/model\", imageModel: \"provider/model\"}; a model needs only its id, the rest is guessed from it: kind = \"chat\" or \"image\" (an image generation model such as gemini-2.5-flash-image or gpt-image-1: not offered as a session's model), window = context window in tokens, compactAt = token count at which the context is auto-compacted (default 90% of window); imageModel = the image model for generate_image / gerdr image gen (omit = the first image model, Gemini first: gerdr image models); smallModel = the model that names sessions (omit = a lighter model of the same family from the session model's provider: Opus → Sonnet, gpt-x → gpt-x-mini) and compacts them (omit = the session's own); apiKey is stored in secrets.json and reads back as <hidden>"},
@@ -103,12 +103,11 @@ New sessions' defaults and display order are stored outside agents:
   defaultAgent         the agent id the new-session screen picks first
   agentOrder           list of agent ids in display order (unlisted ones follow in default order)
 
-  gerdr config add agents '{"id":"reviewer","name":"Reviewer","base":"claude","prompt":"Review only, don't edit","skills":["code-review"],"mcp":[]}'
-  gerdr config set agents.reviewer.mcp '["github"]'
+  gerdr config add agents '{"id":"claude-2","name":"Claude 2","base":"claude","env":{"CLAUDE_CONFIG_DIR":"~/.claude-2"}}'
   gerdr config set agents.codex.showThinking latest
-  gerdr config set agentOrder '["reviewer","claude","codex"]'
-  gerdr config set defaultModes.reviewer plan
-  gerdr config unset agents.reviewer`
+  gerdr config set agentOrder '["claude-2","claude","codex"]'
+  gerdr config set defaultModes.claude-2 plan
+  gerdr config unset agents.claude-2`
 
 // projectsHelp mirrors ext.Manager.ForProject and the project's dialog, Switched-off tab (ui/src/components/ProjectExtDialog.tsx).
 const projectsHelp = `projects.<id> holds settings of one project (the id is the project's, e.g. default, lb):
@@ -116,9 +115,12 @@ const projectsHelp = `projects.<id> holds settings of one project (the id is the
   disabledSkills   skills this project's sessions don't get, by name
   disabledMcp      MCP servers this project's sessions don't get, by name (Claude Code: claude.ai connectors too,
                    e.g. "claude.ai Notion")
+  mcp              MCP servers of its own, given only to its sessions whatever the source or the agent
+                   ([{name, command, args, env} | {name, type: http|sse, url, headers}]; gerdr mcp add … --project)
 
 Everything else is given as usual (the global settings, the agent's own list). Use it when projects work differently:
-one Codex / Claude agent then serves every project, instead of one agent (role) per project. Names: ` + "`gerdr skill list`" + ` /
+one Codex / Claude agent then serves every project, instead of one agent per project. A bot has the same layer
+under its project (gerdr skill / mcp … --bot). Names: ` + "`gerdr skill list`" + ` /
 ` + "`gerdr mcp list`" + `. A Claude Code plugin's skill can't be switched off alone: the plugin goes off (with its MCP and
 hooks) once all of its skills are listed.
 

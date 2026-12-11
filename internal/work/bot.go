@@ -167,6 +167,10 @@ func (r *Runner) RemoveBot(key string) error {
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf(i18n.S("没有 bot %s", "no bot %s"), key)
 	}
+	if err == nil {
+		// Its own skills and MCP (botlayer.go) go with it; a later bot of the same name starts clean
+		_ = os.RemoveAll(filepath.Join(dir, UserDir, "bots", id))
+	}
 	return err
 }
 

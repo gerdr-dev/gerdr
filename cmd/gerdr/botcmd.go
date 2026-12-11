@@ -17,8 +17,9 @@ func botCmd() *cobra.Command {
 		Use:   "bot",
 		Short: "Bots: a fixed entry for one kind of work, made without code (Settings → Bots): list, new, edit, rm, on / off, send, open, close, switch",
 		Long: `A bot takes one kind of work: the secretary (or anyone) hands it a thing, and it opens a conversation of its
-own for it, with the bot's prompt as instructions, on the agent role chosen for it (the role brings its own prompt,
-skills and MCP servers: gerdr agent create), working in its folder (~/Gerdr/<project>/Bot/<name> unless --cwd).
+own for it, with the bot's prompt as instructions, run by the agent chosen for it (--agent: who runs), working in its
+folder (~/Gerdr/<project>/Bot/<name> unless --cwd). Its own skills / MCP servers and what it switches off are its
+layer: gerdr skill / mcp … --bot <key>.
 Its conversations are tagged bot=<key>. A bot lives in a panel, the one its work belongs to, as that panel's
 user/intakes/<id>.json; the key is <panel>:<id>. Panels' own intakes (with a function) are listed too and can
 only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs/dev/INTAKES.md.`,
@@ -43,7 +44,7 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 		c.Flags().StringVar(&spec.Name, "name", "", "its name")
 		c.Flags().StringVar(&spec.Description, "description", "", "what work it takes: the secretary judges by this")
 		c.Flags().StringVar(&spec.Prompt, "prompt", "", "how it works: its instructions for each thing handed over")
-		c.Flags().StringVar(&spec.Agent, "agent", "", "the agent role it runs on (its skills / MCP); default: Gerdr's default agent")
+		c.Flags().StringVar(&spec.Agent, "agent", "", "the agent that runs its conversations (gerdr session agents); default: Gerdr's default agent")
 		c.Flags().StringVar(&spec.Cwd, "cwd", "", "its working directory; default: its own folder under ~/Gerdr")
 		c.Flags().StringVar(&spec.ID, "id", "", "its id (default: from the name)")
 		c.Flags().BoolVar(&spec.Main, "main", false, "it has a main conversation: its row in the list opens it (gerdr bot main)")
@@ -51,7 +52,7 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 	}
 	newCmd := &cobra.Command{
 		Use:   "new",
-		Short: "Make a bot: gerdr bot new --panel default/content --name 英文翻译 --description … --prompt … [--agent role]",
+		Short: "Make a bot: gerdr bot new --panel default/content --name 英文翻译 --description … --prompt … [--agent id]",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			in, err := runner().SaveBot(spec)

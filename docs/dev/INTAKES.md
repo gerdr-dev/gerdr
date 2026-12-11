@@ -72,6 +72,17 @@ page), `"bot"` (Settings → Bots with it in front), or nothing (no gear, the de
 (2026-12-11) over the panel deciding it in its code: then every panel with a bot of its own would write the same
 special case again. The secretary's is panel: its agent, model and the like are the panel's settings.
 
+A bot is also the last layer of skills and MCP (global → project → bot; the person, 2026-12-11, after asking for "the
+joke bot with a skill of its own" while roles, projects and the global settings each managed skills their own way).
+Each layer does the same two things: has its own (skills: a folder given as a skill root; MCP servers: `ext.Layer.MCP`,
+given whatever the source or the agent says, over a same-named one) and switches off by name what the layers above
+give. A bot's is in its panel's `user/bots/<id>/` (`skills/`, `layer.json`; `work/botlayer.go`), so a panel's own
+intake has one too and panel updates leave it alone. Sessions get it through their `bot` tag: the hub puts it in
+`_meta` (`agentwire.BotKey`), `ext.Manager.ForSession` merges project and bot, `sessionSkills` adds the folder first.
+Agents (the old "roles") no longer pick skills / MCP: they say who runs. Their old lists still apply; the UI only
+offers to clear them. Settings → Bots → Skills & MCP (the project's dialog, `ProjectExtDialog`, kind botExt),
+`/api/bots/layer`, `/api/bots/skills`, `gerdr skill / mcp … --bot`.
+
 Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or
 removed; a panel's shipped intake is only switched off (`user/intakes/<id>.json` with `"off": true`).

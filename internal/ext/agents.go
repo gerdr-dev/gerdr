@@ -151,9 +151,10 @@ func (m *Manager) ClaudeArgs(id, cwd string, skillRoots []string) []string {
 	s := m.Settings()
 	var args []string
 	var own []MCPServer // gerdr 那份里开着的
+	layer := m.layerNames()
 	if m.GerdrMCPOn(s) {
 		for _, v := range s.MCP {
-			if v.Enabled {
+			if v.Enabled && !layer[v.Name] {
 				own = append(own, v)
 			}
 		}
@@ -173,12 +174,15 @@ func (m *Manager) ClaudeArgs(id, cwd string, skillRoots []string) []string {
 				list = append(list, v)
 			}
 		}
-		args = append(args, "--mcp-config", claudeMCPConfig(m.FilterMCP(list)), "--strict-mcp-config")
+		args = append(args, "--mcp-config", claudeMCPConfig(append(m.FilterMCP(list), m.LayerMCP()...)), "--strict-mcp-config")
 	case s.MCPSource.UsesGerdr():
-		args = append(args, "--mcp-config", claudeMCPConfig(m.FilterMCP(own)))
+		args = append(args, "--mcp-config", claudeMCPConfig(append(m.FilterMCP(own), m.LayerMCP()...)))
 		if s.MCPSource == SourceGerdr {
 			args = append(args, "--strict-mcp-config")
 		}
+	case len(m.LayerMCP()) > 0:
+		// Claude Code's own MCP as usual, plus the project's / bot's own
+		args = append(args, "--mcp-config", claudeMCPConfig(m.LayerMCP()))
 	}
 	settings := map[string]any{}
 	overrides := map[string]string{}
@@ -350,11 +354,18 @@ func CodexMCP() []MCPServer {
 func (m *Manager) CodexMCPOverrides() map[string]any {
 	s := m.Settings()
 	out := map[string]any{}
-	if !m.GerdrMCPOn(s) {
-		return out
+	var list []MCPServer
+	if m.GerdrMCPOn(s) {
+		for _, v := range s.MCP {
+			if v.Enabled && m.AllowMCP(v.Name) {
+				list = append(list, v)
+			}
+		}
 	}
-	for _, v := range s.MCP {
-		if !v.Enabled || v.Type == "sse" || !m.AllowMCP(v.Name) {
+	// The project's / bot's own, whatever the source, over a server of the same name
+	list = append(list, m.LayerMCP()...)
+	for _, v := range list {
+		if v.Type == "sse" {
 			continue
 		}
 		if v.Remote() {

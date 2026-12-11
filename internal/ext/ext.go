@@ -90,8 +90,11 @@ type Manager struct {
 	*core
 	// only：角色（设置 → Agent 里配的）只给它挑的那几个；nil = 不限，全照全局设置。见 Scoped。
 	only *Only
-	// off: names the session's project switched off (ForProject), taken out of whatever the rest gives. nil = none.
+	// off: names the session's project and bot switched off (ForSession), taken out of whatever the rest gives. nil = none.
 	off *Only
+	// layerMCP: the MCP servers the session's project and bot add of their own (ForSession), given whatever the
+	// source or the agent says, like their own skills. nil = none.
+	layerMCP []MCPServer
 }
 
 // core 是同一个 GERDR_DIR 下所有 Manager（全局的 + 各角色 Scoped 出来的）共用的：同一把锁、内置 skill 只装一次
@@ -103,6 +106,9 @@ type core struct {
 	// projectOff: what a project switches off (config.json projects.<id>.disabledSkills / disabledMcp), looked up
 	// on every use so a change applies before the session's next turn. nil = projects switch nothing off. See ForProject.
 	projectOff func(project string) Only
+	// projectLayer / botLayer: what a project / a bot adds and switches off (Layer), looked up on every use. nil = nothing.
+	projectLayer func(project string) Layer
+	botLayer     func(bot string) Layer
 	// addonSkills: the skills the enabled add-ons bring (their skills/ folders; main wires it to internal/addons).
 	// nil = none, as in the CLI, which lists what is installed without the backend's add-ons. See SetAddonSkills.
 	addonSkills func() []Skill
@@ -125,12 +131,26 @@ func (m *Manager) Scoped(o Only) *Manager {
 		return m
 	}
 	o.Skills = withSplit(o.Skills)
-	return &Manager{core: m.core, only: &o, off: m.off}
+	return &Manager{core: m.core, only: &o, off: m.off, layerMCP: m.layerMCP}
 }
 
 // SetProjectOff installs where a project's switched-off skills / MCP servers come from (main: config.json projects).
 // Set once at start-up, before any agent starts.
 func (m *Manager) SetProjectOff(f func(project string) Only) { m.core.projectOff = f }
+
+// Layer is what one layer below the global settings gives its sessions (the person, 2026-12-11: global → project →
+// bot, each the same two things): MCP servers of its own, and names of what the layers above give switched off.
+// Its own skills are a folder (the session's skill roots), not here.
+type Layer struct {
+	Off Only
+	MCP []MCPServer
+}
+
+// SetLayers installs where a project's and a bot's layer come from (main: config.json projects, the bot's panel).
+// Set once at start-up, before any agent starts. A project's switched-off names may also come from SetProjectOff.
+func (m *Manager) SetLayers(project func(string) Layer, bot func(string) Layer) {
+	m.core.projectLayer, m.core.botLayer = project, bot
+}
 
 // SetAddonSkills installs where the add-ons' skills come from (main: every enabled add-on's skills/ folder). They are
 // given like the built-in ones, whatever the skill source: an add-on's skill is how its agent side works (what the
@@ -146,16 +166,81 @@ const OriginAddon = "addon:"
 // project), and a whitelist also dropped what nobody could pick, the skills inside the repository being worked on and
 // whatever got installed later. One agent then serves every project, instead of one role per project (all of them
 // offered everywhere, easy to pick the wrong one). "" or a project switching nothing off returns m. m may be nil.
-func (m *Manager) ForProject(project string) *Manager {
-	if m == nil || project == "" || m.core.projectOff == nil {
+func (m *Manager) ForProject(project string) *Manager { return m.ForSession(project, "") }
+
+// ForSession is m for a session of project working for bot (its key; "" for none): what both switched off taken out,
+// their own MCP servers added. A bot's switching off applies to its project's MCP servers too; its own are the last
+// word. m may be nil.
+func (m *Manager) ForSession(project, bot string) *Manager {
+	if m == nil {
 		return m
 	}
-	o := m.core.projectOff(project)
-	if len(o.Skills) == 0 && len(o.MCP) == 0 {
+	var off Only
+	var mcp []MCPServer
+	if project != "" {
+		if m.core.projectOff != nil {
+			o := m.core.projectOff(project)
+			off.Skills, off.MCP = append(off.Skills, o.Skills...), append(off.MCP, o.MCP...)
+		}
+		if m.core.projectLayer != nil {
+			l := m.core.projectLayer(project)
+			off.Skills, off.MCP = append(off.Skills, l.Off.Skills...), append(off.MCP, l.Off.MCP...)
+			mcp = append(mcp, l.MCP...)
+		}
+	}
+	if bot != "" && m.core.botLayer != nil {
+		l := m.core.botLayer(bot)
+		off.Skills, off.MCP = append(off.Skills, l.Off.Skills...), append(off.MCP, l.Off.MCP...)
+		var kept []MCPServer
+		for _, s := range mcp {
+			if !contains(l.Off.MCP, s.Name) {
+				kept = append(kept, s)
+			}
+		}
+		mcp = append(kept, l.MCP...)
+	}
+	if len(off.Skills) == 0 && len(off.MCP) == 0 && len(mcp) == 0 {
 		return m
 	}
-	o.Skills = withSplit(o.Skills)
-	return &Manager{core: m.core, only: m.only, off: &o}
+	// Later wins by name: the bot's own over the project's
+	byName := map[string]int{}
+	var own []MCPServer
+	for _, s := range mcp {
+		if s.Command == "" && s.URL == "" {
+			continue
+		}
+		s.Enabled = true // a layer's own are on while they are there: removing one is how it goes
+		if i, ok := byName[s.Name]; ok {
+			own[i] = s
+			continue
+		}
+		byName[s.Name] = len(own)
+		own = append(own, s)
+	}
+	out := &Manager{core: m.core, only: m.only, layerMCP: own}
+	if len(off.Skills) > 0 || len(off.MCP) > 0 {
+		off.Skills = withSplit(off.Skills)
+		out.off = &off
+	}
+	return out
+}
+
+// LayerMCP: the session's project's and bot's own MCP servers (ForSession). Given whatever the MCP source or the
+// agent's list says: the layer was set up to work with them.
+func (m *Manager) LayerMCP() []MCPServer {
+	if m == nil {
+		return nil
+	}
+	return m.layerMCP
+}
+
+// layerNames: the names of LayerMCP, which win over a server of the same name from elsewhere.
+func (m *Manager) layerNames() map[string]bool {
+	out := map[string]bool{}
+	for _, s := range m.LayerMCP() {
+		out[s.Name] = true
+	}
+	return out
 }
 
 // DropsSkills / DropsMCP: the session's project switched some off. m may be nil.
@@ -354,6 +439,9 @@ func (m *Manager) Fingerprint() string {
 	}
 	if m.off != nil {
 		_ = json.NewEncoder(h).Encode(m.off)
+	}
+	if len(m.layerMCP) > 0 {
+		_ = json.NewEncoder(h).Encode(m.layerMCP)
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }

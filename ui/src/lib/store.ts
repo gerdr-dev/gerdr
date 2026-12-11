@@ -36,7 +36,9 @@ type Dialog =
   /** a project's icon on the rail (layout.ts Space icon / color); project = its space id */
   | { kind: "projectIcon"; project: string; name: string; icon?: string; color?: string; back?: "settings" }
   /** a project's skills / MCP (ProjectExtDialog); project = its space id */
-  | { kind: "projectExt"; project: string; name: string; tab?: "skills" | "memory" | "off" }
+  | { kind: "projectExt"; project: string; name: string; tab?: "skills" | "mcp" | "memory" | "off" }
+  /** A bot's own skills / MCP and what it switches off (the same dialog as a project's, ProjectExtDialog) */
+  | { kind: "botExt"; bot: string; project: string; name: string; tab?: "skills" | "mcp" | "off"; back?: "settings" }
   | { kind: "importHerdr" }
   | { kind: "importClaudeDesktop" }
   /** host: the agent's records on another computer (docs/dev/MULTIHOST.md) */

@@ -133,14 +133,17 @@ func kvFlags(list []string, what string) (map[string]string, error) {
 }
 
 func mcpCmd() *cobra.Command {
+	var ly layer
 	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Manage gerdr's own MCP servers (Settings → Agent → MCP)",
 		Long: `Manage gerdr's own MCP servers (Settings → Agent → MCP); open windows update within seconds.
 
-An agent (gerdr config keys agents) can list MCP servers by name: any switched-on one, gerdr's or its engine's
-own, whatever the source. An agent without a list gets what the source gives ("default" in ` + "`gerdr mcp list`" + `).
-To give an agent a new server: add it here, then put its name in agents.<id>.mcp.
+Three layers, the same two things in each: global (this list and the source) → a Gerdr project (--project <id>)
+→ a bot (--bot <panel>:<id>). With --project / --bot, add / rm work on that layer's own servers (given to its
+sessions only, whatever the source or the agent), and disable / enable switch off one the layers above give (Claude
+Code's own and claude.ai connectors too, by name). Running sessions pick a change up before their next turn.
+For a server only one bot should have: gerdr mcp add <name> --bot <key> -- <command>.
 
 ` + sourceHelp + `
 
@@ -149,13 +152,26 @@ To give an agent a new server: add it here, then put its name in agents.<id>.mcp
   gerdr mcp add fs -- npx -y @modelcontextprotocol/server-filesystem /tmp
   gerdr mcp import linear          # copy one from Claude Code's / Codex's own config
   gerdr mcp disable fs
+  gerdr mcp add jokes --bot default/superagent:jokes -- npx -y jokes-mcp   # only that bot's conversations
+  gerdr mcp disable okr --project lb                                       # lb's sessions don't get okr
   gerdr mcp source both`,
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "Print gerdr's MCP servers, Claude Code's and Codex's own, the source, and what each engine gets by default",
 		Args:  cobra.NoArgs,
-		Run: func(_ *cobra.Command, _ []string) {
+		RunE: func(_ *cobra.Command, _ []string) error {
+			if ly.set() {
+				own, err := ly.ownMCP()
+				if err != nil {
+					return err
+				}
+				out := ly.label()
+				out["own"] = viewMCP(own)
+				out["disabled"] = ly.offNames("mcp")
+				printJSON(out)
+				return nil
+			}
 			st := openExt().Settings()
 			printJSON(map[string]any{
 				"source":  st.MCPSource,
@@ -164,6 +180,7 @@ To give an agent a new server: add it here, then put its name in agents.<id>.mcp
 				"codex":   viewMCP(ext.CodexMCP()),
 				"default": mcpEngines(st),
 			})
+			return nil
 		},
 	})
 
@@ -206,6 +223,9 @@ To give an agent a new server: add it here, then put its name in agents.<id>.mcp
 			default:
 				return fmt.Errorf("give --url, or the command after --: gerdr mcp add %s -- npx -y some-mcp-server", a[0])
 			}
+			if ly.set() {
+				return ly.addMCP(s, replace)
+			}
 			return addMCP(s, replace)
 		},
 	}
@@ -232,6 +252,9 @@ To give an agent a new server: add it here, then put its name in agents.<id>.mcp
 						s.Type = "stdio"
 					}
 					s.Enabled = true
+					if ly.set() {
+						return ly.addMCP(s, importReplace)
+					}
 					return addMCP(s, importReplace)
 				}
 			}
@@ -246,6 +269,9 @@ To give an agent a new server: add it here, then put its name in agents.<id>.mcp
 		Short: "Remove an MCP server from gerdr's list",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
+			if ly.set() {
+				return ly.rmMCP(a[0])
+			}
 			return editMCP(a[0], func(st *ext.Settings, i int) { st.MCP = slices.Delete(st.MCP, i, i+1) })
 		},
 	})
@@ -256,11 +282,25 @@ To give an agent a new server: add it here, then put its name in agents.<id>.mcp
 			Short: map[bool]string{true: "Switch one of gerdr's MCP servers on", false: "Switch one of gerdr's MCP servers off (kept in the list)"}[on],
 			Args:  cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, a []string) error {
+				if ly.set() {
+					if err := ly.switchOff("mcp", a[0], on); err != nil {
+						return err
+					}
+					out := ly.label()
+					out["ok"], out["name"], out["given"] = true, a[0], on
+					printJSON(out)
+					return nil
+				}
 				return editMCP(a[0], func(st *ext.Settings, i int) { st.MCP[i].Enabled = on })
 			},
 		})
 	}
 	cmd.AddCommand(sourceCmd("MCP", func(st *ext.Settings) *ext.Source { return &st.MCPSource }))
+	for _, c := range cmd.Commands() {
+		if n := c.Name(); n == "list" || n == "add" || n == "import" || n == "rm" || n == "enable" || n == "disable" {
+			ly.flags(c)
+		}
+	}
 	return cmd
 }
 
@@ -379,7 +419,7 @@ func skillEngines(m *ext.Manager, st ext.Settings) map[string][]string {
 }
 
 func skillCmd() *cobra.Command {
-	var project string
+	var ly layer
 	cmd := &cobra.Command{
 		Use:   "skill",
 		Short: "Manage gerdr's own skills (Settings → Agent → Skill)",
@@ -388,13 +428,13 @@ func skillCmd() *cobra.Command {
 A skill is a folder with a SKILL.md (front matter with name and description, then the instructions), stored
 under <GERDR_DIR>/skills/<name>.
 
-With --project <id>, list / add / rm work on that Gerdr project's own skills instead
-(<GERDR_DIR>/projects/<id>/skills/<name>): given only to the project's sessions, whatever agent and source, and
-winning over a gerdr skill of the same name. Running sessions pick an added / removed one up before their next turn.
-Your own project's id is in your system prompt ("Project memory (Gerdr project …)"); the user's way is the project's
-right-click menu → Skills & memory. An agent (gerdr config keys agents) can list skills by name: any switched-on one
-(built-in, gerdr's, or its engine's own), whatever the source. An agent without a list gets what the source gives
-("default" in ` + "`gerdr skill list`" + `).
+Three layers, the same two things in each: global (gerdr's skills and the source) → a Gerdr project (--project
+<id>, <GERDR_DIR>/projects/<id>/skills) → a bot (--bot <panel>:<id>, its panel's user/bots/<id>/skills). With
+--project / --bot, list / add / rm work on that layer's own skills (given to its sessions only, whatever agent and
+source, winning over a skill of the same name from above), and disable / enable switch off one the layers above give
+(any skill by name: Claude Code's own too). Running sessions pick a change up before their next turn. Your own
+project's id is in your system prompt ("Project memory (Gerdr project …)"); a bot's key is in gerdr bot list. The
+user's way: the project's right-click menu → Skills & memory; Settings → Bots → the bot → Skill & MCP.
 
 ` + sourceHelp + `
 
@@ -402,6 +442,8 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
   gerdr skill add code-review --file ./SKILL.md     # or --dir ./code-review (with its scripts), or SKILL.md on stdin
   gerdr skill add deploy --project lb --file ./SKILL.md   # only the "lb" project's sessions get it
   gerdr skill list --project lb
+  gerdr skill add jokes --bot default/superagent:jokes --file ./SKILL.md   # only that bot's conversations
+  gerdr skill disable lark-im --project lb                                # lb's sessions don't get it
   gerdr skill import pdf                            # copy one of Claude Code's / Codex's own skills
   gerdr skill disable gerdr-ui                      # built-in ones can be switched off too
   gerdr skill source both`,
@@ -412,12 +454,14 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			m := openExt()
-			if project != "" {
-				dir, err := m.ProjectSkillsDir(project)
+			if ly.set() {
+				dir, err := ly.skillsRoot(m)
 				if err != nil {
 					return err
 				}
-				printJSON(map[string]any{"project": project, "dir": dir, "skills": viewSkills(m.ProjectSkills(project))})
+				out := ly.label()
+				out["dir"], out["skills"], out["disabled"] = dir, viewSkills(ext.ScanSkills(dir, ext.OriginProject)), ly.offNames("skill")
+				printJSON(out)
 				return nil
 			}
 			st := m.Settings()
@@ -453,11 +497,15 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
 				if err := checkSkillMD(string(b)); err != nil {
 					return err
 				}
-				if project != "" {
-					if err := m.AddProjectSkillDir(project, name, dir, replace); err != nil {
+				if ly.set() {
+					root, err := ly.skillsRoot(m)
+					if err != nil {
 						return err
 					}
-					return printProjectSkill(m, project, name)
+					if err := ext.AddSkillDirAt(root, name, dir, replace); err != nil {
+						return err
+					}
+					return ly.printSkill(root, name)
 				}
 				if err := m.AddSkillDir(name, dir, replace); err != nil {
 					return err
@@ -476,14 +524,18 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
 				if err := checkSkillMD(string(b)); err != nil {
 					return err
 				}
-				if project != "" {
-					if _, err := m.ReadProjectSkill(project, name); err == nil && !replace {
-						return fmt.Errorf("project %s already has a skill named %s (--replace to overwrite it)", project, name)
-					}
-					if err := m.WriteProjectSkill(project, name, string(b)); err != nil {
+				if ly.set() {
+					root, err := ly.skillsRoot(m)
+					if err != nil {
 						return err
 					}
-					return printProjectSkill(m, project, name)
+					if _, err := ext.ReadSkillAt(root, name); err == nil && !replace {
+						return fmt.Errorf("it already has a skill named %s (--replace to overwrite it)", name)
+					}
+					if err := ext.WriteSkillAt(root, name, string(b)); err != nil {
+						return err
+					}
+					return ly.printSkill(root, name)
 				}
 				if _, err := m.ReadSkill(name); err == nil && !replace {
 					return fmt.Errorf("gerdr already has a skill named %s (--replace to overwrite it)", name)
@@ -531,18 +583,24 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "rm <name>",
-		Short: "Delete one of gerdr's skills, or with --project one of that project's (its whole folder)",
+		Short: "Delete one of gerdr's skills, or with --project / --bot one of that layer's own (its whole folder)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
 			m := openExt()
-			if project != "" {
-				if _, err := m.ReadProjectSkill(project, a[0]); err != nil {
-					return fmt.Errorf("project %s has no skill named %q (gerdr skill list --project %s)", project, a[0], project)
-				}
-				if err := m.DeleteProjectSkill(project, a[0]); err != nil {
+			if ly.set() {
+				root, err := ly.skillsRoot(m)
+				if err != nil {
 					return err
 				}
-				printJSON(map[string]any{"ok": true, "project": project, "removed": a[0]})
+				if _, err := ext.ReadSkillAt(root, a[0]); err != nil {
+					return fmt.Errorf("it has no skill of its own named %q (gerdr skill list with the same --project / --bot)", a[0])
+				}
+				if err := ext.DeleteSkillAt(root, a[0]); err != nil {
+					return err
+				}
+				out := ly.label()
+				out["ok"], out["removed"] = true, a[0]
+				printJSON(out)
 				return nil
 			}
 			if _, err := m.ReadSkill(a[0]); err != nil {
@@ -567,6 +625,15 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
 			Short: map[bool]string{true: "Switch a built-in or gerdr skill on", false: "Switch a built-in or gerdr skill off (the files stay)"}[on],
 			Args:  cobra.ExactArgs(1),
 			RunE: func(_ *cobra.Command, a []string) error {
+				if ly.set() {
+					if err := ly.switchOff("skill", a[0], on); err != nil {
+						return err
+					}
+					out := ly.label()
+					out["ok"], out["name"], out["given"] = true, a[0], on
+					printJSON(out)
+					return nil
+				}
 				m := openExt()
 				known := slices.ContainsFunc(append(m.InstalledBuiltin(), m.Skills()...), func(s ext.Skill) bool { return s.Name == a[0] })
 				if !known {
@@ -587,17 +654,11 @@ right-click menu → Skills & memory. An agent (gerdr config keys agents) can li
 	}
 	cmd.AddCommand(sourceCmd("skills", func(st *ext.Settings) *ext.Source { return &st.SkillSource }))
 	for _, c := range cmd.Commands() {
-		if n := c.Name(); n == "list" || n == "add" || n == "rm" {
-			c.Flags().StringVar(&project, "project", "", "a Gerdr project's id: work on that project's own skills")
+		if n := c.Name(); n == "list" || n == "add" || n == "rm" || n == "enable" || n == "disable" {
+			ly.flags(c)
 		}
 	}
 	return cmd
-}
-
-func printProjectSkill(m *ext.Manager, project, name string) error {
-	dir, _ := m.ProjectSkillsDir(project)
-	printJSON(map[string]any{"ok": true, "project": project, "name": name, "dir": filepath.Join(dir, name)})
-	return nil
 }
 
 // checkSkillMD: an engine only offers a skill whose front matter has a description (that's what it reads to
