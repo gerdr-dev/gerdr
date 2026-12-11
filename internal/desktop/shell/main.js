@@ -37,7 +37,7 @@ exports.start = (c) => {
 
 const wins = new Map(); // id → BrowserWindow
 let main = null; // the first: its bounds are what window.json keeps
-let entry = ""; // where a new window opens (http://gerdr/…, a login link while the backend's cookie isn't there yet)
+let entry = ""; // where a new window opens (http://gerdr.localhost:7870/…, a login link while the backend's cookie isn't there yet)
 
 const statePath = () => path.join(app.getPath("userData"), "window.json");
 function loadState() {
@@ -67,14 +67,27 @@ function focusedWin() {
   return f && wins.has(winId(f)) ? f : main && !main.isDestroyed() ? main : (allWins()[0] ?? null);
 }
 
-// pageURL: an address the core gives (the backend's own, http://127.0.0.1:7870/…) at the pages' host.
+// The pages live at http://gerdr.localhost:<the backend's port>/. Chromium resolves any *.localhost to loopback itself
+// and never sends it through a proxy, whatever the system's proxy settings say. The old host, http://gerdr, only
+// reached the backend through the loader's host-rules switch, which maps DNS but not proxying: with a system proxy on
+// (Clash's PAC mode sends everything to it) every request, a reload included, went to the proxy, which can't resolve
+// "gerdr", and the window was dead. *.localhost is also a secure context by itself (navigator.clipboard, web
+// notifications, crypto.subtle), with no switch. The port is part of the address, so a backend on another port (7870
+// taken: it picks a free one) needs no relaunch to remap; its origin differs, which carryStorage makes up for.
+// The loader's host-rules and secure-origin switches for http://gerdr stay (it is frozen), unused.
+const PAGE_HOST = "gerdr.localhost";
+const OLD_ORIGIN = "http://gerdr";
+
+// pageURL: an address the core gives (the backend's own, http://127.0.0.1:7870/…, or a path at http://gerdr.localhost
+// / the old http://gerdr) at the pages' host and the backend's port.
 function pageURL(u) {
   try {
     const x = new URL(u);
-    if (x.hostname === "127.0.0.1" || x.hostname === "localhost") {
-      // hostname and port both: setting host alone keeps the old port (http://gerdr:7870, another origin)
-      x.hostname = "gerdr";
-      x.port = "";
+    const h = x.hostname;
+    if (h === "127.0.0.1" || h === "localhost" || h === PAGE_HOST || h === "gerdr") {
+      const p = h === "127.0.0.1" || h === "localhost" ? x.port : "";
+      x.hostname = PAGE_HOST;
+      x.port = p || String(port);
     }
     return x.toString();
   } catch {
@@ -83,11 +96,53 @@ function pageURL(u) {
 }
 const isPage = (u) => {
   try {
-    return new URL(u).host === "gerdr";
+    return new URL(u).hostname === PAGE_HOST;
   } catch {
     return false;
   }
 };
+
+// carryStorage: the UI's per-device settings (localStorage: mode per project, panels, widths, language…) follow the
+// pages to their origin, before the first window opens. The origin changes with the backend's port (7870 taken, a free
+// one instead; then 7870 again) and changed once from the old http://gerdr: a new origin starts empty, and the person
+// would find everything reset. page-origin in userData says which origin the last windows used; when this start's
+// differs, its whole localStorage is copied over (the one used last is the current one; the target's own keys are
+// stale or empty). A hidden window opens each origin as an empty data: document with that origin as its base
+// (baseURLForDataURL gives the document that origin), so no server has to answer there: the old port's backend is
+// gone, and http://gerdr would go through the proxy again. A failure is retried at the next start.
+async function carryStorage(to) {
+  const origin = new URL(to).origin;
+  const file = path.join(app.getPath("userData"), "page-origin");
+  let from = OLD_ORIGIN;
+  try {
+    from = fs.readFileSync(file, "utf8").trim() || OLD_ORIGIN;
+  } catch {}
+  if (from === origin) return;
+  const w = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const at = async (o) => {
+    await w.loadURL("data:text/html,", { baseURLForDataURL: o + "/" });
+    const got = await w.webContents.executeJavaScript("location.origin");
+    if (got !== o) throw new Error(`opened as ${got}, not ${o}`);
+  };
+  try {
+    await at(from);
+    const data = await w.webContents.executeJavaScript(
+      "JSON.stringify(Object.fromEntries(Array.from({length: localStorage.length}, (_, i) => localStorage.key(i)).map((k) => [k, localStorage.getItem(k)])))",
+    );
+    const n = Object.keys(JSON.parse(data)).length;
+    // Nothing there (a new install, a first start): the target keeps what it has
+    if (n) {
+      await at(origin);
+      await w.webContents.executeJavaScript(`(() => { const d = ${data}; localStorage.clear(); for (const [k, v] of Object.entries(d)) localStorage.setItem(k, v); })()`);
+    }
+    fs.writeFileSync(file, origin + "\n");
+    log("localStorage:", n, "keys from", from, "to", origin);
+  } catch (e) {
+    log("localStorage from", from, "to", origin, "failed (tried again at the next start):", String(e));
+  } finally {
+    if (!w.isDestroyed()) w.destroy();
+  }
+}
 
 function openWindow(url) {
   const first = !main || main.isDestroyed();
@@ -417,16 +472,14 @@ function menuItems(items) {
 async function handle(m) {
   switch (m.op) {
     case "start": // the backend is up: the first window, at its login link
+      // the backend's port is in the pages' address (pageURL), so one on another port than the loader was told needs
+      // no relaunch any more
+      if (m.port) port = Number(m.port);
       entry = pageURL(m.url);
-      if (m.port && Number(m.port) !== port) {
-        // the backend is on another port than the one mapped: start again with it
-        log("backend on port", m.port, "mapped", port, ": relaunching");
-        app.relaunch({ execPath: process.execPath, args: process.argv.slice(1).concat([]), env: { ...process.env, GERDR_PORT: String(m.port) } });
-        ctx.state.quitting = true;
-        send({ ev: "quit" });
-        return;
+      if (!browserOnly) {
+        await carryStorage(entry);
+        openWindow(entry);
       }
-      if (!browserOnly) openWindow(entry);
       return;
     case "newWindow":
       return winId(openWindow(pageURL(m.url)));

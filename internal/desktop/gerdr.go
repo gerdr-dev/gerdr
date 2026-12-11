@@ -135,13 +135,14 @@ func windowLink(entry string) string {
 	return u.String()
 }
 
-// pageEntry: the backend's login link at the pages' host (http://gerdr/auth?token=…), going to page.
+// pageEntry: the backend's login link at the pages' host (http://gerdr.localhost:7870/auth?token=…), going to page.
+// The pages' host is gerdr.localhost at the backend's own port (internal/desktop/shell/main.js pageURL says why).
 func (s *shell) pageEntry(page string) string {
 	u, err := url.Parse(s.backendEntry)
 	if err != nil {
 		return s.backendEntry
 	}
-	u.Host = "gerdr"
+	u.Host = "gerdr.localhost:" + u.Port()
 	q := u.Query()
 	q.Set("next", page)
 	u.RawQuery = q.Encode()

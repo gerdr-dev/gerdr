@@ -20,6 +20,15 @@ directories, the engine switches (`host-rules`, the secure origin, the backgroun
 the browser-only pid file, starting the core and carrying its lines to the script. Everything else is the script:
 windows, the Browser pane's views, menus, Dock, notifications, quitting.
 
+The pages' address is the script's too: `http://gerdr.localhost:<backend port>/` (`pageURL` in shell/main.js).
+Chromium resolves `*.localhost` to loopback itself, never proxies it and counts it a secure context, so it needs no
+switch. It used to be `http://gerdr/`, reached through the loader's `host-rules` switch, which maps DNS only: with a
+system proxy on (Clash in PAC mode sends everything to its port) every request went to the proxy, which can't
+resolve `gerdr`, and the window was dead, a reload included. The loader still has those switches (frozen), unused. The
+port is in the origin, so a backend on another port (7870 taken) is another origin: `carryStorage` copies the last
+used origin's localStorage to this start's (`page-origin` in the App's userData), through `data:` documents opened
+with that origin as their base, so no server has to answer there.
+
 `preload.js` has the page's bridge. Besides the messages it always had, it gives `invoke(name, …)` and `on(name, cb)`
 for any `gerdr:<name>` channel, so a new feature in the script needs no change there.
 

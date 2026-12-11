@@ -358,9 +358,10 @@ func (a *App) Windows() []*Window {
 	return ws
 }
 
-// NewWindow opens a window at path (at the pages' host: the cookie the first one got lets it in).
+// NewWindow opens a window at path (at the pages' host: the cookie the first one got lets it in). The script puts in
+// the backend's port (shell/main.js pageURL).
 func (a *App) NewWindow(path string) error {
-	_, err := a.call(map[string]any{"op": "newWindow", "url": "http://gerdr" + path})
+	_, err := a.call(map[string]any{"op": "newWindow", "url": "http://gerdr.localhost" + path})
 	return err
 }
 

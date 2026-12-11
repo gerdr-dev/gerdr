@@ -110,8 +110,8 @@ func (s *Server) mcpAuthRoutes(mux *http.ServeMux) {
 			httpError(w, 404, "no such remote MCP server")
 			return
 		}
-		// From this machine, the address the request really reached: the desktop Apps' page host (http://gerdr/) is
-		// known only to their own browser, and authorization servers refuse a plain-http redirect that isn't loopback.
+		// From this machine, the address the request really reached: the desktop Apps' page host (http://gerdr.localhost/) is
+		// not resolved by every browser, and authorization servers refuse a plain-http redirect that isn't loopback.
 		origin := loopbackOrigin(r)
 		if origin == "" {
 			scheme := "http"

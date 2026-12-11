@@ -1,7 +1,8 @@
 /**
  * Writes text to the clipboard, for copy buttons. navigator.clipboard exists only in a secure context (https,
- * localhost; the App's http://gerdr/ counts through its unsafely-treat-insecure-origin-as-secure switch, which the
- * Electron shell went without for a while and every copy button failed). A phone or another computer opening Gerdr at
+ * localhost and *.localhost, so the App's http://gerdr.localhost:<port>/ is one; its old http://gerdr/ needed the
+ * unsafely-treat-insecure-origin-as-secure switch, which the Electron shell went without for a while and every copy
+ * button failed). A phone or another computer opening Gerdr at
  * http://<LAN IP>:7870 still has none: there a hidden textarea and execCommand("copy") do it, as long as this runs
  * inside the click or key press that asked (execCommand needs the user's gesture). Selection copy has its own fallback
  * (copysel.ts: it copies the selection in place, which a textarea would take away).
