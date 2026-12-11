@@ -51,7 +51,7 @@ const DrawerContext = createContext(false);
 /**
  * A column of sections (Stack, UnderList, RightColumn). fill: the sections share its height in proportion to theirs
  * (a column of its own); else each is as tall as it is, under the list, the first one growing into the list. Seams:
- * the sections with a line above them to drag (an open one above). first: the first open one's id.
+ * the sections with a line above them to drag (an open one above). head: the first one's id, open or folded.
  */
 type StackInfo = {
   /** how the code calls it (RightColumn, UnderList, Stack id="x"), and whose code draws it */
@@ -62,8 +62,7 @@ type StackInfo = {
   top: boolean;
   live: Record<string, number> | null;
   seams: Set<string>;
-  first: string | null;
-  /** the first section, open or folded: the right column's button to hide it goes on its header */
+  /** the first section, open or folded: in the right column its header is the top row, with the button to hide it */
   head: string | null;
   seam: (e: React.PointerEvent, id: string) => void;
   /** a section came, went, folded or unfolded: the seams are worked out again */
@@ -96,7 +95,7 @@ function Region({ name, fill, top, className, children }: { name: string; fill: 
   const host = useContext(PanelKeyContext) ?? "";
   const ref = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Record<string, number> | null>(null);
-  const [order, setOrder] = useState<{ seams: Set<string>; first: string | null; head: string | null }>({ seams: new Set(), first: null, head: null });
+  const [order, setOrder] = useState<{ seams: Set<string>; head: string | null }>({ seams: new Set(), head: null });
   const [tick, setTick] = useState(0);
   const { on } = useLayoutEdit();
   // Which sections get a seam, from the order they are drawn in: a fill column's first open one has nothing above it
@@ -106,11 +105,8 @@ function Region({ name, fill, top, className, children }: { name: string; fill: 
     const secs = piecesIn(el).filter((x) => x.dataset.piece === "section");
     const open = secs.filter((x) => x.dataset.flat === undefined);
     const seams = new Set(open.filter((_, i) => !fill || i > 0).map((x) => x.dataset.id!));
-    const first = open[0]?.dataset.id ?? null;
     const head = secs[0]?.dataset.id ?? null;
-    setOrder((o) =>
-      o.first === first && o.head === head && o.seams.size === seams.size && [...seams].every((x) => o.seams.has(x)) ? o : { seams, first, head },
-    );
+    setOrder((o) => (o.head === head && o.seams.size === seams.size && [...seams].every((x) => o.seams.has(x)) ? o : { seams, head }));
   }, [tick, fill]);
   const info = useMemo<StackInfo>(
     () => ({
@@ -120,7 +116,6 @@ function Region({ name, fill, top, className, children }: { name: string; fill: 
       top: !!top,
       live,
       seams: order.seams,
-      first: order.first,
       head: order.head,
       changed: () => setTick((n) => n + 1),
       seam: (e, id) => {
@@ -334,9 +329,10 @@ function Shell({
   // Where a dragged one would go: room opens before it, pushing what is below down (a phone's home screen)
   const slot = inStack(drop, stack) && drop.before === id && !drop.dock;
   const fold = () => setSlot(sid, { folded: !folded });
-  const top = !!stack?.top && stack.first === id;
-  // The right column's top row: its first open section's header, or with all of them folded the first one's
-  const hides = !!stack?.top && (stack.first ?? stack.head) === id;
+  // The right column's top row, level with the panes' title bars: its first section's header, open or folded. It was
+  // the first open one's, so a folded one above it (or all of them folded) sat in that row at a header's height, its
+  // line off the panes' (reported)
+  const top = !!stack?.top && stack.head === id;
   const headDown = (e: React.PointerEvent<HTMLElement>) => {
     pressToEdit(e, press);
     if (open) startOpenDrag(e, { open, from: blockPane(get().layout, sid)?.pane.id }, { label: title });
@@ -361,7 +357,7 @@ function Shell({
     <div
       className={cn(
         "flex shrink-0 cursor-grab items-center gap-1 pr-1 pl-1 text-[12px] text-muted-foreground select-none",
-        top ? cn(paneHead, "border-b pl-2") : "h-7",
+        top ? cn(paneHead, "border-b") : "h-7",
       )}
       onPointerDown={headDown}
       onClick={folded ? fold : undefined}
@@ -386,7 +382,7 @@ function Shell({
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
       )}
-      {hides && <HideRight />}
+      {top && <HideRight />}
     </div>
   );
   // A fill column shares its height in proportion to what each shows; under the list each is its height, squeezed in
@@ -401,8 +397,14 @@ function Shell({
         data-id={id}
         data-title={title}
         data-flat={folded ? "" : undefined}
+        data-top-flat={top && folded ? "" : undefined}
         {...(looked ? { [LOOKED_ATTR]: looked } : {})}
-        className={cn("relative flex flex-col border-t", !folded && "min-h-24", mark === "remove" && "opacity-40")}
+        className={cn(
+          // Under a folded top row its line is the one above: no second line of its own
+          "relative flex flex-col border-t [[data-top-flat]+&]:border-t-0",
+          !folded && "min-h-24",
+          mark === "remove" && "opacity-40",
+        )}
         style={{ flex }}
       >
         {editing && (
@@ -453,7 +455,7 @@ function Shell({
         {folded ? (
           header
         ) : ownHead ? (
-          ownHead({ lead: chevron, items, tail: hides ? <HideRight /> : null, onPointerDown: headDown })
+          ownHead({ lead: chevron, items, tail: top ? <HideRight /> : null, onPointerDown: headDown })
         ) : (
           <>
             {header}
