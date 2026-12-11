@@ -4,6 +4,13 @@
 > (`titleBarStyle: "hidden"`, `trafficLightPosition`, desktop/main.js); the page keeps a strip at its top in the
 > sidebar's colour that drags the window (`window.gerdrNative.titleBar`, ui/src/lib/native.ts nativeTitleBar,
 > App.tsx, index.css `.native-titlebar`). What follows is the Lightron-era investigation.
+>
+> **Bars in the window's top row** (a pane's title bar with no tab bar above it, the right column's top header): one
+> rule for all of them (the person, 2026-12-11). Their title and icon drag their thing (the pane, the block), their
+> quiet stretch drags the window (`useWindowDragAtTop` in components/Panes.tsx: measured, since what is above a bar
+> depends on the screen), their buttons stay clickable. Lower down a bar drags its thing from anywhere on it. The
+> cursor is the arrow everywhere: a window-drag region always shows the arrow whatever the CSS says, so a grab hand
+> elsewhere on the same bar made two cursors on one bar.
 
 **Status**: looked into and prototyped on 2026-11-13, then shelved. The desktop window's top strip stays Chrome's
 (grey, follows light / dark). This page is why, what was measured, and what doing it would take, so it doesn't have

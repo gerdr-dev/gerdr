@@ -98,6 +98,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { SCROLLER_GUTTER } from "@/lib/gutter";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { codeHost, focusedSession, get, hostOrder, hostTasks, markRead, set, useStore } from "@/lib/store";
 import { panelOwned } from "@/lib/overviewState";
@@ -525,7 +526,10 @@ export function UnifiedSidebar({ className }: { className?: string }) {
                 its own layout can split it (内容: contents above, conversations below, half each). As a plain block the
                 slot was only as tall as its content, and a part laid out by its parent's height collapsed to nothing. No
                 min-h-0 on the slot: a list taller than it (the Superagent's) then grows it and keeps the bottom padding */}
-            <div ref={scroller} className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-2", roomy && "scroll-pt-12", replaced && "flex flex-col")}>
+            <div
+              ref={scroller}
+              className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-2", SCROLLER_GUTTER, roomy && "scroll-pt-12", replaced && "flex flex-col")}
+            >
               {/* The drawer's search, inside the scrolling area and stuck to its top, so it is exactly as wide as the
                   rows under it: beside the area it had its own padding and ignored the scrollbar's width, and a row's
                   highlight stood a few px left of the box above it (reported on the row right under it) */}

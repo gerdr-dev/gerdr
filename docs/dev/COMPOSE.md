@@ -69,10 +69,14 @@ badge, rename, removal and `gerdr panel` work unchanged.
 - **`PanelPart`** draws another panel's page in its box: the same React root as its own screen (`WorkView`
   `MountRoot`, place "side"), laid out by the box's width. Where it moved to is kept in `slots[<host>#<id>].path`. It
   nests: a page drawn inside another page can draw a third (checked with two parts in one page).
-- **`Section`** is a block: a header (chevron fold, icon, title, ⋯ opening it as a pane; the header dragged onto a split
+- **`Section`** is a block: a header (icon, title, the fold chevron after it, ⋯ opening it as a pane; the header dragged onto a split
   opens it there) over a body, the line above it a seam to resize. With `panel` + `path` its body is a `PanelPart` and
   its title and icon come from that panel's ui.json `parts`; else its children under `title` / `icon`. `Assistant`
-  and `Browser` are sections with a body of their own.
+  and `Browser` are sections with a body of their own. The header is laid out as the list's rows and the panes' title
+  bars (icon 12px in, title 8px after it, its last button under the list's +s) and keeps the list's scrollbar gutter
+  (lib/gutter.ts): with the chevron first and no gutter, a folded block under the list stood off from every row above
+  it, the more so once the list scrolled (2026-12-11, "收起来的状态，是没有对齐的"). Its drag follows the bars' rule
+  (docs/dev/TITLEBAR.md): the arrow cursor, and in the App's top row its quiet stretch drags the window.
 - **`Tiles` / `Tile`**: a wrapping row of small icon + name entries; a click opens the page in the main area (the pane
   opened from it before, as it was left: `openFromBlock`, `PaneLeaf.block`), again while in front goes back to its home
   page, a drag puts it on a split, and it is lit while its page is in front. Why: every page the person wanted to reach

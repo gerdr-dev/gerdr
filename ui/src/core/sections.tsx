@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, ChevronRight, Globe, Maximize2, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, X } from "lucide-react";
+import { Bot, ChevronRight, Globe, Maximize2, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, X } from "lucide-react";
 import { Children, createContext, isValidElement, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -6,12 +6,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PanelIcon } from "@/components/PanelIcon";
 import { PanelPage } from "@/components/PanelPane";
 import { PanelAssistant } from "@/components/WorkView";
-import { usePaneHeadHeight } from "@/components/Panes";
+import { usePaneHeadHeight, useWindowDragAtTop } from "@/components/Panes";
 import { startColResize, COL_EDGE } from "@/components/SidebarChrome";
 import { startOpenDrag } from "@/components/TabDrag";
 import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
 import { countBesideAssistant, panelRef, setRegionSlot, setRightCol, toggleRightColumn, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
+import { SCROLL_GUTTER } from "@/lib/gutter";
 import { IS_MAC } from "@/lib/keys";
 import { currentSpace, type SlotState } from "@/lib/layout";
 import { dropStep, enterEdit, piecesIn, recordEdit, startEditDrag, useEditMark, useLayoutEdit, type EditDrop, type Piece } from "@/lib/layoutEdit";
@@ -327,15 +328,17 @@ function Shell({
     changed?.();
     return () => changed?.();
   }, [folded, changed]);
+  // The right column's top row, level with the panes' title bars: its first section's header, open or folded. Every
+  // header in the column is that tall: with only the top one so, a column of folded headers had one taller than the
+  // rest (the person picked equal rows over 12px saved per header, 2026-12-11)
+  const top = !!stack?.top && stack.head === id;
+  // Up there in the App its empty part drags the window, as a pane's title bar's does (Panes useWindowDragAtTop)
+  const atTop = useWindowDragAtTop(top && !drawer, stack?.head);
   if (drawer) return <Chip title={title} icon={icon} onOpen={() => open?.()} />;
   const piece: Piece = { sid, id, title, code, kind: "section", ...(panel ? { panel, path } : {}) };
   // Where a dragged one would go: room opens before it, pushing what is below down (a phone's home screen)
   const slot = inStack(drop, stack) && drop.before === id && !drop.dock;
   const fold = () => setSlot(sid, { folded: !folded });
-  // The right column's top row, level with the panes' title bars: its first section's header, open or folded. Every
-  // header in the column is that tall: with only the top one so, a column of folded headers had one taller than the
-  // rest (the person picked equal rows over 12px saved per header, 2026-12-11)
-  const top = !!stack?.top && stack.head === id;
   const headDown = (e: React.PointerEvent<HTMLElement>) => {
     pressToEdit(e, press);
     if (open) startOpenDrag(e, { open, from: blockPane(get().layout, sid)?.pane.id }, { label: title });
@@ -345,21 +348,29 @@ function Shell({
       <PanelRight /> {t("composeBlocks.openRight")}
     </DropdownMenuItem>
   );
+  // After the title, as the list's groups have theirs ("待办 1 ›"): first, it pushed the icon and title right of the
+  // list's icons and titles above (the person, 2026-12-11: "收起来的状态，是没有对齐的，有点丑")
   const chevron = (
     <button
       type="button"
-      className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+      className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
       title={t(folded ? "composeBlocks.unfold" : "composeBlocks.fold")}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={fold}
     >
-      {folded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+      <ChevronRight className={cn("size-3 transition-transform", !folded && "rotate-90")} />
     </button>
   );
+  // Laid out as the rows of the list above it and the panes' title bars: the icon 12px in, the title 8px after it, the
+  // last button where the list's + is. The scrollbar's gutter is kept as the list keeps it (SCROLL_GUTTER), so the ⋯
+  // stays under the +s whether or not the list scrolls. The arrow cursor, as on a pane's title bar: a grab hand here
+  // and an arrow there were two rules for the same press-and-drag (the person, 2026-12-11).
   const header = (
     <div
+      ref={atTop.ref}
       className={cn(
-        "flex shrink-0 cursor-grab items-center gap-1 pr-1 pl-1 text-[12px] text-muted-foreground select-none",
+        "flex shrink-0 items-center gap-2 pr-2 pl-3 text-[12px] text-muted-foreground select-none",
+        SCROLL_GUTTER,
         stack?.top ? paneHead : "h-7",
         top && "border-b",
       )}
@@ -367,9 +378,13 @@ function Shell({
       onClick={folded ? fold : undefined}
       title={t(folded ? "composeBlocks.unfold" : "composeBlocks.dragHint", { alt: ALT })}
     >
-      {chevron}
       {icon}
-      <span className="ml-0.5 min-w-0 flex-1 truncate font-medium text-foreground/80">{title}</span>
+      <span className="flex min-w-0 items-center gap-1">
+        <span className="min-w-0 truncate font-medium text-foreground/80">{title}</span>
+        {chevron}
+      </span>
+      {/* The quiet stretch: the window's handle in the App's top row, else part of the header's drag */}
+      <div className="flex-1 self-stretch" style={atTop.win} />
       {/* Pressing one doesn't start the header's drag, clicking one doesn't fold it */}
       {actions && !folded && (
         <div className="flex shrink-0 items-center" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
@@ -864,7 +879,7 @@ export function Tiles({ children }: { children: ReactNode }) {
         data-title={t("layoutEdit.tiles")}
         // As tall as a block's header (h-7): with its own padding round a header-tall entry, the row was half as tall again
         // and stood out between the blocks (the person, 2026-12-11: "这个 padding 太大了，和下面的不一样")
-        className="flex min-h-7 shrink-0 flex-wrap content-center gap-1 border-t px-1 py-0.5"
+        className="flex min-h-7 shrink-0 flex-wrap content-center gap-1 border-t px-1.5 py-0.5"
         style={{ flex: "0 0 auto" }}
       >
         <DockContext.Provider value={dock}>{children}</DockContext.Provider>
@@ -958,7 +973,8 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
         <button
           type="button"
           className={cn(
-            "flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border px-1.5 text-[12px] select-none hover:bg-accent",
+            // 6px row + 1px border + 5px: the icon 12px in, as the list's icons above it
+            "flex h-6 max-w-full cursor-pointer items-center gap-1.5 rounded-md border pr-1.5 pl-[5px] text-[12px] select-none hover:bg-accent",
             picked ? "border-transparent bg-accent text-accent-foreground" : "text-foreground/80",
           )}
           title={t("composeBlocks.entryHint", { alt: ALT })}

@@ -905,6 +905,17 @@ const WIN_DRAG = { WebkitAppRegion: "drag" } as React.CSSProperties;
  * the window changes; a pane lower down or floating never drags the window.
  */
 function usePaneHeadAtTop(on: boolean, tab: Tab) {
+  return useWindowDragAtTop(on, tab);
+}
+
+/**
+ * A bar's quiet stretch drags the window while the bar is in the window's top row in the desktop App (`win`, the style
+ * for that stretch; `ref` on the bar): a pane's title bar (usePaneHeadAtTop), the right column's top header (core
+ * sections Shell). One rule for every bar up there: its title and icon drag the bar's thing, its empty part the window
+ * (the person, 2026-12-11, when the right column's header was a third way: all of it dragged the block and the window
+ * couldn't be moved from the top-right). `dep`: what moves the bar when it changes (the tab's layout), measured again.
+ */
+export function useWindowDragAtTop(on: boolean, dep?: unknown) {
   const ref = useRef<HTMLDivElement>(null);
   const [top, setTop] = useState(false);
   const sidebar = useStore((s) => s.sidebar);
@@ -915,7 +926,7 @@ function usePaneHeadAtTop(on: boolean, tab: Tab) {
     check();
     window.addEventListener("resize", check);
     return () => window.removeEventListener("resize", check);
-  }, [bar, tab, sidebar]);
+  }, [bar, dep, sidebar]);
   return { ref, win: top ? WIN_DRAG : undefined };
 }
 

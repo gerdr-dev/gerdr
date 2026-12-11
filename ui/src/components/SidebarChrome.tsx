@@ -5,6 +5,7 @@ import { ModeSwitch } from "@/components/WorkView";
 import { currentSpace, spaceList } from "@/lib/layout";
 import { codeLayout, get, set, setSidebarW, SIDEBAR_W, toggleSidebar, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { SCROLL_GUTTER } from "@/lib/gutter";
 import { updateWaitsForClick } from "@/lib/native";
 import { PhoneAddonButtons } from "./RailAddons";
 import { useLanRoute } from "@/lib/android";
@@ -35,7 +36,12 @@ export function SidebarBottom({ sidebarToggle }: { sidebarToggle?: boolean }) {
 export function ListHeader() {
   const name = useStore((s) => spaceList(codeLayout(s)).find((x) => x.id === currentSpace(s.layout))?.name);
   return (
-    <div data-titlebar-inset className="flex h-10 shrink-0 items-center gap-1 border-b pr-1.5 pl-3" style={{ WebkitAppRegion: "drag" } as any}>
+    // The list's scrollbar gutter kept here too (lib/gutter.ts): its button stays above the list's +s
+    <div
+      data-titlebar-inset
+      className={cn("flex h-10 shrink-0 items-center gap-1 border-b pr-1.5 pl-3", SCROLL_GUTTER)}
+      style={{ WebkitAppRegion: "drag" } as any}
+    >
       <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{name}</span>
       <Tooltip>
         <TooltipTrigger asChild>
