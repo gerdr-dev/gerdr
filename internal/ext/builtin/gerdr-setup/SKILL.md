@@ -315,7 +315,10 @@ Heights, folding, the page a block moved to and the right column's width are the
 never in the code. The user rearranges any panel's screen too: holding Alt (⌥) shows a tray of everything that can be
 added and lets blocks be dragged in, moved or taken out (×); letting go opens the panel's AI window with the steps
 typed into its input box, and once sent the panel's agent edits its `screen.tsx`. Tell the user about the 2s Alt hold
-when they ask how to change the layout themselves. Any panel's own page can draw another's the same way (`<PanelPart
+when they ask how to change the layout themselves.
+The right column hides (more room for splits) by the button at the right end of its top row, and comes back by
+the same at the right end of the top-right pane's title bar; ⌥⌘B does both.
+Any panel's own page can draw another's the same way (`<PanelPart
 panel=… path=… />`, `<Section>`, `<Stack>`).
 
 On the rail it is one more panel: rename, icon, move, badge and rm work on it as on any other.

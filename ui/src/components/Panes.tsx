@@ -21,6 +21,7 @@ import {
   Minimize2,
   Minus,
   MoreHorizontal,
+  PanelRightOpen,
   PanelTopOpen,
   Pencil,
   PictureInPicture2,
@@ -88,7 +89,7 @@ import {
   useBrowserTabs,
   useBrowserNews,
 } from "@/lib/actions";
-import { useAssistantBeside } from "@/lib/compose";
+import { rightFolded, toggleRightColumn, useAssistantBeside } from "@/lib/compose";
 import {
   allLeaves,
   dockedRoot,
@@ -836,15 +837,61 @@ function usePaneDrag(paneId: string, ghost: TabGhost, tab: Tab) {
   const dragging = useDrag()?.paneId === paneId;
   const floatMove = useContext(FloatMove);
   const atTop = usePaneHeadAtTop(!phone && !floatMove, tab);
+  const showRight = useTopRight(atTop.ref, useStore(rightFolded) && !phone && !floatMove, tab);
   const onAuxClick = (e: React.MouseEvent<HTMLElement>) => middleClose(e, paneId);
-  if (floatMove) return { dragging: false, onPointerDown: floatMove, onAuxClick, head: atTop.ref, win: undefined };
+  const tail = showRight ? <ShowRight /> : null;
+  if (floatMove) return { dragging: false, onPointerDown: floatMove, onAuxClick, head: atTop.ref, win: undefined, tail };
   return {
     dragging,
     onAuxClick,
     onPointerDown: phone ? undefined : (e: React.PointerEvent<HTMLElement>) => startPaneDrag(e, paneId, ghost),
     head: atTop.ref,
     win: atTop.win,
+    tail,
   };
+}
+
+/**
+ * Whether this title bar is the top-right one, where the button bringing a hidden right column back goes (the right
+ * end of the window's top row, where the column's own top row ends; TabBar puts the list's at the left end the same
+ * way). Measured like usePaneHeadAtTop: the splits' shape and what is above them depend on the screen. Its width
+ * changes as the column hides and as the splits are dragged, so a resize of the bar measures it again.
+ */
+function useTopRight(ref: React.RefObject<HTMLDivElement | null>, on: boolean, tab: Tab) {
+  const [at, setAt] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!on || !el) return setAt(false);
+    const check = () => {
+      const r = el.getBoundingClientRect();
+      setAt(r.width > 0 && r.top < 64 && r.right >= document.documentElement.clientWidth - 2);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    window.addEventListener("resize", check);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", check);
+    };
+  }, [on, tab, ref]);
+  return at;
+}
+
+/** The hidden right column's way back, last on the top-right pane's bar. */
+function ShowRight() {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-6 shrink-0"
+      title={t("panes.showRight")}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={() => toggleRightColumn()}
+    >
+      <PanelRightOpen className="size-3.5" />
+    </Button>
+  );
 }
 
 const WIN_DRAG = { WebkitAppRegion: "drag" } as React.CSSProperties;
@@ -974,9 +1021,8 @@ function SubPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab
           </button>
         )}
         <PaneCount count={count} />
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
-          <X className="size-3.5" />
-        </Button>
+        <PaneClose paneId={pane.id} />
+        {drag.tail}
       </div>
       <PaneBody>
         {session ? (
@@ -1055,9 +1101,8 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
             <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
           </DropdownMenuContent>
         </DropdownMenu>
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
-          <X className="size-3.5" />
-        </Button>
+        <PaneClose paneId={pane.id} />
+        {drag.tail}
       </div>
       <PaneBody>
         <div className="h-full overflow-auto overscroll-contain">
@@ -1133,6 +1178,7 @@ function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
                 </DropdownMenuContent>
               </DropdownMenu>
               <PaneClose paneId={pane.id} />
+              {drag.tail}
             </>
           }
         />
@@ -1160,7 +1206,12 @@ function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
               <PaneCount count={count} />
             </>
           }
-          tail={<PaneClose paneId={pane.id} />}
+          tail={
+            <>
+              <PaneClose paneId={pane.id} />
+              {drag.tail}
+            </>
+          }
           paneItems={
             <>
               {/* to a window of its own (the App only: it tracks them; not while floating, already out of the way).
@@ -1293,9 +1344,8 @@ function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; 
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{f.session ? t("folder.open") : basename(f.path)}</FadeText>
         <div className="flex-1 self-stretch" style={drag.win} />
         <PaneCount count={count} />
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
-          <X className="size-3.5" />
-        </Button>
+        <PaneClose paneId={pane.id} />
+        {drag.tail}
       </div>
       <PaneBody>
         <Folder by={f.session ? { session: f.session } : { dir: f.path }} host={f.host} />
@@ -1368,9 +1418,8 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
             <Bot className="size-3.5" />
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.close")} onClick={() => closeAt(pane.id)}>
-          <X className="size-3.5" />
-        </Button>
+        <PaneClose paneId={pane.id} />
+        {drag.tail}
       </div>
       <PaneBody>
         <PanelPaneBody pane={pane} onScreen={onScreen} />
@@ -1481,6 +1530,7 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
           </DropdownMenuContent>
         </DropdownMenu>
         <PaneClose paneId={pane.id} title={t("panes.closeTerminal")} />
+        {drag.tail}
       </div>
       <PaneBody>
         {term.id ? (
@@ -1776,6 +1826,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
           </DropdownMenuContent>
         </DropdownMenu>
         {!taskOnly && <PaneClose paneId={pane.id} />}
+        {drag.tail}
       </div>
       <PaneBody>
         {session ? (

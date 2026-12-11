@@ -28,6 +28,7 @@ import { closeWorkspace, selectWorkspaceN, stepWorkspace } from "./workspaces";
 import { currentView, type ViewName } from "./views";
 import { t } from "../i18n";
 import { dialogOver, isPhone } from "../phone";
+import { toggleRightColumn } from "../compose";
 
 // ---- 快捷键动作 ----
 //
@@ -54,6 +55,7 @@ const APP = {
     if (!codeShown()) setMode("agents");
     toggleOverview();
   },
+  toggleRight: () => toggleRightColumn(),
   help: () => set({ dialog: { kind: "help" } }),
   settings: () => set({ dialog: { kind: "settings" } }),
   importHerdr: () => set({ dialog: { kind: "importHerdr" } }),

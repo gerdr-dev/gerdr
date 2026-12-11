@@ -2,6 +2,7 @@
 // (components/PanelPane.tsx) and making a composed panel (components/WorkSourceDialog.tsx). en is typed against zh.
 export const zh = {
   "composeBlocks.resizeWidth": "拖动调整宽度",
+  "composeBlocks.hideRight": "收起右栏",
   "composeBlocks.browser": "浏览器",
   "composeBlocks.openRight": "在右边打开",
   "composeBlocks.remove": "拿掉这块",
@@ -31,6 +32,7 @@ export const zh = {
 
 export const en: Record<keyof typeof zh, string> = {
   "composeBlocks.resizeWidth": "Drag to resize",
+  "composeBlocks.hideRight": "Hide the right column",
   "composeBlocks.browser": "Browser",
   "composeBlocks.openRight": "Open on the right",
   "composeBlocks.remove": "Remove this block",

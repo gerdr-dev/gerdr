@@ -18,6 +18,7 @@ import { panelsOf, usePanels, type Panel } from "./panels";
 import { startLooked } from "./looked";
 import { usePhone } from "./phone";
 import { locale } from "./i18n";
+import { setSlot } from "./actions";
 
 /** The splits' narrowest beside a right column (App.tsx): the column gives way below it (RightColumnFrame). */
 export const MAIN_MIN = 200;
@@ -132,6 +133,24 @@ export const useScreenHost = () => useStore(screenHost);
 export function setRegionSlot(which: "under" | "right" | "drawer", el: HTMLElement | null) {
   const cur = get().regionSlots;
   if (cur[which] !== el) set({ regionSlots: { ...cur, [which]: el } });
+}
+
+/**
+ * The person hid the right column to give the splits its room (the person, 2026-12-11: "我需要右边的侧边栏是可以收起来的。
+ * 不然当我想要分屏看东西的话，就太挤了"): its button on its top row, the one on the top-right pane's bar that brings it
+ * back, ⌥⌘B. Kept with its width (`<host>#right` folded), per screen. What is in it unmounts meanwhile, as what is under
+ * the list does while the list is hidden; an assistant there no longer counts as beside (a page opens its own again).
+ */
+export function rightFolded(s: State): boolean {
+  const host = screenHost(s);
+  return !!host && !!s.rightCols[host] && !!s.layout.slots?.[`${host}#right`]?.folded;
+}
+
+/** Hide / show the right column of the screen on now; nothing when it has none. */
+export function toggleRightColumn() {
+  const s = get();
+  const host = screenHost(s);
+  if (host && s.rightCols[host]) setSlot(`${host}#right`, { folded: !rightFolded(s) });
 }
 
 /** Panel `key`'s code puts a right column on the screen (on), or no longer does. */

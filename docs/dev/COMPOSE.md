@@ -130,6 +130,12 @@ badge, rename, removal and `gerdr panel` work unchanged.
 - **The right column's width** (`slots[<host>#right].width`) is a flex basis, and App keeps the splits at least
   `MAIN_MIN` (200px) beside it: a saved width gives way on a narrow window instead of squeezing the splits, and comes
   back on a wider one. One width for every device.
+- **The person hides the right column** to give the splits its room (2026-12-11: "不然当我想要分屏看东西的话，就太挤了"):
+  the button at the end of its top row, ⌥⌘B (`toggleRight`), kept as `slots[<host>#right].folded` (`rightFolded` /
+  `toggleRightColumn` in lib/compose.ts). Hidden it takes no room and what is in it unmounts, as what is under the list
+  does while the list is hidden, so an assistant there no longer counts as beside and a page opens its own chat again.
+  The way back is a button last on the top-right pane's title bar, the end of the row where the column's own top row
+  ended (`useTopRight` in Panes.tsx, measured: which pane that is depends on the splits).
 - **The right column's first section is in the window's top row**: its header takes the panes' title bar height
   (`usePaneHeadHeight`) and their bottom line, so the top row reads as one line (28px beside 40px looked unaligned).
 

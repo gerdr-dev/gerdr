@@ -6,7 +6,7 @@ import { EmptyRegion, RightColumnFrame } from "@/core/sections";
 import { SessionChat } from "@/core/SessionChat";
 import { SCREEN_MOUNT } from "@/core/visible";
 import { setSlot } from "@/lib/actions";
-import { DEFAULT_RIGHT_WIDTH, setRegionSlot, useComposition, useScreenHost } from "@/lib/compose";
+import { DEFAULT_RIGHT_WIDTH, rightFolded, setRegionSlot, useComposition, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { currentSpace } from "@/lib/layout";
@@ -89,9 +89,11 @@ export function RightColumnArea() {
   const host = useScreenHost();
   const has = useStore((s) => !!host && !!s.rightCols[host]);
   const width = useStore((s) => (host ? s.layout.slots?.[`${host}#right`]?.width : undefined));
+  const folded = useStore(rightFolded);
   const { on } = useLayoutEdit();
   const pending = usePendingInto(host, "RightColumn");
-  if (!host || (!has && !on && !pending)) {
+  // Hidden by the person, it takes no room; edit mode shows it, as a place to drop into
+  if (!host || ((!has || folded) && !on && !pending)) {
     // Its slot goes with it: a RightColumn of the next screen mustn't draw into a frame that is gone
     return <ClearRight />;
   }
@@ -107,9 +109,10 @@ function ClearRight() {
 export const useRightColumn = () => {
   const host = useScreenHost();
   const has = useStore((s) => !!host && !!s.rightCols[host]);
+  const folded = useStore(rightFolded);
   const { on } = useLayoutEdit();
   const pending = usePendingInto(host, "RightColumn");
-  return has || ((on || pending) && !!host);
+  return (has && !folded) || ((on || pending) && !!host);
 };
 
 /** A short id for a piece the tray adds, from what it shows (its path's last part, else the panel). */

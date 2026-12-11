@@ -74,6 +74,7 @@ export type KeyAction =
   | "prevSpace"
   | "sessions"
   | "toggleSidebar"
+  | "toggleRight"
   | "overview"
   | "help"
   | "settings"
@@ -157,6 +158,7 @@ export const ACTION_TITLES: Record<KeyAction, string> = {
   prevSpace: t("keys.prevSpace"),
   sessions: t("keys.sessions"),
   toggleSidebar: t("keys.toggleSidebar"),
+  toggleRight: t("keys.toggleRight"),
   overview: t("keys.overview"),
   help: t("keys.help"),
   settings: t("keys.settings"),
@@ -260,6 +262,8 @@ const MAC_KEYS: Record<KeyAction, string[]> = {
   prevSpace: ["meta+ctrl+[", "prefix+["],
   sessions: ["prefix+g", "meta+o"],
   toggleSidebar: ["prefix+b", "meta+ctrl+s"],
+  // The right column a panel's code puts beside the splits (core RightColumn); ⌥⌘B as for VS Code's secondary side bar
+  toggleRight: ["meta+alt+b"],
   overview: ["prefix+a"],
   help: ["prefix+?", "meta+/"],
   settings: ["prefix+s", "meta+,"],
@@ -302,6 +306,7 @@ const PC_EXTRA: Partial<Record<KeyAction, string[]>> = {
   prevSpace: ["ctrl+alt+["],
   sessions: ["ctrl+shift+o"],
   toggleSidebar: ["ctrl+shift+b"],
+  toggleRight: ["ctrl+alt+b"],
   help: ["ctrl+shift+/"],
   settings: ["ctrl+,"],
   focusAttention: ["ctrl+shift+j"],
@@ -350,7 +355,7 @@ export const KEY_GROUPS: [string, KeyAction[]][] = [
   [t("keys.group.workspace"), ["newWorkspace", "workspaces", "nextWorkspace", "prevWorkspace", "ws1", "renameWorkspace", "closeWorkspace"]],
   [t("keys.group.project"), ["newSpace", "nextSpace", "prevSpace"]],
   [t("keys.group.session"), ["active1", "sessions", "nextAttention", "prevAttention", "focusAttention", "renamePane", "stop", "stash"]],
-  [t("keys.group.other"), ["palette", "overview", "toggleSidebar", "settings", "help", "importHerdr", "importClaudeDesktop"]],
+  [t("keys.group.other"), ["palette", "overview", "toggleSidebar", "toggleRight", "settings", "help", "importHerdr", "importClaudeDesktop"]],
 ];
 
 /**

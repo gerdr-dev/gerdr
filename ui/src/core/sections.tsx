@@ -1,4 +1,4 @@
-import { Bot, ChevronDown, ChevronRight, Globe, Maximize2, Minimize2, MoreHorizontal, PanelRight, X } from "lucide-react";
+import { Bot, ChevronDown, ChevronRight, Globe, Maximize2, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, X } from "lucide-react";
 import { Children, createContext, isValidElement, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { usePaneHeadHeight } from "@/components/Panes";
 import { startColResize, COL_EDGE } from "@/components/SidebarChrome";
 import { startOpenDrag } from "@/components/TabDrag";
 import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
-import { countBesideAssistant, panelRef, setRegionSlot, setRightCol, useScreenHost } from "@/lib/compose";
+import { countBesideAssistant, panelRef, setRegionSlot, setRightCol, toggleRightColumn, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { currentSpace, type SlotState } from "@/lib/layout";
@@ -63,6 +63,8 @@ type StackInfo = {
   live: Record<string, number> | null;
   seams: Set<string>;
   first: string | null;
+  /** the first section, open or folded: the right column's button to hide it goes on its header */
+  head: string | null;
   seam: (e: React.PointerEvent, id: string) => void;
   /** a section came, went, folded or unfolded: the seams are worked out again */
   changed: () => void;
@@ -94,7 +96,7 @@ function Region({ name, fill, top, className, children }: { name: string; fill: 
   const host = useContext(PanelKeyContext) ?? "";
   const ref = useRef<HTMLDivElement>(null);
   const [live, setLive] = useState<Record<string, number> | null>(null);
-  const [order, setOrder] = useState<{ seams: Set<string>; first: string | null }>({ seams: new Set(), first: null });
+  const [order, setOrder] = useState<{ seams: Set<string>; first: string | null; head: string | null }>({ seams: new Set(), first: null, head: null });
   const [tick, setTick] = useState(0);
   const { on } = useLayoutEdit();
   // Which sections get a seam, from the order they are drawn in: a fill column's first open one has nothing above it
@@ -105,7 +107,10 @@ function Region({ name, fill, top, className, children }: { name: string; fill: 
     const open = secs.filter((x) => x.dataset.flat === undefined);
     const seams = new Set(open.filter((_, i) => !fill || i > 0).map((x) => x.dataset.id!));
     const first = open[0]?.dataset.id ?? null;
-    setOrder((o) => (o.first === first && o.seams.size === seams.size && [...seams].every((x) => o.seams.has(x)) ? o : { seams, first }));
+    const head = secs[0]?.dataset.id ?? null;
+    setOrder((o) =>
+      o.first === first && o.head === head && o.seams.size === seams.size && [...seams].every((x) => o.seams.has(x)) ? o : { seams, first, head },
+    );
   }, [tick, fill]);
   const info = useMemo<StackInfo>(
     () => ({
@@ -116,6 +121,7 @@ function Region({ name, fill, top, className, children }: { name: string; fill: 
       live,
       seams: order.seams,
       first: order.first,
+      head: order.head,
       changed: () => setTick((n) => n + 1),
       seam: (e, id) => {
         const el = ref.current;
@@ -329,6 +335,8 @@ function Shell({
   const slot = inStack(drop, stack) && drop.before === id && !drop.dock;
   const fold = () => setSlot(sid, { folded: !folded });
   const top = !!stack?.top && stack.first === id;
+  // The right column's top row: its first open section's header, or with all of them folded the first one's
+  const hides = !!stack?.top && (stack.first ?? stack.head) === id;
   const headDown = (e: React.PointerEvent<HTMLElement>) => {
     pressToEdit(e, press);
     if (open) startOpenDrag(e, { open, from: blockPane(get().layout, sid)?.pane.id }, { label: title });
@@ -378,6 +386,7 @@ function Shell({
           <DropdownMenuContent align="end">{items}</DropdownMenuContent>
         </DropdownMenu>
       )}
+      {hides && <HideRight />}
     </div>
   );
   // A fill column shares its height in proportion to what each shows; under the list each is its height, squeezed in
@@ -963,6 +972,22 @@ function Chip({ title, icon, onOpen }: { title: string; icon: ReactNode; onOpen:
       {icon}
       <span className="min-w-0 truncate">{title}</span>
     </button>
+  );
+}
+
+/** Last on the right column's top row: hide the column, the splits get its room (lib/compose.ts rightFolded). */
+function HideRight() {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-6 shrink-0"
+      title={t("composeBlocks.hideRight")}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => (e.stopPropagation(), toggleRightColumn())}
+    >
+      <PanelRightClose className="size-3.5" />
+    </Button>
   );
 }
 
