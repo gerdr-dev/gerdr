@@ -919,6 +919,173 @@ function usePaneHeadAtTop(on: boolean, tab: Tab) {
   return { ref, win: top ? WIN_DRAG : undefined };
 }
 
+/** What a pane's frame hands its title bar (PaneBar) and the pieces on it (PaneGap, PanePath). */
+type PaneFrameInfo = {
+  pane: PaneLeaf;
+  tab: Tab;
+  zoomed?: boolean;
+  count?: Count;
+  /** a split pane that isn't focused: its bar fades (DIM_HEAD) */
+  dim: boolean;
+  headH: string;
+  drag: ReturnType<typeof usePaneDrag>;
+};
+const PaneFrameContext = createContext<PaneFrameInfo | null>(null);
+
+/**
+ * Every pane's box, and the one place what all panes share is wired: a press focuses it, it fades while dragged, and
+ * its title bar (PaneBar, inside) moves the pane, closes it on a middle click, drags the window from its quiet stretch,
+ * takes the row's height, fades when not focused and ends the same way everywhere. Each kind of pane drew its own bar
+ * before and wired these by hand, and one was always missing somewhere: a terminal and a Browser pane had no ×, a
+ * Browser pane no middle click, no way back for a hidden right column, a subagent's no window drag (the person,
+ * 2026-12-11, chose to unify them). `children` may be a function, for what a pane passes on needing the frame (the
+ * Browser pane's pointer-down for a page too small to use).
+ */
+function PaneFrame({
+  pane,
+  tab,
+  framed,
+  zoomed,
+  count,
+  ghost,
+  className,
+  children,
+  ...rest
+}: {
+  pane: PaneLeaf;
+  tab: Tab;
+  framed: boolean;
+  zoomed?: boolean;
+  count?: Count;
+  /** what the pane's drag shows under the pointer */
+  ghost: TabGhost;
+  className?: string;
+  children: React.ReactNode | ((f: PaneFrameInfo) => React.ReactNode);
+} & Omit<React.HTMLAttributes<HTMLDivElement>, "children">) {
+  const focused = useContext(TabActive) && tab.focus === pane.id;
+  const headH = usePaneHeadHeight(framed);
+  const drag = usePaneDrag(pane.id, ghost, tab);
+  const info: PaneFrameInfo = { pane, tab, zoomed, count, dim: !focused && (framed || !!zoomed), headH, drag };
+  return (
+    <PaneFrameContext.Provider value={info}>
+      <div
+        data-pane-id={pane.id}
+        className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40", className)}
+        onMouseDown={() => !focused && focusPane(pane.id)}
+        {...rest}
+      >
+        {typeof children === "function" ? children(info) : children}
+      </div>
+    </PaneFrameContext.Provider>
+  );
+}
+
+// On a phone both ends line up with the top bar: 16px on the left puts a 16px icon's middle at 24px (= ☰: px-1.5 + a
+// 36px button), 12px on the right puts the 24px ⋯'s middle at 24px too (= the + in the top right corner)
+const PANE_BAR = "flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4";
+
+/**
+ * A pane's title bar (inside PaneFrame). `children` is what is the pane's own: its icon and title, its stretch
+ * (PanePath / PaneGap, else nothing pushes the buttons right and nothing drags the window), its own buttons. The end
+ * is every pane's, in one order: zoom's restore, the phone's n/m, the ⋯ (the pane's own `more`, or one with its
+ * `items` above the moves every pane has), the × (not on a task alone on screen: `noClose`, hostedClosable), and last,
+ * on the top-right pane, the way back for a hidden right column. `hidden`: the phone's top bar says it all instead.
+ * Also the bar of BrowserScreen / BrowserOutCard when they are a pane (their `Bar`).
+ */
+function PaneBar({
+  children,
+  more,
+  items,
+  closeTitle,
+  noClose,
+  hidden,
+  className,
+}: {
+  children: React.ReactNode;
+  more?: React.ReactNode;
+  items?: React.ReactNode;
+  closeTitle?: string;
+  noClose?: boolean;
+  hidden?: boolean;
+  className?: string;
+}) {
+  const f = useContext(PaneFrameContext)!;
+  const { pane, zoomed, count, drag } = f;
+  return (
+    <div
+      ref={drag.head}
+      onPointerDown={drag.onPointerDown}
+      onAuxClick={drag.onAuxClick}
+      className={cn(PANE_BAR, f.headH, f.dim && DIM_HEAD, hidden && "hidden", className)}
+    >
+      {children}
+      {zoomed && <ZoomRestore />}
+      <PaneCount count={count} />
+      {more ?? <PaneMore items={items} />}
+      {!noClose && <PaneClose paneId={pane.id} title={closeTitle} />}
+      {drag.tail}
+    </div>
+  );
+}
+
+/** The bar's quiet stretch: pushes the buttons right and, at the window's top in the App, drags the window (`win`). */
+function PaneGap({ className }: { className?: string }) {
+  const f = useContext(PaneFrameContext);
+  return <div className={cn("flex-1 self-stretch", className)} style={f?.drag.win} />;
+}
+
+/** Where the pane's thing is (a path, a branch): the stretch on a desktop, hidden on a phone; drags the window too. */
+function PanePath({ title, children }: { title?: string; children: React.ReactNode }) {
+  const f = useContext(PaneFrameContext);
+  return (
+    <span
+      className="hidden min-w-0 flex-1 items-center gap-2 self-stretch overflow-hidden font-mono text-[11px] text-muted-foreground md:flex"
+      title={title}
+      style={f?.drag.win}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** A zoomed pane's way back to the split, on its bar. */
+function ZoomRestore() {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="size-6 shrink-0"
+      onClick={toggleZoom}
+      title={keyText("zoom") ? t("panes.restoreKey", { key: keyText("zoom") }) : t("panes.restore")}
+    >
+      <Minimize2 className="size-3.5" />
+    </Button>
+  );
+}
+
+/** The ⋯ of a pane with no menu of its own: its `items` above the moves every pane has. */
+function PaneMore({ items }: { items?: React.ReactNode }) {
+  const { pane, tab, zoomed, count } = useContext(PaneFrameContext)!;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.more")}>
+          <MoreHorizontal className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {items && (
+          <>
+            {items}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 function PaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
   if (pane.sub) return <SubPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
   if (pane.term) return <TermPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
@@ -992,38 +1159,23 @@ function SubPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab
   const sub = pane.sub!;
   const session = useStore((s) => s.sessions[sub.sessionId]);
   const focused = useContext(TabActive) && tab.focus === pane.id;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
   const task = session?.tasks?.find((t) => t.toolCallId === sub.toolCallId);
   const title = task?.description || sub.title || t("panes.subAgent");
-  const drag = usePaneDrag(pane.id, { label: title }, tab);
   return (
-    <div
-      data-pane-id={pane.id}
-      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
-      onMouseDown={() => !focused && focusPane(pane.id)}
-    >
-      {/* 手机上和顶栏两头对齐：左 16px，16px 图标的中线落在 24px（= ☰：px-1.5 + 36px 按钮）；右边照旧 12px，24px 的 ⋯ 按钮中线也落在 24px（= 右上角 +）。三种 pane 的标题栏同一个边距 */}
-      <div
-        ref={drag.head}
-        onPointerDown={drag.onPointerDown}
-        onAuxClick={drag.onAuxClick}
-        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
-      >
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title }}>
+      <PaneBar>
         <Bot className="size-4 shrink-0 text-muted-foreground" />
         <FadeText className="min-w-0 shrink-[2] text-muted-foreground">{task?.subagent || t("panes.subAgent")}</FadeText>
-        <FadeText className="min-w-0 flex-1 font-medium">{title}</FadeText>
+        <FadeText className="min-w-0 shrink font-medium">{title}</FadeText>
         {task?.status === "running" && <StatusDot status="running" />}
+        <PaneGap />
         {/* Shrinks too (truncated), so in a narrow pane the close button still fits */}
         {session && (
           <button className="min-w-0 max-w-[40%] truncate text-[11px] text-muted-foreground hover:text-foreground" onClick={() => focusSession(session.id)}>
             ← {session.title || basename(session.cwd)}
           </button>
         )}
-        <PaneCount count={count} />
-        <PaneClose paneId={pane.id} />
-        {drag.tail}
-      </div>
+      </PaneBar>
       <PaneBody>
         {session ? (
           <ChatView key={pane.id} session={session} paneId={pane.id} focused={focused} sub={sub.toolCallId} />
@@ -1031,7 +1183,7 @@ function SubPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab
           <div className="py-16 text-center text-[13px] text-muted-foreground">{t("panes.sessionGone")}</div>
         )}
       </PaneBody>
-    </div>
+    </PaneFrame>
   );
 }
 
@@ -1041,9 +1193,6 @@ function SubPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab
  */
 function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
   const path = pane.file!.path;
-  const focused = useContext(TabActive) && tab.focus === pane.id;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
   const [stat, setStat] = useState<FileStat | null>(null);
   const [err, setErr] = useState("");
   const [rev, setRev] = useState(0);
@@ -1058,52 +1207,19 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
       live = false;
     };
   }, [path, pane.file!.host, rev]);
-  const drag = usePaneDrag(pane.id, { label: basename(path) }, tab);
   return (
-    <div
-      data-pane-id={pane.id}
-      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
-      onMouseDown={() => !focused && focusPane(pane.id)}
-    >
-      <div
-        ref={drag.head}
-        onPointerDown={drag.onPointerDown}
-        onAuxClick={drag.onAuxClick}
-        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
-      >
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: basename(path) }}>
+      <PaneBar items={stat && <FileMenuItems stat={stat} />}>
         <FileText className="size-4 shrink-0 text-muted-foreground" />
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{basename(path)}</FadeText>
-        <span
-          className="hidden min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground md:block md:self-stretch md:content-center"
-          title={path}
-          style={drag.win}
-        >
-          {path}
-        </span>
-        <div className="flex-1 md:hidden" />
+        <PanePath title={path}>
+          <span className="min-w-0 truncate">{path}</span>
+        </PanePath>
+        <PaneGap className="md:hidden" />
         <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("panes.reread")} onClick={() => setRev((r) => r + 1)}>
           <RefreshCw className="size-3.5" />
         </Button>
-        <PaneCount count={count} />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("common.more")}>
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {stat && (
-              <>
-                <FileMenuItems stat={stat} />
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <PaneClose paneId={pane.id} />
-        {drag.tail}
-      </div>
+      </PaneBar>
       <PaneBody>
         <div className="h-full overflow-auto overscroll-contain">
           {stat ? (
@@ -1113,7 +1229,7 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
           )}
         </div>
       </PaneBody>
-    </div>
+    </PaneFrame>
   );
 }
 
@@ -1121,112 +1237,60 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
 function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
   const b = pane.browser!;
   const focused = useContext(TabActive) && tab.focus === pane.id;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
   const fitDrawn = useContext(FloatFitDrawn);
   const viewOnly = useContext(FloatViewOnly);
-  const drag = usePaneDrag(pane.id, { label: t("browser.empty") }, tab);
   // the page moved to a window of its own (BrowserOut): this pane holds its card meanwhile, and stays, since a Browser
   // pane closed closes its page (server/browserpanes.go)
   const out = useBrowserWindows((w) => !!b.tab && w.tabs.includes(b.tab));
   const canPopOut = useBrowserWindows((w) => w.known);
   const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === b.tab)?.url) ?? b.url;
   const floats = useFloats(tab, pane.id);
-  const zoomBtn = zoomed && (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-6 shrink-0"
-      onClick={toggleZoom}
-      title={keyText("zoom") ? t("panes.restoreKey", { key: keyText("zoom") }) : t("panes.restore")}
-    >
-      <Minimize2 className="size-3.5" />
-    </Button>
-  );
   return (
-    <div
-      data-pane-id={pane.id}
-      className={cn(
-        "flex h-full min-h-0 flex-col",
-        framed && "overflow-hidden",
-        // floating too small to use: the page only shows (FloatViewOnly), and the border says so
-        viewOnly && "border-dashed",
-        drag.dragging && "opacity-40",
-      )}
-      onMouseDown={() => !focused && focusPane(pane.id)}
+    <PaneFrame
+      pane={pane}
+      tab={tab}
+      framed={framed}
+      zoomed={zoomed}
+      count={count}
+      ghost={{ label: t("browser.empty") }}
+      // floating too small to use: the page only shows (FloatViewOnly), and the border says so
+      className={cn(viewOnly && "border-dashed")}
     >
-      {out && b.tab ? (
-        <BrowserOutCard
-          project={b.project}
-          tab={b.tab}
-          url={url}
-          headClassName={cn(headH, !focused && many && DIM_HEAD)}
-          onHeadPointerDown={drag.onPointerDown}
-          headRef={drag.head}
-          Body={PaneBody}
-          end={
-            <>
-              {zoomBtn}
-              <PaneCount count={count} />
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="size-6 shrink-0">
-                    <MoreHorizontal className="size-3.5" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <PaneClose paneId={pane.id} />
-              {drag.tail}
-            </>
-          }
-        />
-      ) : (
-        <BrowserScreen
-          project={b.project}
-          tab={b.tab}
-          lastURL={b.url}
-          paneId={pane.id}
-          focused={focused}
-          fit={floats ? fitOf(tab.float![pane.id]) : undefined}
-          size={b.fit}
-          onSize={(f) => {
-            setBrowserFit(pane.id, f);
-            fitPaneWidth(pane.id, f);
-          }}
-          onFitDrawn={fitDrawn}
-          viewOnly={viewOnly}
-          headClassName={cn(headH, !focused && many && DIM_HEAD)}
-          onHeadPointerDown={drag.onPointerDown}
-          headRef={drag.head}
-          extra={
-            <>
-              <FloatButton pane={pane} tab={tab} />
-              {zoomBtn}
-              <PaneCount count={count} />
-            </>
-          }
-          tail={
-            <>
-              <PaneClose paneId={pane.id} />
-              {drag.tail}
-            </>
-          }
-          paneItems={
-            <>
-              {/* to a window of its own (the App only: it tracks them; not while floating, already out of the way).
-                  In the menu with the pane moves, not on the bar: the bar's ↗ read as the same thing as "open in your
-                  browser" beside it (user report) */}
-              {b.tab && canPopOut && !floats && <PopOutItem project={b.project} tab={b.tab} />}
-              <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
-            </>
-          }
-          Body={PaneBody}
-        />
-      )}
-    </div>
+      {(f) =>
+        out && b.tab ? (
+          <BrowserOutCard project={b.project} tab={b.tab} url={url} Bar={PaneBar} Body={PaneBody} />
+        ) : (
+          <BrowserScreen
+            project={b.project}
+            tab={b.tab}
+            lastURL={b.url}
+            paneId={pane.id}
+            focused={focused}
+            fit={floats ? fitOf(tab.float![pane.id]) : undefined}
+            size={b.fit}
+            onSize={(fit) => {
+              setBrowserFit(pane.id, fit);
+              fitPaneWidth(pane.id, fit);
+            }}
+            onFitDrawn={fitDrawn}
+            viewOnly={viewOnly}
+            onHeadPointerDown={f.drag.onPointerDown}
+            Bar={PaneBar}
+            extra={<FloatButton pane={pane} tab={tab} />}
+            paneItems={
+              <>
+                {/* to a window of its own (the App only: it tracks them; not while floating, already out of the way).
+                    In the menu with the pane moves, not on the bar: the bar's ↗ read as the same thing as "open in your
+                    browser" beside it (user report) */}
+                {b.tab && canPopOut && !floats && <PopOutItem project={b.project} tab={b.tab} />}
+                <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
+              </>
+            }
+            Body={PaneBody}
+          />
+        )
+      }
+    </PaneFrame>
   );
 }
 
@@ -1326,33 +1390,17 @@ function PaneMoveItems({ pane, tab, zoomed, count }: { pane: PaneLeaf; tab: Tab;
 /** An artifacts folder beside the chat (components/folder/, docs/dev/ARTIFACTS.md): title bar + the folder view. */
 function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
   const f = pane.file!;
-  const focused = useContext(TabActive) && tab.focus === pane.id;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
-  const drag = usePaneDrag(pane.id, { label: basename(f.path) }, tab);
   return (
-    <div
-      data-pane-id={pane.id}
-      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
-      onMouseDown={() => !focused && focusPane(pane.id)}
-    >
-      <div
-        ref={drag.head}
-        onPointerDown={drag.onPointerDown}
-        onAuxClick={drag.onAuxClick}
-        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
-      >
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: basename(f.path) }}>
+      <PaneBar>
         <FolderOpen className="size-4 shrink-0 text-brand" />
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{f.session ? t("folder.open") : basename(f.path)}</FadeText>
-        <div className="flex-1 self-stretch" style={drag.win} />
-        <PaneCount count={count} />
-        <PaneClose paneId={pane.id} />
-        {drag.tail}
-      </div>
+        <PaneGap />
+      </PaneBar>
       <PaneBody>
         <Folder by={f.session ? { session: f.session } : { dir: f.path }} host={f.host} />
       </PaneBody>
-    </div>
+    </PaneFrame>
   );
 }
 
@@ -1360,13 +1408,9 @@ function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; 
 function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
   const v = pane.panel!;
   const active = useContext(TabActive);
-  const focused = active && tab.focus === pane.id;
   const onScreen = useStore((s) => codeShown(s)) && active;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
   const info = usePanelInfo(v.key);
   const title = panelViewTitle(v.key, v.path, info, v.title);
-  const drag = usePaneDrag(pane.id, { label: title }, tab);
   // Alone on a phone's screen the top bar (PhoneBar) says its title and has its × and the n/m to its tab's other panes:
   // a bar here only said it again, over the page's own header (three rows of title, the person, 2026-12-09). Alone on
   // the screen, not in the tab: a phone draws a side-by-side split's focused pane only, and an article with a
@@ -1376,18 +1420,8 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   const beside = useAssistantBeside(v.key);
   const away = panelAway(v);
   return (
-    <div
-      data-pane-id={pane.id}
-      data-panel-pane={pane.id}
-      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
-      onMouseDown={() => !focused && focusPane(pane.id)}
-    >
-      <div
-        ref={drag.head}
-        onPointerDown={drag.onPointerDown}
-        onAuxClick={drag.onAuxClick}
-        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD, alone && "hidden")}
-      >
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title }} data-panel-pane={pane.id}>
+      <PaneBar hidden={alone}>
         {/* Its page moved on from where it was opened (an article from a list): the way back, as the list beside it on
             its own screen would be */}
         {away ? (
@@ -1405,8 +1439,7 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
           <PanelIcon icon={info?.icon} color={info?.color} className="size-4 shrink-0" />
         )}
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
-        <div className="flex-1 self-stretch" style={drag.win} />
-        <PaneCount count={count} />
+        <PaneGap />
         {/* Its Work agent beside the page, as on its own screen (a panel naming a page as its assistant shows that
             in an Assistant section instead) */}
         {info?.assistant && "work" in info.assistant && !beside && (
@@ -1420,13 +1453,11 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
             <Bot className="size-3.5" />
           </Button>
         )}
-        <PaneClose paneId={pane.id} />
-        {drag.tail}
-      </div>
+      </PaneBar>
       <PaneBody>
         <PanelPaneBody pane={pane} onScreen={onScreen} />
       </PaneBody>
-    </div>
+    </PaneFrame>
   );
 }
 
@@ -1437,103 +1468,75 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
   // 坏数据兜底（旧后端配新界面时写进布局的空终端）：没 id 就显示「重开」
   const cwd = term.cwd || home;
   const focused = useContext(TabActive) && tab.focus === pane.id;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
   const [osc, setOsc] = useState("");
   useStore((s) => s.addonVersion);
   const title = applyPaneTitle(pane, tab, osc || basename(cwd));
-  const drag = usePaneDrag(pane.id, { label: title, term: true }, tab);
+  const more = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-6">
+          <MoreHorizontal className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), openTerminal("right"))}>
+          <SquareTerminal /> {t("panes.termRight")}
+          {/* ⌘D on a terminal is exactly this (duplicateFocused opens a terminal in the same directory) */}
+          <ActionKeys action="duplicateRight" />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), openTerminal("down"))}>
+          <SquareTerminal /> {t("panes.termDown")}
+          <ActionKeys action="duplicateDown" />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), openBrowserPane("right"))}>
+          <Globe /> {t("keys.splitBrowser")}
+          <ActionKeys action="splitBrowser" />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("right"))}>
+          <Columns2 /> {t("panes.sessionRight")}
+          <ActionKeys action="splitRight" />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
+          <Rows2 /> {t("panes.sessionDown")}
+          <ActionKeys action="splitDown" />
+        </DropdownMenuItem>
+        {/* Through runAction like ⌘T itself: with the overview up that opens a new agent there instead of a tab */}
+        <DropdownMenuItem onClick={() => runAction("newTab")}>
+          <Plus /> {t("panes.newTab")}
+          <ActionKeys action="newTab" />
+        </DropdownMenuItem>
+        {!zoomed && !count && !tab.float?.[pane.id] && leaves(dockedRoot(tab) ?? tab.root).length > 1 && (
+          <DropdownMenuItem onClick={() => (focusPane(pane.id), toggleZoom())}>
+            <Maximize2 /> {t("panes.zoom")}
+            <ActionKeys action="zoom" />
+          </DropdownMenuItem>
+        )}
+        {leaves(tab.root).length > 1 && (
+          // 合并 tab（把 tab 拖进别的 tab）的反操作
+          <DropdownMenuItem onClick={() => paneToTab(pane.id)}>
+            <ExternalLink /> {t("panes.toNewTab")}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => closeAt(pane.id)}>
+          <X /> {t("panes.closeTerminal")}
+          <ActionKeys action="closePane" />
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
-    <div
-      data-pane-id={pane.id}
-      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
-      onMouseDown={() => !focused && focusPane(pane.id)}
-    >
-      <div
-        ref={drag.head}
-        onPointerDown={drag.onPointerDown}
-        onAuxClick={drag.onAuxClick}
-        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
-      >
-        <SquareTerminal className="size-4 text-muted-foreground" />
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title, term: true }}>
+      <PaneBar more={more} closeTitle={t("panes.closeTerminal")}>
+        <SquareTerminal className="size-4 shrink-0 text-muted-foreground" />
         {/* The 60% cap leaves room for the path, which a phone hides: there it only left a gap before the ⋯ */}
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
-        <span
-          className="hidden min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground md:block md:self-stretch md:content-center"
-          title={cwd}
-          style={drag.win}
-        >
-          {cwd}
-        </span>
-        <div className="flex-1 md:hidden" />
+        <PanePath title={cwd}>
+          <span className="min-w-0 truncate">{cwd}</span>
+        </PanePath>
+        <PaneGap className="md:hidden" />
         <AddonSlot name="paneTitle" props={{ pane: paneSnapshot(pane), tab: tabSnapshot(tab) }} />
-        {zoomed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6"
-            onClick={toggleZoom}
-            title={keyText("zoom") ? t("panes.restoreKey", { key: keyText("zoom") }) : t("panes.restore")}
-          >
-            <Minimize2 className="size-3.5" />
-          </Button>
-        )}
-        <PaneCount count={count} />
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-6">
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), openTerminal("right"))}>
-              <SquareTerminal /> {t("panes.termRight")}
-              {/* ⌘D on a terminal is exactly this (duplicateFocused opens a terminal in the same directory) */}
-              <ActionKeys action="duplicateRight" />
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), openTerminal("down"))}>
-              <SquareTerminal /> {t("panes.termDown")}
-              <ActionKeys action="duplicateDown" />
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), openBrowserPane("right"))}>
-              <Globe /> {t("keys.splitBrowser")}
-              <ActionKeys action="splitBrowser" />
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("right"))}>
-              <Columns2 /> {t("panes.sessionRight")}
-              <ActionKeys action="splitRight" />
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
-              <Rows2 /> {t("panes.sessionDown")}
-              <ActionKeys action="splitDown" />
-            </DropdownMenuItem>
-            {/* Through runAction like ⌘T itself: with the overview up that opens a new agent there instead of a tab */}
-            <DropdownMenuItem onClick={() => runAction("newTab")}>
-              <Plus /> {t("panes.newTab")}
-              <ActionKeys action="newTab" />
-            </DropdownMenuItem>
-            {!zoomed && !count && !tab.float?.[pane.id] && leaves(dockedRoot(tab) ?? tab.root).length > 1 && (
-              <DropdownMenuItem onClick={() => (focusPane(pane.id), toggleZoom())}>
-                <Maximize2 /> {t("panes.zoom")}
-                <ActionKeys action="zoom" />
-              </DropdownMenuItem>
-            )}
-            {leaves(tab.root).length > 1 && (
-              // 合并 tab（把 tab 拖进别的 tab）的反操作
-              <DropdownMenuItem onClick={() => paneToTab(pane.id)}>
-                <ExternalLink /> {t("panes.toNewTab")}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => closeAt(pane.id)}>
-              <X /> {t("panes.closeTerminal")}
-              <ActionKeys action="closePane" />
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-        <PaneClose paneId={pane.id} title={t("panes.closeTerminal")} />
-        {drag.tail}
-      </div>
+      </PaneBar>
       <PaneBody>
         {term.id ? (
           <TerminalView key={term.id} paneId={pane.id} termId={term.id} cwd={cwd} focused={focused} onTitle={setOsc} />
@@ -1547,7 +1550,7 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
           </div>
         )}
       </PaneBody>
-    </div>
+    </PaneFrame>
   );
 }
 
@@ -1582,8 +1585,6 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const [switchingAgent, setSwitchingAgent] = useState(false);
   useStore((s) => s.addonVersion);
   const focused = useContext(TabActive) && tab.focus === pane.id;
-  const many = framed || zoomed;
-  const headH = usePaneHeadHeight(framed);
   const front = useWindowInFront();
 
   // Only while the window is in front: unread is shared, and a pane left focused behind other windows would clear it
@@ -1595,7 +1596,6 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const noun = useStore((s) => hostNoun(s)); // a hosting panel's word for a new one (core useCodeNoun)
   const base = session ? session.title || basename(session.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");
   const title = applyPaneTitle(pane, tab, base);
-  const drag = usePaneDrag(pane.id, { label: title, agent: session?.agent }, tab);
   const pickAgent = async (agent: string) => {
     if (!session || switchingAgent) return;
     setSwitchingAgent(true);
@@ -1608,18 +1608,162 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
     }
   };
 
+  const menu = (
+    <DropdownMenu onOpenChange={(o) => !o && setMore(false)}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-6" title={switchingAgent ? t("panes.switchingAgent") : undefined}>
+          {switchingAgent ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("right"))}>
+          <Columns2 /> {t("panes.splitRight")}
+          <ActionKeys action="splitRight" />
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
+          <Rows2 /> {t("panes.splitDown")}
+          <ActionKeys action="splitDown" />
+        </DropdownMenuItem>
+        {session && (
+          // ⌘D / ⌘⇧D: a new session like this one (same agent, directory, mode) beside it, the way iTerm duplicates
+          <>
+            <DropdownMenuItem onClick={() => (focusPane(pane.id), duplicateFocused("right"))}>
+              <CopyPlus /> {t("panes.duplicateRight")}
+              <ActionKeys action="duplicateRight" />
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => (focusPane(pane.id), duplicateFocused("down"))}>
+              <CopyPlus /> {t("panes.duplicateDown")}
+              <ActionKeys action="duplicateDown" />
+            </DropdownMenuItem>
+          </>
+        )}
+        {/* The project's browser beside this pane (components/browser/) */}
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), openBrowserPane("right"))}>
+          <Globe /> {t("keys.splitBrowser")}
+          <ActionKeys action="splitBrowser" />
+        </DropdownMenuItem>
+        {/* Through runAction like ⌘T itself: with the overview up that opens a new agent there instead of a tab */}
+        <DropdownMenuItem onClick={() => runAction("newTab")}>
+          <Plus /> {t("panes.newTab")}
+          <ActionKeys action="newTab" />
+        </DropdownMenuItem>
+        {!zoomed && !count && !tab.float?.[pane.id] && leaves(dockedRoot(tab) ?? tab.root).length > 1 && (
+          <DropdownMenuItem onClick={() => (focusPane(pane.id), toggleZoom())}>
+            <Maximize2 /> {t("panes.zoom")}
+            <ActionKeys action="zoom" />
+          </DropdownMenuItem>
+        )}
+        {leaves(tab.root).length > 1 && (
+          // 合并 tab（把 tab 拖进别的 tab）的反操作
+          <DropdownMenuItem onClick={() => paneToTab(pane.id)}>
+            <ExternalLink /> {t("panes.toNewTab")}
+          </DropdownMenuItem>
+        )}
+        {/* The hosting panel's own items for this pane (lib/codeMenu.ts): a task's status and the like */}
+        <PanelMenuItems key={session?.id} pane={pane.id} session={session} switching={switchingAgent} pickAgent={pickAgent} />
+        {session && (
+          <>
+            <DropdownMenuSeparator />
+            {/* Not where a panel draws the whole list: Code's "active" section isn't there (UnifiedSidebar Row) */}
+            {noActive ? null : inTodo ? (
+              <DropdownMenuItem onClick={() => removeActive(session.id)}>
+                <ListX /> {t("panes.removeActive")}
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => addToActive(session.id)}>
+                <ListPlus /> {t("panes.addActive")}
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => set({ dialog: { kind: "rename", target: "session", id: session.id, value: session.title ?? "" } })}>
+              <Pencil /> {t("panes.renameSession")}
+              <ActionKeys action="renamePane" />
+            </DropdownMenuItem>
+            {/* A new conversation carrying this one so far, the same agent or another; this one stays (ForkSessionDialog) */}
+            <DropdownMenuItem onClick={() => set({ dialog: { kind: "forkSession", sessionId: session.id } })}>
+              <GitFork /> {t("panes.forkSession")}
+            </DropdownMenuItem>
+            {/* Gerdr's own id is the one name for a session, for people and for `gerdr session`. The agent's own
+                    session id changes on /clear and is only good for carrying on in a terminal, so it is only handed out
+                    inside that command. */}
+            <DropdownMenuItem
+              onClick={() => {
+                copyText(session.id).then(
+                  () => toast(t("panes.idCopied")),
+                  () => toast.error(t("common.copyFailed")),
+                );
+              }}
+            >
+              <Copy /> {t("panes.copyId")}
+            </DropdownMenuItem>
+            {/* Rarely needed: folded under 更多 so the menu stays short (asked for), not dropped — this is their only way in.
+                    Unfolded in place rather than a submenu: on a phone a submenu has no room on either side and was cut off */}
+            {(["claude", "codex"].includes(session.base ?? session.agent) || hasHosts) && (
+              <>
+                <DropdownMenuItem onSelect={(e) => (e.preventDefault(), setMore((v) => !v))}>
+                  <MoreHorizontal /> {t("common.more")}
+                  <ChevronDown className={cn("ml-auto transition-transform", more && "rotate-180")} />
+                </DropdownMenuItem>
+                {more && (
+                  <div className="ml-3 border-l pl-1">
+                    {["claude", "codex"].includes(session.base ?? session.agent) && session.agentSessionId && (
+                      <DropdownMenuItem
+                        onClick={() => {
+                          copyText(resumeCommand(session.base ?? session.agent, session.cwd, session.agentSessionId)).then(
+                            () => toast(t("panes.resumeCopied")),
+                            () => toast.error(t("common.copyFailed")),
+                          );
+                        }}
+                      >
+                        <SquareTerminal /> {t("panes.copyResume")}
+                      </DropdownMenuItem>
+                    )}
+                    {["claude", "codex"].includes(session.base ?? session.agent) && (
+                      // 在别处（herdr / 终端）接着聊过的会话，打开时会自动追上；这里是手动的那一下
+                      <DropdownMenuItem
+                        onClick={() =>
+                          api
+                            .reload(session.id)
+                            .then(() => toast.success(t("panes.reloaded")))
+                            .catch((e) => toast.error(e.message))
+                        }
+                      >
+                        <RefreshCw /> {t("panes.reload")}
+                      </DropdownMenuItem>
+                    )}
+                    {hasHosts && (
+                      // Another computer this one drives (docs/dev/MULTIHOST.md): the conversation carries on over there
+                      <DropdownMenuItem onClick={() => set({ dialog: { kind: "moveSession", sessionId: session.id, paneId: pane.id } })}>
+                        <Server /> {t("panes.moveSession")}
+                      </DropdownMenuItem>
+                    )}
+                  </div>
+                )}
+              </>
+            )}
+            {!taskOnly && (
+              <DropdownMenuItem onClick={() => closeSession(session.id)}>
+                <CircleX /> {t("panes.closeSession")}
+              </DropdownMenuItem>
+            )}
+          </>
+        )}
+        {/* A panel's list of tasks (list="replace") has no tabs to close: a task alone on screen has no close here, as
+                ⌘W does nothing on it (actions/hosted.ts), also beside a Browser pane or a terminal; a task beside another task still closes */}
+        {!taskOnly && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => closeAt(pane.id)}>
+              <X /> {t("panes.closePane")}
+              <ActionKeys action="closePane" />
+            </DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
-    <div
-      data-pane-id={pane.id}
-      className={cn("flex h-full min-h-0 flex-col", framed && "overflow-hidden", drag.dragging && "opacity-40")}
-      onMouseDown={() => !focused && focusPane(pane.id)}
-    >
-      <div
-        ref={drag.head}
-        onPointerDown={drag.onPointerDown}
-        onAuxClick={drag.onAuxClick}
-        className={cn("flex shrink-0 items-center gap-2 border-b px-3 text-[12px] max-md:pl-4", headH, !focused && many && DIM_HEAD)}
-      >
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title, agent: session?.agent }}>
+      <PaneBar more={menu} noClose={taskOnly}>
         {alone && session ? (
           <PhonePath path={session.workdir ?? session.cwd} branch={session.branch} home={home} agent={session.agent} />
         ) : (
@@ -1638,10 +1782,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
         <PaneTag pane={pane.id} session={pane.sessionId} />
         {session?.pending ? <span className="shrink-0 whitespace-nowrap rounded-sm bg-bad/15 px-1.5 text-[11px] text-bad">{t("panes.waiting")}</span> : null}
         {session ? (
-          <span
-            className="hidden min-w-0 flex-1 items-center gap-2 self-stretch overflow-hidden font-mono text-[11px] text-muted-foreground md:flex"
-            style={drag.win}
-          >
+          <PanePath>
             {/* Where the agent works now (it can move itself, e.g. Claude's EnterWorktree); the branch below is that place's */}
             <span className="min-w-0 truncate" title={session.workdir ? t("panes.workdir", { cwd: session.cwd }) : session.cwd}>
               {session.workdir ?? session.cwd}
@@ -1653,10 +1794,10 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
                 <span className="max-w-[16em] truncate">{session.branch}</span>
               </span>
             )}
-          </span>
+          </PanePath>
         ) : null}
-        {/* 路径那段手机上藏了，没它撑开的话 ⋯ 会紧跟在标题后面；和终端 pane 一样补一个手机上的占位 */}
-        <div className={cn("flex-1 self-stretch", session && "md:hidden")} style={drag.win} />
+        {/* The path is hidden on a phone: without it the ⋯ would follow the title, so a gap there, as in the terminal pane */}
+        <PaneGap className={session ? "md:hidden" : undefined} />
         <AddonSlot name="paneTitle" props={{ pane: paneSnapshot(pane), tab: tabSnapshot(tab) }} />
         {/* Only a panel's task has an artifacts folder; Code's own sessions have none (docs/dev/ARTIFACTS.md) */}
         {session?.artifactsDir && (
@@ -1664,172 +1805,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             <FolderOpen className="size-3.5" />
           </Button>
         )}
-        {zoomed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6"
-            onClick={toggleZoom}
-            title={keyText("zoom") ? t("panes.restoreKey", { key: keyText("zoom") }) : t("panes.restore")}
-          >
-            <Minimize2 className="size-3.5" />
-          </Button>
-        )}
-        <PaneCount count={count} />
-        <DropdownMenu onOpenChange={(o) => !o && setMore(false)}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-6" title={switchingAgent ? t("panes.switchingAgent") : undefined}>
-              {switchingAgent ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("right"))}>
-              <Columns2 /> {t("panes.splitRight")}
-              <ActionKeys action="splitRight" />
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
-              <Rows2 /> {t("panes.splitDown")}
-              <ActionKeys action="splitDown" />
-            </DropdownMenuItem>
-            {session && (
-              // ⌘D / ⌘⇧D: a new session like this one (same agent, directory, mode) beside it, the way iTerm duplicates
-              <>
-                <DropdownMenuItem onClick={() => (focusPane(pane.id), duplicateFocused("right"))}>
-                  <CopyPlus /> {t("panes.duplicateRight")}
-                  <ActionKeys action="duplicateRight" />
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => (focusPane(pane.id), duplicateFocused("down"))}>
-                  <CopyPlus /> {t("panes.duplicateDown")}
-                  <ActionKeys action="duplicateDown" />
-                </DropdownMenuItem>
-              </>
-            )}
-            {/* The project's browser beside this pane (components/browser/) */}
-            <DropdownMenuItem onClick={() => (focusPane(pane.id), openBrowserPane("right"))}>
-              <Globe /> {t("keys.splitBrowser")}
-              <ActionKeys action="splitBrowser" />
-            </DropdownMenuItem>
-            {/* Through runAction like ⌘T itself: with the overview up that opens a new agent there instead of a tab */}
-            <DropdownMenuItem onClick={() => runAction("newTab")}>
-              <Plus /> {t("panes.newTab")}
-              <ActionKeys action="newTab" />
-            </DropdownMenuItem>
-            {!zoomed && !count && !tab.float?.[pane.id] && leaves(dockedRoot(tab) ?? tab.root).length > 1 && (
-              <DropdownMenuItem onClick={() => (focusPane(pane.id), toggleZoom())}>
-                <Maximize2 /> {t("panes.zoom")}
-                <ActionKeys action="zoom" />
-              </DropdownMenuItem>
-            )}
-            {leaves(tab.root).length > 1 && (
-              // 合并 tab（把 tab 拖进别的 tab）的反操作
-              <DropdownMenuItem onClick={() => paneToTab(pane.id)}>
-                <ExternalLink /> {t("panes.toNewTab")}
-              </DropdownMenuItem>
-            )}
-            {/* The hosting panel's own items for this pane (lib/codeMenu.ts): a task's status and the like */}
-            <PanelMenuItems key={session?.id} pane={pane.id} session={session} switching={switchingAgent} pickAgent={pickAgent} />
-            {session && (
-              <>
-                <DropdownMenuSeparator />
-                {/* Not where a panel draws the whole list: Code's "active" section isn't there (UnifiedSidebar Row) */}
-                {noActive ? null : inTodo ? (
-                  <DropdownMenuItem onClick={() => removeActive(session.id)}>
-                    <ListX /> {t("panes.removeActive")}
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem onClick={() => addToActive(session.id)}>
-                    <ListPlus /> {t("panes.addActive")}
-                  </DropdownMenuItem>
-                )}
-                <DropdownMenuItem onClick={() => set({ dialog: { kind: "rename", target: "session", id: session.id, value: session.title ?? "" } })}>
-                  <Pencil /> {t("panes.renameSession")}
-                  <ActionKeys action="renamePane" />
-                </DropdownMenuItem>
-                {/* A new conversation carrying this one so far, the same agent or another; this one stays (ForkSessionDialog) */}
-                <DropdownMenuItem onClick={() => set({ dialog: { kind: "forkSession", sessionId: session.id } })}>
-                  <GitFork /> {t("panes.forkSession")}
-                </DropdownMenuItem>
-                {/* Gerdr's own id is the one name for a session, for people and for `gerdr session`. The agent's own
-                    session id changes on /clear and is only good for carrying on in a terminal, so it is only handed out
-                    inside that command. */}
-                <DropdownMenuItem
-                  onClick={() => {
-                    copyText(session.id).then(
-                      () => toast(t("panes.idCopied")),
-                      () => toast.error(t("common.copyFailed")),
-                    );
-                  }}
-                >
-                  <Copy /> {t("panes.copyId")}
-                </DropdownMenuItem>
-                {/* Rarely needed: folded under 更多 so the menu stays short (asked for), not dropped — this is their only way in.
-                    Unfolded in place rather than a submenu: on a phone a submenu has no room on either side and was cut off */}
-                {(["claude", "codex"].includes(session.base ?? session.agent) || hasHosts) && (
-                  <>
-                    <DropdownMenuItem onSelect={(e) => (e.preventDefault(), setMore((v) => !v))}>
-                      <MoreHorizontal /> {t("common.more")}
-                      <ChevronDown className={cn("ml-auto transition-transform", more && "rotate-180")} />
-                    </DropdownMenuItem>
-                    {more && (
-                      <div className="ml-3 border-l pl-1">
-                        {["claude", "codex"].includes(session.base ?? session.agent) && session.agentSessionId && (
-                          <DropdownMenuItem
-                            onClick={() => {
-                              copyText(resumeCommand(session.base ?? session.agent, session.cwd, session.agentSessionId)).then(
-                                () => toast(t("panes.resumeCopied")),
-                                () => toast.error(t("common.copyFailed")),
-                              );
-                            }}
-                          >
-                            <SquareTerminal /> {t("panes.copyResume")}
-                          </DropdownMenuItem>
-                        )}
-                        {["claude", "codex"].includes(session.base ?? session.agent) && (
-                          // 在别处（herdr / 终端）接着聊过的会话，打开时会自动追上；这里是手动的那一下
-                          <DropdownMenuItem
-                            onClick={() =>
-                              api
-                                .reload(session.id)
-                                .then(() => toast.success(t("panes.reloaded")))
-                                .catch((e) => toast.error(e.message))
-                            }
-                          >
-                            <RefreshCw /> {t("panes.reload")}
-                          </DropdownMenuItem>
-                        )}
-                        {hasHosts && (
-                          // Another computer this one drives (docs/dev/MULTIHOST.md): the conversation carries on over there
-                          <DropdownMenuItem onClick={() => set({ dialog: { kind: "moveSession", sessionId: session.id, paneId: pane.id } })}>
-                            <Server /> {t("panes.moveSession")}
-                          </DropdownMenuItem>
-                        )}
-                      </div>
-                    )}
-                  </>
-                )}
-                {!taskOnly && (
-                  <DropdownMenuItem onClick={() => closeSession(session.id)}>
-                    <CircleX /> {t("panes.closeSession")}
-                  </DropdownMenuItem>
-                )}
-              </>
-            )}
-            {/* A panel's list of tasks (list="replace") has no tabs to close: a task alone on screen has no close here, as
-                ⌘W does nothing on it (actions/hosted.ts), also beside a Browser pane or a terminal; a task beside another task still closes */}
-            {!taskOnly && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => closeAt(pane.id)}>
-                  <X /> {t("panes.closePane")}
-                  <ActionKeys action="closePane" />
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {!taskOnly && <PaneClose paneId={pane.id} />}
-        {drag.tail}
-      </div>
+      </PaneBar>
       <PaneBody>
         {session ? (
           <PaneChat session={session} paneId={pane.id} focused={focused} />
@@ -1842,7 +1818,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
           <NewSession key={pane.id + (pane.draft?.cwd ?? "")} pane={pane} focused={focused} />
         )}
       </PaneBody>
-    </div>
+    </PaneFrame>
   );
 }
 

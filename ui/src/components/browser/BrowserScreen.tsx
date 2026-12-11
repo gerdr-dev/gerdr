@@ -68,6 +68,9 @@ const NAMED = new Set([
 const EDITING = new Set(["a", "c", "x", "z", "y"]);
 const QUALITY = 70;
 
+/** A pane's title bar for the browser to fill (Panes.tsx PaneBar). */
+export type BarSlot = React.ComponentType<{ className?: string; more?: React.ReactNode; children: React.ReactNode }>;
+
 type Props = {
   project: string;
   tab?: number;
@@ -95,11 +98,11 @@ type Props = {
   onFitDrawn?: (fit: FloatFit) => void;
   /** the page only shows: no clicks, keys or scrolling reach it (a floating pane shrunk small, Panes.tsx FloatViewOnly) */
   viewOnly?: boolean;
-  /** the title bar's own look (Panes.tsx: height, padding, dimmed when not focused) */
-  headClassName: string;
+  /** the title bar's own look (its height) */
+  headClassName?: string;
   onHeadPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
-  /** the title bar, for Panes.tsx to measure where it is (the top-right one ends with a hidden right column's way back) */
-  headRef?: React.Ref<HTMLDivElement>;
+  /** a pane's title bar (Panes.tsx PaneBar): it draws the bar and its end (×, the pane's n/m…), this its own part */
+  Bar?: BarSlot;
   /** after the address bar in the title bar (the phone's pane count, zoom's restore) */
   extra?: React.ReactNode;
   /** first in the title bar (a panel's folded agent column's way back: core/SessionBrowser.tsx PanelBrowser) */
@@ -161,7 +164,7 @@ export function BrowserScreen({
   viewOnly,
   headClassName,
   onHeadPointerDown,
-  headRef,
+  Bar,
   extra,
   lead,
   compact,
@@ -1041,177 +1044,191 @@ export function BrowserScreen({
     picStyle = { width: w, left: Math.max(0, (boxSize.w - w) / 2) };
   }
 
+  // The bar's own part and its ⋯; whose bar they go in: a pane's (Bar) or one of its own
+  const own = (
+    <>
+      {busy && <div className="page-loading pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden" />}
+      {lead}
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-6 shrink-0 @max-[26rem]/bar:hidden"
+        disabled={!live || !page?.back}
+        title={t("browser.back")}
+        onClick={() => nav({ kind: "back" })}
+      >
+        <ArrowLeft className="size-3.5" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-6 shrink-0 max-md:hidden @max-[26rem]/bar:hidden"
+        disabled={!live || !page?.forward}
+        title={t("browser.forward")}
+        onClick={() => nav({ kind: "forward" })}
+      >
+        <ArrowRight className="size-3.5" />
+      </Button>
+      <Button variant="ghost" size="icon" className="size-6 shrink-0" disabled={!live} title={t("browser.reload")} onClick={() => nav({ kind: "reload" })}>
+        <RotateCw className={cn("size-3.5", busy && "animate-spin")} />
+      </Button>
+      {coarse && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0"
+          disabled={!live}
+          title={t("browser.keyboard")}
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={toggleKeys}
+        >
+          <Keyboard className="size-3.5" />
+        </Button>
+      )}
+      <form
+        className="min-w-0 flex-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void go(addr);
+        }}
+      >
+        <input
+          ref={addrRef}
+          value={shown}
+          placeholder={t("browser.address")}
+          title={title}
+          disabled={opening}
+          onPointerDown={(e) => e.stopPropagation()}
+          onFocus={(e) => {
+            if (!editing) {
+              setEditing(true);
+              setAddr(shown);
+              const el = e.currentTarget;
+              requestAnimationFrame(() => el.select());
+            }
+          }}
+          onBlur={() => setEditing(false)}
+          onChange={(e) => setAddr(e.target.value)}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") {
+              setEditing(false);
+              e.currentTarget.blur();
+            }
+          }}
+          className="h-6 w-full min-w-0 rounded-md border border-transparent bg-muted/60 px-2 font-mono text-[11px] outline-none focus:border-ring/60 focus:bg-background"
+        />
+      </form>
+      {/* The same address in the person's own browser (the App hands it to the system; a web page opens a tab). A compass, not
+            an arrow out of a box: that is "open in new window" (PopOutButton), and the two read as one */}
+      {!compact && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-6 shrink-0"
+          disabled={!live || !page?.url}
+          title={t("browser.openSystem")}
+          onClick={() => page?.url && nativeOpenURL(page.url)}
+        >
+          <Compass className="size-3.5" />
+        </Button>
+      )}
+      {extra}
+    </>
+  );
+  // One ⋯ like every pane's: this pane's pages first, then the pane moves (split, new tab, close…). The other pages'
+  // names come from the page list, which their navigations don't refresh: read again as it opens (a page still listed
+  // as the site it had left showed another one when picked, user report)
+  const more = (
+    <DropdownMenu onOpenChange={(o) => o && void loadBrowserTabs()}>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("browser.pages")}>
+          <MoreHorizontal className="size-3.5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-w-80" onCloseAutoFocus={(e) => e.preventDefault()}>
+        {pages.map((p) => (
+          <DropdownMenuItem key={p.tab} onClick={() => show(p.tab)} className={cn(p.tab === tab && "font-medium")}>
+            <Globe className={cn(p.tab === tab ? "text-brand" : "text-muted-foreground")} />
+            <span className="truncate">{(p.tab === tab && page?.title) || p.title || hostOf(p.url)}</span>
+            {p.tab === tab && <Check className="ml-auto" />}
+            {/* in a window of its own: picked here, this view shows a card for it (core/SessionBrowser.tsx) */}
+            {p.tab !== tab && inWindows.includes(p.tab) && (
+              <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{t("browser.inWindowTag")}</span>
+            )}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem onClick={() => (show(undefined), requestAnimationFrame(() => addrRef.current?.focus()))}>
+          <Plus /> {t("browser.newPage")}
+        </DropdownMenuItem>
+        {live && (
+          <DropdownMenuItem
+            onClick={() => {
+              void api
+                .browserClose(tab!)
+                .then(() => loadBrowserTabs())
+                .catch((err) => toast.error((err as Error).message));
+              const next = pages.filter((p) => p.tab !== tab).at(-1);
+              show(next?.tab);
+            }}
+          >
+            <XCircle /> {t("browser.closePage")}
+          </DropdownMenuItem>
+        )}
+        {compact && live && page?.url && (
+          <DropdownMenuItem onClick={() => nativeOpenURL(page.url!)}>
+            <Compass /> {t("browser.openSystem")}
+          </DropdownMenuItem>
+        )}
+        {/* The page's size, on every device showing this pane (a floating pane's is in its own items below) */}
+        {onSize && !floating && (
+          <>
+            <DropdownMenuSeparator />
+            {([undefined, "pc", "pad", "mobile"] as (FloatFit | undefined)[]).map((f) => {
+              const Icon = f ? SIZE_ICONS[f] : Maximize;
+              return (
+                <DropdownMenuItem key={f ?? "auto"} onClick={() => onSize(f)}>
+                  <Icon /> {f ? t(`panes.fit.${f}`) : t("browser.fitAuto")}
+                  {f && (
+                    <span className="ml-auto text-[11px] text-muted-foreground">
+                      {FLOAT_FITS[f].w}×{FLOAT_FITS[f].h}
+                    </span>
+                  )}
+                  {f === size ? <Check className={cn(!f && "ml-auto")} /> : <span className="size-4" />}
+                </DropdownMenuItem>
+              );
+            })}
+          </>
+        )}
+        {paneItems && <DropdownMenuSeparator />}
+        {paneItems}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
   return (
     <>
       {/* A container: the pane can be narrow on a wide screen (floating, a split), so the bar sheds by its own width,
           not the window's — back / forward first, then the globe, so the address keeps room to read */}
-      <div
-        ref={headRef}
-        onPointerDown={onHeadPointerDown}
-        // touch-none while floating: the bar moves the box, and on a touch screen (a tablet) a finger's drag otherwise
-        // turned into a pan after a few pixels (pointercancel) and the box stopped following (user report)
-        className={cn(
-          "@container/bar relative flex shrink-0 items-center gap-1 border-b px-3 text-[12px] max-md:pl-4",
-          floating && "touch-none",
-          headClassName,
-        )}
-      >
-        {busy && <div className="page-loading pointer-events-none absolute inset-x-0 -bottom-px h-0.5 overflow-hidden" />}
-        {lead}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-6 shrink-0 @max-[26rem]/bar:hidden"
-          disabled={!live || !page?.back}
-          title={t("browser.back")}
-          onClick={() => nav({ kind: "back" })}
+      {Bar ? (
+        <Bar className={cn("@container/bar relative gap-1", floating && "touch-none")} more={more}>
+          {own}
+        </Bar>
+      ) : (
+        <div
+          onPointerDown={onHeadPointerDown}
+          // touch-none while floating: the bar moves the box, and on a touch screen (a tablet) a finger's drag otherwise
+          // turned into a pan after a few pixels (pointercancel) and the box stopped following (user report)
+          className={cn(
+            "@container/bar relative flex shrink-0 items-center gap-1 border-b px-3 text-[12px] max-md:pl-4",
+            floating && "touch-none",
+            headClassName ?? "h-10",
+          )}
         >
-          <ArrowLeft className="size-3.5" />
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-6 shrink-0 max-md:hidden @max-[26rem]/bar:hidden"
-          disabled={!live || !page?.forward}
-          title={t("browser.forward")}
-          onClick={() => nav({ kind: "forward" })}
-        >
-          <ArrowRight className="size-3.5" />
-        </Button>
-        <Button variant="ghost" size="icon" className="size-6 shrink-0" disabled={!live} title={t("browser.reload")} onClick={() => nav({ kind: "reload" })}>
-          <RotateCw className={cn("size-3.5", busy && "animate-spin")} />
-        </Button>
-        {coarse && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6 shrink-0"
-            disabled={!live}
-            title={t("browser.keyboard")}
-            onPointerDown={(e) => e.preventDefault()}
-            onClick={toggleKeys}
-          >
-            <Keyboard className="size-3.5" />
-          </Button>
-        )}
-        <form
-          className="min-w-0 flex-1"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void go(addr);
-          }}
-        >
-          <input
-            ref={addrRef}
-            value={shown}
-            placeholder={t("browser.address")}
-            title={title}
-            disabled={opening}
-            onPointerDown={(e) => e.stopPropagation()}
-            onFocus={(e) => {
-              if (!editing) {
-                setEditing(true);
-                setAddr(shown);
-                const el = e.currentTarget;
-                requestAnimationFrame(() => el.select());
-              }
-            }}
-            onBlur={() => setEditing(false)}
-            onChange={(e) => setAddr(e.target.value)}
-            onKeyDown={(e) => {
-              e.stopPropagation();
-              if (e.key === "Escape") {
-                setEditing(false);
-                e.currentTarget.blur();
-              }
-            }}
-            className="h-6 w-full min-w-0 rounded-md border border-transparent bg-muted/60 px-2 font-mono text-[11px] outline-none focus:border-ring/60 focus:bg-background"
-          />
-        </form>
-        {/* The same address in the person's own browser (the App hands it to the system; a web page opens a tab). A compass, not
-            an arrow out of a box: that is "open in new window" (PopOutButton), and the two read as one */}
-        {!compact && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="size-6 shrink-0"
-            disabled={!live || !page?.url}
-            title={t("browser.openSystem")}
-            onClick={() => page?.url && nativeOpenURL(page.url)}
-          >
-            <Compass className="size-3.5" />
-          </Button>
-        )}
-        {extra}
-        {/* One ⋯ like every pane's: this pane's pages first, then the pane moves (split, new tab, close…). The other
-            pages' names come from the page list, which their navigations don't refresh: read again as it opens (a page
-            still listed as the site it had left showed another one when picked, user report) */}
-        <DropdownMenu onOpenChange={(o) => o && void loadBrowserTabs()}>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("browser.pages")}>
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-w-80" onCloseAutoFocus={(e) => e.preventDefault()}>
-            {pages.map((p) => (
-              <DropdownMenuItem key={p.tab} onClick={() => show(p.tab)} className={cn(p.tab === tab && "font-medium")}>
-                <Globe className={cn(p.tab === tab ? "text-brand" : "text-muted-foreground")} />
-                <span className="truncate">{(p.tab === tab && page?.title) || p.title || hostOf(p.url)}</span>
-                {p.tab === tab && <Check className="ml-auto" />}
-                {/* in a window of its own: picked here, this view shows a card for it (core/SessionBrowser.tsx) */}
-                {p.tab !== tab && inWindows.includes(p.tab) && (
-                  <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">{t("browser.inWindowTag")}</span>
-                )}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuItem onClick={() => (show(undefined), requestAnimationFrame(() => addrRef.current?.focus()))}>
-              <Plus /> {t("browser.newPage")}
-            </DropdownMenuItem>
-            {live && (
-              <DropdownMenuItem
-                onClick={() => {
-                  void api
-                    .browserClose(tab!)
-                    .then(() => loadBrowserTabs())
-                    .catch((err) => toast.error((err as Error).message));
-                  const next = pages.filter((p) => p.tab !== tab).at(-1);
-                  show(next?.tab);
-                }}
-              >
-                <XCircle /> {t("browser.closePage")}
-              </DropdownMenuItem>
-            )}
-            {compact && live && page?.url && (
-              <DropdownMenuItem onClick={() => nativeOpenURL(page.url!)}>
-                <Compass /> {t("browser.openSystem")}
-              </DropdownMenuItem>
-            )}
-            {/* The page's size, on every device showing this pane (a floating pane's is in its own items below) */}
-            {onSize && !floating && (
-              <>
-                <DropdownMenuSeparator />
-                {([undefined, "pc", "pad", "mobile"] as (FloatFit | undefined)[]).map((f) => {
-                  const Icon = f ? SIZE_ICONS[f] : Maximize;
-                  return (
-                    <DropdownMenuItem key={f ?? "auto"} onClick={() => onSize(f)}>
-                      <Icon /> {f ? t(`panes.fit.${f}`) : t("browser.fitAuto")}
-                      {f && (
-                        <span className="ml-auto text-[11px] text-muted-foreground">
-                          {FLOAT_FITS[f].w}×{FLOAT_FITS[f].h}
-                        </span>
-                      )}
-                      {f === size ? <Check className={cn(!f && "ml-auto")} /> : <span className="size-4" />}
-                    </DropdownMenuItem>
-                  );
-                })}
-              </>
-            )}
-            {paneItems && <DropdownMenuSeparator />}
-            {paneItems}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {tail}
-      </div>
+          {own}
+          {more}
+          {tail}
+        </div>
+      )}
       <Body>
         {/* a device's page narrower than the box sits on a muted ground, as in Chrome's device toolbar */}
         {/* View only (only ever a floating pane, which has no App page over it): the page takes nothing, so a press

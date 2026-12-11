@@ -5,6 +5,7 @@ import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { openBrowserWindow } from "@/lib/actions";
 import { t } from "@/lib/i18n";
 import { nativeBrowserWindow, nativeBrowserWindowClose } from "@/lib/native";
+import type { BarSlot } from "./BrowserScreen";
 import { cn } from "@/lib/utils";
 
 // A page moved to a window of its own (core/SessionBrowser.tsx BrowserWindow, internal/desktop browserwin.go) is in
@@ -48,7 +49,7 @@ export function BrowserOutCard({
   url,
   headClassName,
   onHeadPointerDown,
-  headRef,
+  Bar,
   end,
   Body,
 }: {
@@ -57,11 +58,17 @@ export function BrowserOutCard({
   url?: string;
   headClassName?: string;
   onHeadPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
-  /** the title row, for Panes.tsx to measure where it is */
-  headRef?: React.Ref<HTMLDivElement>;
+  /** a pane's title bar (Panes.tsx PaneBar), which draws the row and its end; `end` is then unused */
+  Bar?: BarSlot;
   end?: ReactNode;
   Body?: React.ComponentType<{ children: ReactNode }>;
 }) {
+  const row = (
+    <>
+      <Globe className="mr-1 size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{url}</span>
+    </>
+  );
   const card = (
     <div className="grid h-full w-full place-items-center bg-muted/40 p-6 text-center">
       <div className="max-w-xs space-y-3">
@@ -80,15 +87,14 @@ export function BrowserOutCard({
   );
   return (
     <>
-      <div
-        ref={headRef}
-        onPointerDown={onHeadPointerDown}
-        className={cn("flex shrink-0 items-center gap-1 border-b px-3 text-[12px]", headClassName ?? "h-10")}
-      >
-        <Globe className="mr-1 size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{url}</span>
-        {end}
-      </div>
+      {Bar ? (
+        <Bar className="gap-1">{row}</Bar>
+      ) : (
+        <div onPointerDown={onHeadPointerDown} className={cn("flex shrink-0 items-center gap-1 border-b px-3 text-[12px]", headClassName ?? "h-10")}>
+          {row}
+          {end}
+        </div>
+      )}
       {Body ? <Body>{card}</Body> : <div className="min-h-0 flex-1">{card}</div>}
     </>
   );

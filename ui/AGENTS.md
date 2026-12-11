@@ -44,7 +44,9 @@ src/components/    组件
   SidebarChrome.tsx Code mode's list header, the phone drawer's top / bottom rows, the list's resize edge;
                    UnifiedSidebar.tsx: the sidebar's lists; SpaceSwitcher.tsx: switching projects; WsDot.tsx: status dots
   ConnStatus.tsx   the connection status (reconnecting / offline)
-  Panes.tsx        分屏和每个 pane 的标题栏（手机上只画焦点那一个 pane）
+  Panes.tsx        the splits and every pane's title bar (a phone draws only the focused pane). Every kind of pane sits
+                   in PaneFrame with its bar in PaneBar, which wire what all bars share (drag, middle-click close,
+                   the window drag, ×, ⋯, n/m): something every pane's bar should have goes there, not into one pane
   Terminal.tsx     终端 pane 的内容（xterm.js，连服务端的 PTY；xterm 的样式在 index.css 末尾）
   FileViewer.tsx   对话里点了路径之后的查看器（图片 / 视频 / 音频 / PDF / 文本）
   Dialogs.tsx      所有弹窗挂在这一处（store 里的 dialog 决定开哪个）；每个弹窗一个文件：
