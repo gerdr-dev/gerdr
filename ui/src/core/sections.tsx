@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils";
 import { PageBrowser } from "./SessionBrowser";
 import { RegionShownContext, PanelPart, useSlotId } from "./parts";
 import { PortalContext } from "./portal";
-import { PanelKeyContext, PanelPaneContext, SCREEN_MOUNT } from "./visible";
+import { CodeSideContext, PanelKeyContext, PanelPaneContext, SCREEN_MOUNT } from "./visible";
 
 // The pieces a panel's code lays a screen out with, other panels' pages among them (core PanelPart): a Section (a
 // block with a header: fold it, drag the header onto a split, resize it by the line above it), Tiles (small entries
@@ -84,6 +84,16 @@ function pressToEdit(e: React.PointerEvent, press: { current: ReturnType<typeof 
   window.addEventListener("pointerup", stop, true);
   press.current = setTimeout(() => (stop(), enterEdit(true)), 500);
 }
+
+/**
+ * A header's insets, from the sidebar column's edges whatever it sits in: the icon 12px in, the last button 8px from the
+ * right past the scrollbar's gutter (lib/gutter.ts). Under the list (UnderList) it sits on the column itself; in a
+ * panel's own list (CodeView's sidebar: a Stack of sections, the 内容 panel's) it sits inside the list's scroller,
+ * which already pads 6px each side and keeps the gutter, so it adds only the rest. With the same padding in both, a
+ * 内容 header there stood 6px right of the rows and its + 10px left of the button above (the person, 2026-12-11: "是改
+ * 的同一个组件吗？为什么在内容面板里面看到的内容列表不一样呢？").
+ */
+const listInset = (inList: boolean) => (inList ? "overflow-hidden pr-0.5 pl-1.5" : cn("pr-2 pl-3", SCROLL_GUTTER));
 
 /** Whether drop `d` is in region `stack`. */
 const inStack = (d: EditDrop, stack: StackInfo | null): d is Extract<EditDrop, { host: string }> =>
@@ -322,6 +332,7 @@ function Shell({
   // On screen: the panes opened from it are its own, not rows of the lists (lib/shownPieces.ts)
   useShownPiece(sid);
   const paneHead = usePaneHeadHeight();
+  const inList = useContext(CodeSideContext);
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changed = stack?.changed;
   useLayoutEffect(() => {
@@ -369,8 +380,8 @@ function Shell({
     <div
       ref={atTop.ref}
       className={cn(
-        "flex shrink-0 items-center gap-2 pr-2 pl-3 text-[12px] text-muted-foreground select-none",
-        SCROLL_GUTTER,
+        "flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground select-none",
+        listInset(inList),
         stack?.top ? paneHead : "h-7",
         top && "border-b",
       )}
@@ -853,6 +864,7 @@ const EDIT_FRAME_AT = "inset-1";
  */
 export function Tiles({ children }: { children: ReactNode }) {
   const drawer = useContext(DrawerContext);
+  const inList = useContext(CodeSideContext);
   const stack = useContext(StackContext);
   const { drop } = useLayoutEdit();
   // Named by its tiles (their ids, as Tile works them out), not by a React id: a step aiming before this row keeps
@@ -879,7 +891,7 @@ export function Tiles({ children }: { children: ReactNode }) {
         data-title={t("layoutEdit.tiles")}
         // As tall as a block's header (h-7): with its own padding round a header-tall entry, the row was half as tall again
         // and stood out between the blocks (the person, 2026-12-11: "这个 padding 太大了，和下面的不一样")
-        className="flex min-h-7 shrink-0 flex-wrap content-center gap-1 border-t px-1.5 py-0.5"
+        className={cn("flex min-h-7 shrink-0 flex-wrap content-center gap-1 border-t py-0.5", inList ? "overflow-hidden" : cn("px-1.5", SCROLL_GUTTER))}
         style={{ flex: "0 0 auto" }}
       >
         <DockContext.Provider value={dock}>{children}</DockContext.Provider>

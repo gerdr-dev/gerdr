@@ -75,7 +75,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   and `Browser` are sections with a body of their own. The header is laid out as the list's rows and the panes' title
   bars (icon 12px in, title 8px after it, its last button under the list's +s) and keeps the list's scrollbar gutter
   (lib/gutter.ts): with the chevron first and no gutter, a folded block under the list stood off from every row above
-  it, the more so once the list scrolled (2026-12-11, "收起来的状态，是没有对齐的"). Its drag follows the bars' rule
+  it, the more so once the list scrolled (2026-12-11, "收起来的状态，是没有对齐的"). Those insets are from the column's
+  edges wherever the header sits: in a panel's own list (a `Stack` in CodeView's sidebar, the 内容 panel's) the list's
+  scroller already pads and keeps the gutter, so the header adds only the rest (`listInset`); with the same padding in
+  both, the 内容 panel's own headers stood off from its rows. Its drag follows the bars' rule
   (docs/dev/TITLEBAR.md): the arrow cursor, and in the App's top row its quiet stretch drags the window.
 - **`Tiles` / `Tile`**: a wrapping row of small icon + name entries; a click opens the page in the main area (the pane
   opened from it before, as it was left: `openFromBlock`, `PaneLeaf.block`), again while in front goes back to its home
