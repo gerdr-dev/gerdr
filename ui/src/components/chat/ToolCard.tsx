@@ -321,9 +321,12 @@ export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?:
               </div>
             </>
           )}
+          {/* The chat's own small buttons' size (quick replies: h-7, 12px): Button's sm (h-8, 14px) stood out over the
+              card's 12px lines, and in a side column looked as big as an option (the person, 2026-12-11: "按钮大了点，
+              要缩小到适合") */}
           {multi && open && (
-            <Button size="sm" className="self-end" disabled={!picked.length} onClick={submit}>
-              <Check className="size-3.5" />
+            <Button size="sm" className="h-7 gap-1 self-end px-2.5 text-[12px] has-[>svg]:px-2.5" disabled={!picked.length} onClick={submit}>
+              <Check className="size-3" />
               {t("toolCard.submit", { n: picked.length })}
             </Button>
           )}
