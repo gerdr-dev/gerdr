@@ -9,7 +9,7 @@ import { pagePiece, useShownPiece } from "@/lib/shownPieces";
 import { get, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { openWorkChat } from "@/lib/work";
-import { PanelKeyContext, usePanelVisible } from "./visible";
+import { CodeSideContext, ListBoxContext, PanelKeyContext, usePanelVisible } from "./visible";
 
 // Other panels' pages in a panel's own code: a screen is written as code (the panel's layout.tsx), and what other panels
 // offer is put in it as components. Before (2026-12-08 – 12-10) a screen made of other panels' parts was a JSON
@@ -51,11 +51,14 @@ export function PanelPart({ panel, path, id, className }: { panel: string; path?
   const beside = useAssistantBeside(key);
   const region = useContext(RegionShownContext);
   const visible = usePanelVisible();
+  // In the list's box Gerdr keeps the list's margins round it: the page leaves out its own (PanelPlace.inList)
+  const inList = useContext(ListBoxContext) || useContext(CodeSideContext);
   const where = at ?? path;
   return (
     <div className={cn("min-h-0", className)}>
       {info ? (
         <PanelPage
+          inList={inList}
           panel={key}
           id={sid}
           place="side"

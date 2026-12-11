@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { PageBrowser } from "./SessionBrowser";
 import { RegionShownContext, PanelPart, useSlotId } from "./parts";
 import { PortalContext } from "./portal";
-import { CodeSideContext, PanelKeyContext, PanelPaneContext, SCREEN_MOUNT } from "./visible";
+import { CodeSideContext, ListBoxContext, PanelKeyContext, PanelPaneContext, SCREEN_MOUNT } from "./visible";
 
 // The pieces a panel's code lays a screen out with, other panels' pages among them (core PanelPart): a Section (a
 // block with a header: fold it, drag the header onto a split, resize it by the line above it), Tiles (small entries
@@ -334,6 +334,7 @@ function Shell({
   useShownPiece(sid);
   const paneHead = usePaneHeadHeight();
   const inList = useContext(CodeSideContext);
+  const underList = stack?.name === "UnderList";
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const changed = stack?.changed;
   useLayoutEffect(() => {
@@ -487,7 +488,15 @@ function Shell({
         ) : (
           <>
             {header}
-            <div className="relative min-h-0 flex-1">{children}</div>
+            {/* Under the list the body is in the list's box, as in a panel's own list (inside its scroller): 6px each
+                side and the scrollbar's gutter, so a list drawn in it lines up with the rows above, and the page leaves
+                its own margins out (PanelPlace.inList). On the bare column with margins of its own, the 内容 list's
+                rows and its + stood off the list's both sides (the person, 2026-12-11: "我感觉这三处都没有对其") */}
+            <div className={cn("relative min-h-0 flex-1", underList && !inList && cn("flex flex-col px-1.5", SCROLL_GUTTER))}>
+              <ListBoxContext.Provider value={inList || underList}>
+                {underList && !inList ? <div className="relative min-h-0 flex-1">{children}</div> : children}
+              </ListBoxContext.Provider>
+            </div>
           </>
         )}
       </div>

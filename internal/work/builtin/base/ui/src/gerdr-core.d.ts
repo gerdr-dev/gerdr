@@ -270,9 +270,11 @@ declare module "@gerdr/core" {
    * another panel's page or a block of one ("side": PanelPart, Section). id: the pane's or the piece's. Such a page has
    * only that width and Gerdr's list beside it: leave out its own menu column, and lay out by its own width, not the
    * window's (a single column when narrow: the list, and the picked item in its place or, from a block, on the right
-   * with useOpenPage). A page that works this way can be put anywhere, by anyone.
+   * with useOpenPage). A page that works this way can be put anywhere, by anyone. inList: a block in the list's box
+   * (under Gerdr's list, or in a panel's own list), where Gerdr keeps the list's margins round it (6px each side, the
+   * scrollbar's gutter): draw your rows without side margins, so they line up with the list's rows; elsewhere keep yours.
    */
-  export function usePanelPane(): { id: string; place: "pane" | "side" } | null;
+  export function usePanelPane(): { id: string; place: "pane" | "side"; inList?: boolean } | null;
 
   /**
    * In a list a list's width: another page or a block (usePanelPane place "side") or your own list in your own Code (CodeView's

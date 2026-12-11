@@ -83,6 +83,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   sidebar, the 内容 panel's) the list's scroller already pads and keeps the gutter, so the header adds nothing there
   (`listInset`); with the same padding in both, the 内容 panel's own headers stood off from its rows. Its drag follows
   the bars' rule (docs/dev/TITLEBAR.md): the arrow cursor, and in the App's top row its quiet stretch drags the window.
+  Under the list a block's body is in the list's box too (6px each side, the gutter), as it is inside a panel's own list,
+  and the page drawn there is told so (`usePanelPane().inList`) and leaves its own side margins out: on the bare column
+  with margins of its own, the 内容 list's rows stood 2–3px off the rows above on each side and its + 7px off the ⋯ and
+  the bots' +s (2026-12-11, "我感觉这三处都没有对其"). The right column's bodies stay edge to edge (a chat, the flow).
 - **`Tiles` / `Tile`**: a wrapping row of small icon + name entries; a click opens the page in the main area (the pane
   opened from it before, as it was left: `openFromBlock`, `PaneLeaf.block`), again while in front goes back to its home
   page, a drag puts it on a split, and it is lit while its page is in front. Why: every page the person wanted to reach

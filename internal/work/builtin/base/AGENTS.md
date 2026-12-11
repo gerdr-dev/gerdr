@@ -163,7 +163,9 @@ panel's own code: ask before changing it.
   - Shown outside its own screen: the person can open this panel's pages in a split of Code (beside conversations),
     or another panel's code can draw one inside its own screen (below, "Other panels' pages in yours"). It is the same
     page; `usePanelPane()` from `@gerdr/core` says where: null on its own screen, `{ place: "pane" }` in a split,
-    `{ place: "side" }` inside another page or a block. There `layout.tsx` leaves out its own menu (just `<Outlet />`),
+    `{ place: "side" }` inside another page or a block; `inList: true` too when the block is in Gerdr's list's box (under
+    its list), which keeps the list's margins: draw your rows without side margins there, so they line up with the
+    list's rows. There `layout.tsx` leaves out its own menu (just `<Outlet />`),
     and pages lay out by their own box's width, not the window's (`md:` follows the window: measure the page's root with
     a ResizeObserver). List the pages made for a list's width in `ui/ui.json` `"parts": [{ "path": "/part/log",
     "title": "去向", "description": "外面来的每条消息去了哪" }]` (other languages in `"titles": { "en": "Log" }` /

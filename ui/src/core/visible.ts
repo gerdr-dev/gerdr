@@ -19,6 +19,10 @@ export type PanelPlace = {
   /** drawn in a screen piece (core PanelPart, a Section's, an Assistant's page): lib/shownPieces pagePiece, recorded as
    * PaneLeaf.from on the panes it opens */
   from?: string;
+  /** drawn in the list's box (a block under the list, or in a panel's own list): Gerdr keeps the list's margins round
+   * it, 6px each side and the scrollbar's gutter, so the page draws its rows without side margins of its own and they
+   * line up with the list's */
+  inList?: boolean;
 };
 export const PanelPaneContext = createContext<PanelPlace | null>(null);
 
@@ -34,6 +38,12 @@ export const SCREEN_MOUNT = "screen";
  * picked there opens beside it as a pane (core useOpenPage), as the panel's own page is hidden under Code.
  */
 export const CodeSideContext = createContext(false);
+
+/**
+ * Inside a block's body that sits in the list's box (core Section / Assistant under the list, or in a panel's own list):
+ * Gerdr keeps the list's margins round it, and a page drawn there (core PanelPart) is told so (PanelPlace.inList).
+ */
+export const ListBoxContext = createContext(false);
 
 const shown = new Map<string, boolean>();
 // Panes showing a panel's page right now (tab in front, layout on screen), by panel: the panel counts as shown while
