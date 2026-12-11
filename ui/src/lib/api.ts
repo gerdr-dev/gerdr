@@ -270,6 +270,18 @@ export type AwakeStatus = {
   battery: { percent: number; onBattery: boolean; charging: boolean };
 };
 
+/** The inbox's state shared by every device (server/inboxstate.go). */
+export type InboxState = {
+  /** What only the server sees happen: a session that failed, the battery running low. Kept until ×'d. */
+  events: { id: string; kind: "error" | "battery"; at: number; session?: string; title?: string; body?: string; percent?: number }[];
+  /** Item ids ×'d whose source may still list them */
+  gone: string[];
+  /** Item ids that came in while being looked at: no red dot */
+  quiet: string[];
+  /** When the inbox was last opened, on any device */
+  seenAt: number;
+};
+
 /** One approval / question waiting on someone (hub.PendingReq). */
 /** A panel's inbox item (internal/work/inbox.go InboxItem). */
 export type PanelInboxItem = {
@@ -459,6 +471,9 @@ export const api = {
   pending: () => req<PendingReq[]>("GET", "/api/pending"),
   /** What panels say needs the user (ctx.inbox.set; server/inbox.go). */
   inbox: () => req<PanelInboxItem[]>("GET", "/api/inbox"),
+  inboxState: () => req<InboxState>("GET", "/api/inbox/state"),
+  /** dismiss / quiet {ids}, seen, rename {from, to} (server/inboxstate.go postInboxState) */
+  inboxOp: (b: { op: "dismiss" | "quiet" | "seen" | "rename"; ids?: string[]; from?: string; to?: string }) => req<{ ok: true }>("POST", "/api/inbox/state", b),
   setAwake: (b: { minutes?: number; until?: number; forever?: boolean }) => req<AwakeStatus>("PUT", "/api/awake", b),
   setupLid: () => req<AwakeStatus>("POST", "/api/awake/lid-setup", {}),
   /** host: another computer's screen, through this one (server/hosts.go) */

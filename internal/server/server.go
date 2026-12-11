@@ -113,6 +113,7 @@ type Server struct {
 	remoteConns remoteConns // 正在连着的远程界面（remoteconns.go）
 	appWatch    appWatch    // 安卓 App 后台通知的长轮询（appwatch.go）
 	inbox       panelInbox  // what panels say needs the user (inbox.go)
+	inboxSt     inboxState  // the inbox's state shared by every device: events, ×'d, seen (inboxstate.go)
 	badges      panelBadges // panels' dots / numbers on their rail buttons (badge.go)
 	links       fileLinks   // cookie-less links to one file, for opening it in the system browser (filelink.go)
 	appUpdate   appUpdate   // the desktop App's update status, relayed by its page for other devices (appupdate.go)
@@ -132,6 +133,7 @@ func (s *Server) cookieName() string {
 }
 
 func (s *Server) Handler() http.Handler {
+	s.startInboxWatch()
 	if s.Work != nil {
 		s.Work.Host = workHost{s}     // ctx.sessions / ctx.workspaces in local functions (workhost.go)
 		s.Work.Paused = s.spacePaused // a paused project's schedules / triggers / streams wait (pause.go)
@@ -215,6 +217,8 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /api/pending", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.pending(r)) })
 	mux.HandleFunc("GET /api/inbox", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.InboxItems()) })
+	mux.HandleFunc("GET /api/inbox/state", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.InboxState()) })
+	mux.HandleFunc("POST /api/inbox/state", s.postInboxState)
 	mux.HandleFunc("GET /api/busy", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, s.busy()) })
 	// The language picked in the computer's own App also becomes the backend's (internal/i18n SetPicked): what
 	// schedules, triggers and notices write is shared by every device, so it follows the person at this computer

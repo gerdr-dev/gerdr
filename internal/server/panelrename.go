@@ -43,6 +43,7 @@ func (s *Server) renamePanelDir(key, name string) (map[string]any, error) {
 		}
 		out["sessions"] = n
 	}
+	s.RenameInboxState(key, nkey) // ×'d / quiet ids first, then the items they're about
 	s.inbox.mu.Lock()
 	s.inboxLoadLocked()
 	if its, ok := s.inbox.items[key]; ok {

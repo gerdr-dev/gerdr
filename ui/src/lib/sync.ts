@@ -536,6 +536,10 @@ function handle(m: any) {
     case "inbox":
       import("./inbox").then((p) => p.syncPanelInbox(m.data ?? []));
       break;
+    // The inbox's shared state: failures, low battery, ×'d, seen (server/inboxstate.go)
+    case "inbox_state":
+      import("./inbox").then((p) => p.gotState(m.data));
+      break;
     // A panel's directory was renamed: what this device keeps by its key moves first (lib/panelRename.ts)
     case "panel_renamed":
       void import("./panelRename").then((p) => p.applyPanelRename(m.data?.from, m.data?.to));

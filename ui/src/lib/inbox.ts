@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { sayText } from "./texts";
 import { toast } from "sonner";
 import { create } from "zustand";
-import { api, type PanelInboxItem, type PendingReq } from "./api";
+import { api, type InboxState as ServerState, type PanelInboxItem, type PendingReq } from "./api";
 import { systemNotify } from "./notify";
 import { currentSpace, locateSession, mutedSession, spaceInitials, spaceList, spaceOf } from "./layout";
 import { nativeFocusSession } from "./native";
@@ -12,11 +12,15 @@ import type { SessionSummary } from "./types";
 import { t } from "./i18n";
 import { cn } from "./utils";
 import { chatOnScreen } from "./shownChats";
+import { windowInFront } from "./front";
 
 /**
  * The inbox: things that need the user. Approvals / questions (from GET /api/pending) leave by themselves once they're
  * no longer pending; agents that ended in an error and the gerdr machine's battery running low stay until their × is
- * clicked (they have no "done" state). Per device (localStorage), like the unread dots: dismissing on the phone shouldn't clear the desktop's.
+ * clicked (they have no "done" state). One inbox for every device (server/inboxstate.go): one person uses them all,
+ * so what was ×'d or seen on the phone is on the desktop too, and the server records failures and low battery even
+ * with no page open. This file puts the list together from the sources and that shared state; only the notifications
+ * and cards are per device (they belong on the screen in use).
  */
 export type InboxItem = {
   /** req:<reqId> | err:<session>:<at> | bat:<at> | pan:<panel key>:<its id> */
@@ -36,8 +40,11 @@ export type InboxItem = {
 
 type InboxState = {
   items: InboxItem[];
-  /** Something came in since the inbox was last opened: the red dot. */
+  /** Something came in since the inbox was last opened (on any device), not while being looked at: the red dot. */
   fresh: boolean;
+  /** The shared state (GET /api/inbox/state, "inbox_state"). null = not fetched yet: nothing is added before it, so
+   *  ×'d items don't come back in a flash. */
+  srv: ServerState | null;
   /** reqIds still waiting (last /api/pending): the others are answered, their item shows that and drops its buttons
    *  until it's removed. null = not fetched yet (don't call everything answered meanwhile). */
   live: Record<string, true> | null;
@@ -45,36 +52,28 @@ type InboxState = {
   reqs: PendingReq[];
 };
 
-const KEY = "gerdr.inbox";
 const MAX = 100;
 
-function load(): Pick<InboxState, "items" | "fresh"> {
-  try {
-    const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
-    if (v && Array.isArray(v.items)) return { items: v.items, fresh: !!v.fresh };
-  } catch {}
-  return { items: [], fresh: false };
-}
-
-export const useInbox = create<InboxState>(() => ({ ...load(), live: null, reqs: [] }));
+export const useInbox = create<InboxState>(() => ({ items: [], fresh: false, srv: null, live: null, reqs: [] }));
 const get = useInbox.getState;
 
-function save() {
-  const { items, fresh } = get();
-  try {
-    localStorage.setItem(KEY, JSON.stringify({ items, fresh }));
-  } catch {}
+const isFresh = (items: InboxItem[], srv: ServerState | null) => {
+  if (!srv) return false;
+  const quiet = new Set(srv.quiet);
+  return items.some((x) => x.at > srv.seenAt && !quiet.has(x.id));
+};
+
+/** Every change to the list goes through here, so the red dot follows it. */
+function setItems(f: (items: InboxItem[]) => InboxItem[]) {
+  useInbox.setState((s) => {
+    const items = f(s.items);
+    return { items, fresh: isFresh(items, s.srv) };
+  });
 }
 
-// Dismissed requests that may still be pending: without this the next /api/pending would put them straight back
-const GONE = "gerdr.inbox.gone";
-function gone(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(GONE) ?? "[]");
-  } catch {
-    return [];
-  }
-}
+const goneSet = () => new Set(get().srv?.gone ?? []);
+
+const op = (b: Parameters<typeof api.inboxOp>[0]) => void api.inboxOp(b).catch(() => {});
 
 /** What kind of item it is, as shown in the inbox and its notifications. */
 export const kindLabel = (k: InboxItem["kind"]) =>
@@ -89,8 +88,15 @@ export const kindLabel = (k: InboxItem["kind"]) =>
 /** `quiet`: the user is already looking at it (no red dot, no system notification); it still goes in the list. */
 function add(items: InboxItem[], quiet: boolean, notify = !quiet) {
   if (!items.length) return;
-  useInbox.setState((s) => ({ items: [...items, ...s.items].slice(0, MAX), fresh: s.fresh || !quiet }));
-  save();
+  // Looked at here: no red dot on any device. Before the items go in, so this window's own dot doesn't flash.
+  if (quiet) {
+    const ids = items.map((x) => x.id).filter((id) => !get().srv?.quiet.includes(id));
+    if (ids.length) {
+      useInbox.setState((s) => ({ srv: s.srv && { ...s.srv, quiet: [...ids, ...s.srv.quiet] } }));
+      op({ op: "quiet", ids });
+    }
+  }
+  setItems((cur) => [...items, ...cur].slice(0, MAX));
   // Being looked at here: other windows / devices don't pop a card for it either (closeCards keeps the id a moment,
   // as the item may reach them after this does)
   if (quiet) userClosedMany(items.map(cardId));
@@ -337,20 +343,22 @@ export function inboxItemShown(panel: string, id: string) {
   userClosed(cardId(item));
 }
 
+/** ×'d: gone here at once, and on every device once the server says so. An event (a failure, low battery) leaves the
+ *  server; a request or a panel's item is remembered there as gone, so the next fetch doesn't bring it back. */
 export function dismiss(id: string) {
-  const it = get().items.find((x) => x.id === id);
-  useInbox.setState((s) => ({ items: s.items.filter((x) => x.id !== id) }));
-  // A request or a panel's item may still be there on the server: remembered, so the next fetch doesn't bring it back
-  const key = it?.reqId ?? (it?.kind === "panel" ? it.id : undefined);
-  if (key)
-    try {
-      localStorage.setItem(GONE, JSON.stringify([key, ...gone()].slice(0, 300)));
-    } catch {}
-  save();
+  dismissMany([id]);
 }
 
 export function clearAll() {
-  for (const it of get().items) dismiss(it.id);
+  dismissMany(get().items.map((x) => x.id));
+}
+
+function dismissMany(ids: string[]) {
+  if (!ids.length) return;
+  const drop = new Set(ids);
+  useInbox.setState((s) => ({ srv: s.srv && { ...s.srv, gone: [...ids, ...s.srv.gone] } }));
+  setItems((items) => items.filter((x) => !drop.has(x.id)));
+  op({ op: "dismiss", ids });
 }
 
 /** Opened: the red dot and the cards go. */
@@ -359,17 +367,20 @@ export function markSeen() {
   userClosedMany([...toasts.values()]);
   dropCards();
   if (!get().fresh) return;
-  useInbox.setState({ fresh: false });
-  save();
+  useInbox.setState((s) => ({ fresh: false, srv: s.srv && { ...s.srv, seenAt: Date.now() } }));
+  op({ op: "seen" });
 }
 
 export const sessionName = (s: Pick<SessionSummary, "title" | "cwd" | "agent">) => s.title || s.cwd.split("/").pop() || s.agent;
 
-/** On screen and the window has focus: the user already sees it, no need for the red dot (it still goes in the list). */
+/**
+ * On screen in a window in front that someone is using (lib/front.ts): the user already sees it, no need for the red
+ * dot (it still goes in the list). Being shared, a window left open on a desk mustn't count as looking.
+ */
 function seen(id: string) {
   // Do not disturb (the conversation's own, or its group's): it still goes in the list, but quietly, like one you're looking at
   if (getApp().sessions[id]?.muted || mutedSession(getApp().layout, id)) return true;
-  if (document.visibilityState !== "visible" || !document.hasFocus()) return false;
+  if (!windowInFront()) return false;
   // The Work view covers the tabs: what's on screen is its panel's chat and the conversation a page opened beside it
   // (a task's worker on a board). Without this, a question from the very task being read still popped a card.
   // A page's own chat (a board drawing a task's conversation with SessionChat) isn't in either: asked of the element.
@@ -391,6 +402,7 @@ let primed = false; // the first /api/pending since the page opened has come bac
 function refreshPending() {
   clearTimeout(pendingTimer);
   pendingTimer = setTimeout(async () => {
+    if (!get().srv) return; // refreshed again once it's here
     let reqs: PendingReq[];
     try {
       reqs = await api.pending();
@@ -402,8 +414,8 @@ function refreshPending() {
         .items.map((x) => x.reqId)
         .filter(Boolean),
     );
-    const skip = new Set(gone());
-    const fresh = reqs.filter((r) => !have.has(r.reqId) && !skip.has(r.reqId) && wanted(r.kind));
+    const skip = goneSet();
+    const fresh = reqs.filter((r) => !have.has(r.reqId) && !skip.has(`req:${r.reqId}`) && wanted(r.kind));
     const live: Record<string, true> = Object.fromEntries(reqs.map((r) => [r.reqId, true as const]));
     useInbox.setState({ live, reqs });
     const quiet = fresh.every((r) => seen(r.sessionId));
@@ -415,11 +427,7 @@ function refreshPending() {
         .items.filter((x) => x.reqId && !live[x.reqId])
         .map((x) => x.id),
     );
-    if (done.size)
-      setTimeout(() => {
-        useInbox.setState((s) => ({ items: s.items.filter((x) => !done.has(x.id)) }));
-        save();
-      }, HANDLED_LINGER);
+    if (done.size) setTimeout(() => setItems((items) => items.filter((x) => !done.has(x.id))), HANDLED_LINGER);
     add(
       fresh.reverse().map((r) => ({
         id: `req:${r.reqId}`,
@@ -456,17 +464,19 @@ const pendingKey = (ss: Record<string, SessionSummary>) =>
  * first fetch since the page opened are new ones notified: those were there before it.
  */
 let panelPrimed = false;
+let panelList: PanelInboxItem[] | null = null;
 export function syncPanelInbox(list: PanelInboxItem[]) {
+  panelList = list;
+  if (!get().srv) return; // gone ids not known yet: put together once they are (gotState)
   const ids = new Map(list.map((x) => [`pan:${x.panel}:${x.id}`, x]));
   const held = get().items;
   const stale = held.filter((x) => x.kind === "panel" && !ids.has(x.id));
   if (stale.length) {
     const drop = new Set(stale.map((x) => x.id));
-    useInbox.setState((s) => ({ items: s.items.filter((x) => !drop.has(x.id)) }));
-    save();
+    setItems((items) => items.filter((x) => !drop.has(x.id)));
   }
   const have = new Set(held.map((x) => x.id));
-  const skip = new Set(gone());
+  const skip = goneSet();
   const fresh: InboxItem[] = [];
   for (const [id, x] of ids)
     if (!have.has(id) && !skip.has(id))
@@ -493,42 +503,76 @@ function refreshPanelInbox() {
 export function renamePanelItems(from: string, to: string) {
   const pre = `pan:${from}:`;
   const move = (id: string) => (id.startsWith(pre) ? `pan:${to}:${id.slice(pre.length)}` : id);
-  const items = get().items;
-  if (items.some((x) => x.id.startsWith(pre))) {
-    useInbox.setState({ items: items.map((x) => (x.id.startsWith(pre) ? { ...x, id: move(x.id), panel: to } : x)) });
-    save();
-  }
-  const g = gone();
-  if (g.some((id) => id.startsWith(pre)))
-    try {
-      localStorage.setItem(GONE, JSON.stringify(g.map(move)));
-    } catch {}
+  if (get().items.some((x) => x.id.startsWith(pre))) setItems((items) => items.map((x) => (x.id.startsWith(pre) ? { ...x, id: move(x.id), panel: to } : x)));
+  const srv = get().srv;
+  // The server moved its copy already (server/panelrename.go); this one is moved too, as its frame may come later
+  if (srv && [...srv.gone, ...srv.quiet].some((id) => id.startsWith(pre)))
+    useInbox.setState({ srv: { ...srv, gone: srv.gone.map(move), quiet: srv.quiet.map(move) } });
 }
 
-// ---- low battery ----
+// ---- the shared state: failures, low battery, ×'d, seen ----
 
-const BAT = "gerdr.inbox.batFired";
-async function checkBattery() {
-  const cfg = getApp().config.batteryAlert ?? { on: true, percent: 20 };
-  if (!cfg.on || !getApp().connected) return;
-  let b;
+/** The server's events as inbox items: a failure's title is the session's name now, a battery's in this page's language. */
+function eventItem(e: ServerState["events"][number]): InboxItem {
+  if (e.kind === "battery") return { id: e.id, kind: "battery", at: e.at, title: t("inbox.batteryTitle", { n: e.percent ?? 0 }), body: t("inbox.batteryBody") };
+  const cur = e.session ? getApp().sessions[e.session] : undefined;
+  return { id: e.id, kind: "error", at: e.at, sessionId: e.session, title: cur ? sessionName(cur) : e.title || "", body: e.body };
+}
+
+let statePrimed = false;
+/** The shared state, fetched or pushed ("inbox_state"): ×'d elsewhere leave here, events come and go. */
+export function gotState(srv: ServerState) {
+  if (!srv || !Array.isArray(srv.events)) return;
+  const first = !get().srv;
+  useInbox.setState({ srv });
+  const gone = new Set(srv.gone);
+  const evIds = new Set(srv.events.map((e) => e.id));
+  setItems((items) => items.filter((x) => !gone.has(x.id) && !((x.kind === "error" || x.kind === "battery") && !evIds.has(x.id))));
+  const have = new Set(get().items.map((x) => x.id));
+  const quiet = new Set(srv.quiet);
+  const fresh = srv.events
+    .filter((e) => !have.has(e.id) && (e.kind === "battery" ? getApp().config.batteryAlert?.on !== false : wanted("error")))
+    .map(eventItem)
+    .sort((a, b) => b.at - a.at);
+  // Already quiet (do not disturb, or looked at on another device): listed, nothing more
+  add(
+    fresh.filter((x) => quiet.has(x.id)),
+    false,
+    false,
+  );
+  const loud = fresh.filter((x) => !quiet.has(x.id));
+  const looked = loud.filter((x) => !!x.sessionId && seen(x.sessionId));
+  add(looked, true);
+  // Notified only when new while this page was open, not what was there before it
+  add(
+    loud.filter((x) => !looked.includes(x)),
+    false,
+    statePrimed,
+  );
+  statePrimed = true;
+  setItems((items) => [...items].sort((a, b) => b.at - a.at));
+  if (first) {
+    if (panelList) syncPanelInbox(panelList);
+    refreshPending();
+  }
+}
+
+// Before the inbox was shared each page kept its ×'d ids in localStorage: hand them to the server once, so ×'d requests
+// and panel items don't come back. The rest of what it kept (its own copy of the list, its red dot) is dropped.
+function moveLocalState() {
   try {
-    b = await api.battery();
-  } catch {
-    return;
-  }
-  const low = b.onBattery && b.percent >= 0 && b.percent <= cfg.percent;
-  const fired = localStorage.getItem(BAT) === "1";
-  // Once per discharge: armed again after it's plugged in or back above the line
-  if (!low) {
-    if (fired) localStorage.removeItem(BAT);
-    return;
-  }
-  if (fired) return;
-  localStorage.setItem(BAT, "1");
-  const at = Date.now();
-  add([{ id: `bat:${at}`, kind: "battery", at, title: t("inbox.batteryTitle", { n: b.percent }), body: t("inbox.batteryBody") }], false);
+    const old: string[] = JSON.parse(localStorage.getItem("gerdr.inbox.gone") ?? "[]");
+    const ids = old.map((id) => (id.startsWith("pan:") ? id : `req:${id}`));
+    if (ids.length) op({ op: "dismiss", ids });
+    for (const k of ["gerdr.inbox", "gerdr.inbox.gone", "gerdr.inbox.batFired"]) localStorage.removeItem(k);
+  } catch {}
 }
+
+// A backend from before the shared inbox has no state to give: an empty one, so the inbox still works (on this device only)
+const refreshState = () =>
+  api.inboxState().then(gotState, () => {
+    if (!get().srv) gotState({ events: [], gone: [], quiet: [], seenAt: Date.now() });
+  });
 
 /** Start feeding the inbox (once, from App). */
 export function watchInbox() {
@@ -550,37 +594,23 @@ export function watchInbox() {
     }
     if (s.connected !== wasConnected) {
       wasConnected = s.connected;
-      if (s.connected) (refreshPending(), refreshPanelInbox());
+      if (s.connected) (refreshState(), refreshPending(), refreshPanelInbox());
     }
     if (s.sessions === prev) return;
-    const before = prev;
     prev = s.sessions;
     const k = pendingKey(s.sessions);
     if (k !== key) {
       key = k;
       refreshPending();
     }
-    const errs: InboxItem[] = [];
-    for (const cur of Object.values(s.sessions)) {
-      const old = before[cur.id];
-      if (!old || cur.status !== "error" || old.status === "error" || !wanted("error")) continue;
-      if (old.status !== "running" && old.status !== "waiting") continue;
-      errs.push({ id: `err:${cur.id}:${Date.now()}`, kind: "error", at: Date.now(), sessionId: cur.id, title: sessionName(cur), body: cur.error });
-    }
-    add(
-      errs,
-      errs.every((e) => seen(e.sessionId!)),
-    );
   });
-  refreshPending();
+  moveLocalState();
+  refreshState();
   refreshPanelInbox();
-  checkBattery();
-  const timer = setInterval(checkBattery, 60_000);
   // Coming back to a window already showing the conversation counts as opening it too
   window.addEventListener("focus", dropSeenCards);
   return () => {
     unsub();
-    clearInterval(timer);
     window.removeEventListener("focus", dropSeenCards);
   };
 }

@@ -172,7 +172,13 @@ func (s *Server) onSession(sum hub.Summary) {
 			}
 		}
 	}
-	if n != nil && (sum.Muted || s.Layout != nil && MutedSessions(s.LayoutAll())[sum.ID]) {
+	muted := n != nil && (sum.Muted || s.Layout != nil && MutedSessions(s.LayoutAll())[sum.ID])
+	if n != nil && n.Status == "error" {
+		// Into the shared inbox too (inboxstate.go), quietly when on do not disturb. In a goroutine: it takes the
+		// inbox's lock and broadcasts, not under the watch's
+		go s.inboxErrorEvent(sum.ID, sessionName(sum), sum.Error, muted)
+	}
+	if muted {
 		n = nil // do not disturb (its own, or its group's): the agents list still shows it, but no notice
 	}
 	if n != nil && n.Status == "done" && s.Hub != nil {

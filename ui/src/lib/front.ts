@@ -1,15 +1,54 @@
-// Whether this window is in front (shown and focused), as a hook. Unread is shared by every device now (store.ts
-// unreadSync), so a session counts as read only when someone actually looks: a focused pane in a window behind
-// others, or on a phone in a pocket, must not clear what another device just marked unread.
+// Whether this window is in front (shown and focused) and someone is using it, as a hook. Unread and the inbox are
+// shared by every device (store.ts unreadSync, lib/inbox.ts), so a session counts as read only when someone actually
+// looks: a focused pane in a window behind others, on a phone in a pocket, or in a window left open on a desk while
+// its user is away on the phone, must not clear what another device just marked unread.
 import { useSyncExternalStore } from "react";
 
-export const windowInFront = () => document.visibilityState === "visible" && document.hasFocus();
+/** No key, click, scroll or pointer move for this long: nobody is at this window. */
+const IDLE_MS = 3 * 60_000;
+
+let lastInput = Date.now();
+let idle = false;
+let idleTimer: ReturnType<typeof setTimeout> | undefined;
+const listeners = new Set<() => void>();
+const tell = () => listeners.forEach((f) => f());
+
+function armIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => {
+    idle = true;
+    tell();
+  }, IDLE_MS);
+}
+
+function onInput() {
+  const now = Date.now();
+  // Pointer moves come many a second: re-arming once a second is plenty
+  if (!idle && now - lastInput < 1000) return;
+  lastInput = now;
+  if (idle) {
+    idle = false;
+    tell();
+  }
+  armIdle();
+}
+
+if (typeof window !== "undefined") {
+  for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) window.addEventListener(ev, onInput, { capture: true, passive: true });
+  // Coming back to the window counts as being there
+  window.addEventListener("focus", onInput);
+  armIdle();
+}
+
+export const windowInFront = () => document.visibilityState === "visible" && document.hasFocus() && !idle && Date.now() - lastInput < IDLE_MS;
 
 function subscribe(cb: () => void) {
+  listeners.add(cb);
   window.addEventListener("focus", cb);
   window.addEventListener("blur", cb);
   document.addEventListener("visibilitychange", cb);
   return () => {
+    listeners.delete(cb);
     window.removeEventListener("focus", cb);
     window.removeEventListener("blur", cb);
     document.removeEventListener("visibilitychange", cb);
