@@ -311,8 +311,11 @@ declare module "@gerdr/core" {
   };
   /** Those conversations as Code's rows, with the bot's 更换 agent / 关闭这条对话; `row` adds a panel's own (where, untitled, current). */
   export function BotChats(props: { bot: string; row?: (session: string) => { where?: ReactNode; untitled?: string; current?: boolean } }): ReactNode;
-  /** A bot's +: an empty conversation with it (an empty one already open comes back), its id; the caller shows it. */
-  export function openBotChat(key: string): Promise<string | undefined>;
+  /**
+   * A bot's +: an empty conversation with it (an empty one already open comes back), shown by `show` (default: Code's
+   * way) with the cursor in its message box; its id.
+   */
+  export function openBotChat(key: string, show?: (id: string) => void): Promise<string | undefined>;
 
   /**
    * Another panel's page drawn in this box, laid out by the box's width (usePanelPane() there: place "side").

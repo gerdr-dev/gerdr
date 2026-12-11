@@ -93,12 +93,29 @@ export function useBotChats(key: string) {
 }
 
 /**
- * + on a bot: an empty conversation with it — one already open and nothing said in comes back — whose id it returns
- * (the caller shows it). A function bot without an `open` function has none: the caller asks for a line instead.
+ * + on a bot: an empty conversation with it — one already open and nothing said in comes back — shown (`show`, a
+ * panel's own way to bring a conversation up; default Code's) with the cursor in its message box, and its id. The
+ * person pressed + to say something: an empty one already on screen came back with the box not active, so + seemed to
+ * do nothing (2026-12-11). A function bot without an `open` function has none: the caller asks for a line instead.
  */
-export async function openBotChat(key: string): Promise<string | undefined> {
+export async function openBotChat(key: string, show: (id: string) => void = (id) => showInCodeView(id)): Promise<string | undefined> {
   const r = await api.openBot(key);
-  return r.result?.session;
+  const id = r.result?.session;
+  if (id) {
+    show(id);
+    focusComposerOf(id);
+  }
+  return id;
+}
+
+// The message box of a conversation's pane, once it is drawn (a pane shown just now mounts a frame or a few later)
+function focusComposerOf(session: string, tries = 30) {
+  const pane = locateSession(get().layout, session)?.pane.id;
+  const box = pane ? document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(pane)}"]`) : null;
+  if (box) {
+    box.focus();
+    box.setSelectionRange(box.value.length, box.value.length);
+  } else if (tries > 0) requestAnimationFrame(() => focusComposerOf(session, tries - 1));
 }
 
 /**
@@ -166,8 +183,7 @@ function BotGroup({ bot }: { bot: BotIntake }) {
     if (!bot.prompt && !bot.open) return setAsking((a) => !a);
     setBusy(true);
     try {
-      const id = await openBotChat(bot.key);
-      if (id) showInCodeView(id);
+      await openBotChat(bot.key);
       if (!open) fold();
     } catch (e: any) {
       toast.error(e.message);
