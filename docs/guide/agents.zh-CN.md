@@ -32,6 +32,7 @@ Gerdr 自带一个 agent，不经过 Claude Code / Codex，直接调 OpenAI 兼�
 在设置 → Agent → 角色「引擎」下面的「生图模型」里添加（选一个已有的服务商，或当场新建一个），点星标设为默认，或在 `llm` 里写 `"imageModel": "provider/model"`；不设就自动用第一个（优先 Gemini）。
 之后 Gerdr Agent 多一个 `generate_image` 工具，所有 agent（包括 Claude Code、Codex）都能跑
 `gerdr image gen "描述" [-i 要改的图.png] [-o 存到.png] [--aspect 16:9]`，`gerdr image models` 列出能用的。请求由 Gerdr 带着你的 key 发出去，agent 拿不到 key。
+`--background transparent` 出透明背景的 PNG（Nano Banana 3、gpt-image）；Nano Banana 3 还能把一张图拆成几层：在描述里从后往前列出每一层，每层一个文件。
 id 看不出是生图模型的，在模型上写 `"kind": "image"`。
 
 会话记录在 `~/.gerdr/native/`。插话、回退、审批、子 agent（可以放后台）、后台命令、网页抓取、`/compact`、`/clear`、skill、

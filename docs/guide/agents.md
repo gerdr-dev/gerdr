@@ -42,6 +42,8 @@ are image models: they don't show up as a session's model; they make images. Add
 Settings → Agent → Roles (under the engines: pick a provider you have, or make a new one there), and star the default, or set
 `"imageModel": "provider/model"` in `llm`; left on automatic it takes the first, Gemini first. Gerdr Agent then has a `generate_image` tool, and every agent (Claude Code and Codex too) can run
 `gerdr image gen "prompt" [-i image-to-edit.png] [-o out.png] [--aspect 16:9]`; `gerdr image models` lists them.
+`--background transparent` gives a PNG with a transparent background (Nano Banana 3, gpt-image); Nano Banana 3 also
+splits an image into layers: list them back to front in the prompt, and each comes back as its own file.
 The request goes out from Gerdr with your key, so agents never see it. A model whose id doesn't give it away can be
 marked `"kind": "image"`.
 

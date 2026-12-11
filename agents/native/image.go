@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -120,8 +121,15 @@ func GenerateImage(ctx context.Context, cfg Config, model string, req llm.ImageR
 
 // ImagePaths is where n images go. out is a file (with n > 1 it gets -1, -2… before the extension) or a
 // directory (an existing one, or ending in a slash); empty = dir. Names made up here are image-<time>.<ext>.
-// ext is the generated image's (png / jpg…); a file name given without an extension gets it.
-func ImagePaths(out, dir string, n int, ext string) []string {
+// exts are the generated images' own (png / jpg…), one per image; a file name given without an extension gets them.
+// A given extension is kept when the images are all of one format; mixed formats (Nano Banana 3's layers: a JPEG
+// background under transparent PNGs) each keep their own, or a transparent PNG would be named .jpg.
+func ImagePaths(out, dir string, exts []string) []string {
+	n := len(exts)
+	mixed := false
+	for _, e := range exts {
+		mixed = mixed || e != exts[0]
+	}
 	isDir := out == "" || strings.HasSuffix(out, "/") || strings.HasSuffix(out, string(filepath.Separator))
 	if !isDir {
 		if st, err := os.Stat(out); err == nil && st.IsDir() {
@@ -136,12 +144,12 @@ func ImagePaths(out, dir string, n int, ext string) []string {
 		base = filepath.Join(out, "image-"+time.Now().Format("20060102-150405"))
 	} else {
 		base = strings.TrimSuffix(out, filepath.Ext(out))
-		if e := strings.TrimPrefix(filepath.Ext(out), "."); e != "" {
-			ext = e
+		if e := strings.TrimPrefix(filepath.Ext(out), "."); e != "" && !mixed {
+			exts = slices.Repeat([]string{e}, n)
 		}
 	}
 	var paths []string
-	for i := range n {
+	for i, ext := range exts {
 		p := base
 		if n > 1 {
 			p += fmt.Sprintf("-%d", i+1)
@@ -156,6 +164,15 @@ func ImagePaths(out, dir string, n int, ext string) []string {
 		paths = append(paths, p)
 	}
 	return paths
+}
+
+// ImageExts: each image's file extension, for ImagePaths.
+func ImageExts(images []llm.Image) []string {
+	exts := make([]string, len(images))
+	for i, im := range images {
+		exts[i] = llm.ImageExt(im.MIME)
+	}
+	return exts
 }
 
 func exists(p string) bool {
@@ -180,14 +197,16 @@ var generateImageTool = &tool{
 		"aspect_ratio": prop("string", "1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16, 21:9… (optional)"),
 		"size":         prop("string", "Gemini Pro image models: 1K, 2K or 4K; OpenAI: WxH such as 1536x1024 (optional)"),
 		"n":            prop("integer", "How many images, 1-4 (optional, default 1)"),
-		"path":         prop("string", "File or directory to save to (optional; default: the working directory, named image-<time>.png)"),
-		"model":        prop("string", "provider/model of another image model, only when the user asks for one (optional)"),
+		"background": prop("string", "transparent (an RGBA PNG: say \"isolated on a transparent background\" in the prompt), opaque or auto; Nano Banana 3 and gpt-image (optional). "+
+			"For layers, leave it unset and list the layers back to front in the prompt (layer 0 the filled-in background, the others full-canvas transparent images): one file per layer comes back"),
+		"path":  prop("string", "File or directory to save to (optional; default: the working directory, named image-<time>.png)"),
+		"model": prop("string", "provider/model of another image model, only when the user asks for one (optional)"),
 	}, "prompt"),
 	show: func(args map[string]any, cwd string) (string, acp.ToolKind, []acp.ToolCallLocation) {
 		return "Generate image: " + oneLine(str(args, "prompt"), 120), acp.ToolKindOther, nil
 	},
 	run: func(c *call, args map[string]any) result {
-		req := llm.ImageRequest{Prompt: str(args, "prompt"), Aspect: str(args, "aspect_ratio"), Size: str(args, "size"), N: num(args, "n")}
+		req := llm.ImageRequest{Prompt: str(args, "prompt"), Aspect: str(args, "aspect_ratio"), Size: str(args, "size"), N: num(args, "n"), Background: str(args, "background")}
 		refs, _ := args["images"].([]any)
 		for _, x := range refs {
 			s, _ := x.(string)
@@ -217,7 +236,7 @@ var generateImageTool = &tool{
 				out += string(filepath.Separator)
 			}
 		}
-		paths := ImagePaths(out, c.cwd(), len(res.Images), llm.ImageExt(res.Images[0].MIME))
+		paths := ImagePaths(out, c.cwd(), ImageExts(res.Images))
 		var b strings.Builder
 		fmt.Fprintf(&b, "Generated with %s:\n", key)
 		var parts []llm.Part

@@ -1,6 +1,6 @@
 ---
 name: gerdr-image
-description: "Making images from inside Gerdr: generate a picture from a description, or edit / restyle / combine existing images (`gerdr image gen`, with -i for the images to change), using the image model the person set up in Gerdr (Nano Banana / Gemini image models, gpt-image). Use when asked to draw, generate, design or edit an image, illustration, icon, poster, mockup or photo. Also which image models there are (`gerdr image models`) and how to set one up. Requires GERDR_ENV=1."
+description: "Making images from inside Gerdr: generate a picture from a description, or edit / restyle / combine existing images (`gerdr image gen`, with -i for the images to change), using the image model the person set up in Gerdr (Nano Banana / Gemini image models, gpt-image). Use when asked to draw, generate, design or edit an image, illustration, icon, poster, mockup or photo, including a cutout / sticker / asset on a transparent background (`--background transparent`) or an image split into separate layers (back to front, for compositing or animation). Also which image models there are (`gerdr image models`) and how to set one up. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: making images
@@ -35,6 +35,28 @@ artifacts folder instead (gerdr-events skill).
   Look at it yourself first (read the file) when you can see images, and redo it if it misses.
 - Takes from seconds to a minute or two per image, and each image costs the person money: don't generate many
   variations unasked.
+
+## Transparent backgrounds and layers
+
+Nano Banana 3 (`gemini-nano-banana-3`) and gpt-image (transparency only) can do these; older Nano Banana models
+don't have them, so check `gerdr image models` and say so if none of these is set up.
+
+```bash
+gerdr image gen "a red apple, isolated on a transparent background, product shot" --background transparent -o apple.png
+gerdr image gen "a fox reading under a tree at sunset, flat illustration. Split into separate full-canvas layers, back to front: \
+Layer 0: sky and ground (opaque, filled in behind the objects); Layer 1: the tree; Layer 2: the fox with the book; \
+Layer 3: falling leaves. Each foreground layer on a transparent background, aligned to the same canvas." -o fox/
+```
+
+- **Transparent**: `--background transparent` returns an RGBA PNG. In the prompt say "isolated on a transparent
+  background"; never "checkerboard", "white / solid background", not even negated. Several named subjects can come
+  back as one cutout each.
+- **Layers**: no flag; name each layer in the prompt, back to front. Layer 0 is the background with the objects
+  removed and filled in, the others full-canvas transparent PNGs of the same size, so they stack straight back up.
+  Leave `--background` unset: transparent makes layer 0 transparent too. One file per layer (`-1`, `-2`…, in that
+  order). It takes several minutes, and layer 0 is redrawn, so it may differ slightly from a single-image version.
+- An image viewer may draw transparent pixels as grey or black: that is not a background. To check, look at the
+  alpha (`sips -g hasAlpha file.png` on macOS).
 
 ## Setting it up
 

@@ -27,7 +27,7 @@ func imageCmd() *cobra.Command {
 	}
 
 	var refs []string
-	var out, aspect, size, model string
+	var out, aspect, size, model, background string
 	var n int
 	gen := &cobra.Command{
 		Use:     "gen <prompt>",
@@ -40,7 +40,12 @@ func imageCmd() *cobra.Command {
 
   gerdr image gen "一只橘猫坐在窗台上，水彩风格，午后阳光" --aspect 3:2 -o cat.png
   gerdr image gen "把背景换成夜晚的城市" -i cat.png -o cat-night.png
-  gerdr image gen "海报：Gerdr 1.0 发布，深色背景" --model openai/gpt-image-1`,
+  gerdr image gen "海报：Gerdr 1.0 发布，深色背景" --model openai/gpt-image-1
+  gerdr image gen "一个红苹果，透明背景上的单独物体" --background transparent -o apple.png
+
+透明背景（--background transparent）出 RGBA PNG，Nano Banana 3 和 gpt-image 支持。
+分层：没有专门的参数，在描述里按从后到前列出每一层（第 0 层是补全的不透明背景，其余各层是同尺寸的透明图），
+不要加 --background transparent（否则背景层也成了透明的）；一次返回几张，存成 -1、-2…，要几分钟。`,
 			`Generate an image from a prompt; with -i images it edits them (say what to change) or builds on them (subject,
 style). Several -i are fine.
 The images are saved as files and their absolute paths printed, one per line; by default in the current
@@ -50,10 +55,16 @@ render. Which model is used: gerdr image models. To show an image to the person 
 
   gerdr image gen "an orange cat on a windowsill, watercolor, afternoon light" --aspect 3:2 -o cat.png
   gerdr image gen "make the background a city at night" -i cat.png -o cat-night.png
-  gerdr image gen "poster: Gerdr 1.0 is out, dark background" --model openai/gpt-image-1`),
+  gerdr image gen "poster: Gerdr 1.0 is out, dark background" --model openai/gpt-image-1
+  gerdr image gen "a red apple, isolated on a transparent background" --background transparent -o apple.png
+
+--background transparent gives an RGBA PNG (Nano Banana 3, gpt-image).
+Layers: no flag of their own; list each layer back to front in the prompt (layer 0 the filled-in opaque
+background, the others full-canvas transparent images) and leave --background unset (transparent would make the
+background layer transparent too). Several files come back, saved as -1, -2…; it takes minutes.`),
 		Args: cobra.MinimumNArgs(1),
 		Run: func(cmd *cobra.Command, args []string) {
-			body := map[string]any{"prompt": strings.Join(args, " "), "aspect": aspect, "size": size, "n": n, "model": model}
+			body := map[string]any{"prompt": strings.Join(args, " "), "aspect": aspect, "size": size, "n": n, "model": model, "background": background}
 			var images []map[string]string
 			for _, p := range refs {
 				mime := map[string]string{".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp"}[strings.ToLower(filepath.Ext(p))]
@@ -67,7 +78,7 @@ render. Which model is used: gerdr image models. To show an image to the person 
 			body["images"] = images
 			c, err := newAPIClient()
 			fail(err)
-			c.http.Timeout = 10 * time.Minute // a Pro model makes several images in minutes, not seconds
+			c.http.Timeout = 12 * time.Minute // a Pro model makes several images in minutes, layers in up to 10 (llm.imageTimeout)
 			var res struct {
 				Model  string `json:"model"`
 				Text   string `json:"text"`
@@ -91,7 +102,11 @@ render. Which model is used: gerdr image models. To show an image to the person 
 					dest += string(filepath.Separator)
 				}
 			}
-			paths := native.ImagePaths(dest, dir, len(res.Images), llm.ImageExt(res.Images[0].MIME))
+			exts := make([]string, len(res.Images))
+			for i, im := range res.Images {
+				exts[i] = llm.ImageExt(im.MIME)
+			}
+			paths := native.ImagePaths(dest, dir, exts) // each image's own format: layers mix a JPEG with PNGs
 			for i, im := range res.Images {
 				b, err := base64.StdEncoding.DecodeString(im.Data)
 				fail(err)
@@ -109,6 +124,7 @@ render. Which model is used: gerdr image models. To show an image to the person 
 	gen.Flags().StringVarP(&out, "out", "o", "", i18n.S("存到哪：文件，或目录（以 / 结尾或已存在）；几张时文件名后加 -1、-2", "where to save: a file, or a directory (ending in / or existing); several images get -1, -2… in the name"))
 	gen.Flags().StringVar(&aspect, "aspect", "", i18n.S("宽高比：1:1、3:2、2:3、4:3、3:4、16:9、9:16、21:9…", "aspect ratio: 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16, 21:9…"))
 	gen.Flags().StringVar(&size, "size", "", i18n.S("尺寸：Gemini Pro 生图模型 1K / 2K / 4K；OpenAI 写 1536x1024 这样", "size: 1K / 2K / 4K on Gemini Pro image models; WxH such as 1536x1024 on OpenAI"))
+	gen.Flags().StringVar(&background, "background", "", i18n.S("背景：transparent（透明 PNG）/ opaque / auto；Nano Banana 3、gpt-image 支持", "background: transparent (an RGBA PNG) / opaque / auto; Nano Banana 3, gpt-image"))
 	gen.Flags().IntVarP(&n, "n", "n", 1, i18n.S("几张（1-4）", "how many (1-4)"))
 	gen.Flags().StringVar(&model, "model", "", i18n.S("这次用别的生图模型（provider/model，见 gerdr image models）", "use another image model this time (provider/model, see gerdr image models)"))
 

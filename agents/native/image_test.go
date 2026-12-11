@@ -98,18 +98,21 @@ func TestGenerateImageGemini(t *testing.T) {
 
 func TestImagePaths(t *testing.T) {
 	dir := t.TempDir()
-	if p := ImagePaths(filepath.Join(dir, "cat.jpg"), dir, 1, "png"); p[0] != filepath.Join(dir, "cat.jpg") {
+	if p := ImagePaths(filepath.Join(dir, "cat.jpg"), dir, []string{"png"}); p[0] != filepath.Join(dir, "cat.jpg") {
 		t.Errorf("a file name keeps its own extension: %v", p)
 	}
-	if p := ImagePaths(filepath.Join(dir, "cat"), dir, 2, "png"); p[0] != filepath.Join(dir, "cat-1.png") || p[1] != filepath.Join(dir, "cat-2.png") {
+	if p := ImagePaths(filepath.Join(dir, "cat"), dir, []string{"png", "png"}); p[0] != filepath.Join(dir, "cat-1.png") || p[1] != filepath.Join(dir, "cat-2.png") {
 		t.Errorf("several: %v", p)
 	}
-	p := ImagePaths("", dir, 1, "png")
+	if p := ImagePaths(filepath.Join(dir, "fox.png"), dir, []string{"jpg", "png"}); p[0] != filepath.Join(dir, "fox-1.jpg") || p[1] != filepath.Join(dir, "fox-2.png") {
+		t.Errorf("mixed formats (layers) keep their own extensions: %v", p)
+	}
+	p := ImagePaths("", dir, []string{"png"})
 	if filepath.Dir(p[0]) != dir || !strings.HasPrefix(filepath.Base(p[0]), "image-") {
 		t.Errorf("default: %v", p)
 	}
 	_ = os.WriteFile(p[0], nil, 0o644)
-	if q := ImagePaths(dir+"/", dir, 1, "png"); q[0] == p[0] {
+	if q := ImagePaths(dir+"/", dir, []string{"png"}); q[0] == p[0] {
 		t.Errorf("a made-up name overwrote %s", p[0])
 	}
 }

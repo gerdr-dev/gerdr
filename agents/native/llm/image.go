@@ -39,6 +39,12 @@ type ImageRequest struct {
 	// Size: Gemini's imageSize (1K / 2K / 4K, Pro models only), or an OpenAI size as WxH ("1536x1024"). Empty = default.
 	Size string
 	N    int // how many images; 0 = 1
+	// Background: "transparent" / "opaque" / "auto" ("" = the model's default). Transparent comes back as an RGBA PNG.
+	// Gemini (Nano Banana 3 and later): imageConfig.background, with PNG asked for as the output since JPEG +
+	// transparent is a 400; OpenAI gpt-image: background + output_format png. Splitting an image into layers has
+	// no field of its own: the prompt names the layers and the model answers with one image per layer (back to
+	// front), and there the background must stay unset, or the base layer comes back transparent too.
+	Background string
 }
 
 type Image struct {
@@ -51,8 +57,9 @@ type ImageResult struct {
 	Text   string // what the model said alongside (Gemini sometimes explains or refuses in text)
 }
 
-// imageTimeout bounds one generation: Pro models take up to a minute or two per image.
-const imageTimeout = 5 * time.Minute
+// imageTimeout bounds one generation: Pro models take up to a minute or two per image, and Nano Banana 3 splitting
+// an image into layers took over 5 minutes (measured 2026-12-11; Google's docs say to allow 300s+ for layers / 4K+).
+const imageTimeout = 10 * time.Minute
 
 // GeminiImage generates with a Gemini image model.
 func GeminiImage(ctx context.Context, ep Endpoint, model string, req ImageRequest) (ImageResult, error) {
@@ -120,6 +127,9 @@ func geminiImageOnce(ctx context.Context, ep Endpoint, model string, req ImageRe
 	}
 	if req.Size != "" {
 		ic["imageSize"] = strings.ToUpper(req.Size)
+	}
+	if bg := strings.ToUpper(req.Background); bg != "" {
+		ic["background"] = bg
 	}
 	if len(ic) > 0 {
 		gc["imageConfig"] = ic
@@ -225,6 +235,12 @@ func OpenAIImage(ctx context.Context, ep Endpoint, model string, req ImageReques
 		if size != "" {
 			body["size"] = size
 		}
+		if bg := strings.ToLower(req.Background); bg != "" && !dalle {
+			body["background"] = bg
+			if bg == "transparent" {
+				body["output_format"] = "png"
+			}
+		}
 		if dalle { // gpt-image always answers in base64 and refuses response_format; DALL·E defaults to a URL
 			body["response_format"] = "b64_json"
 		}
@@ -237,6 +253,12 @@ func OpenAIImage(ctx context.Context, ep Endpoint, model string, req ImageReques
 		_ = mw.WriteField("n", strconv.Itoa(n))
 		if size != "" {
 			_ = mw.WriteField("size", size)
+		}
+		if bg := strings.ToLower(req.Background); bg != "" && !dalle {
+			_ = mw.WriteField("background", bg)
+			if bg == "transparent" {
+				_ = mw.WriteField("output_format", "png")
+			}
 		}
 		if dalle {
 			_ = mw.WriteField("response_format", "b64_json")

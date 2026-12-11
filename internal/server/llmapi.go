@@ -131,12 +131,14 @@ func (s *Server) generateImage(w http.ResponseWriter, r *http.Request) {
 		Size   string      `json:"size"`
 		N      int         `json:"n"`
 		Model  string      `json:"model"`
+		// Background: transparent / opaque / auto; "" = the model's default
+		Background string `json:"background"`
 	}
 	if err := decode(r, &b); err != nil {
 		httpError(w, 400, err.Error())
 		return
 	}
-	req := llm.ImageRequest{Prompt: b.Prompt, Aspect: b.Aspect, Size: b.Size, N: b.N}
+	req := llm.ImageRequest{Prompt: b.Prompt, Aspect: b.Aspect, Size: b.Size, N: b.N, Background: b.Background}
 	for _, im := range b.Images {
 		req.Images = append(req.Images, llm.Part{Type: "image", MIME: im.MIME, Data: im.Data})
 	}

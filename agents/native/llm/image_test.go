@@ -185,3 +185,39 @@ func TestGeminiImageModalityFallback(t *testing.T) {
 		t.Fatalf("err %v images %d requests %v", err, len(res.Images), seen)
 	}
 }
+
+// Background: Gemini's imageConfig.background in upper case (AI Studio's v1beta has no imageOutputOptions, a 400:
+// measured 2026-12-11), gpt-image's background plus output_format png for transparency.
+func TestImageBackground(t *testing.T) {
+	b64 := base64.StdEncoding.EncodeToString(tinyPNG(t))
+	var got map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(b, &got)
+		if strings.Contains(r.URL.Path, "generateContent") {
+			fmt.Fprintf(w, `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"image/png","data":%q}}]}}]}`, b64)
+			return
+		}
+		fmt.Fprintf(w, `{"data":[{"b64_json":%q}]}`, b64)
+	}))
+	defer srv.Close()
+	ep := Endpoint{BaseURL: srv.URL}
+	if _, err := GeminiImage(context.Background(), ep, "gemini-nano-banana-3", ImageRequest{Prompt: "an apple", Background: "transparent"}); err != nil {
+		t.Fatal(err)
+	}
+	if ic := fmt.Sprint(got["generationConfig"].(map[string]any)["imageConfig"]); ic != "map[background:TRANSPARENT]" {
+		t.Errorf("imageConfig %s", ic)
+	}
+	if _, err := GeminiImage(context.Background(), ep, "gemini-nano-banana-3", ImageRequest{Prompt: "layers"}); err != nil {
+		t.Fatal(err)
+	}
+	if ic, ok := got["generationConfig"].(map[string]any)["imageConfig"]; ok {
+		t.Errorf("no background asked: imageConfig %v should be left out", ic)
+	}
+	if _, err := OpenAIImage(context.Background(), ep, "gpt-image-1", ImageRequest{Prompt: "an apple", Background: "transparent"}); err != nil {
+		t.Fatal(err)
+	}
+	if got["background"] != "transparent" || got["output_format"] != "png" {
+		t.Errorf("body %v", got)
+	}
+}
