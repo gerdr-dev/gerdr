@@ -170,7 +170,7 @@ export function BotGroups({ panel, exclude, className }: { panel: string; exclud
   const bots = useBots(panel).filter((b) => !exclude?.includes(b.key));
   if (!bots.length) return null;
   return (
-    <div className={cn("pt-1 pb-1", className)}>
+    <div className={className}>
       {bots.map((b) => (
         <BotGroup key={b.key} bot={b.key} />
       ))}
@@ -283,20 +283,24 @@ export function BotGroup(props: BotGroupProps) {
         role="button"
         title={props.title ?? (bot?.main ? t("bots.group.openMain") : bot?.description)}
         onClick={() => void talk()}
+        // The same size and look as a panel's group titles (Superagent's 待办 / 进行中): a bot is a group of
+        // conversations, and a taller, brighter row stood out between them (the person, 2026-12-12)
         className={cn(
-          "group relative flex min-h-7 cursor-default items-center gap-2 rounded-md py-0.5 pr-1 pl-1.5 text-[12px] text-foreground/90 select-none hover:bg-accent/60 max-md:min-h-11 max-md:py-1.5",
-          current && "bg-accent",
+          "group relative flex h-7 cursor-default items-center gap-2 rounded-md pr-1 pl-1.5 text-[11px] font-medium text-muted-foreground select-none hover:bg-accent/60 hover:text-foreground max-md:h-9",
+          current && "bg-accent text-foreground",
         )}
       >
-        {props.lead ?? <Bot className="size-3.5 shrink-0 text-muted-foreground max-md:size-4" />}
-        <span className="min-w-0 truncate font-medium">{props.name ?? bot?.name ?? key}</span>
-        <button
-          className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: listed.length })}
-          onClick={(e) => (e.stopPropagation(), fold())}
-        >
-          <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
-        </button>
+        <span className="flex size-3.5 shrink-0 items-center justify-center max-md:size-4">{props.lead ?? <Bot className="size-3.5 max-md:size-4" />}</span>
+        <span className="flex min-w-0 items-center gap-1">
+          <span className="min-w-0 truncate">{props.name ?? bot?.name ?? key}</span>
+          <button
+            className="flex shrink-0 items-center justify-center rounded-sm hover:text-foreground"
+            title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: listed.length })}
+            onClick={(e) => (e.stopPropagation(), fold())}
+          >
+            <ChevronRight className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
+          </button>
+        </span>
         <span className="flex-1" />
         {!open && working && <span className="size-2 shrink-0 animate-pulse rounded-full bg-ok" />}
         {props.badge ||
@@ -339,9 +343,10 @@ export function BotGroup(props: BotGroupProps) {
         </div>
       )}
       {open && (
-        <div className="pl-3">
+        // Not indented: a group's rows sit flush under its title, as a panel's task groups do
+        <div>
           <BotChats bot={key} row={props.row} />
-          {!listed.length && !bot?.main && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
+          {!listed.length && !bot?.main && <p className="py-1 pl-[26px] text-[12px] text-muted-foreground">{t("bots.group.none")}</p>}
         </div>
       )}
     </>
