@@ -69,6 +69,21 @@ func TestBots(t *testing.T) {
 	if _, err := r.OpenBot(context.Background(), "default/c:collect"); err == nil {
 		t.Fatal("opened a function intake")
 	}
+	// + again: the one nothing was said in yet comes back, not a second empty one; a closed one doesn't
+	f.quiet = true
+	f.list = []map[string]any{{"id": "gone", "tags": map[string]string{BotTag: b.Key, BotClosedTag: "1"}}, {"id": "e1", "status": "idle", "tags": map[string]string{BotTag: b.Key}}}
+	if res, err := r.OpenBot(context.Background(), b.Key); err != nil || res.(map[string]any)["session"] != "e1" || len(f.started) != 2 {
+		t.Fatalf("reuse: %v %v (%d started)", res, err, len(f.started))
+	}
+	f.quiet, f.list = false, nil
+	// Closing one of its conversations tags it closed and stops it; not a bot's: refused
+	if err := r.CloseBotChat(context.Background(), "s1"); err == nil {
+		t.Fatal("closed a conversation that isn't a bot's")
+	}
+	f.s1Tags = map[string]string{BotTag: b.Key}
+	if err := r.CloseBotChat(context.Background(), "s1"); err != nil || f.tagged[BotClosedTag] == "" || len(f.closed) != 1 || f.closed[0] != "s1" {
+		t.Fatalf("close: %v tagged %v closed %v", err, f.tagged, f.closed)
+	}
 
 	if err := r.SetIntakeOff(b.Key, true); err != nil {
 		t.Fatal(err)

@@ -1,13 +1,16 @@
-import { Bot, ChevronRight, Loader2, MoreHorizontal, Plus } from "lucide-react";
+import { Bot, ChevronRight, Loader2, MoreHorizontal, Plus, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, type BotIntake } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { locateSession } from "@/lib/layout";
-import { set, useStore } from "@/lib/store";
+import { hostedClose } from "@/lib/actions/hosted";
+import { get, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { CodeRow, showInCodeView } from "./CodeView";
+import { CodeRow, codeSessionMenu, showInCodeView } from "./CodeView";
+import { AgentIcon } from "@/components/AgentIcon";
+import { setGerdrCodeMenu, type CodeMenuItem } from "@/lib/codeMenu";
 import { useSessions } from "./sessions";
 
 // A panel's bots in its list, each a group as the Superagent's secretary is (the person, 2026-12-11: 「bot 应该显式出来
@@ -17,7 +20,18 @@ import { useSessions } from "./sessions";
 // a ⋯ to edit it in Settings → Bots or switch it off.
 // A bot is a panel's intake (docs/dev/INTAKES.md); which bots a panel has is Gerdr's (GET /api/bots), not the panel's.
 
-type Sess = { id: string; updatedAt?: number; createdAt?: number; status?: string; tags?: Record<string, string> };
+type Sess = {
+  id: string;
+  title?: string;
+  lastSeq?: number;
+  turn?: { startedAt: number };
+  updatedAt?: number;
+  createdAt?: number;
+  status?: string;
+  tags?: Record<string, string>;
+};
+
+const WEEK = 7 * 86400_000;
 
 // One fetch for every group on screen; refreshed when the window comes back (a bot made or changed in Settings)
 let cache: BotIntake[] | null = null;
@@ -72,20 +86,31 @@ function foldKey(key: string) {
 function BotGroup({ bot }: { bot: BotIntake }) {
   const mine = useSessions((s) => s.tags?.bot === bot.key) as Sess[];
   const [open, setOpen] = useState(() => localStorage.getItem(foldKey(bot.key)) !== "0");
+  const [olderOpen, setOlderOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  const at = (s: Sess) => s.updatedAt ?? s.createdAt ?? 0;
-  const sorted = useMemo(() => mine.slice().sort((a, b) => at(b) - at(a)), [mine]);
-  // Listed: what is open (has a pane), running, waiting or unread. A closed one leaves the list, as the secretary's
-  // chats do (the person, 2026-12-11: 「关闭之后……那我怎么不看见他」; a folded "Closed n" kept it in view). The
-  // conversation is kept: a favourite's page links to it, and Code's 接着以前的聊 finds it.
-  const shown = useStore((st) => {
+  // Listed as the secretary lists its chats (the person, 2026-12-11: bots and the secretary are one thing): every
+  // conversation not closed — its ×, ⌘W or 关闭这条对话 (botClosed) takes it out —, one nothing was said in yet only
+  // while it has a pane (+ uses it first, it isn't a conversation yet); running first, then the most recently active;
+  // quiet for a week and not on screen: folded under 更早 (still there).
+  const panes = useStore((st) => {
     const ids: string[] = [];
-    for (const s of mine) if (st.unread[s.id] || s.status === "running" || s.status === "waiting" || locateSession(st.layout, s.id)) ids.push(s.id);
+    for (const s of mine) if (locateSession(st.layout, s.id)) ids.push(s.id);
     return ids.sort().join(" ");
   });
-  const recent = sorted.filter((s) => shown.split(" ").includes(s.id));
+  const onScreen = (id: string) => panes.split(" ").includes(id);
+  const at = (s: Sess) => s.turn?.startedAt ?? s.updatedAt ?? s.createdAt ?? 0;
+  const listed = useMemo(
+    () =>
+      mine
+        .filter((s) => !s.tags?.botClosed && (s.lastSeq || s.title || onScreen(s.id)))
+        .sort((a, b) => Number(b.status === "running") - Number(a.status === "running") || at(b) - at(a)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mine, panes],
+  );
+  const recent = listed.filter((s) => Date.now() - at(s) < WEEK || onScreen(s.id) || s.status === "running" || s.status === "waiting");
+  const older = listed.filter((s) => !recent.includes(s));
   const working = mine.some((s) => s.status === "running");
 
   const fold = () => {
@@ -144,7 +169,7 @@ function BotGroup({ bot }: { bot: BotIntake }) {
         <span className="min-w-0 truncate font-medium">{bot.name}</span>
         <span
           className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground"
-          title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: recent.length })}
+          title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: listed.length })}
         >
           <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
         </span>
@@ -194,11 +219,69 @@ function BotGroup({ bot }: { bot: BotIntake }) {
       {open && (
         <div className="pl-3">
           {recent.map((s) => (
-            <CodeRow key={s.id} session={s.id} />
+            <CodeRow key={s.id} session={s.id} menu={() => [...botChatMenu(s.id), ...codeSessionMenu(s.id)]} />
           ))}
-          {!recent.length && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
+          {older.length > 0 && (
+            <>
+              <div
+                role="button"
+                onClick={() => setOlderOpen(!olderOpen)}
+                className="flex h-6 cursor-default items-center gap-1 pl-1.5 text-[11px] text-muted-foreground select-none hover:text-foreground"
+              >
+                <ChevronRight className={cn("size-3 transition-transform", olderOpen && "rotate-90")} />
+                {t("bots.group.older", { n: older.length })}
+              </div>
+              {olderOpen && older.map((s) => <CodeRow key={s.id} session={s.id} menu={() => [...botChatMenu(s.id), ...codeSessionMenu(s.id)]} />)}
+            </>
+          )}
+          {!listed.length && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
         </div>
       )}
     </>
   );
 }
+
+// A bot's conversation's own items, in its row's menu and its pane's ⋯ (Gerdr's, before the panel's): which agent
+// carries it on, and closing it. The secretary's chats have the same two (更换 agent..., 关闭这条聊天).
+const switching = new Set<string>();
+function botChatMenu(session: string): CodeMenuItem[] {
+  const st = get();
+  const s = st.sessions[session];
+  if (!s?.tags?.bot || s.tags.botClosed) return [];
+  const agents = st.agents.filter((a) => a.available && a.id !== s.agent);
+  const out: CodeMenuItem[] = [];
+  if (agents.length)
+    out.push({
+      id: "bot-agent",
+      label: t("bots.chat.switch"),
+      icon: <Bot />,
+      disabled: switching.has(session),
+      children: agents.map((a) => ({
+        id: `bot-agent-${a.id}`,
+        label: t("bots.chat.switchTo", { name: a.name }),
+        icon: <AgentIcon agent={a.id} />,
+        onSelect: () => {
+          if (switching.has(session)) return;
+          switching.add(session);
+          api
+            .switchBotChat(session, a.id)
+            .then((r) => showInCodeView(r.session, session))
+            .catch((e) => toast.error(e.message))
+            .finally(() => switching.delete(session));
+        },
+      })),
+    });
+  out.push({
+    id: "bot-close",
+    label: t("bots.chat.close"),
+    icon: <X />,
+    // On screen: closed as its × would (the pane goes, hosted.ts closes it for the bot); else just for the bot
+    onSelect: () => {
+      const at = locateSession(get().layout, session);
+      if (at) hostedClose(at.pane.id, true);
+      else void api.closeBotChat(session).catch((e) => toast.error(e.message));
+    },
+  });
+  return out;
+}
+setGerdrCodeMenu(({ session }) => (session ? botChatMenu(session) : []));

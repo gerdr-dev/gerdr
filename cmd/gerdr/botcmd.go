@@ -15,7 +15,7 @@ import (
 func botCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bot",
-		Short: "Bots: a fixed entry for one kind of work, made without code (Settings → Bots): list, new, edit, rm, on / off, send",
+		Short: "Bots: a fixed entry for one kind of work, made without code (Settings → Bots): list, new, edit, rm, on / off, send, open, close, switch",
 		Long: `A bot takes one kind of work: the secretary (or anyone) hands it a thing, and it opens a conversation of its
 own for it, with the bot's prompt as instructions, on the agent role chosen for it (the role brings its own prompt,
 skills and MCP servers: gerdr agent create), working in its folder (~/Gerdr/<project>/Bot/<name> unless --cwd).
@@ -112,7 +112,7 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "open <panel>:<id>",
-		Short: "Open an empty conversation with a bot (its + in the panel's list); prints { session, folder }",
+		Short: "Open an empty conversation with a bot (its + in the panel's list; an empty one already open comes back); prints { session, folder }",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := newAPIClient()
@@ -124,6 +124,37 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 				return err
 			}
 			printJSON(out["result"])
+			return nil
+		},
+	})
+	// A bot's conversations behave as the secretary's chats: + reuses an empty one, closing takes one out of the bot's
+	// group (kept), and one can go on with another agent
+	cmd.AddCommand(&cobra.Command{
+		Use:   "close <session>",
+		Short: "Close one of a bot's conversations: out of the bot's group in the list, its agent stopped, the conversation kept",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			return c.do("POST", "/api/bots/close", map[string]any{"session": args[0]}, nil)
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "switch <session> <agent>",
+		Short: "Carry one of a bot's conversations on with another agent (a new conversation in its place, the old one closed); prints { session }",
+		Args:  cobra.ExactArgs(2),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			var out map[string]any
+			if err := c.do("POST", "/api/bots/switch", map[string]any{"session": args[0], "agent": args[1]}, &out); err != nil {
+				return err
+			}
+			printJSON(out)
 			return nil
 		},
 	})

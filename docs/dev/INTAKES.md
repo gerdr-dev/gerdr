@@ -50,6 +50,16 @@ the first message, on `agent` (a role: its own prompt, skills, MCP — how a bot
 own artifacts folder `~/Gerdr/<project>/Bot/<name>`, tagged `bot=<key>`. It is started as its panel's own conversation (`StartSession` with the panel key): it gets that panel's skills on top of its role's — a panel's skills are the shared way of working of everyone in it, the bot's prompt and role are its own — and shows in that panel's conversation list. It needs the server, so the CLI hands a
 prompt bot over through `POST /api/bots/send`.
 
+A bot's conversations behave as the Superagent secretary's chats, by one implementation in Gerdr for every bot (the
+person, 2026-12-11: the secretary is a bot, so 「一样的代码，一样的结果」, one thing to maintain). The panel's list
+shows each bot as a group (core `BotGroups`): every conversation of it not closed, one nothing was said in yet only
+while it has a pane, running first then the most recently active, quiet for a week folded under 更早. + reuses an
+empty one (`OpenBot`). Closing one — its ×, ⌘W, the menu's 关闭这条对话 — tags it `botClosed` and stops its agent
+(`CloseBotChat`, `POST /api/bots/close`, `gerdr bot close`): out of the group, the conversation kept. 更换 agent in
+its menus (`POST /api/bots/switch`, `gerdr bot switch`) carries it on in a new conversation with the same instructions
+and tags (hub continueFrom, or fresh when nothing was said), the old one closed. The menu items are Gerdr's
+(`setGerdrCodeMenu`), before the panel's; the close is in `hostedClose`.
+
 Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or
 removed; a panel's shipped intake is only switched off (`user/intakes/<id>.json` with `"off": true`).

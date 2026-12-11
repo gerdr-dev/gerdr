@@ -30,10 +30,23 @@ export function setCodeMenu(key: string, fn: CodeMenuFn | null) {
   else byPanel.delete(key);
 }
 
+// Gerdr's own items for some conversations in any hosting panel, before the panel's: a bot's conversation's 更换
+// agent / 关闭这条对话 (core/BotGroups.tsx sets it), so every panel's bots behave as one, the secretary's way
+let gerdrItems: CodeMenuFn | null = null;
+export function setGerdrCodeMenu(fn: CodeMenuFn | null) {
+  gerdrItems = fn;
+}
+
 /** The hosting panel's items for a pane, while that panel is the one shown; none otherwise (Code mode, another panel). */
 export function codeMenuItems(pane: string, session?: string): CodeMenuItem[] {
   const s = get();
   if (s.mode !== "work") return [];
+  const own = gerdrItems?.({ pane, session }) ?? [];
+  if (own.length) return [...own, ...panelItems(s, pane, session)];
+  return panelItems(s, pane, session);
+}
+
+function panelItems(s: ReturnType<typeof get>, pane: string, session?: string): CodeMenuItem[] {
   const space = currentSpace(s.layout);
   const panel = s.workPanels[space];
   const key = panel ? `${space}/${panel}` : space;

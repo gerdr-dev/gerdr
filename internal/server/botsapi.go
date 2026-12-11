@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
@@ -76,6 +79,39 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	// Close one of a bot's conversations (its row's ×, ⌘W, the menu's 关闭这条对话): out of the bot's group, kept
+	mux.HandleFunc("POST /api/bots/close", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Session string `json:"session"`
+		}
+		if err := decode(r, &b); err != nil || s.Work == nil || b.Session == "" {
+			httpError(w, 400, "bad request")
+			return
+		}
+		if err := s.Work.CloseBotChat(r.Context(), b.Session); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	// Carry one of a bot's conversations on with another agent (the menu's 更换 agent): a new conversation continuing it
+	// (hub continueFrom) with its instructions and tags, in its place; the old one closed. As the secretary's chats do.
+	mux.HandleFunc("POST /api/bots/switch", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Session string `json:"session"`
+			Agent   string `json:"agent"`
+		}
+		if err := decode(r, &b); err != nil || s.Work == nil || b.Session == "" || b.Agent == "" {
+			httpError(w, 400, "bad request")
+			return
+		}
+		id, err := s.switchBotChat(r.Context(), b.Session, b.Agent)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"session": id})
+	})
 	// An empty conversation with a bot (a prompt bot, or a function bot with an open function): its group's + in a panel's list
 	mux.HandleFunc("POST /api/bots/open", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
@@ -121,4 +157,50 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"result": res})
 	})
+}
+
+func (s *Server) switchBotChat(ctx context.Context, id, agent string) (string, error) {
+	sess, err := s.Hub.Session(id)
+	if err != nil {
+		return "", err
+	}
+	rec := sess.Record()
+	key := rec.Tags[work.BotTag]
+	if key == "" {
+		return "", errors.New(i18n.S("这不是 bot 的对话", "This isn't a bot's conversation"))
+	}
+	if rec.Agent == agent {
+		return "", errors.New(i18n.S("请选择另一个 agent", "Pick another agent"))
+	}
+	panel, _, ok := work.SplitIntakeKey(key)
+	if !ok {
+		return "", errors.New("bad bot key " + key)
+	}
+	tags := map[string]string{}
+	for k, v := range rec.Tags {
+		if k != work.BotClosedTag {
+			tags[k] = v
+		}
+	}
+	// The bot's own folder (~/Gerdr/<project>/Bot/<name>) is made when it's missing, as starting one does
+	if rec.Cwd != "" && rec.Cwd == rec.ArtifactsDir {
+		_ = os.MkdirAll(rec.Cwd, 0o755)
+	}
+	// Nothing said in it yet: a fresh one on the new agent, as the secretary's chats switch (nothing to carry on)
+	from := ""
+	if msgs, err := (workHost{s}).Conversation(id, 1); err == nil && len(msgs) > 0 {
+		from = id
+	}
+	next, err := workHost{s}.StartSession(ctx, panel, work.StartOptions{
+		Cwd: rec.Cwd, Agent: agent, SystemFile: rec.SystemFile, ArtifactsDir: rec.ArtifactsDir, Tags: tags,
+		ContinueFrom: from, Workspace: "none",
+	})
+	if err != nil {
+		return "", err
+	}
+	if err := s.Work.CloseBotChat(ctx, id); err != nil {
+		return "", err
+	}
+	nid, _ := next["id"].(string)
+	return nid, nil
 }

@@ -19,6 +19,10 @@ type fakeHost struct {
 	listTag  map[string]string
 	answered []string
 	noted    []string
+	// For bots: what Sessions lists (nil: the one s1), s1's tags, and an empty conversation log
+	list   []map[string]any
+	s1Tags map[string]string
+	quiet  bool
 }
 
 func (f *fakeHost) StartSession(_ context.Context, project string, o StartOptions) (map[string]any, error) {
@@ -30,10 +34,13 @@ func (f *fakeHost) Session(id string) (map[string]any, error) {
 	if id != "s1" {
 		return nil, os.ErrNotExist
 	}
-	return map[string]any{"id": "s1", "status": "idle", "reply": "done"}, nil
+	return map[string]any{"id": "s1", "status": "idle", "reply": "done", "tags": f.s1Tags}, nil
 }
 func (f *fakeHost) Sessions(cwd string, tags map[string]string) []map[string]any {
 	f.listTag = tags
+	if f.list != nil {
+		return f.list
+	}
 	return []map[string]any{{"id": "s1", "cwd": cwd}}
 }
 func (f *fakeHost) Close(_ context.Context, id string) error {
@@ -61,6 +68,9 @@ func (f *fakeHost) Agents() []map[string]any {
 	return []map[string]any{{"id": "claude", "name": "Claude Code", "available": true}, {"id": "design", "name": "设计", "base": "claude", "available": true, "prompt": "UI design"}}
 }
 func (f *fakeHost) Conversation(id string, last int) ([]map[string]any, error) {
+	if f.quiet {
+		return nil, nil
+	}
 	return []map[string]any{{"role": "user", "text": "hi " + id, "at": 1}}, nil
 }
 

@@ -300,6 +300,11 @@ func (r *Runner) OpenBot(ctx context.Context, key string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// One nothing was said in yet comes first, as the secretary's + does (the person, 2026-12-11: bots and the
+	// secretary are one thing, 「一样的代码，一样的结果」): pressing + twice doesn't leave two empty conversations
+	if id := r.emptyBotChat(key); id != "" {
+		return map[string]any{"session": id}, nil
+	}
 	if in.Prompt != "" {
 		return r.startBot(ctx, in, map[string]any{})
 	}
@@ -333,4 +338,65 @@ func expandHome(p string) string {
 		}
 	}
 	return p
+}
+
+// BotClosedTag marks a bot's conversation closed (its row's ×, ⌘W, 关闭这条对话): out of the bot's group, its agent
+// stopped, the conversation kept. The secretary's chats work so (its chats.json closedAt), and bots are one with it.
+const BotClosedTag = "botClosed"
+
+// botChats: bot key's conversations that aren't closed, most recently active first.
+func (r *Runner) botChats(key string) []map[string]any {
+	if r.Host == nil {
+		return nil
+	}
+	var out []map[string]any
+	for _, s := range r.Host.Sessions("", map[string]string{BotTag: key}) {
+		if tagOf(s, BotClosedTag) == "" {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func tagOf(s map[string]any, k string) string {
+	switch t := s["tags"].(type) {
+	case map[string]string:
+		return t[k]
+	case map[string]any:
+		v, _ := t[k].(string)
+		return v
+	}
+	return ""
+}
+
+// emptyBotChat: an open conversation of the bot nothing was said in yet, "" when there's none.
+func (r *Runner) emptyBotChat(key string) string {
+	for _, s := range r.botChats(key) {
+		id, _ := s["id"].(string)
+		if st, _ := s["status"].(string); id == "" || st == "running" || st == "waiting" {
+			continue
+		}
+		if msgs, err := r.Host.Conversation(id, 1); err == nil && len(msgs) == 0 {
+			return id
+		}
+	}
+	return ""
+}
+
+// CloseBotChat closes one of a bot's conversations: tagged closed (out of its group) and its agent stopped.
+func (r *Runner) CloseBotChat(ctx context.Context, id string) error {
+	if r.Host == nil {
+		return errors.New("bots need Gerdr's server (no session host here)")
+	}
+	s, err := r.Host.Session(id)
+	if err != nil {
+		return err
+	}
+	if tagOf(s, BotTag) == "" {
+		return fmt.Errorf(i18n.S("%s 不是 bot 的对话", "%s isn't a bot's conversation"), id)
+	}
+	if _, err := r.Host.Tag(id, map[string]string{BotClosedTag: fmt.Sprint(time.Now().UnixMilli())}); err != nil {
+		return err
+	}
+	return r.Host.Close(ctx, id)
 }

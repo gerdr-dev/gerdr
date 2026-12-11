@@ -42,7 +42,11 @@ export const zh = {
   "bots.group.more": "更多",
   "bots.group.edit": "编辑",
   "bots.group.switchOff": "关掉",
+  "bots.group.older": "更早 {n}",
   "bots.group.none": "还没有对话",
+  "bots.chat.switch": "更换 agent...",
+  "bots.chat.switchTo": "换成 {name}",
+  "bots.chat.close": "关闭这条对话",
   "bots.group.off": "已关掉「{name}」，在设置 → Bot 里能再打开",
 };
 
@@ -89,6 +93,10 @@ export const en: Record<keyof typeof zh, string> = {
   "bots.group.more": "More",
   "bots.group.edit": "Edit",
   "bots.group.switchOff": "Switch off",
+  "bots.group.older": "Older {n}",
   "bots.group.none": "No conversations yet",
+  "bots.chat.switch": "Switch agent...",
+  "bots.chat.switchTo": "Switch to {name}",
+  "bots.chat.close": "Close this conversation",
   "bots.group.off": "Switched off “{name}”: Settings → Bots turns it back on",
 };
