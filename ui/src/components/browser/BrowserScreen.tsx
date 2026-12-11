@@ -98,6 +98,8 @@ type Props = {
   /** the title bar's own look (Panes.tsx: height, padding, dimmed when not focused) */
   headClassName: string;
   onHeadPointerDown?: (e: React.PointerEvent<HTMLElement>) => void;
+  /** the title bar, for Panes.tsx to measure where it is (the top-right one ends with a hidden right column's way back) */
+  headRef?: React.Ref<HTMLDivElement>;
   /** after the address bar in the title bar (the phone's pane count, zoom's restore) */
   extra?: React.ReactNode;
   /** first in the title bar (a panel's folded agent column's way back: core/SessionBrowser.tsx PanelBrowser) */
@@ -159,6 +161,7 @@ export function BrowserScreen({
   viewOnly,
   headClassName,
   onHeadPointerDown,
+  headRef,
   extra,
   lead,
   compact,
@@ -1043,6 +1046,7 @@ export function BrowserScreen({
       {/* A container: the pane can be narrow on a wide screen (floating, a split), so the bar sheds by its own width,
           not the window's — back / forward first, then the globe, so the address keeps room to read */}
       <div
+        ref={headRef}
         onPointerDown={onHeadPointerDown}
         // touch-none while floating: the bar moves the box, and on a touch screen (a tablet) a finger's drag otherwise
         // turned into a pan after a few pixels (pointercancel) and the box stopped following (user report)

@@ -1162,6 +1162,7 @@ function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
           url={url}
           headClassName={cn(headH, !focused && many && DIM_HEAD)}
           onHeadPointerDown={drag.onPointerDown}
+          headRef={drag.head}
           Body={PaneBody}
           end={
             <>
@@ -1199,6 +1200,7 @@ function BrowserPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
           viewOnly={viewOnly}
           headClassName={cn(headH, !focused && many && DIM_HEAD)}
           onHeadPointerDown={drag.onPointerDown}
+          headRef={drag.head}
           extra={
             <>
               <FloatButton pane={pane} tab={tab} />

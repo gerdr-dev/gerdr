@@ -69,6 +69,7 @@ export function PageBrowser({
   lastURL,
   onURL,
   headClassName = "h-10",
+  tail,
 }: {
   project: string;
   tab?: number;
@@ -93,6 +94,8 @@ export function PageBrowser({
   onPicked?: (f: FloatFit | undefined, over: number) => void;
   /** floating, too small to use: the page only shows, a press on it moves the box (BrowserScreen viewOnly) */
   viewOnly?: boolean;
+  /** last in the title bar (the right column's way to hide, when this is its top block) */
+  tail?: ReactNode;
 }) {
   const id = useId();
   const tabRef = useRef(tab);
@@ -138,6 +141,7 @@ export function PageBrowser({
       extra={extra}
       lead={lead}
       compact={compact}
+      tail={tail}
       Body={Body}
     />
   );

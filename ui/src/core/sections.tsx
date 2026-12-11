@@ -311,7 +311,7 @@ function Shell({
   path?: string;
   height?: number;
   folded?: boolean;
-  head?: (h: { lead: ReactNode; items: ReactNode; onPointerDown: (e: React.PointerEvent<HTMLElement>) => void }) => ReactNode;
+  head?: (h: { lead: ReactNode; items: ReactNode; tail: ReactNode; onPointerDown: (e: React.PointerEvent<HTMLElement>) => void }) => ReactNode;
   children: ReactNode;
 }) {
   const stack = useContext(StackContext);
@@ -453,7 +453,7 @@ function Shell({
         {folded ? (
           header
         ) : ownHead ? (
-          ownHead({ lead: chevron, items, onPointerDown: headDown })
+          ownHead({ lead: chevron, items, tail: hides ? <HideRight /> : null, onPointerDown: headDown })
         ) : (
           <>
             {header}
@@ -705,7 +705,19 @@ export function Browser({ id = "browser", url, follow, height, folded }: { id?: 
       open={open}
       height={height}
       folded={folded}
-      head={(h) => <BrowserBody space={space} sid={sid} st={st} url={url} follow={follow} lead={h.lead} items={h.items} onHeadPointerDown={h.onPointerDown} />}
+      head={(h) => (
+        <BrowserBody
+          space={space}
+          sid={sid}
+          st={st}
+          url={url}
+          follow={follow}
+          lead={h.lead}
+          items={h.items}
+          tail={h.tail}
+          onHeadPointerDown={h.onPointerDown}
+        />
+      )}
     >
       {null}
     </Shell>
@@ -720,6 +732,7 @@ function BrowserBody({
   follow,
   lead,
   items,
+  tail,
   onHeadPointerDown,
 }: {
   space: string;
@@ -729,6 +742,7 @@ function BrowserBody({
   follow?: boolean;
   lead: ReactNode;
   items: ReactNode;
+  tail: ReactNode;
   onHeadPointerDown: (e: React.PointerEvent<HTMLElement>) => void;
 }) {
   const looked = useLooked();
@@ -768,6 +782,7 @@ function BrowserBody({
       onHeadPointerDown={onHeadPointerDown}
       lead={lead}
       items={items}
+      tail={tail}
     />
   );
 }
