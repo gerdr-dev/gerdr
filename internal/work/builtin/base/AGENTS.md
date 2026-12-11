@@ -100,7 +100,8 @@ with what this panel's `screen.tsx` adds.
 
 The structure is the code; what the person changes by hand as they work is theirs and Gerdr keeps it, not the code:
 a block's height, folded, the page it moved to, a browser's page, the right column's width (kept per block `id`, so
-keep the `id` when you move a block, and give two blocks of the same page two ids). `height` / `folded` on a block are
+keep the `id` when you move a block, and give two blocks of the same page two ids, two entries of one page an `id`
+each; a block and an entry of one page are kept apart already). `height` / `folded` on a block are
 only how it starts. The person rearranges the screen with ⌥ held 2s (drag a block, × to take one out, a tray of what can
 be added). Letting go, Gerdr makes the plain steps in `ui/src/screen.tsx` itself (so read the file again before you
 change it: it may have changed since you last did), and hands you only those it can't place in the code, as an

@@ -55,7 +55,7 @@ days it was a layout language harder to write than JSX (the person, 2026-12-10: 
   and an agent already writes it well.
 - **State is the person's, kept by Gerdr.** A block's height, folded, the page it moved to, a browser's page, the right
   column's width: changed by hand all day, on every device. In the layout's `slots` (`Layout.slots`, keyed
-  `<panel key>#<id>`, `SlotState` in lib/layout.ts), never in the code: an agent's edit doesn't reset them, and a drag
+  `<panel key>#<id>`, an entry's `<panel key>#tile:<id>`, `SlotState` in lib/layout.ts), never in the code: an agent's edit doesn't reset them, and a drag
   doesn't need an agent.
 - **⌥ changes the code.** Edit mode lets the person drag, take out and add on screen, because pointing is how they
   think about a layout. The result is steps, made on the code once Alt is let go: by Gerdr when they are plain (a line
@@ -78,7 +78,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   page, a drag puts it on a split, and it is lit while its page is in front. Why: every page the person wanted to reach
   was a block, and the sidebar became a squeezed 资料库 page and folded headers under two lists (2026-12-10:
   "当我所有东西都要有一个入口的时候，全部挤在一起了，这让我怎么用呢？"). Only a list is worth a block's height; a page needs a
-  way in. A part its panel marks `"page": true` is offered as a tile.
+  way in. A part its panel marks `"page": true` is offered as a tile. Its state is kept apart from a block's
+  (`#tile:<id>`): its default id is its page's name, which a block of that page usually has too, and in one slot the
+  two were one thing, marked together in edit mode, opening one pane, the page the block moved to being the one the
+  entry opened (2026-12-11, "如果有两个相同的元素，但是我是希望不互相影响").
 - **`Stack`**: a column of sections sharing its height, anywhere in a page (a CodeView `sidebar` made only of parts:
   what `"list": false` was).
 - **`UnderList` / `RightColumn`**: the regions Gerdr draws around a panel's page, under the sidebar's list (at most

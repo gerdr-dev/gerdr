@@ -422,7 +422,7 @@ function Shell({
                 mark ? "border-warn bg-warn/10" : "border-brand bg-brand/5",
               )}
             />
-            {mark && <MarkBadge mark={mark} />}
+            {mark && <MarkBadge mark={mark} className="top-2.5 left-2" />}
             {panel && (
               <button
                 type="button"
@@ -537,10 +537,19 @@ function PendingX({ i }: { i: number }) {
   );
 }
 
-/** Edit mode: what is waiting for the agent about a piece (taken out, moved, made a tile…). */
-function MarkBadge({ mark }: { mark: string }) {
+/**
+ * Edit mode: the step waiting about a piece (taken out, moved, made an entry…). One badge for every kind of piece, only
+ * its place differs: a block's and an entry's were two sizes side by side (the person, 2026-12-11, "两个 to entry 为什么
+ * 字体大小不一样，需要一样").
+ */
+function MarkBadge({ mark, className }: { mark: string; className: string }) {
   return (
-    <span className="pointer-events-none absolute top-2.5 left-2 rounded-full bg-warn px-2 py-0.5 text-[11px] font-medium text-background shadow-md">
+    <span
+      className={cn(
+        "pointer-events-none absolute rounded-full bg-warn px-1.5 text-[11px] leading-4 font-medium whitespace-nowrap text-background shadow-md",
+        className,
+      )}
+    >
       {t(`layoutEdit.mark.${mark}` as "layoutEdit.mark.remove")}
     </span>
   );
@@ -873,7 +882,11 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
   const key = panelRef(panel, space);
   const info = usePanelInfo(key);
   const name = id ?? `${panel}${path && path !== "/" ? path : ""}`;
-  const sid = useSlotId(name);
+  // Its state apart from a block's: an entry's default id is its page's name, which a block of that page usually has
+  // too (Section id="content" beside Tile panel="content"). In one slot, the two were one thing: a step on one marked
+  // both, the page the block moved to was the one the entry opened, and the pane opened from either was both's (the
+  // person, 2026-12-11: "如果有两个相同的元素，但是我是希望不互相影响")
+  const sid = useSlotId(`tile:${name}`);
   const st = useStore((s) => s.layout.slots?.[sid]);
   const part = info?.parts?.find((x) => x.path === (path ?? "/"));
   const label = title ?? ((path && part?.title) || info?.title || panel);
@@ -944,11 +957,7 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
             )}
             onPointerDown={(e) => startEditDrag(e, { piece })}
           >
-            {mark && (
-              <span className="pointer-events-none absolute -bottom-2 left-1 rounded-full bg-warn px-1.5 text-[10px] leading-4 font-medium text-background">
-                {t(`layoutEdit.mark.${mark}` as "layoutEdit.mark.remove")}
-              </span>
-            )}
+            {mark && <MarkBadge mark={mark} className="-bottom-2 left-1" />}
             {!part?.page && (
               <button
                 type="button"

@@ -356,8 +356,10 @@ export const slug = (panel: string, path?: string) =>
   (path && path !== "/" ? path.split("/").filter(Boolean).at(-1)! : panel).replace(/[^a-zA-Z0-9-]/g, "") || panel;
 
 /** An id no piece in the file has yet: base, else base2, base3… (two with one id would share their state). */
-function freeId(all: El[], base: string) {
-  const taken = new Set(all.flatMap((e) => [shellId(e), tileId(e)]).filter((x): x is string => typeof x === "string"));
+function freeId(all: El[], base: string, tile: boolean) {
+  // Per kind, as their state is kept (an entry's apart from a block's: core Tile). "right" is the right column's own
+  const ids = all.map((e) => (tile ? tileId(e) : shellId(e)));
+  const taken = new Set([...ids.filter((x): x is string => typeof x === "string"), ...(tile ? [] : ["right"])]);
   if (!taken.has(base)) return base;
   for (let k = 2; ; k++) if (!taken.has(`${base}${k}`)) return `${base}${k}`;
 }
@@ -425,12 +427,12 @@ function step(s: string, g: Gesture): string | null {
     // Its id free in this file (added twice: a second one, not the first again)
     const id = /\bid="([^"]*)"/.exec(code)?.[1] ?? (/^<(Assistant|Browser)\b/.exec(code) ? SHELLS[/^<(\w+)/.exec(code)![1]] : null);
     if (id) {
-      const free = freeId(all, id);
+      const free = freeId(all, id, false);
       if (free !== id) code = /\bid="/.test(code) ? code.replace(`id="${id}"`, `id="${free}"`) : code.replace(/^<(\w+)/, `<$1 id="${free}"`);
     } else if (code.startsWith("<Tile ")) {
       const panel = /\bpanel="([^"]*)"/.exec(code)?.[1] ?? "";
       const base = `${panel}${/\bpath="([^"]*)"/.exec(code)?.[1] ?? ""}`;
-      const free = freeId(all, base);
+      const free = freeId(all, base, true);
       if (free !== base) code = code.replace("<Tile ", `<Tile id="${free}" `);
     }
     const at = place(s, all, g.to, code, g.add.tile);
@@ -478,7 +480,7 @@ function step(s: string, g: Gesture): string | null {
   // toSection: where its row is (the row itself when it is the only tile in it, else just after it)
   const dock = e.parent;
   if (!dock || dock.name !== "Tiles") return null;
-  const section = `<Section id="${freeId(all, slug(p.panel, p.path))}" panel="${p.panel}"${pathAttr(p.path)} />`;
+  const section = `<Section id="${freeId(all, slug(p.panel, p.path), false)}" panel="${p.panel}"${pathAttr(p.path)} />`;
   if (dock.kids.length === 1) return splice(s, [replace(s, dock, section)]);
   const first = dock.kids[0] === e;
   return splice(s, [cut(s, e), first ? before(s, dock, section) : after(s, dock, section)]);
