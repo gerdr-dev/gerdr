@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -37,6 +38,16 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 				}
 			}
 			panels = append(panels, panel{key, title})
+		}
+		// Two projects' installs of one panel had the same heading (Superagent, Superagent): the project tells them apart
+		seen := map[string]int{}
+		for _, p := range panels {
+			seen[p.Title]++
+		}
+		for i, p := range panels {
+			if proj, _, ok := strings.Cut(p.Key, "/"); ok && seen[p.Title] > 1 {
+				panels[i].Title = proj + " · " + p.Title
+			}
 		}
 		writeJSON(w, map[string]any{"list": list, "panels": panels, "errors": bad})
 	})

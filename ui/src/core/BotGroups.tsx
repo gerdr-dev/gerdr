@@ -151,9 +151,12 @@ export function BotChats({ bot, row }: { bot: string; row?: (session: string) =>
   );
 }
 
-/** A panel's bots, each a group of its conversations (see above). `panel`: the panel's key (default/content). */
-export function BotGroups({ panel, className }: { panel: string; className?: string }) {
-  const bots = useBots(panel);
+/**
+ * A panel's bots, each a group of its conversations (see above). `panel`: the panel's key (default/content).
+ * `exclude`: bots the panel draws itself (the Superagent's secretary heads its list with its own row).
+ */
+export function BotGroups({ panel, exclude, className }: { panel: string; exclude?: string[]; className?: string }) {
+  const bots = useBots(panel).filter((b) => !exclude?.includes(b.key));
   if (!bots.length) return null;
   return (
     <div className={cn("pt-1 pb-1", className)}>

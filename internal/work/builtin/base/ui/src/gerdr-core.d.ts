@@ -296,7 +296,8 @@ declare module "@gerdr/core" {
    * Draws nothing when the panel has no bots. Absent in a Gerdr before 2026-12-11: reach it through the namespace
    * (`import * as core`) and skip it when undefined. What a bot is: Gerdr's docs/dev/INTAKES.md.
    */
-  export function BotGroups(props: { panel: string; className?: string }): ReactNode;
+  /** `exclude`: bot keys the panel draws itself (the Superagent's secretary, with its own row). */
+  export function BotGroups(props: { panel: string; exclude?: string[]; className?: string }): ReactNode;
   /**
    * A bot's conversations as its group lists them (the Superagent secretary's chats' rules, one implementation for every
    * bot): `listed` every one not closed (closing — its ×, ⌘W, 关闭这条对话 — tags it botClosed), one nothing was said in
