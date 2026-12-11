@@ -47,6 +47,9 @@ here instead of doing it in a generic conversation, and the result lands in this
 - `fn` gets `{ text, files?, from?: { panel, session?, task?, label? }, intake }` and returns what it did, by
   convention `{ summary, session?, folder? }` (summary: one line the sender records). Usually it files the thing in
   this panel's data and starts a conversation of its own for it (`ctx.sessions.start`).
+- `"open": "file.fn"` (optional): the + on the bot's group in the list calls it with `{ intake }` to start an empty
+  conversation (tag it `bot: intake`) and returns `{ session }`; the person talks to the bot there as in any chat, so
+  give its agent a tool to do what `fn` does. Without it the + only takes a line.
 - The `description` is all a router sees: write it like a skill's, what this takes and what it doesn't.
 - Passing work on: `ctx.intakes.list()` / `ctx.intakes.send(key, input)`, or `gerdr panel intakes` /
   `gerdr panel intake <panel>:<id> "<text>"`. Only the panel that receives everything routes; another panel's work

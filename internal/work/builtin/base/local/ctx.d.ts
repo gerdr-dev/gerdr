@@ -696,6 +696,8 @@ interface Intake {
   description: string;
   /** The panel's function it runs (`favorites.intake`); or, for a bot made without code, `prompt` instead. */
   fn?: string;
+  /** With fn: the function its + calls to open an empty conversation with it, `{ intake }` → `{ session }`. */
+  open?: string;
   /** A bot: each thing handed over opens a conversation with this as instructions, on `agent`, in `cwd`. */
   prompt?: string;
   agent?: string;

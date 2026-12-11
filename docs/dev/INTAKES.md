@@ -28,6 +28,11 @@ Key `<panel key>:<id>` (`default/content:collect`); the last `:` splits it, pane
 `{ text, files?, from?: { panel, session?, task?, label? }, intake }` and returns what it did, by convention
 `{ summary, session?, folder? }`. Or `prompt` instead of `fn`: a bot (below).
 
+`open` (optional, with `fn`): the panel's function the bot's + in its group calls, `{ intake }` → `{ session }`, an
+empty conversation the person talks into. Without it the + only took a line for `fn`, and the person asked why talking
+to a bot was so bare next to a chat (2026-12-11): a real conversation has the model, the mode and attachments. Its
+agent then does what `fn` would (the content panel's gets a `favorite_add` tool to file what the person sends).
+
 - Listing reads files only (`Runner.Intakes`, every project's panels), so `gerdr panel intakes` works without the
   server. A broken file hides that panel's intakes and is reported (stderr, `errs`), the others still listed.
 - Passing on is a plain function run (`Runner.Run`, the `gerdr panel run` path): no queue, nothing kept running. From

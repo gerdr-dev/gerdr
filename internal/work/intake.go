@@ -38,6 +38,10 @@ type Intake struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Fn          string `json:"fn,omitempty"`
+	// Open: with fn, the panel's function that starts an empty conversation for the bot's + (returns { session }), a
+	// chat like any other (model, mode, attachments) whose agent takes what the person says there. Without it the +
+	// only takes a line for fn. The person, 2026-12-11: 「和 bot 对话为什么这么简陋？不应该和聊天窗口一样吗」.
+	Open string `json:"open,omitempty"`
 	// Prompt instead of fn: no code, a bot. Gerdr opens a conversation for each thing handed over, with this as its
 	// instructions, on Agent (a role: its own prompt, skills, MCP; "" = the default agent), working in Cwd ("" = the
 	// bot's own folder, ~/Gerdr/<project>/Bot/<name>). bot.go, docs/dev/INTAKES.md.
@@ -60,8 +64,13 @@ func (in *Intake) check() error {
 	if in.Prompt != "" {
 		return nil
 	}
-	if file, fn, ok := strings.Cut(in.Fn, "."); !ok || file == "" || fn == "" || strings.Contains(fn, ".") {
-		return errors.New(i18n.S("fn 要写成 文件.导出名（favorites.intake）", "fn should look like file.export (favorites.intake)"))
+	for _, f := range []string{in.Fn, in.Open} {
+		if f == "" {
+			continue
+		}
+		if file, fn, ok := strings.Cut(f, "."); !ok || file == "" || fn == "" || strings.Contains(fn, ".") {
+			return errors.New(i18n.S("fn / open 要写成 文件.导出名（favorites.intake）", "fn / open should look like file.export (favorites.intake)"))
+		}
 	}
 	return nil
 }
@@ -88,7 +97,7 @@ func ParseIntakes(dir, panel string) ([]Intake, error) {
 			return nil, fmt.Errorf(i18n.S("%s 格式不对：%w", "%s is malformed: %w"), f.rel, err)
 		}
 		in.ID, in.Panel, in.Key = id, panel, panel+":"+id
-		in.Name, in.Description, in.Fn = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Fn)
+		in.Name, in.Description, in.Fn, in.Open = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Fn), strings.TrimSpace(in.Open)
 		in.Prompt, in.Agent, in.Cwd = strings.TrimSpace(in.Prompt), strings.TrimSpace(in.Agent), strings.TrimSpace(in.Cwd)
 		in.Own = strings.HasPrefix(f.rel, UserDir+"/") && !shipped(dir, id)
 		if in.Name == "" {

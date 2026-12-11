@@ -12,8 +12,9 @@ import { useSessions } from "./sessions";
 
 // A panel's bots in its list, each a group as the Superagent's secretary is (the person, 2026-12-11: 「bot 应该显式出来
 // 吧」「应该参考 superagent 给秘书对话一样」): the bot's row heads its conversations (tag bot=<key>), folds them, and has
-// a + — a prompt bot opens an empty conversation the person talks into (POST /api/bots/open), a panel's own intake
-// (a function) takes a line or a link (POST /api/bots/send) — and a ⋯ to edit it in Settings → Bots or switch it off.
+// a + — a prompt bot, or a function bot with an `open`, opens an empty conversation the person talks into, a chat
+// like any other (POST /api/bots/open); a function bot without one takes a line or a link (POST /api/bots/send) — and
+// a ⋯ to edit it in Settings → Bots or switch it off.
 // A bot is a panel's intake (docs/dev/INTAKES.md); which bots a panel has is Gerdr's (GET /api/bots), not the panel's.
 
 type Sess = { id: string; updatedAt?: number; createdAt?: number; status?: string; tags?: Record<string, string> };
@@ -92,7 +93,7 @@ function BotGroup({ bot }: { bot: BotIntake }) {
     setOpen(!open);
   };
   const plus = async () => {
-    if (!bot.prompt) return setAsking((a) => !a);
+    if (!bot.prompt && !bot.open) return setAsking((a) => !a);
     setBusy(true);
     try {
       const r = await api.openBot(bot.key);
@@ -166,7 +167,7 @@ function BotGroup({ bot }: { bot: BotIntake }) {
         </DropdownMenu>
         <button
           className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={bot.prompt ? t("bots.group.new") : t("bots.group.hand")}
+          title={bot.prompt || bot.open ? t("bots.group.new") : t("bots.group.hand")}
           disabled={busy}
           onClick={(e) => (e.stopPropagation(), plus())}
         >

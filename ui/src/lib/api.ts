@@ -111,6 +111,8 @@ export type BotIntake = {
   name: string;
   description: string;
   fn?: string;
+  /** With fn: the panel's function that opens an empty conversation with it (the group's +). */
+  open?: string;
   prompt?: string;
   agent?: string;
   cwd?: string;

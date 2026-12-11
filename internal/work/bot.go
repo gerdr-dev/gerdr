@@ -293,16 +293,20 @@ func (r *Runner) botSystemFile(in Intake) (string, error) {
 	return p, nil
 }
 
-// OpenBot opens an empty conversation with a prompt bot (its group's + in a panel's list): the person says the thing.
+// OpenBot opens an empty conversation with a bot (its group's + in a panel's list): the person says the thing. A prompt
+// bot's is Gerdr's to start; a function bot's is its panel's open function.
 func (r *Runner) OpenBot(ctx context.Context, key string) (any, error) {
 	in, err := r.Intake(key)
 	if err != nil {
 		return nil, err
 	}
-	if in.Prompt == "" {
-		return nil, fmt.Errorf(i18n.S("%s 由面板的函数接活，交给它一段话：gerdr bot send", "%s takes work through its panel's function: hand it something with gerdr bot send"), key)
+	if in.Prompt != "" {
+		return r.startBot(ctx, in, map[string]any{})
 	}
-	return r.startBot(ctx, in, map[string]any{})
+	if in.Open != "" {
+		return r.Run(ctx, in.Panel, in.Open, map[string]any{"intake": in.Key})
+	}
+	return nil, fmt.Errorf(i18n.S("%s 由面板的函数接活，交给它一段话：gerdr bot send", "%s takes work through its panel's function: hand it something with gerdr bot send"), key)
 }
 
 // fromLine: where a thing came from, in words, for the bot's first message.

@@ -76,7 +76,7 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
-	// An empty conversation with a prompt bot: its group's + in a panel's list
+	// An empty conversation with a bot (a prompt bot, or a function bot with an open function): its group's + in a panel's list
 	mux.HandleFunc("POST /api/bots/open", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Key string `json:"key"`

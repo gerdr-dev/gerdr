@@ -62,6 +62,15 @@ export async function pass(input, ctx) {
 		t.Fatal("handing over nothing should fail")
 	}
 
+	// A function bot's + runs its open function with the intake's key
+	write("local/b.ts", `export function take(input, ctx) { return { summary: 'took it', input, caller: ctx.workspace.project } }
+export function open(input) { return { session: 'opened ' + input.intake } }`)
+	write("intakes/take.json", `{ "name": "Take", "description": "anything to take", "fn": "b.take", "open": "b.open" }`)
+	opened, err := r.OpenBot(t.Context(), "default/b:take")
+	if err != nil || opened.(map[string]any)["session"] != "opened default/b:take" {
+		t.Fatalf("open = %v, %v", opened, err)
+	}
+
 	// A broken file is an error for its panel, the other panels still listed
 	write("intakes/broken.json", `{ "fn": "b.take" }`)
 	list2, errs := r.Intakes()
