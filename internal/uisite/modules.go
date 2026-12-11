@@ -25,8 +25,11 @@ import (
 //     导出名、用到的第三方包（importMap 按它生成，见 importmap.go）。
 //     结果按「路径 + 内容」缓存在内存和 ~/.gerdr/cache/ui/modules/ 下，改一个文件只重编这一个（没人读的旧条目定期清掉，见 prune）。
 //   - `@/x` 是 `src/x`（和 tsconfig 的 paths 一致）。
-//   - 第二步（link）把占位符换成依赖的 URL。版本号是「自己的内容 + 依赖的版本」的哈希，依赖变了往上一路变，
-//     没变的子树 URL 不变（浏览器按 URL 缓存模块，热更新时 import 新 URL 就拿到新代码）。循环 import 的一组文件共用一个版本。
+//   - Step two (link) puts the deps' URLs in for the placeholders. The version is a hash of the module's compiled code
+//     and its deps' versions: a change goes up through every importer, an unchanged subtree keeps its URLs (the browser
+//     caches modules by URL; a hot update imports the new ones). The files of an import cycle share one version.
+//     Compiled code, not the source: an edit that compiles to the same code (a comment) is no update at all, so testing
+//     a hot update takes a real code change.
 
 // compiled 是一个文件编译后的结果，只取决于它自己的内容。
 type compiled struct {
