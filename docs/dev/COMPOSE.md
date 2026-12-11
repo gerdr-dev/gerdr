@@ -163,9 +163,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   under 768px.
 - In it every piece is a handle with a ×, a tile has a button to become a section and a section of a panel's page one
   to become a tile, each region ends in a place to drop (an empty one is shown where the code has none yet), and a tray
-  along the bottom (`LayoutTray`) holds what can be added: the following assistant and browser, each panel's parts and
-  home page (only when it offers that page: the Superagent's home is empty), each panel's assistant pinned, a browser
-  of its own. The tray covers the bottom of the window rather than pushing it up (that resized every terminal and chat
+  along the bottom (`LayoutTray`) holds what can be added: the following assistant and browser, each panel's parts
+  (its home page as an entry only when it lists none: the Superagent's home is empty), each panel's assistant pinned
+  (the part that is its page offered only as that), a browser of its own. One card per page: a block and an entry of
+  it turn into each other, so offering both listed it twice (内容 beside 内容列表, 2026-12-11). The tray covers the bottom of the window rather than pushing it up (that resized every terminal and chat
   for the length of an Alt); the regions make room for it (`--compose-tray-h`).
 - The tray is a row per source (General, then each panel), each card tagged block or entry, with a line of what it is
   where there is one (Gerdr's own; a part's ui.json `description`); resting the pointer on a panel's card shows its page

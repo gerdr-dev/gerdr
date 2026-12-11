@@ -172,9 +172,14 @@ function useTrayGroups(): TrayGroup[] {
   };
   const groups = own.map((x): TrayGroup => {
     const items: TrayItem[] = [];
-    // An entry opens the panel's home page: only a panel that offers it (the Superagent's home is empty outside its
-    // own screen, its screen being Code; its entry opened a pane stuck on "Loading…", 2026-12-10)
-    if (!x.parts || x.parts.some((part) => part.path === "/"))
+    const page = x.assistant && "path" in x.assistant ? x.assistant.path : "";
+    const asAssistant = page ? x.parts?.find((part) => part.path === page) : undefined;
+    // One card per page: a block and an entry of a page turn into each other in edit mode, so offering both listed it
+    // twice (内容 and 内容列表 are both its home; the person, 2026-12-11: "既然都可以互相转换，那么可选的块就不要重复出现了").
+    // The home page is an entry of its own only for a panel listing no parts: one that does lists its home among them,
+    // or doesn't offer it (the Superagent's home is empty outside its own screen; its entry opened a pane stuck on
+    // "Loading…", 2026-12-10). The part that is its assistant's page is offered once, as its assistant.
+    if (!x.parts)
       items.push({
         key: `${x.key}#entry`,
         title: x.title,
@@ -185,6 +190,7 @@ function useTrayGroups(): TrayGroup[] {
         preview: { panel: x.key, path: "/", page: true },
       });
     for (const part of x.parts ?? []) {
+      if (part === asAssistant) continue;
       const title = part.title || x.title;
       items.push({
         key: `${x.key}${part.path}`,
@@ -200,16 +206,14 @@ function useTrayGroups(): TrayGroup[] {
       });
     }
     if (x.assistant) {
-      const page = "path" in x.assistant ? x.assistant.path : "";
-      const name = x.parts?.find((part) => part.path === page)?.title;
       items.push({
         key: `${x.key}#agent`,
-        title: name ? t("layoutEdit.assistantOf", { name }) : t("layoutEdit.assistant"),
+        title: asAssistant?.title || t("layoutEdit.assistant"),
         sub: x.title,
-        desc: t("layoutEdit.desc.pinnedAssistant", { panel: x.title }),
+        desc: asAssistant?.description ?? t("layoutEdit.desc.pinnedAssistant", { panel: x.title }),
         code: `<Assistant id="assistant-${slug(x.name)}" panel="${x.name}" />`,
         tile: false,
-        icon: ic(x.icon, x.color),
+        icon: ic(asAssistant?.icon ?? x.icon, x.color),
         ...(page ? { preview: { panel: x.key, path: page, page: false } } : {}),
       });
     }
