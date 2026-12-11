@@ -72,14 +72,17 @@ badge, rename, removal and `gerdr panel` work unchanged.
 - **`Section`** is a block: a header (icon, title, the fold chevron after it, ⋯ opening it as a pane; the header dragged onto a split
   opens it there) over a body, the line above it a seam to resize. With `panel` + `path` its body is a `PanelPart` and
   its title and icon come from that panel's ui.json `parts`; else its children under `title` / `icon`. `Assistant`
-  and `Browser` are sections with a body of their own. The header is laid out as the list's rows and the panes' title
-  bars (icon 12px in, title 8px after it, its last button under the list's +s) and keeps the list's scrollbar gutter
-  (lib/gutter.ts): with the chevron first and no gutter, a folded block under the list stood off from every row above
-  it, the more so once the list scrolled (2026-12-11, "收起来的状态，是没有对齐的"). Those insets are from the column's
-  edges wherever the header sits: in a panel's own list (a `Stack` in CodeView's sidebar, the 内容 panel's) the list's
-  scroller already pads and keeps the gutter, so the header adds only the rest (`listInset`); with the same padding in
-  both, the 内容 panel's own headers stood off from its rows. Its drag follows the bars' rule
-  (docs/dev/TITLEBAR.md): the arrow cursor, and in the App's top row its quiet stretch drags the window.
+  and `Browser` are sections with a body of their own. The header is a bot's row in the list (core `BotGroup`, the
+  secretary's): a click folding it, the chevron after the title, 20px buttons; so a block under the list reads as one
+  more of its rows ("把那一行的 ui 和 秘书、bot 的 UI 对齐", 2026-12-11). It isn't lit on hover as a bot row is ("去掉 hover
+  的高亮就行了"): it is a block's header, not an entry to pick. Like the list's rows
+  and the panes' title bars it has the icon 12px in, the title 8px after it, its last button under the list's +s, and
+  it keeps the list's scrollbar gutter (lib/gutter.ts): with the chevron first and no gutter, a folded block under the
+  list stood off from every row above it, the more so once the list scrolled (2026-12-11, "收起来的状态，是没有对齐的").
+  Those insets are from the column's edges wherever the header sits: in a panel's own list (a `Stack` in CodeView's
+  sidebar, the 内容 panel's) the list's scroller already pads and keeps the gutter, so the header adds nothing there
+  (`listInset`); with the same padding in both, the 内容 panel's own headers stood off from its rows. Its drag follows
+  the bars' rule (docs/dev/TITLEBAR.md): the arrow cursor, and in the App's top row its quiet stretch drags the window.
 - **`Tiles` / `Tile`**: a wrapping row of small icon + name entries; a click opens the page in the main area (the pane
   opened from it before, as it was left: `openFromBlock`, `PaneLeaf.block`), again while in front goes back to its home
   page, a drag puts it on a split, and it is lit while its page is in front. Why: every page the person wanted to reach

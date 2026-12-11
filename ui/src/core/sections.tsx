@@ -1,7 +1,6 @@
 import { Bot, ChevronRight, Globe, Maximize2, Minimize2, MoreHorizontal, PanelRight, PanelRightClose, X } from "lucide-react";
 import { Children, createContext, isValidElement, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "@/components/PanelIcon";
 import { PanelPage } from "@/components/PanelPane";
@@ -86,14 +85,16 @@ function pressToEdit(e: React.PointerEvent, press: { current: ReturnType<typeof 
 }
 
 /**
- * A header's insets, from the sidebar column's edges whatever it sits in: the icon 12px in, the last button 8px from the
- * right past the scrollbar's gutter (lib/gutter.ts). Under the list (UnderList) it sits on the column itself; in a
- * panel's own list (CodeView's sidebar: a Stack of sections, the 内容 panel's) it sits inside the list's scroller,
- * which already pads 6px each side and keeps the gutter, so it adds only the rest. With the same padding in both, a
+ * A header's inset round its row, from the sidebar column's edges whatever it sits in: 6px each side and the scrollbar's
+ * gutter (lib/gutter.ts), as the list's rows sit in its scroller. Under the list (UnderList) it sits on the column itself;
+ * in a panel's own list (CodeView's sidebar: a Stack of sections, the 内容 panel's) it sits inside the list's scroller,
+ * which already pads 6px each side and keeps the gutter, so it adds nothing. With the same padding in both, a
  * 内容 header there stood 6px right of the rows and its + 10px left of the button above (the person, 2026-12-11: "是改
  * 的同一个组件吗？为什么在内容面板里面看到的内容列表不一样呢？").
  */
-const listInset = (inList: boolean) => (inList ? "overflow-hidden pr-0.5 pl-1.5" : cn("pr-2 pl-3", SCROLL_GUTTER));
+const listInset = (inList: boolean) => (inList ? "overflow-hidden" : cn("px-1.5", SCROLL_GUTTER));
+/** A button on a block's header row: a bot row's (core BotGroup), 20px, its icon where the list's +s have theirs. */
+const ROW_BTN = "flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground";
 
 /** Whether drop `d` is in region `stack`. */
 const inStack = (d: EditDrop, stack: StackInfo | null): d is Extract<EditDrop, { host: string }> =>
@@ -364,55 +365,52 @@ function Shell({
   const chevron = (
     <button
       type="button"
-      className="flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground"
+      className={cn("-ml-1", ROW_BTN, "size-4")}
       title={t(folded ? "composeBlocks.unfold" : "composeBlocks.fold")}
       onPointerDown={(e) => e.stopPropagation()}
-      onClick={fold}
+      onClick={(e) => (e.stopPropagation(), fold())}
     >
       <ChevronRight className={cn("size-3 transition-transform", !folded && "rotate-90")} />
     </button>
   );
-  // Laid out as the rows of the list above it and the panes' title bars: the icon 12px in, the title 8px after it, the
-  // last button where the list's + is. The scrollbar's gutter is kept as the list keeps it (SCROLL_GUTTER), so the ⋯
-  // stays under the +s whether or not the list scrolls. The arrow cursor, as on a pane's title bar: a grab hand here
-  // and an arrow there were two rules for the same press-and-drag (the person, 2026-12-11).
+  // The row a bot has in the list (core BotGroup: the secretary's, every bot's), so a block under the list reads as
+  // one more of its rows (the person, 2026-12-11: "把那一行的 ui 和 秘书、bot 的 UI 对齐"): the icon 12px in, the title
+  // 8px after it, the chevron right after the title, a click folding it, 20px buttons with the last where the list's
+  // + is. Unlike a bot row it isn't lit on hover: it is a block's header, not an entry to pick (the person,
+  // 2026-12-11: "去掉 hover 的高亮就行了"). The insets are from the column's edges (listInset) and keep the list's
+  // scrollbar gutter, so it lines up whether or not the list scrolls. The arrow cursor, as on a pane's title bar (one
+  // rule for bars, the person, 2026-12-11).
   const header = (
-    <div
-      ref={atTop.ref}
-      className={cn(
-        "flex shrink-0 items-center gap-2 text-[12px] text-muted-foreground select-none",
-        listInset(inList),
-        stack?.top ? paneHead : "h-7",
-        top && "border-b",
-      )}
-      onPointerDown={headDown}
-      onClick={folded ? fold : undefined}
-      title={t(folded ? "composeBlocks.unfold" : "composeBlocks.dragHint", { alt: ALT })}
-    >
-      {icon}
-      <span className="flex min-w-0 items-center gap-1">
-        <span className="min-w-0 truncate font-medium text-foreground/80">{title}</span>
+    <div ref={atTop.ref} className={cn("flex shrink-0 items-center", listInset(inList), stack?.top ? paneHead : "h-7", top && "border-b")}>
+      <div
+        className="flex min-h-7 min-w-0 flex-1 cursor-default items-center gap-2 py-0.5 pr-1 pl-1.5 text-[12px] text-foreground/90 select-none"
+        onPointerDown={headDown}
+        onClick={fold}
+        title={t(folded ? "composeBlocks.unfold" : "composeBlocks.dragHint", { alt: ALT })}
+      >
+        {icon}
+        <span className="min-w-0 truncate font-medium">{title}</span>
         {chevron}
-      </span>
-      {/* The quiet stretch: the window's handle in the App's top row, else part of the header's drag */}
-      <div className="flex-1 self-stretch" style={atTop.win} />
-      {/* Pressing one doesn't start the header's drag, clicking one doesn't fold it */}
-      {actions && !folded && (
-        <div className="flex shrink-0 items-center" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-          {actions}
-        </div>
-      )}
-      {items && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-6 shrink-0" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-              <MoreHorizontal className="size-3.5" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">{items}</DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {top && <HideRight />}
+        {/* The quiet stretch: the window's handle in the App's top row, else part of the header's drag */}
+        <div className="flex-1 self-stretch" style={atTop.win} />
+        {/* Pressing one doesn't start the header's drag, clicking one doesn't fold it */}
+        {actions && !folded && (
+          <div className="flex shrink-0 items-center" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            {actions}
+          </div>
+        )}
+        {items && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button type="button" className={ROW_BTN} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+                <MoreHorizontal className="size-3.5" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {top && <HideRight />}
+      </div>
     </div>
   );
   // A fill column shares its height in proportion to what each shows; under the list each is its height, squeezed in
@@ -1055,16 +1053,15 @@ function Chip({ title, icon, onOpen }: { title: string; icon: ReactNode; onOpen:
 /** Last on the right column's top row: hide the column, the splits get its room (lib/compose.ts rightFolded). */
 function HideRight() {
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-6 shrink-0"
+    <button
+      type="button"
+      className={ROW_BTN}
       title={t("composeBlocks.hideRight")}
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => (e.stopPropagation(), toggleRightColumn())}
     >
       <PanelRightClose className="size-3.5" />
-    </Button>
+    </button>
   );
 }
 
