@@ -47,6 +47,7 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 		c.Flags().StringVar(&spec.Cwd, "cwd", "", "its working directory; default: its own folder under ~/Gerdr")
 		c.Flags().StringVar(&spec.ID, "id", "", "its id (default: from the name)")
 		c.Flags().BoolVar(&spec.Main, "main", false, "it has a main conversation: its row in the list opens it (gerdr bot main)")
+		c.Flags().StringVar(&spec.Settings, "settings", "", "what the gear on its row opens: panel (the panel's settings), bot (Settings → Bots), \"\" none")
 	}
 	newCmd := &cobra.Command{
 		Use:   "new",
@@ -77,10 +78,10 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 			if !in.Own {
 				return fmt.Errorf("%s comes with its panel: only gerdr bot off / on", in.Key)
 			}
-			cur := work.BotSpec{Panel: in.Panel, ID: in.ID, Name: in.Name, Description: in.Description, Prompt: in.Prompt, Agent: in.Agent, Cwd: in.Cwd, Off: in.Off, Main: in.Main}
-			for name, dst := range map[string]*string{"name": &cur.Name, "description": &cur.Description, "prompt": &cur.Prompt, "agent": &cur.Agent, "cwd": &cur.Cwd} {
+			cur := work.BotSpec{Panel: in.Panel, ID: in.ID, Name: in.Name, Description: in.Description, Prompt: in.Prompt, Agent: in.Agent, Cwd: in.Cwd, Off: in.Off, Main: in.Main, Settings: in.Settings}
+			for name, dst := range map[string]*string{"name": &cur.Name, "description": &cur.Description, "prompt": &cur.Prompt, "agent": &cur.Agent, "cwd": &cur.Cwd, "settings": &cur.Settings} {
 				if c.Flags().Changed(name) {
-					*dst = map[string]string{"name": spec.Name, "description": spec.Description, "prompt": spec.Prompt, "agent": spec.Agent, "cwd": spec.Cwd}[name]
+					*dst = map[string]string{"name": spec.Name, "description": spec.Description, "prompt": spec.Prompt, "agent": spec.Agent, "cwd": spec.Cwd, "settings": spec.Settings}[name]
 				}
 			}
 			if c.Flags().Changed("main") {

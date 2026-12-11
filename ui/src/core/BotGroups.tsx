@@ -5,6 +5,7 @@ import { api, type BotIntake } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { locateSession } from "@/lib/layout";
 import { hostedClose } from "@/lib/actions/hosted";
+import { openPanelView } from "@/lib/actions/panelViews";
 import { focusedSession, get, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { CodeRow, type CodeRowProps, codeSessionMenu, showInCodeView } from "./CodeView";
@@ -195,7 +196,8 @@ export type BotGroupProps = {
   title?: string;
   /** How the panel brings a conversation up; default Code's. */
   show?: (session: string) => void;
-  /** The gear; default the bot in Settings → Bots (a panel's own bot: its panel's settings). */
+  /** How this panel opens its own settings, for a bot whose gear goes there (intake `settings: "panel"`); default the
+   * panel's page. Whether there is a gear and where it goes is the bot's (Intake.settings), not the panel's. */
   onSettings?: () => void;
   /** What each conversation row adds (BotChats `row`). */
   row?: (session: string) => Partial<CodeRowProps>;
@@ -265,7 +267,14 @@ export function BotGroup(props: BotGroupProps) {
       setBusy(false);
     }
   };
-  const settings = props.onSettings ?? (() => set({ dialog: { kind: "settings", tab: "bots", bot: key } }));
+  // The gear is the bot's choice (Intake.settings, the person, 2026-12-11): its panel's settings, its own in Settings →
+  // Bots, or none
+  const settings =
+    bot?.settings === "panel"
+      ? (props.onSettings ?? (() => openPanelView({ key: bot.panel })))
+      : bot?.settings === "bot"
+        ? () => set({ dialog: { kind: "settings", tab: "bots", bot: key } })
+        : null;
   const status = main?.status;
 
   return (
@@ -294,13 +303,15 @@ export function BotGroup(props: BotGroupProps) {
           (status && status !== "idle" && (
             <span className={cn("size-2 shrink-0 rounded-full", status === "running" ? "bg-ok" : status === "error" ? "bg-bad" : "bg-warn")} />
           ))}
-        <button
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-          title={t("bots.group.settings")}
-          onClick={(e) => (e.stopPropagation(), settings())}
-        >
-          <Settings className="size-3.5" />
-        </button>
+        {settings && (
+          <button
+            className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+            title={t("bots.group.settings")}
+            onClick={(e) => (e.stopPropagation(), settings())}
+          >
+            <Settings className="size-3.5" />
+          </button>
+        )}
         <button
           className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
           title={!bot || bot.prompt || bot.open ? t("bots.group.new") : t("bots.group.hand")}

@@ -314,9 +314,10 @@ declare module "@gerdr/core" {
   export function BotChats(props: { bot: string; row?: (session: string) => { where?: ReactNode; untitled?: string; current?: boolean } }): ReactNode;
   /**
    * One bot's row and its conversations under it (what BotGroups draws per bot), for a panel that places a bot itself
-   * (the Superagent's secretary): name, fold, a gear (default Settings → Bots), a +; a bot with a main conversation
-   * (intake `main`) opens it from a click on the row. `name` / `lead` / `badge` / `title` / `show` / `onSettings` /
-   * `row` / `open`+`onFold` let the panel put its own on it.
+   * (the Superagent's secretary): name, fold, a gear, a +; a bot with a main conversation (intake `main`) opens it from
+   * a click on the row. The gear is the bot's (intake `settings`: "panel", "bot" for Settings → Bots, none without);
+   * `onSettings` is how this panel opens its own settings for "panel" (default: the panel's page). `name` / `lead` /
+   * `badge` / `title` / `show` / `row` / `open`+`onFold` let the panel put its own on it.
    */
   export function BotGroup(props: {
     bot: string;

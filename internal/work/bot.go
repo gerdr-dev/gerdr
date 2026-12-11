@@ -37,6 +37,7 @@ type BotSpec struct {
 	Cwd         string `json:"cwd,omitempty"`
 	Off         bool   `json:"off,omitempty"`
 	Main        bool   `json:"main,omitempty"`
+	Settings    string `json:"settings,omitempty"`
 }
 
 // botID: an id for a new bot from its name (letters / digits kept, the rest a dash), else bot-<time>.
@@ -70,6 +71,10 @@ func (r *Runner) SaveBot(spec BotSpec) (Intake, error) {
 	}
 	if spec.Prompt == "" {
 		return Intake{}, errors.New(i18n.S("写上它怎么干活（prompt）", "say how it works (the prompt)"))
+	}
+	spec.Settings = strings.TrimSpace(spec.Settings)
+	if err := checkSettings(spec.Settings); err != nil {
+		return Intake{}, err
 	}
 	if spec.Panel == "" {
 		return Intake{}, errors.New(i18n.S("选一个面板：bot 放在它的活归属的面板里", "pick a panel: a bot lives in the panel its work belongs to"))
@@ -114,6 +119,9 @@ func (r *Runner) SaveBot(spec BotSpec) (Intake, error) {
 	}
 	if spec.Main {
 		file["main"] = true
+	}
+	if spec.Settings != "" {
+		file["settings"] = spec.Settings
 	}
 	b, _ := json.MarshalIndent(file, "", "  ")
 	ensureUserDir(dir)

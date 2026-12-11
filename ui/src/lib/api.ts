@@ -115,6 +115,8 @@ export type BotIntake = {
   open?: string;
   /** It has a main conversation: its row in the list opens it (POST /api/bots/main). */
   main?: boolean;
+  /** What the gear on its row opens: the panel's settings, the bot's in Settings → Bots, or no gear. */
+  settings?: "panel" | "bot";
   prompt?: string;
   agent?: string;
   cwd?: string;
@@ -131,6 +133,7 @@ export type BotSpec = {
   cwd?: string;
   off?: boolean;
   main?: boolean;
+  settings?: "" | "panel" | "bot";
 };
 
 export class ApiError extends Error {

@@ -66,8 +66,11 @@ gear (2026-12-11); the answer was to make that a bot property, the secretary onl
 group's row opens it (`MainBotChat`, `POST /api/bots/main`, `gerdr bot main`): the conversation tagged
 `botMain=1` with the bot's key, started (prompt bot) or asked of the function the first time. It is never listed under
 the group, never reused by + and never closed. The row (core `BotGroup`, which a panel can draw itself with its own
-badge and title, as Superagent does for the secretary) has a gear: the bot's settings by default, a panel passes
-`onSettings` to point it elsewhere (the secretary's goes to the panel's settings).
+badge and title, as Superagent does for the secretary) has a gear only when the bot says where it goes: `"settings":
+"panel"` (its panel's settings: the panel drawing the row says how to open them with `onSettings`, else the panel's
+page), `"bot"` (Settings → Bots with it in front), or nothing (no gear, the default). The person chose this
+(2026-12-11) over the panel deciding it in its code: then every panel with a bot of its own would write the same
+special case again. The secretary's is panel: its agent, model and the like are the panel's settings.
 
 Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or

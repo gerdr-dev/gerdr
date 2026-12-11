@@ -212,7 +212,7 @@ role first (above) and naming it with `--agent`. It lives in the panel its work 
 
 ```bash
 gerdr bot new --panel default/content --name 英文翻译 \
-  --description "要翻成英文的文字" --prompt "把交来的内容翻成地道英文，存成 译文.md" [--agent <role id>] [--cwd <dir>] [--main]
+  --description "要翻成英文的文字" --prompt "把交来的内容翻成地道英文，存成 译文.md" [--agent <role id>] [--cwd <dir>] [--main] [--settings panel|bot]
 gerdr bot list                         # bots and panels' own intakes (key <panel>:<id>, own, off)
 gerdr bot edit default/content:<id> --prompt "…"   # only your own; a panel's own intake: gerdr bot off / on
 gerdr bot send default/content:<id> "…"            # try it: prints { summary, session, folder }

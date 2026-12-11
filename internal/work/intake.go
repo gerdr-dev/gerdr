@@ -54,7 +54,11 @@ type Intake struct {
 	Prompt string `json:"prompt,omitempty"`
 	Agent  string `json:"agent,omitempty"`
 	Cwd    string `json:"cwd,omitempty"`
-	Off    bool   `json:"off,omitempty"`
+	// Settings: what the gear on the bot's row opens. "panel": the panel's own settings (the row is drawn by the panel,
+	// which says how to open them: the secretary's agent, model and the like are there); "bot": Settings → Bots with it
+	// in front; empty: no gear (the person, 2026-12-11: chosen per bot, the secretary set to panel, others none).
+	Settings string `json:"settings,omitempty"`
+	Off      bool   `json:"off,omitempty"`
 	// Own: only in the person's user/intakes/ (made in Settings → Bots or `gerdr bot new`), so theirs to edit and
 	// remove; a panel's shipped intake is only switched off.
 	Own bool `json:"own,omitempty"`
@@ -67,6 +71,9 @@ func (in *Intake) check() error {
 	if (in.Fn == "") == (in.Prompt == "") {
 		return errors.New(i18n.S("fn 和 prompt 要有且只有一个", "exactly one of fn and prompt"))
 	}
+	if err := checkSettings(in.Settings); err != nil {
+		return err
+	}
 	if in.Prompt != "" {
 		return nil
 	}
@@ -77,6 +84,19 @@ func (in *Intake) check() error {
 		if file, fn, ok := strings.Cut(f, "."); !ok || file == "" || fn == "" || strings.Contains(fn, ".") {
 			return errors.New(i18n.S("fn / open 要写成 文件.导出名（favorites.intake）", "fn / open should look like file.export (favorites.intake)"))
 		}
+	}
+	return nil
+}
+
+// BotSettingsPanel / BotSettingsBot: where a bot's gear goes (Intake.Settings).
+const (
+	BotSettingsPanel = "panel"
+	BotSettingsBot   = "bot"
+)
+
+func checkSettings(v string) error {
+	if v != "" && v != BotSettingsPanel && v != BotSettingsBot {
+		return fmt.Errorf(i18n.S("settings 只能是 panel、bot 或不写：%q", "settings is panel, bot or left out: %q"), v)
 	}
 	return nil
 }
@@ -119,6 +139,7 @@ func ParseIntakes(dir, panel string) ([]Intake, error) {
 			}
 		}
 		in.ID, in.Panel, in.Key = id, panel, panel+":"+id
+		in.Settings = strings.TrimSpace(in.Settings)
 		in.Name, in.Description, in.Fn, in.Open = strings.TrimSpace(in.Name), strings.TrimSpace(in.Description), strings.TrimSpace(in.Fn), strings.TrimSpace(in.Open)
 		in.Prompt, in.Agent, in.Cwd = strings.TrimSpace(in.Prompt), strings.TrimSpace(in.Agent), strings.TrimSpace(in.Cwd)
 		in.Own = strings.HasPrefix(f.rel, UserDir+"/") && !shipped(dir, id)

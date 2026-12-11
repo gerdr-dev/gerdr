@@ -119,6 +119,7 @@ const specOf = (b: BotIntake): BotSpec => ({
   agent: b.agent ?? "",
   cwd: b.cwd ?? "",
   main: !!b.main,
+  settings: b.settings ?? "",
 });
 
 function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void; onChanged: () => void }) {
@@ -328,6 +329,20 @@ function BotForm({ spec, panels, onCancel, onSaved }: { spec: BotSpec; panels: P
         </span>
         <Switch checked={!!f.main} onCheckedChange={(v) => put({ main: v })} />
       </label>
+      {field(
+        t("bots.gear"),
+        t("bots.gearHint"),
+        <Select value={f.settings || "none"} onValueChange={(v) => put({ settings: v === "none" ? "" : (v as "panel" | "bot") })}>
+          <SelectTrigger className="h-8 w-full text-[13px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">{t("bots.gearNone")}</SelectItem>
+            <SelectItem value="bot">{t("bots.gearBot")}</SelectItem>
+            <SelectItem value="panel">{t("bots.gearPanel")}</SelectItem>
+          </SelectContent>
+        </Select>,
+      )}
       <div className="flex justify-end gap-2">
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t("common.cancel")}

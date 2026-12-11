@@ -82,6 +82,17 @@ export function main() { return { main: 'm9' } }`)
 	}
 	r.Host = nil
 
+	// The gear is the bot's: panel, bot or none; anything else breaks the file
+	write("intakes/take.json", `{ "name": "Take", "description": "anything to take", "fn": "b.take", "settings": "panel" }`)
+	if l, _ := r.Intakes(); len(l) != 1 || l[0].Settings != "panel" {
+		t.Fatalf("settings: %+v", l)
+	}
+	write("intakes/take.json", `{ "name": "Take", "description": "anything to take", "fn": "b.take", "settings": "page" }`)
+	if _, errs := r.Intakes(); errs["default/b"] == nil {
+		t.Fatal("a wrong settings value went through")
+	}
+	write("intakes/take.json", `{ "name": "Take", "description": "anything to take", "fn": "b.take" }`)
+
 	// A broken file is an error for its panel, the other panels still listed
 	write("intakes/broken.json", `{ "fn": "b.take" }`)
 	list2, errs := r.Intakes()
