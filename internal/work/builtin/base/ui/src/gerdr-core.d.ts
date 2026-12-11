@@ -278,7 +278,7 @@ declare module "@gerdr/core" {
 
   /**
    * In a list a list's width: another page or a block (usePanelPane place "side") or your own list in your own Code (CodeView's
-   * `sidebar`). Opens page `path` of this panel on the right, in a pane, while the list stays (one already showing that
+   * `sidebar`), or anywhere on the screen of a panel hosting Code (CodeView). Opens page `path` of this panel on the right, in a pane, while the list stays (one already showing that
    * page comes forward). Null elsewhere: navigate yourself there.
    *   const open = useOpenPage(); onClick={() => (open ? open(`/a/${id}`) : navigate(`/a/${id}`))}
    */
