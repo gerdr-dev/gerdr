@@ -27,6 +27,7 @@ import {
   restoreFloat,
   updateTab,
   updateWs,
+  type Layout,
   type PaneLeaf,
   type PaneNode,
   type Tab,
@@ -494,15 +495,26 @@ export function cyclePane(delta: number) {
 
 /** Focus a pane, switching to its tab / workspace / project, and show it: from Work this goes to Code (views.showCode). */
 export function focusPane(paneId: string) {
-  setLayout((l) => {
-    for (const ws of l.workspaces)
-      for (const tab of ws.tabs)
-        if (findLeaf(tab.root, paneId)) {
-          let next = updateTab(l, tab.id, (t) => ({ ...t, focus: paneId, zoom: t.zoom ? paneId : undefined }));
-          next = selectTabIn(next, ws.id, tab.id);
-          return next;
-        }
-    return l;
-  });
+  setLayout((l) => focusIn(l, paneId));
   showCode();
+}
+
+/**
+ * Focus a pane in `owner`'s layout ("" = Code's, a panel key = that panel's own), on screen or not, without changing
+ * what the screen shows: back / forward (nav.ts) goes to a place in the other side's layout and then switches the view.
+ */
+export function focusPaneOf(owner: string, paneId: string) {
+  setLayoutOf(owner, (l) => focusIn(l, paneId));
+}
+
+function focusIn(l: Layout, paneId: string): Layout {
+  for (const ws of l.workspaces)
+    for (const tab of ws.tabs)
+      if (findLeaf(tab.root, paneId))
+        return selectTabIn(
+          updateTab(l, tab.id, (t) => ({ ...t, focus: paneId, zoom: t.zoom ? paneId : undefined })),
+          ws.id,
+          tab.id,
+        );
+  return l;
 }

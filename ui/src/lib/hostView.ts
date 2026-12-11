@@ -63,6 +63,17 @@ export function showOwner(owner: string) {
   showLayout(owner);
 }
 
+/**
+ * Whether the layout on screen is the one `sync` would put there. Switching to or from a panel with panes of its own
+ * takes two store changes (the mode / panel, then sync swapping the layout), and the state between them is nowhere:
+ * the new view over the old side's panes. Back / forward (actions/nav.ts) skips it, or it would be a step in history.
+ */
+export function settledView(s: State = get()): boolean {
+  if (s.layoutOwner && spaceOfKey(s.layoutOwner) !== currentSpace(codeLayout(s))) return false;
+  const want = shownOwner(s);
+  return want === null || want === s.layoutOwner;
+}
+
 function sync(s: State) {
   // Another project came up (the rail, a notification) while a panel's own panes were on screen: they are that
   // panel's project's, so Code's comes back first and the new project's view is worked out from there

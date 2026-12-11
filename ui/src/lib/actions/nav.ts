@@ -2,11 +2,14 @@
 // the navBack / navForward commands. A place is a pane in Code mode (it carries its tab and workspace with it, so
 // jumping there brings back the workspace, tab and split you were looking at) or a project's Work view. Kept in memory
 // per window, like lastTab: it's "where I just was", not layout, and another device moving its own focus doesn't touch
-// it (that's its view, not ours).
-import { activeTab, allLeaves, currentSpace, spaceOf, type Layout } from "../layout";
+// it (that's its view, not ours). Places span panels: Code's panes and a panel's own (HOSTED-CODE.md) are separate
+// layouts, so each place says whose layout its pane is in, and a jump brings that layout back on screen.
+import { activeTab, allLeaves, currentSpace, spaceList, type Layout } from "../layout";
+import { settledView } from "../hostView";
 import { isNative } from "../native";
-import { codeShown, get, overviewShown, setMode, setWorkPanel, useStore } from "../store";
-import { focusPane } from "./panes";
+import { codeLayout, codeShown, get, layoutOf, overviewShown, setMode, setWorkPanel, useStore } from "../store";
+import { focusPane, focusPaneOf } from "./panes";
+import { switchSpace } from "./spaces";
 
 type Mode = "agents" | "work";
 /** pane: the focused one, also kept for Work, where it says which project to come back to (the Work view shows the current one). */
@@ -17,26 +20,41 @@ type Mode = "agents" | "work";
  * conversation B went out of the panel instead of to A.
  */
 /** tab: the tab the pane was in, to tell a closed tab (go back, closedTab) from a pane moved or a split folded. */
-type Place = { mode: Mode; pane: string; tab: string; space: string; panel: string; panes: boolean };
+/**
+ * owner: whose layout the pane is in ("" = Code's, a panel key = that panel's own). Without it a jump looked for the
+ * pane in the layout on screen only, so back from a Superagent task to a Code conversation (or the other way) found
+ * nothing and skipped the place.
+ */
+type Place = { mode: Mode; owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean };
 
 const MAX = 100;
 const back: Place[] = [];
 const forward: Place[] = [];
 let jumping = false;
 
-type Shown = Parameters<typeof codeShown>[0] & { mode: Mode };
+type Shown = Parameters<typeof codeShown>[0] & { mode: Mode; layoutOwner: string };
 const here = (s: NonNullable<Shown>): Place => {
   const space = currentSpace(s.layout);
   const t = activeTab(s.layout);
-  return { mode: s.mode, pane: t.focus, tab: t.id, space, panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "", panes: codeShown(s) };
+  return {
+    mode: s.mode,
+    owner: s.layoutOwner,
+    pane: t.focus,
+    tab: t.id,
+    space,
+    panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "",
+    panes: codeShown(s),
+  };
 };
 // In a Work page that covers the panes, the pane under it isn't seen, so moving it isn't going anywhere; only the
 // project and its panel are
-const key = (p: Place) => (p.panes ? `a:${p.mode}:${p.panel}:${p.pane}` : `w:${p.space}:${p.panel}`);
+const key = (p: Place) => (p.panes ? `a:${p.mode}:${p.owner}:${p.panel}:${p.pane}` : `w:${p.space}:${p.panel}`);
 let cur = here(get());
 
 useStore.subscribe((s, p) => {
   if (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels && s.codeHosts === p.codeHosts) return;
+  // Halfway through a switch between Code's panes and a panel's own: the next change (hostView's sync) finishes it
+  if (!settledView(s)) return;
   const next = here(s);
   // A panel saying it hosts Code (a moment after it is switched to) changes what kind of place this is, not where
   if (key(next) === key(cur) || (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels)) return void (cur = next);
@@ -77,13 +95,12 @@ function backAfterClose() {
   const l = get().layout;
   while (back.length) {
     const p = back.pop()!;
-    if (p.mode !== cur.mode || p.panel !== cur.panel || !p.panes) continue;
+    if (p.mode !== cur.mode || p.panel !== cur.panel || p.owner !== cur.owner || !p.panes) continue;
     if (key(p) === key(cur)) return;
-    const pane = target(l, p);
-    if (!pane) continue;
+    if (!allLeaves(l).some((x) => x.pane.id === p.pane)) continue;
     jumping = true;
     try {
-      focusPane(pane);
+      focusPane(p.pane);
     } finally {
       jumping = false;
     }
@@ -91,11 +108,22 @@ function backAfterClose() {
   }
 }
 
-/** Which pane to focus to get back to `p` (undefined: it's gone). Work only needs its project, so any pane of it will do. */
-function target(l: Layout, p: Place): string | undefined {
-  const all = allLeaves(l);
-  if (all.some((x) => x.pane.id === p.pane)) return p.pane;
-  if (!p.panes) return all.find((x) => spaceOf(x.ws) === p.space)?.pane.id;
+/** Whether `p` can still be reached: its pane in its layout, or for a panel page only its project. */
+function there(p: Place): boolean {
+  if (!p.panes) return spaceList(codeLayout()).some((x) => x.id === p.space);
+  const l = layoutOf(p.owner);
+  return !!l && allLeaves(l).some((x) => x.pane.id === p.pane);
+}
+
+/**
+ * Go to `p`: its pane focused in its own layout (on screen or not), then the project, panel and mode that show it.
+ * hostView's sync puts that layout on screen as the view changes, so a step crosses between Code and a panel's panes.
+ */
+function go(p: Place) {
+  if (p.panes) focusPaneOf(p.owner, p.pane);
+  if (currentSpace(codeLayout()) !== p.space) switchSpace(p.space);
+  if (p.mode === "work" && (get().workPanels[p.space] ?? "") !== p.panel) setWorkPanel(p.space, p.panel);
+  if (get().mode !== p.mode) setMode(p.mode);
 }
 
 // Moves one step along `from`, putting where we are onto `to`. Places that are gone (pane or project closed, here or on
@@ -103,18 +131,13 @@ function target(l: Layout, p: Place): string | undefined {
 function step(from: Place[], to: Place[]) {
   // The overview covers the tabs: a jump under it would be invisible and only lose the place
   if (overviewShown()) return;
-  const l = get().layout;
   while (from.length) {
     const p = from.pop()!;
-    const pane = target(l, p);
-    if (!pane || key(p) === key(cur)) continue;
+    if (!there(p) || key(p) === key(cur)) continue;
     to.push(cur);
     jumping = true;
     try {
-      // Pane first: in Work it picks the project the view then shows
-      focusPane(pane);
-      if (p.mode === "work" && (get().workPanels[p.space] ?? "") !== p.panel) setWorkPanel(p.space, p.panel);
-      if (get().mode !== p.mode) setMode(p.mode);
+      go(p);
     } finally {
       jumping = false;
     }
