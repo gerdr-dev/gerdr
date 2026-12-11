@@ -263,10 +263,16 @@ function promptWhere(to: Target) {
   return where + (to.tile && !to.dock ? t("layoutEdit.prompt.where.newDock") : "");
 }
 
-/** The instruction for panel `host`'s agent: the steps with the code they touch. The person adds their own words in the box. */
-export function promptFor(host: string, steps: Gesture[], regions: Set<string>) {
+/**
+ * The instruction for a panel's agent: one line saying what it is, then the steps with the code they touch; the person
+ * adds their own words in the box. Only that, and where the components come from (docs/dev/COMPOSE.md: an agent with an
+ * old gerdr-core.d.ts searched the disk for them): how to write screen.tsx (theirs, created when missing, ask before
+ * another file, hot reload, heights are state) is the panel's AGENTS.md, which its agent has read. Saying it all again
+ * made a paragraph for one block added (the person, 2026-12-11: "这段字太多了，明明我只是添加了一个东西").
+ */
+export function promptFor(steps: Gesture[], regions: Set<string>) {
   const lines = steps.map((g, i) => {
-    const n = `${i + 1}. `;
+    const n = steps.length > 1 ? `${i + 1}. ` : "";
     if (g.kind === "add") return n + t("layoutEdit.prompt.add", { title: g.add.title, code: code(g.add.code), where: promptWhere(g.to) });
     if (g.kind === "move") return n + t("layoutEdit.prompt.move", { title: g.piece.title, code: code(g.piece.code), where: promptWhere(g.to) });
     if (g.kind === "remove") return n + t("layoutEdit.prompt.remove", { title: g.piece.title, code: code(g.piece.code) });
@@ -277,12 +283,7 @@ export function promptFor(host: string, steps: Gesture[], regions: Set<string>) 
   });
   // A region the code may not have yet (dropped into the empty one edit mode shows)
   const missing = [...new Set(steps.flatMap((g) => ("to" in g ? [g.to.region] : [])))].filter((r) => !regions.has(r));
-  return [
-    t("layoutEdit.prompt.head", { host }),
-    ...lines,
-    ...missing.map((r) => t("layoutEdit.prompt.noRegion", { region: code(`<${r}>`) }).trim()),
-    t("layoutEdit.prompt.tail"),
-  ].join("\n");
+  return [t("layoutEdit.prompt.head"), ...lines, ...missing.map((r) => t("layoutEdit.prompt.noRegion", { region: code(`<${r}>`) }).trim())].join("\n");
 }
 
 /** The host of a step: whose code draws the piece, or the region it goes to. */
@@ -309,7 +310,7 @@ export function LayoutWindows() {
     const byHost = new Map<string, Gesture[]>();
     for (const g of steps) byHost.set(hostOf(g), [...(byHost.get(hostOf(g)) ?? []), g]);
     for (const [h, list] of byHost) {
-      const text = promptFor(h, list, regions);
+      const text = promptFor(list, regions);
       const known = layoutWindow(h)?.id;
       const id = known ? Promise.resolve(known) : (opening.get(h) ?? startWorkChat(h));
       if (!known) opening.set(h, id);

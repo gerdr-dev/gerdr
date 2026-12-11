@@ -25,8 +25,7 @@ export const zh = {
   "layoutEdit.agentDraft": "待发送",
   "layoutEdit.agentFold": "收起",
   "layoutEdit.agentClose": "关掉",
-  "layoutEdit.prompt.head":
-    "我在屏幕上按住 ⌥ 改了面板 {host} 的布局，请照着改 `ui/src/screen.tsx`：我加在这个面板屏幕上的东西都写在这里（侧栏下方的 `<UnderList>`、右栏的 `<RightColumn>`），这个文件是我的，不是面板作者的，面板更新不会碰它。没有这个文件就新建，`export default function Screen()` 返回这些区域。要是哪一步动的块画在面板自己的其他文件里（比如页面里的 `<Stack>`），先问我再改那些文件。组件都从 `@gerdr/core` 导入，照下面每步给的写法写，不用去别处找（说明在 ui/src/gerdr-core.d.ts，用法在 AGENTS.md「Other panels' pages in yours」）。改完界面会热更新，不用重启：",
+  "layoutEdit.prompt.head": "我按住 ⌥ 改了这个面板的布局，照着改 `ui/src/screen.tsx`（组件从 `@gerdr/core` 导入，照下面写就行）：",
   "layoutEdit.prompt.remove": "拿掉「{title}」：{code}",
   "layoutEdit.prompt.move": "把「{title}」{code} 挪到 {where}",
   "layoutEdit.prompt.add": "加上「{title}」：{code}，放在 {where}",
@@ -38,7 +37,6 @@ export const zh = {
   "layoutEdit.prompt.where.dockEnd": "{region} 里那排 `<Tiles>` 的最后（「{titles}」后面）",
   "layoutEdit.prompt.where.newDock": "，包在一个新的 `<Tiles>` 里",
   "layoutEdit.prompt.noRegion": "（screen.tsx 里还没有 {region} 的话，加上一个）",
-  "layoutEdit.prompt.tail": "高度、折叠、每块正在看哪一页是我手上的状态，Gerdr 自己存，不用写进代码。",
 };
 
 export const en: Record<keyof typeof zh, string> = {
@@ -69,7 +67,7 @@ export const en: Record<keyof typeof zh, string> = {
   "layoutEdit.agentFold": "Fold",
   "layoutEdit.agentClose": "Close",
   "layoutEdit.prompt.head":
-    "I held ⌥ and rearranged panel {host}'s screen. Please change `ui/src/screen.tsx` to match: what I add to this panel's screen is all there (under the list: `<UnderList>`, the right column: `<RightColumn>`). The file is mine, not the panel author's, and a panel update leaves it alone. If it doesn't exist, create it: `export default function Screen()` returning those regions. If a step touches a piece drawn by another file of the panel (a `<Stack>` in a page, say), ask me before changing that file. Every component is imported from `@gerdr/core`; write each step as given below, no need to look elsewhere (described in ui/src/gerdr-core.d.ts, how to use them in AGENTS.md “Other panels' pages in yours”). The UI hot-reloads, no restart needed:",
+    "I rearranged this panel's screen with ⌥; change `ui/src/screen.tsx` to match (components come from `@gerdr/core`, written as below):",
   "layoutEdit.prompt.remove": "Remove “{title}”: {code}",
   "layoutEdit.prompt.move": "Move “{title}” {code} to {where}",
   "layoutEdit.prompt.add": "Add “{title}”: {code}, at {where}",
@@ -82,5 +80,4 @@ export const en: Record<keyof typeof zh, string> = {
   "layoutEdit.prompt.where.dockEnd": "the end of the `<Tiles>` row in {region} (after “{titles}”)",
   "layoutEdit.prompt.where.newDock": ", wrapped in a new `<Tiles>`",
   "layoutEdit.prompt.noRegion": " (add a {region} to screen.tsx if it has none)",
-  "layoutEdit.prompt.tail": "Heights, folding and the page each piece is on are mine as I work; Gerdr keeps them, don't put them in the code.",
 };

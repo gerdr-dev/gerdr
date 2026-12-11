@@ -179,8 +179,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   one window (`LayoutWindows`, `LayoutWindow` in the edit state): a new conversation with its Work agent
   (`startWorkChat`: its folder is the panel's; not made the panel's current chat, which the person keeps for their
   own work), with the instruction typed into its input box (`setComposerText` on the composer `mount:<id>`). The
-  instruction says to change the panel's screen.tsx (made if missing; a piece another file draws, a `<Stack>` in a
-  page, is the author's code and is asked about first), and names the code of each piece (`<Section id="log" panel="superagent" path="/part/log" />`), the region,
+  instruction is one line (change the panel's screen.tsx to match, the components from `@gerdr/core`) and the steps:
+  the rest (made if missing; a piece another file draws, a `<Stack>` in a page, is the author's code and is asked about
+  first; heights are state) is in the panel's AGENTS.md, and saying it again made a paragraph for one block added
+  (2026-12-11). Each step names the code of each piece (`<Section id="log" panel="superagent" path="/part/log" />`), the region,
   and the piece it goes before by id (a row of tiles by its tiles' titles). It is the whole chat with its input box,
   floating over the bottom-right of the screen: dragged by its header, folded to a pill that says whether it waits to
   be sent, the agent is still at it or it is done. Before it there was a card listing the steps with a box for a note
