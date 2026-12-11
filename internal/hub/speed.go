@@ -8,8 +8,9 @@ package hub
 // than per adapter: one rule for claude, codex, Gerdr Agent.
 //
 // The rate is taken per model request: its exact tokens over its generation time, from the moment it began
-// generating (acpx.ProgressStart: claude's message_start, a provider's first stream event, codex's first reasoning /
-// message item) to its end. The exact count holds thinking that never streams (Opus sends only a summary, or
+// generating (acpx.ProgressStart: claude's message_start, Gerdr Agent's request going out, codex's first reasoning /
+// message item) to its end. Gerdr Agent doesn't use its stream's first event: a gateway held it until Opus's thinking
+// was done, 713 tokens then "streamed" in 50ms and the turn read 628 tok/s (measured). The exact count holds thinking that never streams (Opus sends only a summary, or
 // nothing), and that thinking takes time before the first visible chunk: timed from that chunk, or only over the
 // gaps between reports, Opus read 450–600 tok/s (measured). Without a start mark the first streamed chunk stands in.
 // What lies between requests (a tool running) is outside every request. A request with no start and no chunk

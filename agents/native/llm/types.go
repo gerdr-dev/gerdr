@@ -122,7 +122,7 @@ func (r rawUsage) json() json.RawMessage {
 
 // Event 是流式片段。
 type Event struct {
-	Kind string // start (the first event of the response) | text | thought | tool（开始调一个工具，Name 有了）| tool_args（参数片段）
+	Kind string // text | thought | tool（开始调一个工具，Name 有了）| tool_args（参数片段）
 	Text string
 	// Index：tool / tool_args 是第几个工具调用。
 	Index int

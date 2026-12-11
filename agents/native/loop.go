@@ -190,12 +190,15 @@ func (r *run) callModel(ctx context.Context) (llm.Result, bool, error) {
 		Model: r.model.ID, System: r.system, Messages: r.history(), Tools: toolDefs(r.tools),
 		Effort: r.effortValue(), Thinking: r.model.Thinking, CacheKey: r.cacheKey(), MaxTokens: r.model.MaxOutput,
 	}
+	if r.tok != nil {
+		// The request's generation time (the hub's speed measurement) starts as it is sent, not at the stream's first
+		// event: a gateway may hold the stream until the model's unstreamed thinking is done. Through one, Opus's
+		// first byte came 6.4s in and the request's last 50ms later with all 713 output tokens, which read as
+		// 600+ tok/s (measured). Sending also counts the prompt's prefill, a little low but never inflated.
+		r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressStart(r.tok.Total())}})
+	}
 	res, err := r.client(r.model).Stream(sctx, req, func(e llm.Event) {
 		switch e.Kind {
-		case "start":
-			if r.tok != nil {
-				r.s.send(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.ProgressStart(r.tok.Total())}})
-			}
 		case "text":
 			r.out(acp.SessionUpdate{AgentMessageChunk: &acp.SessionUpdateAgentMessageChunk{Content: acp.TextBlock(e.Text), MessageId: acp.Ptr(msgID)}})
 		case "thought":

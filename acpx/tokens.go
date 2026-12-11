@@ -127,8 +127,8 @@ func Progress(outputTokens int) map[string]any {
 	return Meta(map[string]any{ProgressKey: map[string]any{"outputTokens": outputTokens}})
 }
 
-// ProgressStart: Progress sent when a model request began generating (claude's message_start, the first event of a
-// provider's stream), "start": true. A request's generation time runs from here to its ProgressExact: thinking that
+// ProgressStart: Progress sent when a model request began (claude's message_start; Gerdr Agent sends it as the request
+// goes out, since a gateway may hold the stream's first event until unstreamed thinking is done), "start": true. A request's generation time runs from here to its ProgressExact: thinking that
 // never streams still takes that time, and its tokens are in the exact count.
 func ProgressStart(outputTokens int) map[string]any {
 	return Meta(map[string]any{ProgressKey: map[string]any{"outputTokens": outputTokens, "start": true}})

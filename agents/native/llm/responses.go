@@ -65,12 +65,7 @@ func (c *responses) Stream(ctx context.Context, req Request, on func(Event)) (Re
 		status    string
 		incReason string
 	)
-	started := false
 	err = readSSE(rc, func(d []byte) error {
-		if !started { // the provider began answering: where the request's generation time starts
-			started = true
-			on(Event{Kind: "start"})
-		}
 		var ev struct {
 			Type     string          `json:"type"`
 			Delta    string          `json:"delta"`
