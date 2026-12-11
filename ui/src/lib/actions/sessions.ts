@@ -120,6 +120,34 @@ export function replaceSessionInPane(sessionId: string, nextId: string, paneId?:
   shutdownGone([pane]);
 }
 
+/**
+ * Put conversation `sessionId` in pane `paneId` in place of whatever it shows (a panel's page: the Superagent's 待办
+ * becoming its worker's chat in the same spot), focused. False when that pane is gone or the conversation already has
+ * a pane (one conversation is never shown twice): the caller shows it the usual way.
+ */
+export function putSessionInPane(paneId: string, sessionId: string): boolean {
+  const l = get().layout;
+  const at = allLeaves(l).find((x) => x.pane.id === paneId);
+  if (!at || locateSession(l, sessionId)) return false;
+  const p = at.pane;
+  setLayout((x) =>
+    setPane(x, paneId, {
+      sessionId,
+      draft: undefined,
+      sub: undefined,
+      term: undefined,
+      file: undefined,
+      browser: undefined,
+      panel: undefined,
+      block: undefined,
+      from: undefined,
+    }),
+  );
+  if (p.sessionId && p.sessionId !== sessionId) shutdownGone([p]);
+  focusPane(paneId);
+  return true;
+}
+
 async function continueSession(from: SessionSummary, agent: string) {
   try {
     // Carried on on the computer the conversation is on (handoff across computers isn't done, docs/dev/MULTIHOST.md)

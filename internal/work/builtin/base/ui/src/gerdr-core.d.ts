@@ -642,8 +642,10 @@ declare module "@gerdr/core" {
    * Call it from onShowSession too, so this panel's conversations brought up from a notification open as panes.
    * Under list="add", this panel's conversations aren't listed in Code's workspaces while the panel shows: list them in `sidebar`.
    * `beside`: split on the right of the tab in front (your page in a pane handing its item to an agent, the item kept in sight).
+   * `inPane`: in that pane (usePanelPane().id), in place of your page: a page that started the conversation becomes it,
+   * in the same spot. Shown as usual when that pane is gone or the conversation has a pane already. Older Gerdr: ignored.
    */
-  export function showInCodeView(session: string, replace?: string, opts?: { beside?: boolean }): void;
+  export function showInCodeView(session: string, replace?: string, opts?: { beside?: boolean; inPane?: string }): void;
   /** showInCodeView, then scroll its chat to the card with `ref` (a panel tool's gerdrCard.ref) and flash it. */
   export function jumpInCode(session: string, ref: string): void;
   /** With CodeView: the conversation in Code's focused pane, to mark its row in `sidebar`. */

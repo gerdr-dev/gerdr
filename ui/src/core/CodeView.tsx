@@ -1,7 +1,7 @@
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
-import { addTab, addTabForSession, focusPane, mergeTab, replaceSessionInPane } from "@/lib/actions";
+import { addTab, addTabForSession, focusPane, mergeTab, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
@@ -224,9 +224,12 @@ export function newCodeTab(opts?: { cwd?: string }) {
  * directory. For the hosting panel's own conversations, which Gerdr otherwise hands back to the panel to show
  * (onShowSession): here "showing it" is a pane like any other. `beside`: on the right of the tab in front instead (a
  * page in a pane handing its item to an agent keeps the item in sight: the 内容 panel's article and its conversation).
+ * `inPane`: in that pane, in place of whatever it shows (a page in a pane that becomes the conversation it started:
+ * the Superagent's 待办 turning into its worker's chat where the person was reading it); shown as usual when that pane
+ * is gone or the conversation already has a pane of its own.
  */
-export function showInCodeView(id: string, replace?: string, opts?: { beside?: boolean }) {
-  whenKnown(id, () => (opts?.beside && !replace ? openBeside(id) : showKnown(id, replace)));
+export function showInCodeView(id: string, replace?: string, opts?: { beside?: boolean; inPane?: string }) {
+  whenKnown(id, () => (opts?.inPane && putSessionInPane(opts.inPane, id) ? markRead(id) : opts?.beside && !replace ? openBeside(id) : showKnown(id, replace)));
 }
 function showKnown(id: string, replace?: string) {
   // In its own side's panes: this panel's own for its conversations (lib/hostView.ts), on screen first
