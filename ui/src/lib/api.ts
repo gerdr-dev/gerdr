@@ -401,6 +401,7 @@ export const api = {
   saveBot: (b: BotSpec) => req<{ bot: BotIntake }>("POST", "/api/bots", b),
   removeBot: (key: string) => req<{ ok: boolean }>("DELETE", "/api/bots?key=" + encodeURIComponent(key)),
   setBotOff: (key: string, off: boolean) => req<{ ok: boolean }>("POST", "/api/bots/off", { key, off }),
+  openBot: (key: string) => req<{ result: { session?: string; folder?: string } }>("POST", "/api/bots/open", { key }),
   sendBot: (key: string, text: string) => req<{ result: { summary?: string; session?: string; folder?: string } }>("POST", "/api/bots/send", { key, text }),
   memoryRead: (path: string) => req<{ content: string }>("GET", `/api/memory/file?path=${encodeURIComponent(path)}`),
   memoryWrite: (path: string, content: string) => req("PUT", "/api/memory/file", { path, content }),

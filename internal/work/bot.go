@@ -257,6 +257,9 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 		Tags:         map[string]string{BotTag: in.Key},
 		Attachments:  files,
 		ArtifactsDir: artifacts,
+		// Not placed in Code's layout: the panel's list shows it, and opening it there puts it in the panel's own panes
+		// (placed in Code's, the list's + opened it in a pane the panel's screen doesn't show)
+		Workspace: "none",
 	})
 	if err != nil {
 		return nil, err

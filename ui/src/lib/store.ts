@@ -22,7 +22,8 @@ type Dialog =
   | { kind: "help" }
   /** host: another computer's screen (docs/dev/MULTIHOST.md); unset = this one */
   | { kind: "screen"; host?: string }
-  | { kind: "settings"; tab?: string; addon?: string }
+  /** bot: Settings → Bots opens with that bot (its intake key) in front, from its group in a panel's list */
+  | { kind: "settings"; tab?: string; addon?: string; bot?: string }
   | { kind: "sessions" }
   | { kind: "workspaces" }
   // space = a herdr-style session (layout.ts Space); newSpace reuses the rename dialog to name a new one (id unused)

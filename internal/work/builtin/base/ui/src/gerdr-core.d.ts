@@ -290,6 +290,15 @@ declare module "@gerdr/core" {
   export function usePageTitle(title: string | undefined): void;
 
   /**
+   * A panel's bots in its list, each a group headed by the bot like the Superagent's secretary: its conversations
+   * (tag bot=<key>) under it, folding, a + (a bot made without code opens an empty conversation; a panel's own intake
+   * takes a line or a link) and a ⋯ (edit in Settings → Bots, switch off). `panel`: the panel's key (default/content).
+   * Draws nothing when the panel has no bots. Absent in a Gerdr before 2026-12-11: reach it through the namespace
+   * (`import * as core`) and skip it when undefined. What a bot is: Gerdr's docs/dev/INTAKES.md.
+   */
+  export function BotGroups(props: { panel: string; className?: string }): ReactNode;
+
+  /**
    * Another panel's page drawn in this box, laid out by the box's width (usePanelPane() there: place "side").
    * `panel`: its name in this project ("content") or a key ("p/content"); `path`: one of the parts its ui.json lists,
    * or any page of it (default its home). The page it moves to is the person's, kept by Gerdr under `id` (default

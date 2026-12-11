@@ -11,6 +11,7 @@ import { focusSession } from "@/lib/actions/sessions";
 import { askConfirm } from "@/lib/confirm";
 import { t } from "@/lib/i18n";
 import { closeDialog, useStore } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
 // Settings → Bots: every panel's intakes (what work each takes from elsewhere, docs/dev/INTAKES.md) grouped by panel,
 // and the person's own bots: an intake with a prompt instead of code, made here (or `gerdr bot new`). A bot's tools
@@ -48,6 +49,17 @@ export function BotSettings({ open, onRoles }: { open: boolean; onRoles?: () => 
     return [...by.entries()];
   }, [list, errors]);
   const titleOf = (key: string) => panels.find((p) => p.key === key)?.title ?? key;
+
+  // Opened from a bot's group in a panel's list (core BotGroups' 编辑): that bot in front, its form open when it's the
+  // person's own (a panel's own intake can only be switched, so its row is brought into view)
+  const want = useStore((s) => (s.dialog?.kind === "settings" ? s.dialog.bot : undefined));
+  useEffect(() => {
+    if (!open || !want || !list) return;
+    const b = list.find((x) => x.key === want);
+    if (!b) return;
+    if (b.own) setForm(specOf(b));
+    else requestAnimationFrame(() => document.querySelector(`[data-bot="${CSS.escape(want)}"]`)?.scrollIntoView({ block: "center" }));
+  }, [open, want, list]);
 
   const fresh = (): BotSpec => ({ panel: panels[0]?.key ?? "", name: "", description: "", prompt: "", agent: "", cwd: "" });
 
@@ -87,22 +99,9 @@ export function BotSettings({ open, onRoles }: { open: boolean; onRoles?: () => 
             <div className="text-[12px] font-medium text-muted-foreground">{titleOf(panel)}</div>
             {errors[panel] && <div className="rounded-md border border-bad/40 px-3 py-2 text-[12px] text-bad">{errors[panel]}</div>}
             {bots.map((b) => (
-              <BotRow
-                key={b.key}
-                bot={b}
-                onEdit={() =>
-                  setForm({
-                    panel: b.panel,
-                    id: b.id,
-                    name: b.name,
-                    description: b.description,
-                    prompt: b.prompt ?? "",
-                    agent: b.agent ?? "",
-                    cwd: b.cwd ?? "",
-                  })
-                }
-                onChanged={load}
-              />
+              <div key={b.key} data-bot={b.key} className={cn("rounded-lg", want === b.key && "ring-1 ring-brand")}>
+                <BotRow bot={b} onEdit={() => setForm(specOf(b))} onChanged={load} />
+              </div>
             ))}
           </div>
         ))
@@ -110,6 +109,16 @@ export function BotSettings({ open, onRoles }: { open: boolean; onRoles?: () => 
     </div>
   );
 }
+
+const specOf = (b: BotIntake): BotSpec => ({
+  panel: b.panel,
+  id: b.id,
+  name: b.name,
+  description: b.description,
+  prompt: b.prompt ?? "",
+  agent: b.agent ?? "",
+  cwd: b.cwd ?? "",
+});
 
 function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void; onChanged: () => void }) {
   const [off, setOff] = useState(!!bot.off);

@@ -35,6 +35,16 @@ export const zh = {
   "bots.send": "交给它",
   "bots.openChat": "打开对话",
   "bots.loadFailed": "读不出 bot：{error}",
+  "bots.group.fold": "收起它的对话",
+  "bots.group.unfold": "展开它的对话（{n}）",
+  "bots.group.new": "开一段新对话，直接说要它做什么",
+  "bots.group.hand": "交给它一件事：贴链接或写一句",
+  "bots.group.more": "更多",
+  "bots.group.edit": "编辑",
+  "bots.group.switchOff": "关掉",
+  "bots.group.older": "更早 {n}",
+  "bots.group.none": "还没有对话",
+  "bots.group.off": "已关掉「{name}」，在设置 → Bot 里能再打开",
 };
 
 export const en: Record<keyof typeof zh, string> = {
@@ -73,4 +83,14 @@ export const en: Record<keyof typeof zh, string> = {
   "bots.send": "Hand over",
   "bots.openChat": "Open the conversation",
   "bots.loadFailed": "Couldn't read the bots: {error}",
+  "bots.group.fold": "Fold its conversations",
+  "bots.group.unfold": "Show its conversations ({n})",
+  "bots.group.new": "New conversation: just say what it should do",
+  "bots.group.hand": "Hand it something: a link or a line",
+  "bots.group.more": "More",
+  "bots.group.edit": "Edit",
+  "bots.group.switchOff": "Switch off",
+  "bots.group.older": "Older {n}",
+  "bots.group.none": "No conversations yet",
+  "bots.group.off": "Switched off “{name}”: Settings → Bots turns it back on",
 };
