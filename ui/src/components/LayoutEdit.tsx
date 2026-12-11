@@ -1,5 +1,5 @@
-import { Bot, Check, Globe, Minus, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Bot, Check, Globe, LayoutGrid, Minus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { EmptyRegion, RightColumnFrame } from "@/core/sections";
@@ -32,6 +32,7 @@ import { startWorkChat } from "@/lib/work";
 import { PixelLoader } from "./chat/PixelLoader";
 import { MountRoot } from "./WorkView";
 import { PanelIcon } from "./PanelIcon";
+import { PanelPage } from "./PanelPane";
 
 // Gerdr's side of a screen laid out by a panel's code (core/sections.tsx): where its regions are drawn, the hidden
 // mount of a panel whose screen is another's, and edit mode (lib/layoutEdit.ts): the tray of what can be added and the
@@ -123,64 +124,159 @@ const slug = (panel: string, path?: string) => (path && path !== "/" ? path.spli
  * block, Section), its assistant pinned to it; the assistant and the browser that follow the main area, a browser of
  * its own. Not a panel whose screen is another's (it has no page of its own).
  */
-function useTrayItems(): (Addition & { icon: React.ReactNode })[] {
+/** preview: the panel page it shows (a block) or opens (an entry: page), drawn when the pointer rests on it */
+type TrayItem = Addition & { icon: React.ReactNode; desc?: string; preview?: { panel: string; path: string; page: boolean } };
+type TrayGroup = { key: string; title: string; icon: React.ReactNode; items: TrayItem[] };
+
+/**
+ * What the tray offers, by where it comes from: Gerdr's own, then each panel's. Each with a line saying what it is: a
+ * title and a word ("Entry", the panel's name) didn't tell the person what they were looking at (2026-12-11: "我感觉
+ * 这些信息不足够让我看清是什么东西"). A part's line is its ui.json description; none rather than one made from its
+ * kind, which the card's tag already says (block / entry). What a part looks like is its preview (TrayPeek).
+ */
+function useTrayGroups(): TrayGroup[] {
   const space = useStore((s) => currentSpace(s.layout));
   const { panels } = usePanels(space);
   const own = panels.filter((x) => x.base === undefined && x.name);
   const ic = (icon?: string, color?: string) => <PanelIcon icon={icon} color={color} className="size-4" />;
-  return [
-    { key: "agent", title: t("layoutEdit.assistant"), sub: t("layoutEdit.followsMain"), code: "<Assistant />", tile: false, icon: <Bot className="size-4" /> },
-    {
-      key: "browser-follow",
-      title: t("layoutEdit.browser"),
-      sub: t("layoutEdit.followsMain"),
-      code: `<Browser id="browser" follow />`,
-      tile: false,
-      icon: <Globe className="size-4" />,
-    },
+  const common: TrayGroup = {
+    key: "common",
+    title: t("layoutEdit.group.common"),
+    icon: <LayoutGrid className="size-3.5" />,
+    items: [
+      {
+        key: "agent",
+        title: t("layoutEdit.assistant"),
+        desc: t("layoutEdit.desc.assistant"),
+        code: "<Assistant />",
+        tile: false,
+        icon: <Bot className="size-4" />,
+      },
+      {
+        key: "browser-follow",
+        title: t("layoutEdit.browserFollow"),
+        desc: t("layoutEdit.desc.browserFollow"),
+        code: `<Browser id="browser" follow />`,
+        tile: false,
+        icon: <Globe className="size-4" />,
+      },
+      {
+        key: "browser",
+        title: t("layoutEdit.browserOwn"),
+        desc: t("layoutEdit.desc.browserOwn"),
+        code: `<Browser id="web" />`,
+        tile: false,
+        icon: <Globe className="size-4" />,
+      },
+    ],
+  };
+  const groups = own.map((x): TrayGroup => {
+    const items: TrayItem[] = [];
     // An entry opens the panel's home page: only a panel that offers it (the Superagent's home is empty outside its
     // own screen, its screen being Code; its entry opened a pane stuck on "Loading…", 2026-12-10)
-    ...own
-      .filter((x) => !x.parts || x.parts.some((part) => part.path === "/"))
-      .map((x) => ({
+    if (!x.parts || x.parts.some((part) => part.path === "/"))
+      items.push({
         key: `${x.key}#entry`,
         title: x.title,
-        sub: t("layoutEdit.entry"),
+        sub: x.title,
         code: `<Tile panel="${x.name}" />`,
         tile: true,
         icon: ic(x.icon, x.color),
-      })),
-    ...own.flatMap((x) =>
-      (x.parts ?? []).map((part) => ({
+        preview: { panel: x.key, path: "/", page: true },
+      });
+    for (const part of x.parts ?? []) {
+      const title = part.title || x.title;
+      items.push({
         key: `${x.key}${part.path}`,
-        title: part.title || x.title,
-        sub: part.page ? `${x.title} · ${t("layoutEdit.entry")}` : x.title,
+        title,
+        sub: x.title,
+        desc: part.description,
         code: part.page
           ? `<Tile panel="${x.name}"${part.path !== "/" ? ` path="${part.path}"` : ""} />`
           : `<Section id="${slug(x.name, part.path)}" panel="${x.name}"${part.path !== "/" ? ` path="${part.path}"` : ""} />`,
         tile: !!part.page,
         icon: ic(part.icon ?? x.icon, x.color),
-      })),
-    ),
-    ...own
-      .filter((x) => x.assistant)
-      .map((x) => ({
+        preview: { panel: x.key, path: part.path, page: !!part.page },
+      });
+    }
+    if (x.assistant) {
+      const page = "path" in x.assistant ? x.assistant.path : "";
+      const name = x.parts?.find((part) => part.path === page)?.title;
+      items.push({
         key: `${x.key}#agent`,
-        title: t("layoutEdit.assistant"),
+        title: name ? t("layoutEdit.assistantOf", { name }) : t("layoutEdit.assistant"),
         sub: x.title,
+        desc: t("layoutEdit.desc.pinnedAssistant", { panel: x.title }),
         code: `<Assistant id="assistant-${slug(x.name)}" panel="${x.name}" />`,
         tile: false,
         icon: ic(x.icon, x.color),
-      })),
-    {
-      key: "browser",
-      title: t("layoutEdit.browser"),
-      sub: t("layoutEdit.ownPage"),
-      code: `<Browser id="web" />`,
-      tile: false,
-      icon: <Globe className="size-4" />,
-    },
-  ];
+        ...(page ? { preview: { panel: x.key, path: page, page: false } } : {}),
+      });
+    }
+    return { key: x.key, title: x.title, icon: <PanelIcon icon={x.icon} color={x.color} className="size-3.5" />, items };
+  });
+  return [common, ...groups.filter((g) => g.items.length)];
+}
+
+/** One thing in the tray: its icon, title, whether it is a block or an entry, and a line saying what it is. */
+function TrayCard({ x, onPeek }: { x: TrayItem; onPeek: (el: HTMLElement | null) => void }) {
+  return (
+    <div
+      className="flex h-14 w-56 shrink-0 cursor-grab touch-none items-center gap-2.5 rounded-xl border bg-card px-3 select-none hover:border-foreground/30 active:cursor-grabbing"
+      onPointerEnter={(e) => e.pointerType === "mouse" && onPeek(e.currentTarget)}
+      onPointerLeave={() => onPeek(null)}
+      onPointerDown={(e) => (onPeek(null), startEditDrag(e, { add: x }))}
+    >
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">{x.icon}</span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className="min-w-0 flex-1 truncate text-[13px] leading-[18px] font-medium">{x.title}</span>
+          <span className="shrink-0 rounded-sm border px-1 text-[10px] leading-4 text-muted-foreground">
+            {t(x.tile ? "layoutEdit.kind.entry" : "layoutEdit.kind.block")}
+          </span>
+        </span>
+        {x.desc && <span className="truncate text-[11px] leading-[15px] text-muted-foreground">{x.desc}</span>}
+      </span>
+    </div>
+  );
+}
+
+const PEEK_W = 380;
+const PEEK_H = 300;
+
+/**
+ * The page a tray item shows, live, above the tray while the pointer rests on its card: its title and a line weren't
+ * enough to tell what a part is (2026-12-11). A block's page at the width it gets in a column; an entry's page (made
+ * for the main area) laid out twice as wide and drawn at half size. Not clickable: it is a look, the card is dragged.
+ */
+function TrayPeek({ x, left }: { x: TrayItem & { preview: NonNullable<TrayItem["preview"]> }; left: number }) {
+  const k = x.preview.page ? 2 : 1;
+  return (
+    <div
+      data-over-page
+      className="pointer-events-none absolute bottom-full mb-2 overflow-hidden rounded-xl border bg-background shadow-[0_8px_24px_rgba(0,0,0,0.3)]"
+      style={{ left, width: PEEK_W }}
+    >
+      <div className="border-b px-3 py-2">
+        <div className="truncate text-[13px] font-medium">{x.title}</div>
+        {x.desc && <div className="line-clamp-2 text-[11px] text-muted-foreground">{x.desc}</div>}
+      </div>
+      <div className="relative overflow-hidden" style={{ width: PEEK_W, height: PEEK_H }}>
+        <div className="absolute top-0 left-0 origin-top-left" style={{ width: PEEK_W * k, height: PEEK_H * k, transform: `scale(${1 / k})` }}>
+          <PanelPage
+            panel={x.preview.panel}
+            id={`peek:${x.key}`}
+            place="side"
+            path={x.preview.path}
+            onScreen={false}
+            onChat={() => {}}
+            onPath={() => {}}
+            keep={false}
+          />
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /**
@@ -192,7 +288,19 @@ function useTrayItems(): (Addition & { icon: React.ReactNode })[] {
  */
 export function LayoutTray() {
   const { on, sticky, drop } = useLayoutEdit();
-  const items = useTrayItems();
+  const groups = useTrayGroups();
+  // The card the pointer rests on, shown above the tray after a moment (TrayPeek); not while dragging
+  const [peek, setPeek] = useState<{ x: TrayItem; left: number } | null>(null);
+  const peekTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const onPeek = (x: TrayItem, el: HTMLElement | null) => {
+    clearTimeout(peekTimer.current);
+    if (!el || !x.preview) return setPeek(null);
+    peekTimer.current = setTimeout(() => {
+      const r = el.getBoundingClientRect();
+      setPeek({ x, left: Math.max(8, Math.min(r.left, window.innerWidth - PEEK_W - 8)) });
+    }, 350);
+  };
+  useEffect(() => () => clearTimeout(peekTimer.current), []);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = box.current;
@@ -227,19 +335,20 @@ export function LayoutTray() {
           </Button>
         )}
       </div>
+      {peek?.x.preview && !drop && <TrayPeek x={{ ...peek.x, preview: peek.x.preview }} left={peek.left} />}
       {/* Wrapped, not a row scrolled sideways: a mouse can't reach what is past the edge of a hidden scroll */}
-      <div className="flex max-h-[40vh] flex-wrap gap-2 overflow-y-auto px-4 pt-2 pb-3">
-        {items.map((x) => (
-          <div
-            key={x.key}
-            className="flex h-14 w-40 shrink-0 cursor-grab touch-none items-center gap-2.5 rounded-xl border bg-card px-3 select-none hover:border-foreground/30 active:cursor-grabbing"
-            onPointerDown={(e) => startEditDrag(e, { add: x })}
-          >
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted">{x.icon}</span>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[13px] font-medium">{x.title}</span>
-              {x.sub && <span className="truncate text-[11px] text-muted-foreground">{x.sub}</span>}
-            </span>
+      <div className="flex max-h-[40vh] flex-col gap-2 overflow-y-auto px-4 pt-2 pb-3">
+        {groups.map((g) => (
+          <div key={g.key} className="flex items-start gap-3">
+            <div className="flex h-14 w-24 shrink-0 items-center gap-1.5 text-[12px] font-medium text-muted-foreground">
+              {g.icon}
+              <span className="min-w-0 truncate">{g.title}</span>
+            </div>
+            <div className="flex min-w-0 flex-1 flex-wrap gap-2">
+              {g.items.map((x) => (
+                <TrayCard key={x.key} x={x} onPeek={(el) => onPeek(x, el)} />
+              ))}
+            </div>
           </div>
         ))}
       </div>

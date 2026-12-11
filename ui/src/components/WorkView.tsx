@@ -182,7 +182,20 @@ const pathKey = (project: string) => `gerdr.workPath.${project}`;
  * There its root outlives the place: unmounted (its tab no longer kept, its panel's panes off screen, moved), it is kept
  * out of the document and put back as it was when the place comes again (lib/keptPages).
  */
-export function MountRoot({ project, pane, path: at, onNavigate }: { project: string; pane?: PanelPlace; path?: string; onNavigate?: (path: string) => void }) {
+/** keep: false for a page shown only for a moment (the layout tray's preview): not kept, so it can't push out a page that is */
+export function MountRoot({
+  project,
+  pane,
+  path: at,
+  onNavigate,
+  keep = true,
+}: {
+  project: string;
+  pane?: PanelPlace;
+  path?: string;
+  onNavigate?: (path: string) => void;
+  keep?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   // Read when the root is made, not followed: the page's own router moves it, and a new path must not remount it
   const start = useRef(at);
@@ -224,7 +237,7 @@ export function MountRoot({ project, pane, path: at, onNavigate }: { project: st
     if (!el || !host || !base) return;
     const url = tries ? `${base}${base.includes("?") ? "&" : "?"}try=${tries}` : base;
     // A page outside its own screen is kept when its place unmounts, and put back here when the place comes again
-    const key = pane ? `${project}\n${pane.place}\n${pane.id}` : "";
+    const key = pane && keep ? `${project}\n${pane.place}\n${pane.id}` : "";
     const back = key ? takePage(key, base) : undefined;
     const boxes = back ?? pageBoxes();
     let root: Root | null = back?.root ?? null;

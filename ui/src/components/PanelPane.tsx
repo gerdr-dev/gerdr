@@ -38,6 +38,7 @@ export function PanelPage({
   onScreen,
   onChat,
   onPath,
+  keep,
 }: {
   panel: string;
   id: string;
@@ -46,6 +47,8 @@ export function PanelPage({
   onScreen: boolean;
   onChat: (session: string | undefined, how?: "open" | "show") => void;
   onPath: (path: string) => void;
+  /** false: not kept when it unmounts (WorkView MountRoot) */
+  keep?: boolean;
 }) {
   const chat = useRef(onChat);
   chat.current = onChat;
@@ -98,7 +101,7 @@ export function PanelPage({
   }, [key, id, onScreen]);
 
   const where = useMemo(() => ({ id, place }), [id, place]);
-  return <MountRoot project={key} pane={where} path={path} onNavigate={onPath} />;
+  return <MountRoot project={key} pane={where} path={path} onNavigate={onPath} keep={keep} />;
 }
 
 /** A pane's content under its title bar (Panes.tsx PanelPaneView): the page, and the conversation it asked for beside it. */

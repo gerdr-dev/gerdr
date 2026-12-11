@@ -31,9 +31,10 @@ const str = (v: unknown) => (typeof v === "string" ? v : undefined);
  * A part a panel offers to other panels' code (its ui.json "parts"; core PanelPart, Section, Tile), and what the
  * layout tray (lib/layoutEdit.ts) lists. `page`: a whole page (资料库, 写法…), not made for a list's width: offered as a
  * Tile, an entry that opens it in the main area, rather than a Section. `icon`: its own (a line icon key), else the
- * panel's.
+ * panel's. `description`: what it shows, a line under its title in the tray (a title alone didn't say what a part
+ * was, 2026-12-11).
  */
-export type PanelPart = { path: string; title: string; page?: boolean; icon?: string };
+export type PanelPart = { path: string; title: string; page?: boolean; icon?: string; description?: string };
 /** A ui.json text: a string, or one per language ({ "zh": "去向", "en": "Log" }) picked for this device. */
 function localized(v: unknown): string | undefined {
   const o = obj(v);
@@ -48,7 +49,12 @@ export function parseParts(v: unknown): PanelPart[] | undefined {
     const path = str(o?.path);
     // "titles" ({ "en": "Log" }) beside a plain "title": a Gerdr that predates it still reads the title
     const title = str(obj(o?.titles)?.[locale()]) || localized(o?.title) || path || "";
-    const extra = { ...(o?.page === true ? { page: true } : {}), ...(str(o?.icon) ? { icon: str(o?.icon) } : {}) };
+    const description = str(obj(o?.descriptions)?.[locale()]) || localized(o?.description);
+    const extra = {
+      ...(o?.page === true ? { page: true } : {}),
+      ...(str(o?.icon) ? { icon: str(o?.icon) } : {}),
+      ...(description ? { description } : {}),
+    };
     return o && path ? [{ path: path.startsWith("/") ? path : `/${path}`, title, ...extra }] : [];
   });
   return out.length ? out : undefined;

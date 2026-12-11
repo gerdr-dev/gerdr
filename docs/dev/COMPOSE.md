@@ -167,6 +167,11 @@ badge, rename, removal and `gerdr panel` work unchanged.
   home page (only when it offers that page: the Superagent's home is empty), each panel's assistant pinned, a browser
   of its own. The tray covers the bottom of the window rather than pushing it up (that resized every terminal and chat
   for the length of an Alt); the regions make room for it (`--compose-tray-h`).
+- The tray is a row per source (General, then each panel), each card tagged block or entry, with a line of what it is
+  where there is one (Gerdr's own; a part's ui.json `description`); resting the pointer on a panel's card shows its page
+  live above the tray, an entry's laid out twice as wide at half size (`TrayPeek`, not kept when it goes). A title and
+  "Entry" / the panel's name didn't tell the person what a card was (2026-12-11); a line made up from the kind only
+  repeated the tag, so a part without a description has none.
 - Where a dragged section would go, room opens, pushing the ones below down (a 3px line was missed, and at the right
   column's top it was cut off). Where a tile would go is a caret in the gap: a room wrapped the row, the column gave it
   height, and everything moved under the pointer, which then aimed two tiles later.
@@ -225,7 +230,8 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
 - **The page lays out by its box**, not the window. The panels measure their root; `md:` follows the window and is
   wrong there. `layout.tsx` leaves out its own menu outside its screen.
 - **Parts**: a panel lists the pages made for a list's width in its ui.json (`"parts": [{ "path", "title" }]`, a line
-  `"icon"`, `"page": true` for a whole page); edit mode offers them, and a section takes its title and icon from there.
+  `"icon"`, `"page": true` for a whole page, `"description"` for the tray's line); edit mode offers them, and a section
+  takes its title and icon from there.
   The Superagent offers its secretary and 去向, 内容 its list and conversations.
 - **`useOpenPage()`** (inside another page or a section, and in a panel's own list in its own Code, CodeView's
   `sidebar`: `CodeSideContext`) opens a page of the panel in a split on the right, so an item clicked in a narrow list

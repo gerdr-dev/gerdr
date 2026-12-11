@@ -163,8 +163,9 @@ before changing it.
     `{ place: "side" }` inside another page or a block. There `layout.tsx` leaves out its own menu (just `<Outlet />`),
     and pages lay out by their own box's width, not the window's (`md:` follows the window: measure the page's root with
     a ResizeObserver). List the pages made for a list's width in `ui/ui.json` `"parts": [{ "path": "/part/log",
-    "title": "去向" }]` (other languages in `"titles": { "en": "Log" }`, a line `"icon"`): the person's edit mode offers
-    them, and a block of one takes its title and icon from there. A whole page that isn't made for a list's width but
+    "title": "去向", "description": "外面来的每条消息去了哪" }]` (other languages in `"titles": { "en": "Log" }` /
+    `"descriptions"`, a line `"icon"`): the person's edit mode offers them, a block of one takes its title and icon from
+    there, and the description is the line under its title there: say what it shows, a title alone doesn't. A whole page that isn't made for a list's width but
     should be reachable (settings, a library) is a part too, marked `"page": true`: offered as a small entry (a Tile)
     that opens it in a split. An assistant block shows this panel's Work agent while the person is on this panel,
     unless `ui/ui.json` names a page as its assistant (`"assistant": "/part/secretary"`, the agent a person talks to
