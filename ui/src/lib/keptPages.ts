@@ -51,7 +51,16 @@ export type PageNav = {
 };
 
 const MAX = 8;
-const kept = new Map<string, KeptPage>();
+
+// Page-wide, on window: a UI update reaching this module evaluates a new copy of it (and of WorkView) next to the old
+// one. The place unmounting ran the old copy and kept its page in that copy's map; the new place looked in its own,
+// found nothing and started a second root. Both lived on, and a panel's hidden screen root drew its regions twice
+// (two right columns, two tiles under the list) until a reload. `by` is the copy whose listeners watch the kept pages:
+// the newest one to keep or take a page, so its store is the one the page is on.
+type Shared = { kept: Map<string, KeptPage>; unwatch: (() => void) | null; by: object | null };
+const shared: Shared = ((window as any).__gerdrKeptPages ??= { kept: new Map(), unwatch: null, by: null });
+const kept = shared.kept;
+const COPY = {};
 
 /** The two boxes a page root draws into, recording where they are scrolled. */
 export function pageBoxes(): PageBoxes {
@@ -79,6 +88,8 @@ export function takePage(key: string, entry: string): KeptPage | undefined {
   const k = kept.get(key);
   if (!k) return;
   kept.delete(key);
+  if (kept.size) watch();
+  else stop();
   if (k.entry === entry) return k;
   drop(k);
 }
@@ -123,9 +134,9 @@ export function dropPage(k: Pick<KeptPage, "root" | "off" | "el" | "portal">) {
 const drop = dropPage;
 
 // While any page is kept: its pane closing, or its module being replaced, ends it
-let unwatch: (() => void) | null = null;
 function watch() {
-  if (unwatch) return;
+  if (shared.unwatch && shared.by === COPY) return;
+  stop();
   const offStore = useStore.subscribe((s, prev) => {
     if (s.layout !== prev.layout || s.stashed !== prev.stashed) prune();
   });
@@ -140,11 +151,13 @@ function watch() {
     if (!kept.size) stop();
   };
   window.addEventListener("gerdr:ui", onUI);
-  unwatch = () => (offStore(), window.removeEventListener("gerdr:ui", onUI));
+  shared.unwatch = () => (offStore(), window.removeEventListener("gerdr:ui", onUI));
+  shared.by = COPY;
 }
 function stop() {
-  unwatch?.();
-  unwatch = null;
+  shared.unwatch?.();
+  shared.unwatch = null;
+  shared.by = null;
 }
 
 function prune() {
