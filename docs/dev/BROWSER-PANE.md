@@ -205,8 +205,9 @@ projbrowser.Open: the App connected → OpenNative in the project's profile; els
 - **Our menus / dialogs over the page: a still.** The window is above the UI, so nothing of ours can be drawn over it.
   What counts as ours is a list of selectors (`OVER` in BrowserScreen.tsx): Radix's popups, dialogs, tooltips, toasts,
   and `data-over-page` on anything else (the tab / pane drag layer, which is the whole window so the page steps aside
-  for the whole drag; the right-click menu; a rail add-on's panel). Something new drawn over panes needs the attribute,
-  set only while shown: a tab dragged over the page was drawn under it until the drag layer had it.
+  for the whole drag; the right-click menu; a rail add-on's panel; ⌥ edit mode's tray, its drag ghost and the panel's AI
+  window). Something new drawn over panes needs the attribute, set only while shown: a tab dragged over the page was
+  drawn under it until the drag layer had it, and so was the ⌥ tray (2026-12-11).
   While one of our menus / dialogs / toasts overlaps the box, the box shows a still of the page (`GET
   /api/browser/shot`, `Page.captureScreenshot`, ~0.1 s) and the window steps aside; it comes back when they close. The
   page is frozen meanwhile (as Claude Desktop does). The still is a canvas drawn from a decoded `ImageBitmap`, not an

@@ -253,6 +253,8 @@ export function startEditDrag(e: React.PointerEvent, what: { piece: Piece } | { 
       ghost = document.createElement("div");
       ghost.className = "pointer-events-none fixed z-[100] rounded-lg border bg-popover px-3 py-1.5 text-[12px] font-medium shadow-lg";
       ghost.textContent = label;
+      // Over a Browser pane's page too, which is a window above the UI in the App (BrowserScreen's OVER)
+      ghost.dataset.overPage = "";
       document.body.appendChild(ghost);
       setEditDragging(true);
     }

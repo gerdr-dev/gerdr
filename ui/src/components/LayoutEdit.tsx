@@ -187,7 +187,8 @@ function useTrayItems(): (Addition & { icon: React.ReactNode })[] {
  * Edit mode's tray, along the bottom of the window: everything that can be added, dragged from here to where it
  * goes; a piece dragged back here is taken out. Like the widget sheet of a phone's home screen. It covers the bottom of
  * the window rather than pushing it up (that resized every terminal and chat for the length of an Alt); the regions
- * make room for it (--compose-tray-h).
+ * make room for it (--compose-tray-h). data-over-page: a Browser pane's page is a window above the UI in the App, and
+ * covered the tray where they met (2026-12-11); it steps aside for the tray, a still of it shown meanwhile.
  */
 export function LayoutTray() {
   const { on, sticky, drop } = useLayoutEdit();
@@ -210,6 +211,7 @@ export function LayoutTray() {
     <div
       ref={box}
       data-layout-tray
+      data-over-page
       className={cn(
         "fixed inset-x-0 bottom-0 z-50 border-t bg-popover shadow-[0_-8px_24px_rgba(0,0,0,0.25)]",
         removing && "border-bad [background:color-mix(in_oklab,var(--bad)_12%,var(--popover))]",
@@ -403,7 +405,11 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
   return (
     <>
       {w.folded && !hidden && (
-        <div className="fixed z-40 flex items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 shadow-[0_8px_32px_rgba(0,0,0,0.35)]" style={place}>
+        <div
+          data-over-page
+          className="fixed z-40 flex items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 shadow-[0_8px_32px_rgba(0,0,0,0.35)]"
+          style={place}
+        >
           <button type="button" className="flex items-center gap-2 text-[13px]" onClick={() => putLayoutWindow(w.host, { folded: false })}>
             <PanelIcon icon={info?.icon} color={info?.color} className="size-3.5" />
             <span>{title}</span>
@@ -415,9 +421,11 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
           {close}
         </div>
       )}
-      {/* Kept mounted while folded or away from its panel: the chat keeps its scroll and its draft */}
+      {/* Kept mounted while folded or away from its panel: the chat keeps its scroll and its draft. Over a Browser pane
+          the page steps aside for it while it shows (data-over-page) */}
       <div
         ref={box}
+        data-over-page={!(hidden || w.folded) || undefined}
         className={cn(
           "fixed z-40 flex h-[min(560px,calc(100vh-2rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border bg-background shadow-[0_8px_32px_rgba(0,0,0,0.35)]",
           (hidden || w.folded) && "hidden",
