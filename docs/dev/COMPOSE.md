@@ -136,8 +136,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   does while the list is hidden, so an assistant there no longer counts as beside and a page opens its own chat again.
   The way back is a button last on the top-right pane's title bar, the end of the row where the column's own top row
   ended (`useTopRight` in Panes.tsx, measured: which pane that is depends on the splits).
-- **The right column's first section is in the window's top row**: its header takes the panes' title bar height
-  (`usePaneHeadHeight`) and their bottom line, so the top row reads as one line (28px beside 40px looked unaligned).
+- **The right column's first section is in the window's top row**, open or folded: its header takes the panes' title
+  bar height (`usePaneHeadHeight`) and their bottom line, so the top row reads as one line (28px beside 40px looked
+  unaligned). Every other header in the column is that tall too: with only the first one so, a column of folded
+  headers had one taller than the rest. Under a folded first one, the next section drops its own top line.
 
 ## Following the main area
 
