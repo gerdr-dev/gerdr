@@ -7,8 +7,12 @@ panel can also be laid out on another's screen (ui.json `"base"`): its screen.ts
 - `ui/src/core/parts.tsx`: `PanelPart`, another panel's page in a box of yours.
 - `ui/src/core/sections.tsx`: `Section`, `Tiles` / `Tile`, `Assistant`, `Browser`, `Stack`, `UnderList`, `RightColumn`.
 - `ui/src/lib/compose.ts`: the base and its mark, which panel draws the regions, the right column's bookkeeping.
-- `ui/src/lib/layoutEdit.ts` and `ui/src/components/LayoutEdit.tsx`: the ⌥ edit mode, its tray, the steps handed to the
-  panel's agent, the slots the regions draw into, the hidden mount of a panel on another's screen.
+- `ui/src/lib/layoutEdit.ts` and `ui/src/components/LayoutEdit.tsx`: the ⌥ edit mode, its tray, the steps made on
+  screen.tsx or handed to the panel's agent, the slots the regions draw into, the hidden mount of a panel on another's
+  screen.
+- `ui/src/lib/screenEdit.ts`: the ⌥ steps made on screen.tsx's text (a small JSX reader, the pieces found by their ids,
+  lines spliced). `internal/work/screen.go` (`GET` / `POST /api/work/panels/screen`): the file read, and written only
+  over what was read.
 - `ui/src/components/PanelPane.tsx`: a panel's page outside its own screen.
 - `internal/uisite/routes.go` (`screenFile`, `entrySource`): a mounted panel's screen.tsx, drawn by its entry.
 - `internal/work/compose.go`: `ScreenFile` and keeping it out of a panel's git (`excludeScreen`), `gerdr panel new
@@ -53,8 +57,9 @@ days it was a layout language harder to write than JSX (the person, 2026-12-10: 
   column's width: changed by hand all day, on every device. In the layout's `slots` (`Layout.slots`, keyed
   `<panel key>#<id>`, `SlotState` in lib/layout.ts), never in the code: an agent's edit doesn't reset them, and a drag
   doesn't need an agent.
-- **⌥ only tells the agent.** Edit mode still lets the person drag, take out and add on screen, because pointing is
-  how they think about a layout. The result is steps, not a change: handed to the panel's agent, which edits the code.
+- **⌥ changes the code.** Edit mode lets the person drag, take out and add on screen, because pointing is how they
+  think about a layout. The result is steps, made on the code once Alt is let go: by Gerdr when they are plain (a line
+  moved), else by the panel's agent.
 
 It is still called a panel, not a "view" (the person's choice): on the rail it is one more panel, and the icon, order,
 badge, rename, removal and `gerdr panel` work unchanged.
@@ -183,7 +188,23 @@ badge, rename, removal and `gerdr panel` work unchanged.
   now replaces the earlier one (`recordEdit`). The instruction also says every component comes from `@gerdr/core`:
   with a panel's gerdr-core.d.ts not yet upgraded (a new UI before its backend), an agent went through the whole disk
   for a newer one.
-- **Letting go of Alt writes the steps into the panel's AI window; the person only sends.** Each panel with steps gets
+- **Letting go of Alt makes the plain steps on screen.tsx at once, undoably.** `LayoutWindows` reads each panel's
+  screen.tsx, makes on its text every step it can place (`applySteps`: taken out, moved, added, block ↔ entry) and
+  writes it back over what it read (`setPanelScreen`; a 409 means someone, the panel's agent, changed it meanwhile:
+  read again, made again). The pieces are found by what names them on screen: a Section / Assistant / Browser by its
+  id, a Tile by its id or panel + path, a row of tiles by its tiles (the `tiles:` id), a region by its tag; each must be
+  found exactly once and in plain JSX, not inside a `{condition}` or a `.map`, else the step is the agent's. A row of
+  tiles or a region a step leaves empty goes too (an empty `<RightColumn>` still shows a column); a region the file
+  has no element for yet is added beside the others; a panel with no screen.tsx gets one; the `@gerdr/core` import is
+  kept in step. The rest of the file (the person's comments, whatever else their code does) is left as it was. Why:
+  the person, 2026-12-11, "互相转换是不是用不着 ai 能力，我们可以直接改代码完成？", then picked every plain step made at
+  once over an agent turn per step, which was seconds of waiting, and sometimes a misread step, for a line moved.
+  The steps stay drawn as pending until the hot update shows them (else what was dropped blinked out first). A toast
+  says it is done, with 撤销; the tray offers 撤销上次改动 while it is the last change to that screen. Undo writes the
+  text before back over the text after (not over a change made since) and gives the pieces taken out their state back
+  (their slots are cleared with them: a browser's page closes). Any failure (a backend older than the UI has no such
+  endpoint) leaves every step to the agent, as before.
+- **What can't be made that way goes to the panel's AI window; the person only sends.** Each panel with such steps gets
   one window (`LayoutWindows`, `LayoutWindow` in the edit state): a new conversation with its Work agent
   (`startWorkChat`: its folder is the panel's; not made the panel's current chat, which the person keeps for their
   own work), with the instruction typed into its input box (`setComposerText` on the composer `mount:<id>`). The
@@ -207,7 +228,7 @@ badge, rename, removal and `gerdr panel` work unchanged.
   the steps of a piece taken out drop its slot (a browser's page closes with it). Closing the window before sending
   throws the steps away.
 - **A region the code doesn't have yet stays while steps into it wait**: edit mode shows an empty one to drop into
-  (`EmptyRegion`); once Alt is let go it stays, with the dashed pieces, until they are sent (`usePendingInto`). On a
+  (`EmptyRegion`); once Alt is let go it stays, with the dashed pieces, until they are made or sent (`usePendingInto`). On a
   panel's first ⌥ there is no screen.tsx, and what was dropped vanished on letting go.
 - **A row of tiles has an id from its tiles** (`tiles:<tile ids>`): `useId` changed when the region moved to another
   mount (switching panels and back), and the dashed tile added before it lost its place.

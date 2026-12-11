@@ -255,6 +255,39 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 		_, _ = s.mountWork(key)
 		writeJSON(w, map[string]any{"key": key})
 	})
+	// A panel's screen.tsx, the person's additions to its screen (work/screen.go): read, then written back with what was
+	// read, so a change someone made in between (the panel's agent) is never overwritten: 409 with what it holds now.
+	mux.HandleFunc("GET /api/work/panels/screen", func(w http.ResponseWriter, r *http.Request) {
+		text, exists, err := s.Work.Screen(r.URL.Query().Get("key"))
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"text": text, "exists": exists})
+	})
+	mux.HandleFunc("POST /api/work/panels/screen", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key  string `json:"key"`
+			Text string `json:"text"`
+			Prev string `json:"prev"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		cur, err := s.Work.SetScreen(b.Key, b.Text, b.Prev)
+		if err == work.ErrScreenChanged {
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(409)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": err.Error(), "text": cur})
+			return
+		}
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	// A panel on another's screen (work/compose.go, docs/dev/COMPOSE.md): its ui.json names the base, its code adds to it.
 	mux.HandleFunc("POST /api/work/panels/based", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

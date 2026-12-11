@@ -54,6 +54,12 @@ func readJSONMap(p string) (map[string]any, error) {
 // which a composition saved then wrote back without the panel's title and icon (TestUIPrefsOverlappingSaves).
 func writeJSONMap(p string, m map[string]any) error {
 	out, _ := json.MarshalIndent(m, "", "  ")
+	return writeFileAtomic(p, append(out, '\n'))
+}
+
+// writeFileAtomic writes b to p through a temporary file renamed over it: a reader in between (another request, the
+// UI's file watcher) sees the old content or the new, never an empty file.
+func writeFileAtomic(p string, b []byte) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -61,7 +67,7 @@ func writeJSONMap(p string, m map[string]any) error {
 	if err != nil {
 		return err
 	}
-	_, err = tmp.Write(append(out, '\n'))
+	_, err = tmp.Write(b)
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}

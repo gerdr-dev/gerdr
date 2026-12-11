@@ -13,12 +13,13 @@ import (
 //
 // Why code, not a layout in ui.json (the person, 2026-12-10): a JSON "compose" the screen wrote into grew a key per
 // arrangement (lists hidden, entries, tiles, then menus) until it was harder to write than JSX — "现在 json 那么复杂，
-// 反而不如直接写 jsx 了". The person still arranges on the screen (Alt held, dragging), but that is told to the panel's
-// agent, which changes the code; what they change as they work (heights, folding) is state in the layout.
+// 反而不如直接写 jsx 了". The person still arranges on the screen (Alt held, dragging), and that changes the code: Gerdr
+// makes the plain steps itself (screen.go) and tells the panel's agent the rest; what they change as they work
+// (heights, folding) is state in the layout.
 
 // ScreenFile is a panel's additions to its screen, relative to the panel's directory: other panels' pages in the
 // regions Gerdr gives a screen. It is the person's, not the panel author's: what they arrange with ⌥ is written there
-// by the panel's agent, and a panel's repository never carries it (excludeScreen), so an update of an installed panel
+// by Gerdr (screen.go) or, a step it can't place, by the panel's agent, and a panel's repository never carries it (excludeScreen), so an update of an installed panel
 // can't conflict with it. Drawn by the panel's mount (uisite screenFile).
 const ScreenFile = "ui/src/screen.tsx"
 
@@ -34,8 +35,9 @@ const basedScreen = `import { UnderList } from "@gerdr/core";
 //                 <Browser id="browser" follow />, Sections
 //
 // ` + "`gerdr panel list`" + ` shows what each panel offers (config.parts). Heights, folding and the page each piece is on are the
-// person's, kept by Gerdr: don't put them here. The person arranges this screen by holding ⌥ and dragging, and you
-// get what they did as a message: change this file to match. AGENTS.md, "Other panels' pages in yours".
+// person's, kept by Gerdr: don't put them here. The person arranges this screen by holding ⌥ and dragging: Gerdr
+// writes plain changes here itself (read this file again before changing it), and you get as a message what it
+// couldn't place: change this file to match. AGENTS.md, "Other panels' pages in yours".
 export default function Screen() {
   return <UnderList>{null}</UnderList>;
 }

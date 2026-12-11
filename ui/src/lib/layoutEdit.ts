@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { currentSpace } from "./layout";
+import { currentSpace, type SlotState } from "./layout";
 import { get } from "./store";
 
 /**
@@ -8,11 +8,13 @@ import { get } from "./store";
  * should go or taken out, and a tray of everything that can be added comes up at the bottom (components/LayoutEdit.tsx). Let
  * go of Alt and it is over. On a touch screen a long press on a header starts it and it stays until 完成.
  *
- * What is done here changes nothing by itself: the screen is code (the panel's ui/src/screen.tsx, the person's own
- * file), so each drag becomes a step of an instruction, and once Alt is let go the steps are typed into the input box
- * of the panel's AI window; sent, its agent changes the code and the screen follows (hot reload). The person, 2026-12-10: "我们的 alt 可以保留，但是只是告知 ai
- * 怎么改，而不是让 json 驱动" — a JSON layout the drags wrote grew a key per arrangement until it was harder to write than
- * JSX. What a person changes as they work (a height, folded) is state and changes at once, without the agent.
+ * The screen is code (the panel's ui/src/screen.tsx, the person's own file), not a layout these drags write: the
+ * person, 2026-12-10, "我们的 alt 可以保留，但是只是告知 ai 怎么改，而不是让 json 驱动" — a JSON layout the drags wrote
+ * grew a key per arrangement until it was harder to write than JSX. So each drag is a step, and once Alt is let go
+ * Gerdr makes the plain ones on the file's text itself (lib/screenEdit.ts: taken out, moved, added, block ↔ entry),
+ * undoable, and the screen follows (hot reload); a step it can't place in the code is typed into the input box of the
+ * panel's AI window, for its agent (2026-12-11, the person picked that over an agent turn for every step). What a
+ * person changes as they work (a height, folded) is state and changes at once.
  */
 
 /** A piece on screen, as edit mode tells the agent about it. */
@@ -62,7 +64,7 @@ type State = {
   sticky: boolean;
   dragging: boolean;
   drop: EditDrop;
-  /** the steps waiting to be handed to the agent, in order */
+  /** the steps not made yet, in order: being made on the code, or waiting in the agent's window */
   steps: Gesture[];
   /** the steps are written into their panel's window, waiting there to be sent (Alt let go with some) */
   review: boolean;
@@ -75,12 +77,21 @@ type State = {
    * changed ("这个 ai 做成悬浮窗，不要右侧"). `folded`: shrunk to a pill; `drafted`: its input holds the steps.
    */
   windows: LayoutWindow[];
+  /** the last change Gerdr made to a screen.tsx, to take back */
+  undo: ScreenUndo | null;
 };
+
+/**
+ * A change Gerdr wrote into panel `host`'s screen.tsx: the text before and after (undo writes `before` back over
+ * `after`, so not over a change made since), and the state of the pieces it took out (their height, folded), cleared
+ * with them and put back with them.
+ */
+export type ScreenUndo = { host: string; before: string; after: string; slots: Record<string, SlotState | undefined> };
 
 /** `seq`: the conversation's last event when the steps were written in, to tell they were sent (it moves on). */
 export type LayoutWindow = { host: string; id: string; folded: boolean; drafted: boolean; seq?: number };
 
-let state: State = { on: false, sticky: false, dragging: false, drop: null, steps: [], review: false, windows: [] };
+let state: State = { on: false, sticky: false, dragging: false, drop: null, steps: [], review: false, windows: [], undo: null };
 const subs = new Set<() => void>();
 const put = (patch: Partial<State>) => {
   state = { ...state, ...patch };
@@ -148,6 +159,15 @@ export function clearSteps(host?: string) {
   const steps = host ? state.steps.filter((g) => ("to" in g ? g.to.host : g.piece.sid.split("#")[0]) !== host) : [];
   put({ steps, review: state.review && steps.length > 0 });
 }
+
+/** Steps made on the code: they leave (none: the list is new all the same, and who waits on it looks again). */
+export function takeSteps(done: Gesture[]) {
+  const steps = state.steps.filter((g) => !done.includes(g));
+  put({ steps, review: state.review && steps.length > 0 });
+}
+
+export const screenUndo = () => state.undo;
+export const setScreenUndo = (undo: ScreenUndo | null) => put({ undo });
 
 /** The steps, outside React. */
 export const layoutSteps = () => state.steps;

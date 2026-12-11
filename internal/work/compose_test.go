@@ -100,3 +100,42 @@ func TestUIPrefsOverlappingSaves(t *testing.T) {
 		t.Fatalf("lost keys: %v", cfg)
 	}
 }
+
+// Gerdr writes a panel's screen.tsx only over what it read: a change someone made in between (the panel's agent) is
+// reported, not lost. The first write makes the file and keeps it out of the panel's repository.
+func TestSetScreen(t *testing.T) {
+	r := New(t.TempDir(), nil)
+	key, err := r.NewBasedPanel("p", "kaikou", "", "superagent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := r.Dir(key)
+	p := filepath.Join(dir, filepath.FromSlash(ScreenFile))
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ".git", "info"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if text, ok, err := r.Screen(key); err != nil || ok || text != "" {
+		t.Fatalf("missing file: %q %v %v", text, ok, err)
+	}
+	if _, err := r.SetScreen(key, "one", ""); err != nil {
+		t.Fatal(err)
+	}
+	if text, ok, _ := r.Screen(key); !ok || text != "one" {
+		t.Fatalf("after the write: %q %v", text, ok)
+	}
+	if ex, _ := os.ReadFile(filepath.Join(dir, ".git", "info", "exclude")); !strings.Contains(string(ex), "/"+ScreenFile) {
+		t.Fatalf("not excluded: %s", ex)
+	}
+	if cur, err := r.SetScreen(key, "two", "stale"); err != ErrScreenChanged || cur != "one" {
+		t.Fatalf("over a changed file: %q %v", cur, err)
+	}
+	if text, _, _ := r.Screen(key); text != "one" {
+		t.Fatalf("written over a changed file: %q", text)
+	}
+	if _, err := r.SetScreen("p/nosuch", "x", ""); err == nil {
+		t.Fatal("wrote a screen for a panel that doesn't exist")
+	}
+}

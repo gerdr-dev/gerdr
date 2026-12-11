@@ -317,9 +317,10 @@ the main area is on; `url="…"` starts its own. Write it, or hand it to that pa
 the components and how to use them are in its `ui/src/gerdr-core.d.ts` and AGENTS.md "Other panels' pages in yours".
 Heights, folding, the page a block moved to and the right column's width are the user's, kept by Gerdr per block `id`,
 never in the code. The user rearranges any panel's screen too: holding Alt (⌥) shows a tray of everything that can be
-added and lets blocks be dragged in, moved or taken out (×); letting go opens the panel's AI window with the steps
-typed into its input box, and once sent the panel's agent edits its `screen.tsx`. Tell the user about the 2s Alt hold
-when they ask how to change the layout themselves.
+added and lets blocks be dragged in, moved or taken out (×); letting go, Gerdr writes the change into the panel's
+`screen.tsx` itself (undoable: the toast, or the tray's 撤销上次改动), and a step it can't place in the code opens the
+panel's AI window with it typed into the input box, for the panel's agent. Tell the user about the 2s Alt hold when
+they ask how to change the layout themselves.
 The right column hides (more room for splits) by the button at the right end of its top row, and comes back by
 the same at the right end of the top-right pane's title bar; ⌥⌘B does both.
 Any panel's own page can draw another's the same way (`<PanelPart

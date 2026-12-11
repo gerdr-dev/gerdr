@@ -336,6 +336,10 @@ export const api = {
   /** A panel on another's screen (lib/compose.ts): its ui.json "base", and code drawing what it adds (server work/compose.go). */
   newBasedPanel: (project: string, name: string, title: string, base: string) =>
     req<{ key: string }>("POST", "/api/work/panels/based", { project, name, title, base }),
+  /** A panel's screen.tsx, the person's additions to its screen ("" when it has none yet; server work/screen.go). */
+  panelScreen: (key: string) => req<{ text: string; exists: boolean }>("GET", `/api/work/panels/screen?key=${encodeURIComponent(key)}`),
+  /** Write it over `prev`, what was read: an ApiError 409 (its data.text: what it holds now) when it changed meanwhile. */
+  setPanelScreen: (key: string, text: string, prev: string) => req<{ ok: boolean }>("POST", "/api/work/panels/screen", { key, text, prev }),
   /** A panel's rail icon in its ui.json: the same kinds as an agent's (IconPicker), and a colour. */
   /** Rename a panel's directory, and so its key (server panelrename.go). */
   renamePanelDir: (key: string, name: string) => req<{ key: string; from: string }>("POST", "/api/work/panels/rename-dir", { key, name }),

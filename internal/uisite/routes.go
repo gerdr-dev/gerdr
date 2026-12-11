@@ -26,8 +26,8 @@ const layoutFile = "src/layout.tsx"
 
 // screenFile is a mounted panel's additions to its screen, the person's own file (not the panel author's): drawn out
 // of sight next to its pages, so only what it puts in Gerdr's regions shows (core UnderList / RightColumn, which draw
-// only from the mount that stands for the screen). The person's ⌥ arrangement is written there by the panel's agent,
-// and a panel's repository never ships it (work.excludeScreen), so an update of the panel can't conflict with it.
+// only from the mount that stands for the screen). The person's ⌥ arrangement is written there by Gerdr
+// (work/screen.go) or, a step it can't place, by the panel's agent, and a panel's repository never ships it (work.excludeScreen), so an update of the panel can't conflict with it.
 // docs/dev/COMPOSE.md.
 const screenFile = "src/screen.tsx"
 

@@ -102,10 +102,12 @@ The structure is the code; what the person changes by hand as they work is their
 a block's height, folded, the page it moved to, a browser's page, the right column's width (kept per block `id`, so
 keep the `id` when you move a block, and give two blocks of the same page two ids). `height` / `folded` on a block are
 only how it starts. The person rearranges the screen with ⌥ held 2s (drag a block, × to take one out, a tray of what can
-be added); letting go hands you the steps as an instruction that names the code (`<Section id="log" …/>`) and where it
-goes. Change `ui/src/screen.tsx` to match (create it if there is none) and keep the rest as it is; the screen
-hot-reloads. A step on a piece another file of the panel draws (a `<Stack>` in a page) is the panel's own code: ask
-before changing it.
+be added). Letting go, Gerdr makes the plain steps in `ui/src/screen.tsx` itself (so read the file again before you
+change it: it may have changed since you last did), and hands you only those it can't place in the code, as an
+instruction that names the code (`<Section id="log" …/>`) and where it goes: a piece inside a `{condition}` or a
+`.map`, or one another file draws. Change `ui/src/screen.tsx` to match (create it if there is none) and keep the rest
+as it is; the screen hot-reloads. A step on a piece another file of the panel draws (a `<Stack>` in a page) is the
+panel's own code: ask before changing it.
 
 ## Layout of this directory (this panel's directory)
 

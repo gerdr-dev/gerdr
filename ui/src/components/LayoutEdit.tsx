@@ -1,4 +1,4 @@
-import { Bot, Check, Globe, LayoutGrid, Minus, X } from "lucide-react";
+import { Bot, Check, Globe, LayoutGrid, Minus, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -6,6 +6,7 @@ import { EmptyRegion, RightColumnFrame } from "@/core/sections";
 import { SessionChat } from "@/core/SessionChat";
 import { SCREEN_MOUNT } from "@/core/visible";
 import { setSlot } from "@/lib/actions";
+import { api, ApiError } from "@/lib/api";
 import { DEFAULT_RIGHT_WIDTH, rightFolded, setRegionSlot, useComposition, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
@@ -17,14 +18,19 @@ import {
   layoutWindow,
   leaveEdit,
   putLayoutWindow,
+  screenUndo,
+  setScreenUndo,
   startEditDrag,
+  takeSteps,
   useLayoutEdit,
   type Addition,
   type Gesture,
   type LayoutWindow,
+  type ScreenUndo,
   type Target,
 } from "@/lib/layoutEdit";
 import { usePanels, usePanelInfo } from "@/lib/panels";
+import { applySteps, slug } from "@/lib/screenEdit";
 import { get, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { setComposerText } from "@/lib/composerText";
@@ -35,8 +41,8 @@ import { PanelIcon } from "./PanelIcon";
 import { PanelPage } from "./PanelPane";
 
 // Gerdr's side of a screen laid out by a panel's code (core/sections.tsx): where its regions are drawn, the hidden
-// mount of a panel whose screen is another's, and edit mode (lib/layoutEdit.ts): the tray of what can be added and the
-// steps handed to the panel's agent once Alt is let go.
+// mount of a panel whose screen is another's, and edit mode (lib/layoutEdit.ts): the tray of what can be added, the
+// steps made on the panel's screen.tsx once Alt is let go (lib/screenEdit.ts) and those handed to its agent.
 
 const ALT = IS_MAC ? "⌥" : "Alt";
 const TRAY_ROOM = { paddingBottom: "var(--compose-tray-h, 0px)" };
@@ -115,9 +121,6 @@ export const useRightColumn = () => {
   const pending = usePendingInto(host, "RightColumn");
   return (has && !folded) || ((on || pending) && !!host);
 };
-
-/** A short id for a piece the tray adds, from what it shows (its path's last part, else the panel). */
-const slug = (panel: string, path?: string) => (path && path !== "/" ? path.split("/").filter(Boolean).at(-1)! : panel).replace(/[^a-zA-Z0-9-]/g, "") || panel;
 
 /**
  * Everything that can be added: each panel's home as an entry, its parts (a whole page as an entry, Tile; a list as a
@@ -291,7 +294,8 @@ function TrayPeek({ x, left }: { x: TrayItem & { preview: NonNullable<TrayItem["
  * covered the tray where they met (2026-12-11); it steps aside for the tray, a still of it shown meanwhile.
  */
 export function LayoutTray() {
-  const { on, sticky, drop } = useLayoutEdit();
+  const { on, sticky, drop, undo } = useLayoutEdit();
+  const screen = useScreenHost();
   const groups = useTrayGroups();
   // The card the pointer rests on, shown above the tray after a moment (TrayPeek); not while dragging
   const [peek, setPeek] = useState<{ x: TrayItem; left: number } | null>(null);
@@ -333,6 +337,13 @@ export function LayoutTray() {
         <span className="min-w-0 flex-1 truncate">
           {t(removing ? "layoutEdit.dropToRemove" : sticky ? "layoutEdit.trayHintTouch" : "layoutEdit.trayHint", { alt: ALT })}
         </span>
+        {/* The last change made to this screen's code, until taken back or followed by another */}
+        {undo && undo.host === screen && (
+          <Button size="sm" variant="ghost" className="h-7 gap-1.5" onClick={() => void undoScreen(undo)}>
+            <Undo2 className="size-3.5" />
+            {t("layoutEdit.undoLast")}
+          </Button>
+        )}
         {sticky && (
           <Button size="sm" className="h-7" onClick={() => leaveEdit()}>
             {t("layoutEdit.done")}
@@ -408,11 +419,72 @@ const composerOf = (id: string) => `mount:${id}`;
 // A panel's window being opened: its conversation is made once, however often the steps change meanwhile
 const opening = new Map<string, Promise<string>>();
 
+// Steps tried on their panel's screen.tsx already: what is left of them is the agent's
+const tried = new WeakSet<Gesture>();
+// Panels whose screen.tsx is being changed now
+const applying = new Set<string>();
+
+/** The next hot update (the screen drawn from the new code), or two seconds, whichever is first. */
+function screenUpdated() {
+  return new Promise<void>((done) => {
+    const f = () => (clearTimeout(timer), window.removeEventListener("gerdr:ui", f), setTimeout(done, 50));
+    const timer = setTimeout(() => (window.removeEventListener("gerdr:ui", f), done()), 2000);
+    window.addEventListener("gerdr:ui", f);
+  });
+}
+
 /**
- * The panels' windows for changing them (lib/layoutEdit.ts LayoutWindow), and what puts the steps into them: once Alt
- * is let go, the steps of each panel are written into its window's input box (its window opened, with a conversation
- * of its own, when it has none), replaced whenever they change until they are sent. Nothing on screen changes before
- * that: the screen is the agent's code.
+ * Panel `host`'s steps made on its screen.tsx by Gerdr (lib/screenEdit.ts), written over the text they were made on:
+ * the steps made, once the screen shows them (till then they stay drawn as pending). Read again and made again when
+ * the file changed in between (its agent at work on it). Any failure leaves them all to the agent, as before Gerdr
+ * made any: a backend older than this UI has no endpoint for it.
+ */
+async function applyToScreen(host: string, list: Gesture[]): Promise<Gesture[]> {
+  try {
+    for (let attempt = 0; ; attempt++) {
+      const { text, exists } = await api.panelScreen(host);
+      const r = applySteps(text, exists, list);
+      // Nothing to write (placed nowhere, or already where they go)
+      if (!r.done.length || r.text === text) return r.done;
+      const slots = Object.fromEntries(r.done.flatMap((g) => (g.kind === "remove" ? [[g.piece.sid, get().layout.slots?.[g.piece.sid]]] : [])));
+      try {
+        await api.setPanelScreen(host, r.text, text);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409 && attempt < 2) continue;
+        throw e;
+      }
+      // What is taken out takes its state with it (a browser's page closes: server/browserpanes.go); undo puts it back
+      for (const sid of Object.keys(slots)) setSlot(sid, null);
+      const undo: ScreenUndo = { host, before: text, after: r.text, slots };
+      setScreenUndo(undo);
+      toast(r.left.length ? t("layoutEdit.appliedSome", { left: r.left.length }) : t("layoutEdit.applied"), {
+        action: { label: t("layoutEdit.undo"), onClick: () => void undoScreen(undo) },
+      });
+      await screenUpdated();
+      return r.done;
+    }
+  } catch (e) {
+    console.warn("layout: screen.tsx not changed, the steps go to the agent", e);
+    return [];
+  }
+}
+
+/** Take a change of Gerdr's to a screen.tsx back: not over one made since (someone else's would be lost). */
+export async function undoScreen(u: ScreenUndo) {
+  if (screenUndo() === u) setScreenUndo(null);
+  try {
+    await api.setPanelScreen(u.host, u.before, u.after);
+    for (const [sid, st] of Object.entries(u.slots)) if (st) setSlot(sid, st);
+    toast(t("layoutEdit.undone"));
+  } catch (e) {
+    toast.error(e instanceof ApiError && e.status === 409 ? t("layoutEdit.undoChanged") : String((e as Error)?.message ?? e));
+  }
+}
+
+/**
+ * Once Alt is let go: each panel's steps made on its screen.tsx (applyToScreen), and the panels' windows for changing
+ * them (lib/layoutEdit.ts LayoutWindow), which get what is left: written into the window's input box (opened, with a
+ * conversation of its own, when it has none), replaced whenever they change until they are sent.
  */
 export function LayoutWindows() {
   const { windows, steps, on, review } = useLayoutEdit();
@@ -423,6 +495,18 @@ export function LayoutWindows() {
     const byHost = new Map<string, Gesture[]>();
     for (const g of steps) byHost.set(hostOf(g), [...(byHost.get(hostOf(g)) ?? []), g]);
     for (const [h, list] of byHost) {
+      // New steps go to the code first; this runs again once they are made (takeSteps), with what is left
+      const fresh = list.filter((g) => !tried.has(g));
+      if (fresh.length) {
+        if (applying.has(h)) continue;
+        applying.add(h);
+        for (const g of fresh) tried.add(g);
+        void applyToScreen(h, fresh).then((done) => {
+          applying.delete(h);
+          takeSteps(done);
+        });
+        continue;
+      }
       const text = promptFor(list, regions);
       const known = layoutWindow(h)?.id;
       const id = known ? Promise.resolve(known) : (opening.get(h) ?? startWorkChat(h));
