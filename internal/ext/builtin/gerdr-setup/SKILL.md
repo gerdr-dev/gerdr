@@ -216,6 +216,7 @@ gerdr bot new --panel default/content --name 英文翻译 \
 gerdr bot list                         # bots and panels' own intakes (key <panel>:<id>, own, off)
 gerdr bot edit default/content:<id> --prompt "…"   # only your own; a panel's own intake: gerdr bot off / on
 gerdr bot send default/content:<id> "…"            # try it: prints { summary, session, folder }
+gerdr bot open default/content:<id>                # an empty conversation with it (its + in the panel's list)
 gerdr bot rm default/content:<id>
 ```
 

@@ -126,6 +126,12 @@ func (r *Runner) SaveBot(spec BotSpec) (Intake, error) {
 	}
 	for _, in := range ins {
 		if in.ID == spec.ID {
+			// Conversations it already has read its instructions from this file when their agent starts again
+			if fileExists(filepath.Join(dir, UserDir, "bots", in.ID+".md")) {
+				if _, err := r.botSystemFile(in); err != nil {
+					return Intake{}, err
+				}
+			}
 			return in, nil
 		}
 	}
@@ -221,10 +227,14 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 			}
 		}
 	}
+	// The bot's prompt is its conversations' system text (a file re-read whenever the agent starts), not part of the
+	// first message: changing the bot in Settings changes how its conversations go on, and a conversation opened from
+	// its + starts empty, the person's first message being the thing handed over.
+	sys, err := r.botSystemFile(in)
+	if err != nil {
+		return nil, err
+	}
 	var msg strings.Builder
-	msg.WriteString(in.Prompt)
-	msg.WriteString("\n\n---\n\n")
-	msg.WriteString(i18n.S("这次交来的：\n\n", "Handed over this time:\n\n"))
 	msg.WriteString(text)
 	if from := fromLine(input["from"]); from != "" {
 		msg.WriteString(i18n.S("\n\n（从哪来："+from+"）", "\n\n(from: "+from+")"))
@@ -240,8 +250,9 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 	// with its role's, and shows in that panel's conversations, where the bot lives.
 	s, err := r.Host.StartSession(ctx, in.Panel, StartOptions{
 		Cwd:          cwd,
-		Prompt:       msg.String(),
+		Prompt:       strings.TrimSpace(msg.String()),
 		Agent:        in.Agent,
+		SystemFile:   sys,
 		Title:        title,
 		Tags:         map[string]string{BotTag: in.Key},
 		Attachments:  files,
@@ -256,6 +267,39 @@ func (r *Runner) startBot(ctx context.Context, in Intake, input map[string]any) 
 		"session": id,
 		"folder":  cwd,
 	}, nil
+}
+
+// botSystemFile writes the bot's instructions where its conversations read them: the panel's user/bots/<id>.md.
+func (r *Runner) botSystemFile(in Intake) (string, error) {
+	dir, err := r.Dir(in.Panel)
+	if err != nil {
+		return "", err
+	}
+	p := filepath.Join(dir, UserDir, "bots", in.ID+".md")
+	text := fmt.Sprintf(i18n.S(
+		"你是 bot「%s」，只接这一类活：%s\n用户（或替他分派的秘书）发来的每条消息，都是交给你的一件事，照下面的做法做。\n\n%s\n",
+		"You are the bot %s, taking one kind of work: %s\nEach message from the person (or the secretary routing for them) is a thing handed to you: do it as below.\n\n%s\n"),
+		in.Name, in.Description, in.Prompt)
+	ensureUserDir(dir)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+		return "", err
+	}
+	return p, nil
+}
+
+// OpenBot opens an empty conversation with a prompt bot (its group's + in a panel's list): the person says the thing.
+func (r *Runner) OpenBot(ctx context.Context, key string) (any, error) {
+	in, err := r.Intake(key)
+	if err != nil {
+		return nil, err
+	}
+	if in.Prompt == "" {
+		return nil, fmt.Errorf(i18n.S("%s 由面板的函数接活，交给它一段话：gerdr bot send", "%s takes work through its panel's function: hand it something with gerdr bot send"), key)
+	}
+	return r.startBot(ctx, in, map[string]any{})
 }
 
 // fromLine: where a thing came from, in words, for the bot's first message.

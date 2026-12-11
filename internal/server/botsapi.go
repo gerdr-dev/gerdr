@@ -76,6 +76,22 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	// An empty conversation with a prompt bot: its group's + in a panel's list
+	mux.HandleFunc("POST /api/bots/open", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key string `json:"key"`
+		}
+		if err := decode(r, &b); err != nil || s.Work == nil {
+			httpError(w, 400, "bad request")
+			return
+		}
+		res, err := s.Work.OpenBot(r.Context(), b.Key)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"result": res})
+	})
 	// Hand a bot or any intake something (the page's 试一下 box; `gerdr panel intake` / `gerdr bot send` for a prompt bot,
 	// which needs the server to open its conversation).
 	mux.HandleFunc("POST /api/bots/send", func(w http.ResponseWriter, r *http.Request) {

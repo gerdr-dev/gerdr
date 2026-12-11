@@ -51,9 +51,23 @@ func TestBots(t *testing.T) {
 		t.Fatalf("started %v in %s", f.started, f.project)
 	}
 	o := f.started[0]
-	if o.Cwd != work || o.Agent != "tr" || o.Tags[BotTag] != b.Key || !strings.HasPrefix(o.Prompt, "Translate it.") ||
-		!strings.Contains(o.Prompt, "hello there") || !strings.Contains(o.Prompt, "chat") || res.(map[string]any)["session"] != "s1" {
+	sys, _ := os.ReadFile(o.SystemFile)
+	if o.Cwd != work || o.Agent != "tr" || o.Tags[BotTag] != b.Key || !strings.Contains(string(sys), "Translate it.") ||
+		!strings.HasPrefix(o.Prompt, "hello there") || !strings.Contains(o.Prompt, "chat") || res.(map[string]any)["session"] != "s1" {
 		t.Fatalf("started %+v → %v", o, res)
+	}
+	// Changing the bot rewrites what its conversations read; + opens an empty one
+	if _, err := r.SaveBot(BotSpec{Panel: key, ID: b.ID, Name: b.Name, Description: "d", Prompt: "Translate it well.", Cwd: work}); err != nil {
+		t.Fatal(err)
+	}
+	if sys, _ := os.ReadFile(o.SystemFile); !strings.Contains(string(sys), "Translate it well.") {
+		t.Fatalf("system file not updated: %s", sys)
+	}
+	if _, err := r.OpenBot(context.Background(), b.Key); err != nil || f.started[1].Prompt != "" || f.started[1].SystemFile == "" {
+		t.Fatalf("open: %v %+v", err, f.started)
+	}
+	if _, err := r.OpenBot(context.Background(), "default/c:collect"); err == nil {
+		t.Fatal("opened a function intake")
 	}
 
 	if err := r.SetIntakeOff(b.Key, true); err != nil {

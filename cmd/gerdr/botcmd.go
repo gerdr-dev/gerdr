@@ -110,6 +110,23 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 			},
 		})
 	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "open <panel>:<id>",
+		Short: "Open an empty conversation with a bot (its + in the panel's list); prints { session, folder }",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			var out map[string]any
+			if err := c.do("POST", "/api/bots/open", map[string]any{"key": args[0]}, &out); err != nil {
+				return err
+			}
+			printJSON(out["result"])
+			return nil
+		},
+	})
 	// send = gerdr panel intake
 	for _, c := range intakeCmds() {
 		if c.Name() == "intake" {
