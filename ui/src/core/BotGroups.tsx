@@ -71,21 +71,20 @@ function foldKey(key: string) {
 function BotGroup({ bot }: { bot: BotIntake }) {
   const mine = useSessions((s) => s.tags?.bot === bot.key) as Sess[];
   const [open, setOpen] = useState(() => localStorage.getItem(foldKey(bot.key)) !== "0");
-  const [olderOpen, setOlderOpen] = useState(false);
   const [asking, setAsking] = useState(false);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const at = (s: Sess) => s.updatedAt ?? s.createdAt ?? 0;
   const sorted = useMemo(() => mine.slice().sort((a, b) => at(b) - at(a)), [mine]);
-  // Shown: what is open (has a pane), running, waiting or unread; the rest is closed and folds away, so a row's ×
-  // takes it out of the group as it does from Code's list (it used to stay, listed by age: 「点击关闭之后，关不掉」)
+  // Listed: what is open (has a pane), running, waiting or unread. A closed one leaves the list, as the secretary's
+  // chats do (the person, 2026-12-11: 「关闭之后……那我怎么不看见他」; a folded "Closed n" kept it in view). The
+  // conversation is kept: a favourite's page links to it, and Code's 接着以前的聊 finds it.
   const shown = useStore((st) => {
-    const ids = new Set<string>();
-    for (const s of mine) if (st.unread[s.id] || s.status === "running" || s.status === "waiting" || locateSession(st.layout, s.id)) ids.add(s.id);
-    return [...ids].sort().join(" ");
+    const ids: string[] = [];
+    for (const s of mine) if (st.unread[s.id] || s.status === "running" || s.status === "waiting" || locateSession(st.layout, s.id)) ids.push(s.id);
+    return ids.sort().join(" ");
   });
   const recent = sorted.filter((s) => shown.split(" ").includes(s.id));
-  const older = sorted.filter((s) => !recent.includes(s));
   const working = mine.some((s) => s.status === "running");
 
   const fold = () => {
@@ -144,7 +143,7 @@ function BotGroup({ bot }: { bot: BotIntake }) {
         <span className="min-w-0 truncate font-medium">{bot.name}</span>
         <span
           className="-ml-1 flex size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground"
-          title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: mine.length })}
+          title={open ? t("bots.group.fold") : t("bots.group.unfold", { n: recent.length })}
         >
           <ChevronRight className={cn("size-3 transition-transform", open && "rotate-90")} />
         </span>
@@ -196,20 +195,7 @@ function BotGroup({ bot }: { bot: BotIntake }) {
           {recent.map((s) => (
             <CodeRow key={s.id} session={s.id} />
           ))}
-          {older.length > 0 && (
-            <>
-              <div
-                role="button"
-                onClick={() => setOlderOpen(!olderOpen)}
-                className="flex h-6 cursor-default items-center gap-1 pl-1.5 text-[11px] text-muted-foreground select-none hover:text-foreground"
-              >
-                <ChevronRight className={cn("size-3 transition-transform", olderOpen && "rotate-90")} />
-                {t("bots.group.older", { n: older.length })}
-              </div>
-              {olderOpen && older.map((s) => <CodeRow key={s.id} session={s.id} />)}
-            </>
-          )}
-          {!mine.length && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
+          {!recent.length && <p className="py-1 pl-1.5 text-[11px] text-muted-foreground">{t("bots.group.none")}</p>}
         </div>
       )}
     </>
