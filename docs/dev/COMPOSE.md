@@ -149,9 +149,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
 
 ## Edit mode (⌥)
 
-- Holding Alt (⌥) alone for 200ms turns it on, letting go turns it off (after a drag in hand lands; Esc and leaving the
-  window too). On a touch screen a long press on a section's header turns it on until 完成. On any panel's screen
-  (what it writes goes to the person's screen.tsx), not on Code's own, not under 768px.
+- Holding Alt (⌥) alone for 2s turns it on (200ms brought it up on an Alt meant for something else), letting go turns it
+  off (after a drag in hand lands; Esc and leaving the window too). On a touch screen a long press on a section's header
+  turns it on until 完成. On any panel's screen (what it writes goes to the person's screen.tsx), not on Code's own, not
+  under 768px.
 - In it every piece is a handle with a ×, a tile has a button to become a section and a section of a panel's page one
   to become a tile, each region ends in a place to drop (an empty one is shown where the code has none yet), and a tray
   along the bottom (`LayoutTray`) holds what can be added: the following assistant and browser, each panel's parts and

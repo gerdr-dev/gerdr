@@ -98,7 +98,7 @@ with what this panel's `screen.tsx` adds.
 The structure is the code; what the person changes by hand as they work is theirs and Gerdr keeps it, not the code:
 a block's height, folded, the page it moved to, a browser's page, the right column's width (kept per block `id`, so
 keep the `id` when you move a block, and give two blocks of the same page two ids). `height` / `folded` on a block are
-only how it starts. The person rearranges the screen with ⌥ held (drag a block, × to take one out, a tray of what can
+only how it starts. The person rearranges the screen with ⌥ held 2s (drag a block, × to take one out, a tray of what can
 be added); letting go hands you the steps as an instruction that names the code (`<Section id="log" …/>`) and where it
 goes. Change `ui/src/screen.tsx` to match (create it if there is none) and keep the rest as it is; the screen
 hot-reloads. A step on a piece another file of the panel draws (a `<Stack>` in a page) is the panel's own code: ask

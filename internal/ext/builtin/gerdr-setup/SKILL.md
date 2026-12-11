@@ -314,7 +314,7 @@ the components and how to use them are in its `ui/src/gerdr-core.d.ts` and AGENT
 Heights, folding, the page a block moved to and the right column's width are the user's, kept by Gerdr per block `id`,
 never in the code. The user rearranges any panel's screen too: holding Alt (⌥) shows a tray of everything that can be
 added and lets blocks be dragged in, moved or taken out (×); letting go opens the panel's AI window with the steps
-typed into its input box, and once sent the panel's agent edits its `screen.tsx`. Tell the user about the Alt hold
+typed into its input box, and once sent the panel's agent edits its `screen.tsx`. Tell the user about the 2s Alt hold
 when they ask how to change the layout themselves. Any panel's own page can draw another's the same way (`<PanelPart
 panel=… path=… />`, `<Section>`, `<Stack>`).
 

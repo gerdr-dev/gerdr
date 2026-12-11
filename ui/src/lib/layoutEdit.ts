@@ -3,9 +3,9 @@ import { currentSpace } from "./layout";
 import { get } from "./store";
 
 /**
- * Arranging a screen, like widgets on a phone's home screen: hold Alt (⌥) and the pieces a panel's code put on the
- * screen (core Section, Tile, Assistant, Browser in UnderList / RightColumn / Stack) can be dragged where they should
- * go or taken out, and a tray of everything that can be added comes up at the bottom (components/LayoutEdit.tsx). Let
+ * Arranging a screen, like widgets on a phone's home screen: hold Alt (⌥) for two seconds and the pieces a panel's code
+ * put on the screen (core Section, Tile, Assistant, Browser in UnderList / RightColumn / Stack) can be dragged where they
+ * should go or taken out, and a tray of everything that can be added comes up at the bottom (components/LayoutEdit.tsx). Let
  * go of Alt and it is over. On a touch screen a long press on a header starts it and it stays until 完成.
  *
  * What is done here changes nothing by itself: the screen is code (the panel's ui/src/screen.tsx, the person's own
@@ -283,6 +283,7 @@ export function startEditDrag(e: React.PointerEvent, what: { piece: Piece } | { 
 }
 
 if (typeof window !== "undefined") {
+  const HOLD_MS = 2000;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cancel = () => {
     clearTimeout(timer);
@@ -296,8 +297,9 @@ if (typeof window !== "undefined") {
       if (e.key !== "Alt") return cancel();
       if (e.repeat || e.shiftKey || e.ctrlKey || e.metaKey) return;
       cancel();
-      // A moment, so an Alt that is the start of a shortcut doesn't flash the tray
-      timer = setTimeout(() => enterEdit(), 200);
+      // Two seconds, not a moment: the person, 2026-12-11, "改成 alt 按住 2s 才出现". At 200ms an Alt pressed for
+      // anything else (the start of a shortcut, a pause while thinking) brought the tray up over their work.
+      timer = setTimeout(() => enterEdit(), HOLD_MS);
     },
     true,
   );
