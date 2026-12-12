@@ -1,4 +1,4 @@
-import { Bot, Loader2, MessageSquare, Pencil, Plus, Puzzle, Send, Trash2 } from "lucide-react";
+import { Bot, Loader2, Pencil, Plus, Puzzle, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,10 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { api, type BotIntake, type BotSpec } from "@/lib/api";
-import { focusSession } from "@/lib/actions/sessions";
 import { askConfirm } from "@/lib/confirm";
 import { t } from "@/lib/i18n";
-import { closeDialog, set, useStore } from "@/lib/store";
+import { set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 // Settings → Bots: every panel's intakes (what work each takes from elsewhere, docs/dev/INTAKES.md) grouped by panel,
@@ -137,10 +136,6 @@ const specOf = (b: BotIntake): BotSpec => ({
 
 function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void; onChanged: () => void }) {
   const [off, setOff] = useState(!!bot.off);
-  const [trying, setTrying] = useState(false);
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const [session, setSession] = useState("");
   useEffect(() => setOff(!!bot.off), [bot.off]);
 
   const toggle = async (on: boolean) => {
@@ -169,22 +164,6 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
       toast.error(e.message);
     }
   };
-  const send = async () => {
-    if (!text.trim()) return;
-    setSending(true);
-    setSession("");
-    try {
-      const r = await api.sendBot(bot.key, text.trim());
-      toast.success(r.result?.summary || t("bots.saved"));
-      setText("");
-      if (r.result?.session) setSession(r.result.session);
-    } catch (e: any) {
-      toast.error(e.message);
-    } finally {
-      setSending(false);
-    }
-  };
-
   return (
     <div className="rounded-lg border px-3 py-2">
       {/* On a phone the actions take a line of their own under the name: in one line they squeezed the name and
@@ -218,10 +197,6 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
             <Puzzle className="size-3.5" />
             {t("bots.ext")}
           </Button>
-          <Button size="sm" variant="ghost" disabled={off} onClick={() => setTrying(!trying)}>
-            <Send className="size-3.5" />
-            {t("bots.try")}
-          </Button>
           {bot.own && (
             <>
               <Button size="icon" variant="ghost" className="size-7" onClick={onEdit} aria-label={t("bots.edit")}>
@@ -235,37 +210,6 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
         </div>
         <Switch checked={!off} onCheckedChange={toggle} />
       </div>
-      {trying && (
-        <div className="mt-2 flex items-center gap-2">
-          <Input
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              stop(e);
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) send();
-            }}
-            placeholder={t("bots.tryPh")}
-            className="h-8 text-[13px]"
-          />
-          <Button size="sm" onClick={send} disabled={sending || !text.trim()}>
-            {sending ? <Loader2 className="size-3.5 animate-spin" /> : <Send className="size-3.5" />}
-            {t("bots.send")}
-          </Button>
-          {session && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                closeDialog();
-                focusSession(session);
-              }}
-            >
-              <MessageSquare className="size-3.5" />
-              {t("bots.openChat")}
-            </Button>
-          )}
-        </div>
-      )}
     </div>
   );
 }
