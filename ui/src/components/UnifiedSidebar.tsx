@@ -1172,6 +1172,11 @@ const Row = memo(function Row({
   const roomy = useContext(Roomy);
   const place = where ?? sub;
   const oneLine = !!roomy && !place && !s?.host;
+  // Ordinary rows reserve a dot column even when idle. Panel tasks only need space for a visible dot.
+  const status = dotStatus(s);
+  const dot = (!below || dotRank(status, !!unread) < 9 || status === "starting") && <StatusDot status={status} unread={unread} />;
+  // In a phone task the dot belongs to the title, leaving the time under it flush with the summary's right edge.
+  const dotInTitle = !!roomy && !!below && !oneLine;
   const term = !!pane?.term;
   const splitSession = splitDrag ? s?.id : undefined;
   const time = roomy && (
@@ -1246,20 +1251,15 @@ const Row = memo(function Row({
               // Two lines: what it is, then where it is and how long ago it last moved (running: for how long). With nothing
               // to say where (its group's header already does), one line: a second line holding only the
               // time left the title and time on different lines with the icon between them (reported)
-              <span className={cn("min-w-0 flex-1 leading-tight", oneLine && "flex items-center gap-1.5")}>
-                <span
-                  className={cn(
-                    "block truncate",
-                    oneLine && "min-w-0 flex-1",
-                    term && "font-mono text-[11.5px]",
-                    !s && pane && !term && "text-muted-foreground",
-                  )}
-                >
-                  {title}
+              <span className="min-w-0 flex-1 leading-tight">
+                <span className="flex items-center gap-1.5">
+                  <span className={cn("min-w-0 flex-1 truncate", term && "font-mono text-[11.5px]", !s && pane && !term && "text-muted-foreground")}>
+                    {title}
+                  </span>
+                  {oneLine && time}
+                  {dotInTitle && dot}
                 </span>
-                {oneLine ? (
-                  time
-                ) : (
+                {!oneLine && (
                   <span className="mt-0.5 flex items-center gap-1.5 text-[11px] font-normal text-muted-foreground">
                     <HostTag session={s} />
                     <span className="min-w-0 flex-1 truncate">{place}</span>
@@ -1287,12 +1287,7 @@ const Row = memo(function Row({
                 <X className="size-3" />
               </button>
             )}
-            {/* Always drawn (transparent when there is nothing to show, or no session at all: a file / terminal pane)
-              so the right-hand labels line up in one column across every row. Except over a caller's line (`below`,
-              the Superagent panel's tasks): that line's time ends at the dot's edge, so an empty dot column left the
-              folder's name 16px short of the time under it; there the name goes to the edge when no dot shows
-              (the person, 2026-12-07) */}
-            {(!below || dotRank(dotStatus(s), !!unread) < 9 || dotStatus(s) === "starting") && <StatusDot status={dotStatus(s)} unread={unread} />}
+            {!dotInTitle && dot}
           </RowBox>
         </div>
       </ContextMenuTrigger>
