@@ -232,6 +232,11 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
   whenKnown(id, () => (opts?.inPane && putSessionInPane(opts.inPane, id) ? markRead(id) : opts?.beside && !replace ? openBeside(id) : showKnown(id, replace)));
 }
 function showKnown(id: string, replace?: string) {
+  // Taking the place of a conversation on screen: in that very pane, whichever side's layout it is. A panel's
+  // conversation can sit in Code's panes (a bot's, opened from Code's list); going to its owner first switched to the
+  // panel's own panes, where `replace` isn't, so nothing was replaced and the panel's last chat showed instead
+  // (switching a bot chat's agent, 2026-12-12)
+  if (replace && replace !== id && locateSession(get().layout, replace)) return replaceSessionInPane(replace, id);
   // In its own side's panes: this panel's own for its conversations (lib/hostView.ts), on screen first
   showOwner(ownerHost(id));
   if (replace && replace !== id) return replaceSessionInPane(replace, id);
