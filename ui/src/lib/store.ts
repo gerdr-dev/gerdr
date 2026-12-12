@@ -638,7 +638,8 @@ export const codeShown = (s: Pick<State, "mode" | "layout" | "workPanels" | "cod
 export function setCodeHost(key: string, host: CodeHost | null) {
   guessedHosts.delete(key);
   const cur = get().codeHosts;
-  if (cur[key]?.list === host?.list) return;
+  // CodeView uses object identity to release its own registration, even if a replacement has the same list.
+  if (cur[key] === (host ?? undefined)) return;
   const next = { ...cur };
   if (host) next[key] = host;
   else delete next[key];

@@ -1,5 +1,6 @@
 import { KeyRound } from "lucide-react";
-import { memo, useEffect, useLayoutEffect, useRef } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -13,7 +14,7 @@ import { TabActive, TabView as TabViewFn } from "./components/Panes";
 import { WorkView as WorkViewFn } from "./components/WorkView";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { PhonePager } from "./components/PhonePager";
-import { UnifiedSidebar as UnifiedSidebarView } from "./components/UnifiedSidebar";
+import { type DrawerList, UnifiedSidebar as UnifiedSidebarView } from "./components/UnifiedSidebar";
 import { Rail as RailView, RailCorner } from "./components/Rail";
 import { tabName } from "./lib/actions";
 import { handleKeydown, handleKeyup, releaseHeld } from "./lib/commands";
@@ -139,19 +140,46 @@ function PhoneDrawer() {
   // Read here, not in App: App re-rendering on every open / close re-rendered the whole page under it (the open chat's
   // list measures itself on each render, forcing a layout inside the tap), which cost ~50ms per open / close on a phone
   const open = useStore((s) => s.drawer);
+  // Keep the list (including a hosting panel's codeSlot) mounted from the start. Rebuilding it on each tap took
+  // ~80ms on a phone. Only attach its DOM for the lifetime of the sheet, including its exit animation: keeping the
+  // modal itself mounted would leave Radix hiding the page from screen readers and locking scroll behind it.
+  const [list] = useState(() => {
+    const el = document.createElement("div");
+    el.className = "h-full";
+    return el;
+  });
+  const sidebar = useRef<DrawerList>(null);
+  const attach = useCallback(
+    (slot: HTMLDivElement | null) => {
+      if (!slot) return;
+      slot.appendChild(list);
+      const frame = requestAnimationFrame(() => sidebar.current?.reveal());
+      return () => {
+        cancelAnimationFrame(frame);
+        list.remove();
+        sidebar.current?.resetSearch();
+      };
+    },
+    [list],
+  );
   return (
     <Sheet open={open} onOpenChange={(o) => set({ drawer: o })}>
+      {createPortal(<UnifiedSidebar ref={sidebar} className="w-full" />, list)}
       <SheetContent
         side="left"
         showCloseButton={false}
         aria-describedby={undefined}
         className={cn(DRAWER_TIMING, "w-[min(20rem,88vw)] gap-0 border-r-0 shadow-xl data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0")}
         overlayClassName={DRAWER_TIMING}
+        // The portal is inside the sheet in the DOM but outside its React tree, which is what Radix checks.
+        onInteractOutside={(e) => {
+          if (list.contains(e.target as Node)) e.preventDefault();
+        }}
         // Focusing the search box would bring the phone's keyboard up over the list
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
         <SheetTitle className="sr-only">{t("app.drawer")}</SheetTitle>
-        <UnifiedSidebar className="w-full" />
+        <div className="contents" ref={attach} />
       </SheetContent>
     </Sheet>
   );

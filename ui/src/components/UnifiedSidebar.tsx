@@ -28,7 +28,7 @@ import {
   ArrowUpToLine,
   Orbit,
 } from "lucide-react";
-import { createContext, Fragment, memo, useContext, useEffect, useRef, useState } from "react";
+import { createContext, Fragment, memo, type Ref, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -419,6 +419,8 @@ function wsLabelOf(layout: Layout, ws: Workspace) {
   return spaceOf(ws) === here ? label : `${spaceList(layout).find((sp) => sp.id === spaceOf(ws))?.name ?? spaceOf(ws)} · ${label}`;
 }
 
+export type DrawerList = { reveal(): void; resetSearch(): void };
+
 /**
  * The list beside Code's panes, as a frame: the header, the phone drawer's search, the scrolling area and the buttons
  * under it. What is listed is a part put into it, and Code has no special place there: Code mode puts in CodeList
@@ -427,7 +429,7 @@ function wsLabelOf(layout: Layout, ws: Workspace) {
  *
  * `className`: the phone drawer, which sets its own width (no resize edge there).
  */
-export function UnifiedSidebar({ className }: { className?: string }) {
+export function UnifiedSidebar({ className, ref }: { className?: string; ref?: Ref<DrawerList> }) {
   const layout = useStore((s) => s.layout);
   const sessions = useStore((s) => s.sessions);
   const sidebarW = useStore((s) => s.sidebarW);
@@ -444,7 +446,7 @@ export function UnifiedSidebar({ className }: { className?: string }) {
   // The hosting panel draws the whole list (core CodeView list="replace"): Code's default list isn't put in
   const replaced = host?.list === "replace";
   const panelMenu = usePanelPhoneMenu(roomy && mode === "work" && !hosted ? workKey : null);
-  // The drawer's search: not kept, it's "what am I looking for right now" (the drawer remounts on every open)
+  // The drawer's search: not kept, it's "what am I looking for right now"
   const [q, setQ] = useState("");
   const panelSearch = usePanelSearches(roomy && hosted).filter(([key]) => key === workKey);
   // The "3m" column's clock: minutes are its smallest step, a tick every 15s is plenty (statuses come over the socket)
@@ -466,22 +468,26 @@ export function UnifiedSidebar({ className }: { className?: string }) {
   // which may not have re-rendered yet when this one commits. Its rows then still mark the old conversation as current.
   // The person moved a task to 已完成 and the conversation beside it came up; the list scrolled to the moved task's new
   // place at the bottom (still marked current), and the row that really came up was left out of sight (2026-12-02).
+  const reveal = () => {
+    const box = scroller.current;
+    if (!box?.isConnected) return;
+    const rows = [...box.querySelectorAll<HTMLElement>("[data-row-current]")];
+    if (!rows.length) return;
+    const view = box.getBoundingClientRect();
+    const dist = (el: HTMLElement) => {
+      const r = el.getBoundingClientRect();
+      return r.top < view.top ? view.top - r.top : r.bottom > view.bottom ? r.bottom - view.bottom : 0;
+    };
+    if (rows.some((el) => dist(el) === 0)) return;
+    rows.reduce((a, b) => (dist(b) < dist(a) ? b : a)).scrollIntoView({ block: "nearest" });
+  };
   useEffect(() => {
-    const raf = requestAnimationFrame(() => {
-      const box = scroller.current;
-      if (!box) return;
-      const rows = [...box.querySelectorAll<HTMLElement>("[data-row-current]")];
-      if (!rows.length) return;
-      const view = box.getBoundingClientRect();
-      const dist = (el: HTMLElement) => {
-        const r = el.getBoundingClientRect();
-        return r.top < view.top ? view.top - r.top : r.bottom > view.bottom ? r.bottom - view.bottom : 0;
-      };
-      if (rows.some((el) => dist(el) === 0)) return;
-      rows.reduce((a, b) => (dist(b) < dist(a) ? b : a)).scrollIntoView({ block: "nearest" });
-    });
+    if (roomy && !get().drawer) return;
+    const raf = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(raf);
-  }, [curTab?.id, curTab?.focus, gridOn]);
+  }, [curTab?.id, curTab?.focus, gridOn, roomy]);
+  // The sheet attaches the same list on every open. Clear the filter only once the exit animation is over.
+  useImperativeHandle(ref, () => ({ reveal, resetSearch: () => setQ("") }), []);
 
   const here = currentSpace(layout);
   const searching = q.trim() !== "";
@@ -545,7 +551,7 @@ export function UnifiedSidebar({ className }: { className?: string }) {
                   />
                 </div>
               )}
-              {searching ? (
+              {searching && (
                 <div className="flex flex-col pt-1.5">
                   {panelHits.map((x) => (
                     <button
@@ -579,10 +585,11 @@ export function UnifiedSidebar({ className }: { className?: string }) {
                     </p>
                   )}
                 </div>
-              ) : (
+              )}
+              {/* Keep the panel's portal target across searches too, so clearing the filter doesn't rebuild its list. */}
+              {hosted && <div ref={setCodeSlot} data-code-slot className={searching ? "hidden" : replaced ? "flex flex-1 flex-col" : undefined} />}
+              {!searching && (
                 <>
-                  {/* The hosting panel's part (core CodeView portals it here) */}
-                  {hosted && <div ref={setCodeSlot} data-code-slot className={replaced ? "flex flex-1 flex-col" : undefined} />}
                   {/* Code's default list: all there is in Code mode; under the panel's part, or left out, when hosted */}
                   {!replaced && <CodeList />}
                   {/* Code's footer (new tab, terminal, new workspace). Not under a panel that draws the whole list: its rows are

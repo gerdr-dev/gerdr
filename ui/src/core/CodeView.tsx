@@ -66,10 +66,16 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   const inPane = useContext(PanelPaneContext);
   useEffect(() => {
     if (!key || inPane) return;
-    setCodeHost(key, { list });
+    const host = { list };
+    setCodeHost(key, host);
     // Its list (where useCodeCloseFallback usually is) comes up a moment later, through the sidebar's slot
     const confirm = setTimeout(() => confirmCodeCloses(key), 3000);
-    return () => (clearTimeout(confirm), setCodeHost(key, null));
+    return () => {
+      clearTimeout(confirm);
+      // Crossing the phone breakpoint remounts the panel. Its old root unmounts on a timer (dropPage) and may
+      // outlive the new registration. Only remove our own, or the drawer loses the panel's list on rotation.
+      if (get().codeHosts[key] === host) setCodeHost(key, null);
+    };
   }, [key, list, inPane]);
   // The slot is only there while this panel is the one shown (UnifiedSidebar): another hosting panel kept mounted,
   // hidden, must not draw into it
