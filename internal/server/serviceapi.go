@@ -69,7 +69,10 @@ func (s *Server) serviceRoutes(mux *http.ServeMux) {
 // (background service off) can be restarted too.
 func (s *Server) restartRoutes(mux *http.ServeMux) {
 	// Settings → Versions → "Restart Gerdr": the only way to restart the backend from the UI (the App only swaps in a
-	// new one by itself when nothing is running). busy is what the restart cuts off, for the confirmation.
+	// new one by itself when nothing is running). busy is what the restart cuts off, for the confirmation. Reachable
+	// remotely too: someone away from the computer has no other way to restart it, and only a process something brings
+	// back (s.Restart) is restarted, whose remote access reconnects as it starts. /api/restarting stays local: only the
+	// App's watcher sends it.
 	mux.HandleFunc("GET /api/restart", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"can": s.Restart != nil, "busy": s.busy()})
 	})
@@ -98,6 +101,61 @@ func (s *Server) restartRoutes(mux *http.ServeMux) {
 			time.Sleep(300 * time.Millisecond)
 			s.Restart()
 		}()
+	})
+}
+
+// agentBusy: what restarting agent's process would cut off (its sessions' running turns, pending permissions and
+// background tasks).
+func (s *Server) agentBusy(agent string) Busy {
+	b := Busy{Version: version.Version}
+	for _, x := range s.Hub.List() {
+		if x.Agent != agent {
+			continue
+		}
+		if x.Turn != nil {
+			b.Turns++
+		}
+		if x.Pending > 0 {
+			b.Waiting++
+		}
+		for _, t := range x.Tasks {
+			if t.Status == "running" {
+				b.Tasks++
+			}
+		}
+	}
+	return b
+}
+
+// agentRestartRoutes: restart one agent's process (Settings → Versions, `gerdr agent restart`), e.g. after its CLI
+// was upgraded under a running Gerdr. Reachable remotely: the process comes back by itself on the next use, so
+// nothing is left unreachable, unlike stopping the background service.
+func (s *Server) agentRestartRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /api/agents/running", func(w http.ResponseWriter, r *http.Request) {
+		out := []map[string]any{}
+		for _, id := range s.Hub.LiveAgents() {
+			out = append(out, map[string]any{"id": id, "busy": s.agentBusy(id)})
+		}
+		writeJSON(w, out)
+	})
+	mux.HandleFunc("POST /api/agents/restart", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Agent string `json:"agent"`
+			Force bool   `json:"force"`
+		}
+		if err := decode(r, &b); err != nil || b.Agent == "" {
+			httpError(w, http.StatusBadRequest, "agent required")
+			return
+		}
+		if x := s.agentBusy(b.Agent); !b.Force && x.Turns+x.Waiting+x.Tasks > 0 {
+			writeJSONStatus(w, http.StatusConflict, map[string]any{
+				"code":  "busy",
+				"error": i18n.S("这个 agent 还有对话在跑，现在重启会打断它们", "This agent has conversations running, and restarting it now would interrupt them"),
+				"busy":  x,
+			})
+			return
+		}
+		writeJSON(w, map[string]any{"restarted": s.Hub.RestartAgent(b.Agent)})
 	})
 }
 

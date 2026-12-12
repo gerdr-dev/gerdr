@@ -84,9 +84,14 @@ type Agent struct {
 	log  *slog.Logger
 	conn *acp.AgentSideConnection
 
-	mu       sync.Mutex
-	rpc      *rpcline.Conn
-	cmd      *exec.Cmd
+	mu  sync.Mutex
+	rpc *rpcline.Conn
+	cmd *exec.Cmd
+	// bin is the executable the running app-server was started from, and its identity then; retired is set when we
+	// replace that process on purpose (binChanged), so its exit doesn't fail the turns of its successor.
+	bin      binID
+	binSeen  time.Time
+	retired  *atomic.Bool
 	sessions map[string]*session
 	models   []modelInfo
 	modelsAt time.Time // when models was fetched; see modelsTTL
@@ -164,6 +169,7 @@ type session struct {
 	// 按 clientId 找不回来（findTurn），回退到它头上只能靠这张表。只在内存里：
 	// gerdr 重启之后回退到那条 /compact 会报找不到（回退到更早的消息不受影响）。
 	compacts map[string]string
+	ready    chan struct{}   // closed once the thread is resumed on a restarted app-server (client); nil = nothing pending
 	extFP    string          // 接上 thread 时 skill / MCP 设置的指纹；对不上下一轮前重接
 	meta     map[string]any  // session/new's _meta (Options.AppendPrompt / SessionEnv)
 	mcp      []acp.McpServer // session/new's mcpServers
@@ -241,13 +247,16 @@ func (a *Agent) client(ctx context.Context) (*rpcline.Conn, error) {
 		case <-a.rpc.Done():
 			a.rpc = nil
 		default:
-			return a.rpc, nil
+			if !a.upgradedLocked() {
+				return a.rpc, nil
+			}
+			a.log.Info("codex was upgraded on disk; restarting the idle app-server", "bin", a.bin.path)
+			a.retired.Store(true)
+			_ = a.cmd.Process.Kill()
+			a.rpc, a.cmd, a.models = nil, nil, nil
 		}
 	}
-	bin, err := sysenv.FindCodex()
-	if a.opts.Bin != "" {
-		bin, err = sysenv.FindBin(a.opts.Bin)
-	}
+	bin, err := a.findBin()
 	if err != nil {
 		return nil, err
 	}
@@ -267,8 +276,12 @@ func (a *Agent) client(ctx context.Context) (*rpcline.Conn, error) {
 		return nil, fmt.Errorf("start codex app-server: %w", err)
 	}
 	rpc := rpcline.New(stdout, stdin, a, a.log)
+	retired := &atomic.Bool{}
 	go func() {
 		err := cmd.Wait()
+		if retired.Load() {
+			return // replaced on purpose while idle (upgradedLocked); nothing of its was running
+		}
 		a.log.Warn("codex app-server exited", "err", err, "stderr", stderr.Tail())
 		a.onExit()
 	}()
@@ -284,12 +297,86 @@ func (a *Agent) client(ctx context.Context) (*rpcline.Conn, error) {
 	}
 	_ = rpc.Notify("initialized", nil)
 	a.wake.Store(a.detectWake(ctx, rpc))
-	a.rpc, a.cmd = rpc, cmd
+	a.rpc, a.cmd, a.retired = rpc, cmd, retired
+	a.bin, a.binSeen = statBin(bin), time.Now()
 	// app-server 重启过的话，已知的会话要 resume 回来，不然下一轮发过去它不认识这个 thread。
+	// A turn sent before its thread is back would hit an app-server that doesn't know the thread: Prompt waits on
+	// s.ready (more likely now that an upgraded codex replaces the process while idle, see upgradedLocked).
 	for _, s := range a.sessions {
-		go a.resumeThread(context.Background(), rpc, s)
+		if s.sub != nil {
+			continue // a sub-agent's pseudo-session: its thread is the child's, codex reattaches it with the parent
+		}
+		ready := make(chan struct{})
+		s.mu.Lock()
+		s.ready = ready
+		s.mu.Unlock()
+		go func() {
+			defer close(ready)
+			if err := a.resumeThread(context.Background(), rpc, s); err != nil {
+				a.log.Warn("resume after app-server restart failed", "thread", s.id, "err", err)
+			}
+		}()
 	}
 	return rpc, nil
+}
+
+// binID identifies an executable on disk. npm / brew upgrades replace the file at the same path (the native codex
+// binary inside @openai/codex keeps its path across versions), so the path alone can't tell versions apart.
+type binID struct {
+	path  string
+	size  int64
+	mtime time.Time
+}
+
+func statBin(path string) binID {
+	id := binID{path: path}
+	if fi, err := os.Stat(path); err == nil {
+		id.size, id.mtime = fi.Size(), fi.ModTime()
+	}
+	return id
+}
+
+func (a *Agent) findBin() (string, error) {
+	if a.opts.Bin != "" {
+		return sysenv.FindBin(a.opts.Bin)
+	}
+	return sysenv.FindCodex()
+}
+
+// binCheckEvery throttles upgradedLocked's look at the disk: client() runs on every call into the app-server.
+const binCheckEvery = 30 * time.Second
+
+// upgradedLocked: codex on disk is no longer the one the running app-server was started from, and nothing runs in
+// it, so it can be swapped for the new one. One app-server lives as long as gerdr (days); without this an upgraded
+// CLI stayed invisible in Gerdr — a new model shown by `codex` in the terminal never reached the picker, since the
+// old process answers model/list with what its own version knows — until gerdr itself restarted. Only when idle: a
+// restart kills running turns and sub-agents. The sessions are resumed on the new process (client()).
+// Caller holds a.mu.
+func (a *Agent) upgradedLocked() bool {
+	if a.cmd == nil || a.bin.path == "" || time.Since(a.binSeen) < binCheckEvery {
+		return false
+	}
+	a.binSeen = time.Now()
+	bin, err := a.findBin()
+	if err != nil {
+		return false // not found right now (mid-upgrade?): keep the one that runs
+	}
+	now := statBin(bin)
+	if a.bin.size == 0 || now.size == 0 || now == a.bin {
+		return false
+	}
+	for _, s := range a.sessions {
+		s.mu.Lock()
+		busy := s.turnDone != nil || s.auto
+		for _, t := range s.tasks {
+			busy = busy || t.Status == "running"
+		}
+		s.mu.Unlock()
+		if busy {
+			return false // look again on a later call; binSeen keeps it cheap
+		}
+	}
+	return true
 }
 
 func (a *Agent) onExit() {
@@ -864,8 +951,15 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		return acp.PromptResponse{}, err
 	}
 	s.mu.Lock()
-	busy := s.turnDone != nil
+	busy, ready := s.turnDone != nil, s.ready
 	s.mu.Unlock()
+	if ready != nil {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return acp.PromptResponse{}, ctx.Err()
+		}
+	}
 	if !busy && slashCommand(p.Prompt) == "clear" {
 		return a.clear(ctx, rpc, s)
 	}

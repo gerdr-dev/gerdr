@@ -316,6 +316,7 @@ func (s *Server) Handler() http.Handler {
 		s.serviceRoutes(mux)
 	}
 	s.restartRoutes(mux)
+	s.agentRestartRoutes(mux)
 	if s.Terms != nil {
 		s.termRoutes(mux)
 		s.execRoutes(mux)

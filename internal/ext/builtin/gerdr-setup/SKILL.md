@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation (`gerdr agent`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's shared memory; per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's shared memory; per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -155,6 +155,11 @@ engine keep working — and `gerdr agent restore claude` puts it back. Antigravi
 runs agy) and is edited / removed / restored the same way. To change the display order in Settings → Agent
 and the new-session picker, set `agentOrder` to the ordered list of agent ids (`gerdr config set agentOrder '["reviewer","claude","codex"]'`;
 unlisted ones follow in default order).
+
+An agent's CLI upgraded while Gerdr runs (a new model shows in the terminal but not in Gerdr's picker): Gerdr's
+process for it still runs the old version. `gerdr agent restart <id>` closes it; the next message starts the new one and
+its conversations reattach. It refuses while one of them is running (`--force` cuts them off). Codex also swaps by
+itself once idle. A whole-Gerdr restart is in Settings → Versions.
 
 MCP tokens (headers, env) are secrets like API keys: put in only what the user hands you; `list` / `show` print them as
 `<hidden>`, and `create` fills a `<hidden>` back from the pool entry of the same name.

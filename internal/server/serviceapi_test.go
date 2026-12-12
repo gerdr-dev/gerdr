@@ -8,7 +8,7 @@ import (
 )
 
 // Settings → "Restart Gerdr": refused where nothing would start the process again (a terminal's gerdr), the hook
-// runs after the answer went out, and the phone can't reach it at all.
+// runs after the answer went out, and the phone can reach it too (only /api/restarting stays local).
 func TestRestartAPI(t *testing.T) {
 	s, _, _ := remoteServer(t)
 	s.Hub = reportHub(t)
@@ -43,10 +43,9 @@ func TestRestartAPI(t *testing.T) {
 		t.Fatal("restart hook never ran")
 	}
 
-	for _, m := range []string{"GET", "POST"} {
-		if w := do(rh, m, "/api/restart", strings.NewReader("{}"), csrf, hdr("Origin", "https://"+testHost)); w.Code != 403 {
-			t.Fatalf("remote %s /api/restart must be refused, got %d", m, w.Code)
-		}
+	// Someone away from the computer has no other way to restart it
+	if w := do(rh, "GET", "/api/restart", nil, csrf, hdr("Origin", "https://"+testHost)); w.Code == 403 {
+		t.Fatalf("remote GET /api/restart must be allowed, got %d", w.Code)
 	}
 	if w := do(rh, "POST", "/api/restarting", strings.NewReader(`{"reason":"update"}`), csrf, hdr("Origin", "https://"+testHost)); w.Code != 403 {
 		t.Fatalf("remote POST /api/restarting must be refused, got %d", w.Code)

@@ -10,6 +10,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"io"
 	"maps"
 	"os"
@@ -139,7 +140,7 @@ func strList(m map[string]any, k string) (list []string, ok bool) {
 func agentCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "Create, show or remove an agent (who runs a conversation: engine, account, prompt) with its defaults",
+		Short: "Create, show, remove or restart an agent (who runs a conversation: engine, account, prompt) with its defaults",
 		Long: `Create, show or remove an agent (Settings → Agent): who runs a conversation (an engine, its account or
 environment, Gerdr Agent's providers, a short prompt correcting its habits) and its new-session defaults, in one step.
 Skills and MCP servers aren't an agent's: they go by layer, global → project → bot (gerdr skill / mcp, --project,
@@ -186,6 +187,37 @@ and reorder them with ` + "`gerdr config set agentOrder '[\"id1\",\"id2\",…]'`
 	}
 	rm.Flags().BoolVar(&prune, "prune", false, "also delete gerdr skills / MCP servers it listed that no other agent lists (kept while the global source hands gerdr's to every session; note the Gerdr Agent engine always uses gerdr's MCP, so an agent on it without an mcp list loses a pruned server too)")
 	cmd.AddCommand(rm)
+
+	var force bool
+	restart := &cobra.Command{
+		Use:   "restart <id>",
+		Short: "Restart an agent's process (e.g. codex upgraded under a running Gerdr, new models missing); its conversations reattach on their next message",
+		Long: `Restart an agent's process: the next message starts a fresh one from the CLI on disk now, and the agent's
+conversations reattach to it. A codex app-server lives as long as Gerdr and keeps offering the models of the version
+it started as; this is how to pick up an upgraded CLI without restarting Gerdr. Refused while one of the agent's
+conversations runs a turn, waits on a permission or has a background task (--force cuts them off).`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, a []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			var out struct {
+				Restarted bool `json:"restarted"`
+			}
+			if err := c.do("POST", "/api/agents/restart", map[string]any{"agent": a[0], "force": force}, &out); err != nil {
+				return err
+			}
+			if out.Restarted {
+				fmt.Println(i18n.S("已重启：下一条消息会起新进程", "Restarted: the next message starts a new process"))
+			} else {
+				fmt.Println(i18n.S("它没在跑：下一条消息本来就会起新进程", "It wasn't running: the next message starts a new process anyway"))
+			}
+			return nil
+		},
+	}
+	restart.Flags().BoolVar(&force, "force", false, "restart even while its conversations are running (they are cut off)")
+	cmd.AddCommand(restart)
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   "restore <claude|codex|native|agy>",

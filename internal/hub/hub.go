@@ -1670,3 +1670,38 @@ func checkMode(mode string, modes *acp.SessionModeState) error {
 	}
 	return fmt.Errorf(i18n.S("不支持的模式 %q，可选：%s", "unsupported mode %q; options: %s"), mode, strings.Join(ids, i18n.S("、", ", ")))
 }
+
+// LiveAgents: the agents whose process (host) is up right now, for Settings' "restart an agent" rows.
+func (h *Hub) LiveAgents() []string {
+	h.mu.Lock()
+	ids := make([]string, 0, len(h.hosts))
+	for id := range h.hosts {
+		ids = append(ids, id)
+	}
+	h.mu.Unlock()
+	out := ids[:0]
+	for _, id := range ids {
+		if h.hasLiveHost(id) {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// RestartAgent closes agent's process so the next use starts a fresh one from what is on disk now; its sessions
+// reattach then (host). For when the CLI was upgraded under a running Gerdr: a codex app-server lives as long as
+// Gerdr and keeps offering the models of the version it started as. Turns running on it are cut off: the caller
+// asks first. false = it wasn't running.
+func (h *Hub) RestartAgent(agent string) bool {
+	h.mu.Lock()
+	c := h.hosts[agent]
+	delete(h.hosts, agent)
+	h.mu.Unlock()
+	if c == nil {
+		return false
+	}
+	h.log.Info("restarting agent on request", "agent", agent)
+	c.Close()
+	return true
+}

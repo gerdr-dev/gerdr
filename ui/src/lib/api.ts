@@ -803,6 +803,10 @@ export const api = {
   /** Settings → "Restart Gerdr": can = something brings it back (service / App), busy = what a restart cuts off */
   restartInfo: () => req<{ can: boolean; busy: Busy }>("GET", "/api/restart"),
   restart: () => req("POST", "/api/restart", {}),
+  /** Settings → Versions: the agents whose process is up, and what restarting each would cut off */
+  runningAgents: () => req<{ id: string; busy: Busy }[]>("GET", "/api/agents/running"),
+  /** Close an agent's process; the next message starts a fresh one. Busy without force: 409 code "busy" */
+  restartAgent: (agent: string, force?: boolean) => req<{ restarted: boolean }>("POST", "/api/agents/restart", { agent, force: !!force }),
   stepUpRequest: () => req<{ id: string; code: string; expires: string }>("POST", "/api/remote/stepup/request", {}),
   stepUpState: (id: string) => req<{ state: "pending" | "approved" | "expired" }>("GET", `/api/remote/stepup/request/${encodeURIComponent(id)}`),
   stepUpPending: () => req<{ requests: StepUpRequest[] }>("GET", "/api/remote/stepup/pending"),

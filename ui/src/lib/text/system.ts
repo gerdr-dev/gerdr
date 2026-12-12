@@ -220,6 +220,11 @@ export const zh = {
   "restartSetting.terms": "{n} 个终端开着",
   "restartSetting.sep": "，",
   "restartSetting.anyway": "还是重启",
+  "agentRestart.title": "重启 Agent 进程",
+  "agentRestart.hint": "CLI 升级后（终端里看得到新模型，Gerdr 里看不到）重启它的进程，不用重启整个 Gerdr。它的会话下一条消息自动接上",
+  "agentRestart.none": "现在没有在跑的 Agent 进程",
+  "agentRestart.done": "{agent} 已重启",
+  "agentRestart.confirmTitle": "重启 {agent} 会打断它正在做的事",
 
   "importAgentDialog.title": "导入 {agent} 对话",
   "importAgentDialog.placeholder": "导入 {agent} 在这个目录下的对话…",
@@ -541,6 +546,12 @@ export const en: Record<keyof typeof zh, string> = {
   "restartSetting.terms": "{n} terminals open",
   "restartSetting.sep": ", ",
   "restartSetting.anyway": "Restart anyway",
+  "agentRestart.title": "Restart an agent's process",
+  "agentRestart.hint":
+    "After its CLI was upgraded (a new model shows in the terminal but not in Gerdr), restart its process instead of all of Gerdr. Its sessions reattach on their next message",
+  "agentRestart.none": "No agent process is running right now",
+  "agentRestart.done": "{agent} restarted",
+  "agentRestart.confirmTitle": "Restarting {agent} interrupts what it's doing",
 
   "importAgentDialog.title": "Import {agent} conversations",
   "importAgentDialog.placeholder": "Import an {agent} conversation from this directory…",
