@@ -577,6 +577,9 @@ func (s *Session) record(e *Event) {
 func (s *Session) flush(force bool) {
 	s.wmu.Lock()
 	defer s.wmu.Unlock()
+	if s.h.closed.Load() {
+		return // the hub is closed: its directory may be gone (Hub.Close)
+	}
 	s.mu.Lock()
 	if !s.loaded {
 		s.mu.Unlock()

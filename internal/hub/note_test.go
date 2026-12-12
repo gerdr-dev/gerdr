@@ -59,6 +59,9 @@ func TestDeliverNoteTriesActiveTurn(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s, f := startFake(t, false)
 			f.hold = tc.hold
+			if tc.running {
+				f.active = 1 // the agent is in a turn too, as the hub is told here
+			}
 			s.h.hosts["fake"].Info.Meta["steering"].(map[string]any)["activeOnly"] = tc.safe
 			s.mu.Lock()
 			s.attached, s.running = true, tc.running

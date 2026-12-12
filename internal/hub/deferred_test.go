@@ -35,6 +35,10 @@ type fakeAgent struct {
 	started    chan struct{}       // the first prompt reached the agent (nil = not reported)
 	rewinds    []string            // MethodRewind's message ids
 	updates    []acp.SessionUpdate // extra updates sent in the first prompt
+	// active counts the prompts it is answering. A steer with none answers promptRequired, as the real adapters do
+	// (claude's session.steer, codex, native): one that took it as injected lost a message sent the moment a turn
+	// ended, which the hub logged as a steer and never sent (TestVoiceTurnsRideAlong failed at random under load).
+	active int
 }
 
 func (f *fakeAgent) SetConn(c *acp.AgentSideConnection) { f.conn = c }
@@ -54,7 +58,14 @@ func (f *fakeAgent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.Prompt
 	f.mu.Lock()
 	f.prompts = append(f.prompts, t)
 	first := len(f.prompts) == 1
+	f.active++
 	f.mu.Unlock()
+	// The turn is over for steers before the hub hears it ended, as with a real agent
+	done := func() {
+		f.mu.Lock()
+		f.active--
+		f.mu.Unlock()
+	}
 	if first {
 		// say something first: a turn the agent already answered in (Escape takes back only what's queued)
 		if !f.silent {
@@ -69,9 +80,11 @@ func (f *fakeAgent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.Prompt
 		<-f.release
 		if f.stopDelay > 0 { // still talking while it winds down: none of this may reach the log
 			_ = f.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.UpdateAgentMessageText("late")})
+			done()
 			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 		}
 	}
+	done()
 	f.finished <- t
 	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 }
@@ -99,6 +112,9 @@ func (f *fakeAgent) HandleExtensionMethod(ctx context.Context, method string, pa
 		_ = json.Unmarshal(params, &p)
 		f.mu.Lock()
 		defer f.mu.Unlock()
+		if f.active == 0 {
+			return acpx.SteerResponse{Outcome: acpx.SteerPromptRequired}, nil
+		}
 		if f.hold {
 			return acpx.SteerResponse{Outcome: acpx.SteerHold}, nil
 		}

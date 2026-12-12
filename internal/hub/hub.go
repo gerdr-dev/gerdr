@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -411,6 +412,13 @@ func (h *Hub) Base(agent string) string {
 }
 
 type Hub struct {
+	// stopFlush ends the flusher; flushDone is closed once it has (Close waits for it: no write after Close returns).
+	stopFlush chan struct{}
+	flushDone chan struct{}
+	closeOnce sync.Once
+	// closed: set by Close once its last flush is done; nothing is written into the directory after (a turn the
+	// closing hosts end still emits, but the next start adopts it: adoptOrphanTurn).
+	closed atomic.Bool
 	// Elsewhere: a session this hub doesn't hold but can report to, on another computer this one drives
 	// (docs/dev/MULTIHOST.md); ok = it exists, next = where it reports to itself (to catch loops). nil = none.
 	Elsewhere func(id string) (next string, ok bool)
@@ -496,7 +504,9 @@ func New(opt Options) (*Hub, error) {
 			go s.adoptOrphanTurn(s.orphanSince)
 		}
 	}
+	h.stopFlush = make(chan struct{})
 	if !opt.noFlusher {
+		h.flushDone = make(chan struct{})
 		go h.flusher()
 	}
 	return h, nil
@@ -839,6 +849,14 @@ func (h *Hub) startHost(ctx context.Context, def AgentDef) (*agenthost.Host, err
 
 // Close 关掉所有 agent。
 func (h *Hub) Close() {
+	h.closeOnce.Do(func() {
+		if h.stopFlush != nil {
+			close(h.stopFlush)
+		}
+		if h.flushDone != nil {
+			<-h.flushDone
+		}
+	})
 	h.mu.Lock()
 	hosts := h.hosts
 	h.hosts = map[string]*agenthost.Host{}
@@ -850,6 +868,8 @@ func (h *Hub) Close() {
 	for _, s := range ss {
 		s.flush(true)
 	}
+	h.saveIndex()
+	h.closed.Store(true)
 	for _, c := range hosts {
 		c.Close()
 	}
@@ -961,6 +981,9 @@ func (h *Hub) load() error {
 func (h *Hub) saveIndex() {
 	h.indexMu.Lock()
 	defer h.indexMu.Unlock()
+	if h.closed.Load() {
+		return
+	}
 	h.mu.Lock()
 	recs := make([]Record, 0, len(h.sessions))
 	for _, s := range h.sessions {
@@ -979,9 +1002,19 @@ func (h *Hub) saveIndex() {
 	}
 }
 
+// flusher writes the sessions' logs every 2s until Close. It used to run forever: a closed hub kept writing into its
+// directory, which made tests fail at random while their temp directory was being removed ("directory not empty"),
+// and left a goroutine behind per Hub.
 func (h *Hub) flusher() {
+	defer close(h.flushDone)
 	t := time.NewTicker(2 * time.Second)
-	for range t.C {
+	defer t.Stop()
+	for {
+		select {
+		case <-h.stopFlush:
+			return
+		case <-t.C:
+		}
 		h.mu.Lock()
 		ss := make([]*Session, 0, len(h.sessions))
 		for _, s := range h.sessions {
