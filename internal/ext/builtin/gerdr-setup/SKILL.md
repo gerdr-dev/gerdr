@@ -211,8 +211,9 @@ time. Switched-off names are `projects.<id>.disabledSkills` / `.disabledMcp` in 
 A bot is a fixed entry for one kind of work ("analyse the videos I send", "translate this into English"): the
 secretary hands it what matches its description, and it opens a conversation of its own for each thing, in its
 folder (~/Gerdr/<project>/Bot/<name>), run by the agent chosen for it (`--agent`, who runs). Its own skills / MCP
-servers and what it switches off are its layer (above: `gerdr skill/mcp … --bot <key>`). It lives in the panel its
-work belongs to.
+servers and what it switches off are its layer (above: `gerdr skill/mcp … --bot <key>`). It has its own memory too,
+like a project's (one fact per .md, MEMORY.md the index, put into each of its conversations): `gerdr bot memory <key>`
+prints where; edit the files there. It lives in the panel its work belongs to.
 
 ```bash
 gerdr bot new --panel default/content --name 英文翻译 \
@@ -224,6 +225,7 @@ gerdr bot open default/content:<id>                # an empty conversation with 
 gerdr bot main default/content:<id>                # its main conversation (its row in the list; bots made with --main)
 gerdr bot close <session>                          # close one of its conversations: out of the bot's list, kept
 gerdr bot switch <session> codex                   # carry one on with another agent (the old one closed)
+gerdr bot memory default/content:<id>              # its memory folder and index (none when its panel keeps it: ownMemory)
 gerdr bot rm default/content:<id>
 ```
 

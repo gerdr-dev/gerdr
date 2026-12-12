@@ -39,7 +39,9 @@ type Store struct {
 	Agent string `json:"agent"` // native | claude | codex | project (a Gerdr project's shared memory)
 	// Project: the Gerdr project's id, for agent "project".
 	Project string `json:"project,omitempty"`
-	Scope   string `json:"scope"` // global | project
+	// Bot: the bot's key (<project>/<panel>:<id>), for agent "bot".
+	Bot   string `json:"bot,omitempty"`
+	Scope string `json:"scope"` // global | project
 	// Label：给人看的。项目的是项目路径（从目录名认不回来时就是目录名）
 	Label   string  `json:"label"`
 	Dir     string  `json:"dir"`
@@ -55,7 +57,12 @@ type Roots struct {
 	Codex  string // ~/.codex/memories
 	// Projects: <GERDR_DIR>/projects, each Gerdr project's shared memory in <id>/memory (agentwire.ProjectPrompt).
 	Projects string
+	// Bots: the bots' own memories (work.Runner.BotMemory), filled by the caller that knows the bots.
+	Bots []BotRoot
 }
+
+// BotRoot is one bot's memory folder.
+type BotRoot struct{ Key, Name, Dir string }
 
 func DefaultRoots(gerdrDir string) Roots {
 	home, _ := os.UserHomeDir()
@@ -177,6 +184,22 @@ func ListProjects(r Roots, names map[string]string) []Store {
 		}
 		dir := filepath.Join(r.Projects, id, "memory")
 		out = append(out, scan(Store{ID: dir, Agent: "project", Scope: "project", Project: id, Label: label, Dir: dir}))
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	return out
+}
+
+// ListBots lists the bots' own memories (agent "bot"): those that have one, plus the bot with key include even when
+// it has nothing yet (its settings open there to start one). By name.
+func ListBots(r Roots, include string) []Store {
+	var out []Store
+	for _, b := range r.Bots {
+		if b.Key != include {
+			if st, err := os.Stat(b.Dir); err != nil || !st.IsDir() {
+				continue
+			}
+		}
+		out = append(out, scan(Store{ID: b.Dir, Agent: "bot", Scope: "bot", Bot: b.Key, Label: b.Name, Dir: b.Dir}))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out
@@ -320,6 +343,11 @@ func inRoots(r Roots, p string, resolve bool) bool {
 	}
 	if _, ok := rel(r.Codex); ok {
 		return true
+	}
+	for _, b := range r.Bots {
+		if _, ok := rel(b.Dir); ok {
+			return true
+		}
 	}
 	// A Gerdr project's directory also holds its panels and layout: only <id>/memory/ counts
 	if x, ok := rel(r.Projects); ok {

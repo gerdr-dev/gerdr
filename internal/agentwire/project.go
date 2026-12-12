@@ -65,6 +65,13 @@ func SessionPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]
 		if p := strings.TrimSpace(project(id, cwd, meta)); p != "" {
 			parts = append(parts, p)
 		}
+		if b, _ := acpx.GetMeta(meta, BotKey); b != nil {
+			if key, _ := b.(string); key != "" {
+				if dir, name, ok := em.BotMemory(key); ok {
+					parts = append(parts, botMemoryText(key, name, dir))
+				}
+			}
+		}
 		if em != nil && cwd != "" {
 			parts = append(parts, repoMemoryText(em.Root(), cwd))
 		}
@@ -95,7 +102,8 @@ func systemFileText(meta map[string]any) string {
 	return t
 }
 
-func projectMemoryText(project, dir string) string {
+// memoryIndex is a memory folder's MEMORY.md as it goes into the prompt.
+func memoryIndex(dir string) string {
 	idx, _ := os.ReadFile(filepath.Join(dir, "MEMORY.md"))
 	index := strings.TrimSpace(string(idx))
 	if len(index) > projectIndexMax {
@@ -104,6 +112,25 @@ func projectMemoryText(project, dir string) string {
 	if index == "" {
 		index = "(empty)"
 	}
+	return index
+}
+
+// botMemoryText is a bot's own memory (work.Runner.BotMemory), for every conversation of the bot whatever agent runs
+// it: what the bot learned about doing its one kind of work, which the project's memory shouldn't hold.
+func botMemoryText(key, name, dir string) string {
+	return fmt.Sprintf(`# Bot memory (bot %q)
+
+This conversation is one of the bot %q (%s), a fixed entry for one kind of work. The bot has its own memory, shared by all its conversations, kept in %s:
+- Same format as the project memory: one fact per .md file with frontmatter (name, description, type), MEMORY.md the index, one line per file: "- [Title](file.md) — hook". Update the index whenever you add, rename or delete a file. Its current content is below; read an entry's file when its line looks relevant.
+- Save here what holds for this bot's work in later conversations: how the person wants it done, their corrections, what worked. What holds for the whole project goes in the project memory instead.
+- Before saving, check for an entry that already covers it and update that one instead. Delete entries that turn out to be wrong. The person also edits these files in Gerdr, so read a file again before changing it.
+
+Current MEMORY.md:
+%s`, name, name, key, dir, memoryIndex(dir))
+}
+
+func projectMemoryText(project, dir string) string {
+	index := memoryIndex(dir)
 	return fmt.Sprintf(`# Project memory (Gerdr project %q)
 
 This conversation belongs to the Gerdr project %q, which can span several repositories. The project has a memory shared by all its conversations, whatever agent runs them, kept in %s:

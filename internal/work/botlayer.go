@@ -134,3 +134,18 @@ func cleanNames(in []string) []string {
 	}
 	return out
 }
+
+// BotMemory is the bot's own memory: user/bots/<id>/memory, the project memory's format (one fact per .md, MEMORY.md
+// the index), its index put into every conversation of the bot (agentwire.botMemoryText). ok false when there is no
+// such bot or its panel keeps its memory itself (Intake.OwnMemory). The person, 2026-12-12: every bot gets one.
+func (r *Runner) BotMemory(key string) (dir, name string, ok bool) {
+	in, err := r.intake(key)
+	if err != nil || in.OwnMemory {
+		return "", "", false
+	}
+	d, err := r.BotDir(key)
+	if err != nil {
+		return "", "", false
+	}
+	return filepath.Join(d, "memory"), in.Name, true
+}

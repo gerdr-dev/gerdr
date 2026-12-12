@@ -109,6 +109,8 @@ type core struct {
 	// projectLayer / botLayer: what a project / a bot adds and switches off (Layer), looked up on every use. nil = nothing.
 	projectLayer func(project string) Layer
 	botLayer     func(bot string) Layer
+	// botMemory: where a bot's own memory is and what it is called (SetBotMemory). nil = bots have none.
+	botMemory func(bot string) (dir, name string, ok bool)
 	// addonSkills: the skills the enabled add-ons bring (their skills/ folders; main wires it to internal/addons).
 	// nil = none, as in the CLI, which lists what is installed without the backend's add-ons. See SetAddonSkills.
 	addonSkills func() []Skill
@@ -150,6 +152,18 @@ type Layer struct {
 // Set once at start-up, before any agent starts. A project's switched-off names may also come from SetProjectOff.
 func (m *Manager) SetLayers(project func(string) Layer, bot func(string) Layer) {
 	m.core.projectLayer, m.core.botLayer = project, bot
+}
+
+// SetBotMemory installs where a bot's own memory is (main: the bot's panel, work.Runner.BotMemory): ok false = the
+// bot has none from Gerdr (no such bot, or its panel keeps it). Set once at start-up.
+func (m *Manager) SetBotMemory(f func(bot string) (dir, name string, ok bool)) { m.core.botMemory = f }
+
+// BotMemory is a bot's own memory folder and its name, for agentwire's prompt.
+func (m *Manager) BotMemory(bot string) (dir, name string, ok bool) {
+	if m == nil || bot == "" || m.core.botMemory == nil {
+		return "", "", false
+	}
+	return m.core.botMemory(bot)
 }
 
 // SetAddonSkills installs where the add-ons' skills come from (main: every enabled add-on's skills/ folder). They are

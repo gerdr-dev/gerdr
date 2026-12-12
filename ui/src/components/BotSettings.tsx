@@ -186,7 +186,18 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
         <Button
           size="sm"
           variant="ghost"
-          onClick={() => set({ dialog: { kind: "botExt", bot: bot.key, project: bot.panel.split("/")[0], name: bot.name, back: "settings" } })}
+          onClick={() =>
+            set({
+              dialog: {
+                kind: "botExt",
+                bot: bot.key,
+                project: bot.panel.split("/")[0],
+                name: bot.name,
+                ownMemory: bot.ownMemory,
+                back: "settings",
+              },
+            })
+          }
         >
           <Puzzle className="size-3.5" />
           {t("bots.ext")}

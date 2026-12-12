@@ -26,3 +26,30 @@ func TestProjectMemory(t *testing.T) {
 		t.Fatalf("ListProjects = %+v", got)
 	}
 }
+
+func TestBotMemory(t *testing.T) {
+	dir := t.TempDir()
+	bots := filepath.Join(dir, "panels", "s", "user", "bots")
+	r := Roots{Bots: []BotRoot{
+		{Key: "default/s:jokes", Name: "jokes", Dir: filepath.Join(bots, "jokes", "memory")},
+		{Key: "default/s:news", Name: "news", Dir: filepath.Join(bots, "news", "memory")},
+	}}
+	if err := Write(r, filepath.Join(bots, "jokes", "memory", "puns.md"), "x"); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{
+		filepath.Join(bots, "jokes", "layer.md"),
+		filepath.Join(bots, "other", "memory", "a.md"),
+	} {
+		if _, err := Allowed(r, bad); err == nil {
+			t.Errorf("%s allowed", bad)
+		}
+	}
+	// Only the bots with a memory, and the one asked for
+	if got := ListBots(r, ""); len(got) != 1 || got[0].Bot != "default/s:jokes" || len(got[0].Entries) != 1 {
+		t.Fatalf("ListBots = %+v", got)
+	}
+	if got := ListBots(r, "default/s:news"); len(got) != 2 || got[1].Bot != "default/s:news" {
+		t.Fatalf("ListBots(news) = %+v", got)
+	}
+}

@@ -346,6 +346,8 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 		_ = json.Unmarshal(cfg.Get(), &c)
 		return ext.Layer{MCP: c.Projects[project].MCP}
 	}, botRunner.BotExtLayer)
+	// A bot's own memory (user/bots/<id>/memory), its index in each of its conversations' prompt
+	em.SetBotMemory(botRunner.BotMemory)
 	// Artifacts folders (docs/dev/ARTIFACTS.md): under config.json artifactsRoot, ~/Gerdr by default
 	arts := artifacts.New(func() string {
 		var c struct {

@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, Check, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AgentIcon } from "@/components/AgentIcon";
@@ -21,6 +21,7 @@ const stop = (e: React.KeyboardEvent) => e.stopPropagation();
 const AGENTS: { id: MemoryStore["agent"] | "all"; name: string }[] = [
   { id: "all", name: "" }, // shown as t("memorySettings.all")
   { id: "project", name: "" }, // shown as t("memorySettings.projects"): each Gerdr project's shared memory
+  { id: "bot", name: "" }, // shown as t("memorySettings.bots"): each bot's own memory
   { id: "native", name: "Gerdr Agent" },
   { id: "claude", name: "Claude Code" },
   { id: "codex", name: "Codex" },
@@ -42,11 +43,19 @@ function ago(ms: number) {
   return new Date(ms).toLocaleDateString();
 }
 
+function storeLabel(s: MemoryStore) {
+  if (s.agent === "project") return t("memorySettings.projectLabel", { name: s.label });
+  if (s.agent === "bot") return t("memorySettings.botLabel", { name: s.label });
+  return s.scope === "global" ? s.label : shortPath(s.label);
+}
+
 // 编辑中的那一个：一条记忆，或者某个目录的 MEMORY.md
 type Editing = { path: string; title: string; content: string; saved: string; isNew?: boolean; index?: boolean };
 
-/** project: show only that Gerdr project's shared memory (the project dialog's Memory tab), no picker. */
-export function MemorySettings({ open, project }: { open: boolean; project?: string }) {
+/** project / bot: show only that Gerdr project's shared memory or that bot's own (the Memory tab of their skill
+ * and MCP dialog), no picker. */
+export function MemorySettings({ open, project, bot }: { open: boolean; project?: string; bot?: string }) {
+  const single = !!(project || bot);
   const [pathCopied, copyPath] = useCopied();
   const [stores, setStores] = useState<MemoryStore[] | null>(null);
   const [agent, setAgent] = useState<(typeof AGENTS)[number]["id"]>("all");
@@ -57,20 +66,22 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
 
   const load = () =>
     api
-      .memory()
+      .memory(bot)
       .then((r) => setStores(r.stores))
       .catch((e) => toast.error(t("memorySettings.loadFailed", { error: e.message })));
   useEffect(() => {
     if (open) load();
-  }, [open]);
+  }, [open, bot]);
 
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase();
     return (stores ?? [])
-      .filter((s) => (project ? s.agent === "project" && s.project === project : agent === "all" || s.agent === agent))
+      .filter((s) =>
+        bot ? s.agent === "bot" && s.bot === bot : project ? s.agent === "project" && s.project === project : agent === "all" || s.agent === agent,
+      )
       .map((s) => (k ? { ...s, entries: s.entries.filter((e) => [e.name, e.description, e.file].some((x) => x?.toLowerCase().includes(k))) } : s))
       .filter((s) => !k || s.entries.length > 0 || s.label.toLowerCase().includes(k));
-  }, [stores, agent, q, project]);
+  }, [stores, agent, q, project, bot]);
   const cur = shown.find((s) => s.id === sel) ?? shown[0];
 
   const openFile = async (path: string, title: string, index?: boolean) => {
@@ -203,8 +214,10 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
 
   return (
     <div className="space-y-3 text-[13px]">
-      <div className="text-[12px] text-muted-foreground">{project ? t("memorySettings.projectIntro") : t("memorySettings.intro")}</div>
-      <div className={cn("flex flex-wrap items-center gap-2", project && "hidden")}>
+      <div className="text-[12px] text-muted-foreground">
+        {t(bot ? "memorySettings.botIntro" : project ? "memorySettings.projectIntro" : "memorySettings.intro")}
+      </div>
+      <div className={cn("flex flex-wrap items-center gap-2", single && "hidden")}>
         {/* One line, never wrapping inside a button: on a phone the row squeezed them until "全部" stood one character a
           line; a row wider than the screen scrolls sideways instead (no scrollbar drawn) */}
         <div className="flex max-w-full overflow-x-auto rounded-md bg-muted p-0.5 [scrollbar-width:none] max-md:w-full [&::-webkit-scrollbar]:hidden">
@@ -220,7 +233,13 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                 setSel(null);
               }}
             >
-              {a.id === "all" ? t("memorySettings.all") : a.id === "project" ? t("memorySettings.projects") : a.name}
+              {a.id === "all"
+                ? t("memorySettings.all")
+                : a.id === "project"
+                  ? t("memorySettings.projects")
+                  : a.id === "bot"
+                    ? t("memorySettings.bots")
+                    : a.name}
             </button>
           ))}
         </div>
@@ -239,13 +258,13 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
       {shown.length === 0 ? (
         <div className="py-6 text-center text-muted-foreground">{q ? t("memorySettings.noResults") : t("memorySettings.empty")}</div>
       ) : (
-        <div className={cn("grid gap-3", !project && "md:grid-cols-[220px_1fr]")}>
+        <div className={cn("grid gap-3", !single && "md:grid-cols-[220px_1fr]")}>
           {/* Left: the memory folders (a sideways row on a phone, its scrollbar hidden: Android's WebView drew it as a
             stub under the first chip) */}
           <div
             className={cn(
               "flex gap-1 overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:max-h-[52vh] md:flex-col md:overflow-x-hidden md:overflow-y-auto",
-              project && "hidden",
+              single && "hidden",
             )}
           >
             {shown.map((s) => (
@@ -260,12 +279,12 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
               >
                 {s.agent === "project" ? (
                   <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : s.agent === "bot" ? (
+                  <Bot className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
                   <AgentIcon agent={s.agent} className="size-3.5 shrink-0" />
                 )}
-                <span className="min-w-0 flex-1 truncate">
-                  {s.agent === "project" ? t("memorySettings.projectLabel", { name: s.label }) : s.scope === "global" ? s.label : shortPath(s.label)}
-                </span>
+                <span className="min-w-0 flex-1 truncate">{storeLabel(s)}</span>
                 <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{s.entries.length}</span>
               </button>
             ))}
@@ -276,7 +295,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
             <div className="min-w-0 space-y-2">
               <div className="flex items-center gap-2">
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium">{cur.agent === "project" ? t("memorySettings.projectLabel", { name: cur.label }) : cur.label}</div>
+                  <div className="truncate font-medium">{storeLabel(cur)}</div>
                   <button
                     className="flex max-w-full items-center gap-1 truncate font-mono text-[11px] text-muted-foreground hover:text-foreground"
                     title={t("memorySettings.copyPath")}
@@ -303,7 +322,9 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                     ? t("memorySettings.codexEmpty")
                     : cur.agent === "project"
                       ? t("memorySettings.projectEmpty")
-                      : t("memorySettings.emptyHint")}
+                      : cur.agent === "bot"
+                        ? t("memorySettings.botEmpty")
+                        : t("memorySettings.emptyHint")}
                 </div>
               ) : (
                 <div className="divide-y rounded-md border">
