@@ -534,6 +534,7 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
                 min-h-0 on the slot: a list taller than it (the Superagent's) then grows it and keeps the bottom padding */}
             <div
               ref={scroller}
+              data-drawer-list={roomy && replaced && !searching ? "" : undefined}
               className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-2", SCROLLER_GUTTER, roomy && "scroll-pt-12", replaced && "flex flex-col")}
             >
               {/* The drawer's search, inside the scrolling area and stuck to its top, so it is exactly as wide as the

@@ -72,6 +72,23 @@
   transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
+/* A full-height Stack scrolls inside its sections. Let the dividers reach the drawer edges,
+   keeping the same inset for row contents and the search field. */
+[data-drawer-list]:has(> [data-code-slot] > [data-region]) {
+  scrollbar-gutter: auto;
+}
+[data-drawer-list] > [data-code-slot] > [data-region] > [data-piece="section"] {
+  margin-inline: calc(-1.5 * var(--spacing));
+  padding-inline: calc(1.5 * var(--spacing));
+}
+/* When the last section folds against the footer, share the list's pb-2 above and below its title. */
+[data-drawer-list]:has(> [data-code-slot] > [data-region] > [data-flat]:last-child) {
+  padding-bottom: 0;
+}
+[data-drawer-list] > [data-code-slot] > [data-region] > [data-flat]:last-child {
+  padding-block: var(--spacing);
+}
+
 /* Views are hidden with `invisible` and kept mounted (the overview, kept tabs, panes behind a zoomed one). Tailwind v4's
    `transition` / `transition-all` (every Button) include visibility, and a visibility transition stays visible until it
    ends: the inherited hidden reached those descendants 150ms late, so icon buttons of a view just left lingered on top
