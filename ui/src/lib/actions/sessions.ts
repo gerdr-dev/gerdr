@@ -18,7 +18,7 @@ import { defaultsOf, MODE } from "../defaults";
 
 // ---- 会话 ----
 
-type NewIn = { agent: string; cwd: string; mode?: string; import?: string; title?: string; host?: string };
+type NewIn = { tags?: Record<string, string>; agent: string; cwd: string; mode?: string; import?: string; title?: string; host?: string };
 
 /** Start a conversation in blank pane `paneId`; the pane stays while it starts, wherever the person looks (holdPane). */
 export function createInPane(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
@@ -26,7 +26,7 @@ export function createInPane(paneId: string, o: NewIn): Promise<SessionSummary |
 }
 
 async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
-  setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host } });
+  setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host, plugins: o.tags?.agentPlugins?.split(",") } });
   // A panel hosting Code starts it as its own (core useCodeStart): a task's worker, not a Code conversation. Every
   // way a pane gets a new conversation comes here (the new-conversation page, ⌘D, a new tab that starts at once), so
   // this is the one place. Not an import of an agent's old conversation, nor on another computer: those stay Code's.
@@ -36,7 +36,7 @@ async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | unde
       // The person started it here, so Settings' default mode is theirs to have, permissive ones included: the panel
       // starts sessions as code an agent may have written (workHost FromCLI), which skips a permissive default on
       // its own, and a Native agent set to full access came up asking. Settings win over the panel's own choice.
-      const id = await viaPanel({ agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] });
+      const id = await viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] });
       setLayout((l) => setPane(l, paneId, { sessionId: id, draft: undefined }));
       return get().sessions[id];
     } catch (e: any) {

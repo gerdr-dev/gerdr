@@ -313,7 +313,17 @@ export type PendingReq = {
 /** 等批准的一次 App 登录（auth.CLIRequest） */
 export type CliRequest = { label: string; ip: string; local: boolean; device: string; deviceLabel?: string; expires: string };
 
+export type AgentPlugin = { name: string; description?: string; version?: string; dir: string; skills: string[]; servers: string[]; warnings?: string[] };
 export const api = {
+  agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", (host ? "/h/" + encodeURIComponent(host) : "") + "/api/agent-plugins"),
+  installAgentPlugin: (o: { path?: string; name?: string; description?: string }) => req<AgentPlugin>("POST", "/api/agent-plugins", o),
+  removeAgentPlugin: (id: string) => req("DELETE", "/api/agent-plugins/" + encodeURIComponent(id)),
+  agentPluginFile: (id: string, project: string, part: string, skill: string, content?: string) =>
+    req<{ content: string }>(
+      content === undefined ? "GET" : "PUT",
+      "/api/agent-plugins/" + encodeURIComponent(id) + "/file?" + new URLSearchParams({ project, part, skill }),
+      content === undefined ? undefined : { content },
+    ),
   usage: (force?: boolean) => req<UsageInfo[]>("GET", `/api/usage${force ? "?force=1" : ""}`),
   /** The turns that ended in [since, until) (unix ms), oldest first (internal/hub/turns.go). */
   turns: (since: number, until?: number) => req<TurnRecord[]>("GET", `/api/turns?since=${since}${until ? `&until=${until}` : ""}`),
@@ -503,6 +513,7 @@ export const api = {
   /** continueFrom: another agent's session whose conversation the new one carries on (hub/handoff.go) */
   /** host: start it on that computer (server/hosts.go) */
   createSession: (o: {
+    tags?: Record<string, string>;
     agent: string;
     cwd: string;
     mode?: string;

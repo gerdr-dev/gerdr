@@ -114,7 +114,7 @@ func main() {
 		Short: i18n.S("打印版本", "Print the version"),
 		Run:   func(cmd *cobra.Command, args []string) { fmt.Println(version.Version) },
 	})
-	root.AddCommand(addProjectFlag(sessionCmd()), folderCmd(), hostCmd(), artifactsCmd(), memoryCmd(), botCmd(), uiCmd(), workCmd(), panelCmd(), remoteCmd(), connectCmd(), configCmd(), agentCmd(), mcpCmd(), skillCmd(), addonCmd(), eventCmd(), waitCmd(), imageCmd(), voiceCmd(), browserCmd(), projectCmd(), addProjectFlag(workspaceCmd()), addProjectFlag(tabCmd()), addProjectFlag(paneCmd()))
+	root.AddCommand(addProjectFlag(sessionCmd()), folderCmd(), hostCmd(), artifactsCmd(), memoryCmd(), botCmd(), pluginCmd(), pluginExecCmd(), uiCmd(), workCmd(), panelCmd(), remoteCmd(), connectCmd(), configCmd(), agentCmd(), mcpCmd(), skillCmd(), addonCmd(), eventCmd(), waitCmd(), imageCmd(), voiceCmd(), browserCmd(), projectCmd(), addProjectFlag(workspaceCmd()), addProjectFlag(tabCmd()), addProjectFlag(paneCmd()))
 	if err := root.Execute(); err != nil {
 		if errors.Is(err, errHandover) {
 			os.Exit(exitHandover)
@@ -790,6 +790,12 @@ func sessionSkills(dir string, layout *config.Store, em *ext.Manager) func(hub.R
 	work, project := workSkills(dir), sessionProject(dir, layout)
 	return func(rec hub.Record) []string {
 		var out []string
+		if ids := rec.Tags[ext.PluginTag]; ids != "" {
+			plugins, _ := em.SelectedPlugins(project(rec), ids)
+			for _, p := range plugins {
+				out = append(out, filepath.Join(p.Dir, "skills"))
+			}
+		}
 		// The bot's own skills first (the most specific layer: global → project → bot), then its panel's, its project's
 		if b := rec.Tags["bot"]; b != "" {
 			if d, err := bots.BotSkillsDir(b); err == nil {

@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`); memory by project, panel, bot and repository (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); Agent Plugins (`gerdr plugin`), legacy bots (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`); memory by project, panel, bot and repository (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -117,8 +117,7 @@ above give (by name; Claude Code's own skills, plugins' and claude.ai connectors
   setting (`gerdr skill source`, `gerdr mcp source`) deciding which of those the engines get.
 - **A project** (`--project <id>`): every session in it. Its id is in your system prompt ("Project memory (Gerdr
   project …)"). The user's way: the project's right-click menu → Skills & memory.
-- **A bot** (`--bot <panel>:<id>`, the key from `gerdr bot list`): its conversations only (tag bot). The user's way:
-  Settings → Bots → the bot → Skills & MCP. Kept in its panel's `user/bots/<id>/`, so a panel's own (the secretary) has
+- **A bot** (`--bot <panel>:<id>`, the key from `gerdr bot list`): its conversations only (tag bot). CLI only. Kept in its panel's `user/bots/<id>/`, so a panel's own (the secretary) has
   one too. A panel may also ship skills / MCP for its own bot (`bots/<id>/` in the panel, updated with it): listed as
   `shipped`; the bot's own of the same name replaces one, `gerdr mcp disable <name> --bot …` switches a shipped server off.
 
@@ -224,7 +223,20 @@ layer, not a new agent: an agent is offered in every project, so one per project
 time. Switched-off names are `projects.<id>.disabledSkills` / `.disabledMcp` in config.json and its own servers
 `projects.<id>.mcp` (`gerdr skill/mcp disable … --project <id>` writes them); `gerdr config keys projects` has the rest.
 
-## Bots (Settings → Bots)
+## Agent Plugins (Settings → Agent Plugins)
+
+An Agent Plugin bundles skills and MCP for any agent. Enable plugins per conversation when creating it.
+Run `gerdr plugin list` first. To install a trusted Agent Plugins v1 folder use `gerdr plugin install DIR`.
+To create one use `gerdr plugin new video-production --description "Video production"`.
+Read a file with `gerdr plugin skill video-production storyboard`, `gerdr plugin mcp video-production` or
+`gerdr plugin memory video-production --project PROJECT` (use this Gerdr project's id, default is default).
+Use --write with stdin to replace the file. A skill takes SKILL.md with matching name and description.
+MCP takes an Agent Plugins v1 mcp.json with $schema and mcpServers. Memory is personal Markdown outside the
+package. Do not put secrets or project-specific preferences in the shared package.
+`gerdr session new --plugin video-production` (repeat --plugin for more) starts with those plugins.
+`gerdr plugin remove NAME` archives the package and retains memory. See docs/dev/AGENT-PLUGINS.md.
+
+## Legacy bots (CLI only)
 
 A bot is a fixed entry for one kind of work ("analyse the videos I send", "translate this into English"): the
 secretary hands it what matches its description, and it opens a conversation of its own for each thing, in its

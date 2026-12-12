@@ -56,7 +56,7 @@ the content panel, you can paste a link into the collection directly, without go
 
 ## Two kinds
 
-- **Made in the UI** (Settings → Bots → New bot): give it a name, what it takes, how it works, which panel it lives in
+- **Created with the CLI** (`gerdr bot new`): give it a name, what it takes, how it works, which panel it lives in
   and which role it runs on, with no code. Each thing handed to it opens a conversation in its folder
   (`~/Gerdr/<project>/Bot/<name>/`). Good for "translate this into English and keep it" or "turn this into meeting
   notes".
@@ -78,12 +78,11 @@ You message your chat bot: "save and analyse this: https://…"
 
 ## Making and changing one
 
-- **New**: Settings → Bots → New bot, or
+- **New**:
   `gerdr bot new --panel <panel> --name … --description … --prompt … [--agent <role>]`.
-- **Its own tools**: make a role first (Settings → Agent → Roles) with the skills and MCP servers it should have, then
-  pick that role for the bot.
-- **Try it**: every bot has "Try it" in Settings, or `gerdr bot send <panel>:<id> "…"`.
-- **Switch it off**: the toggle in Settings, or `gerdr bot off <panel>:<id>`. The secretary stops handing it things.
+- **Its own tools**: use `gerdr skill` and `gerdr mcp` with `--bot <panel>:<id>`. For ordinary conversations use [Agent Plugins](../dev/AGENT-PLUGINS.md).
+- **Try it**: `gerdr bot send <panel>:<id> "…"`.
+- **Switch it off**: `gerdr bot off <panel>:<id>`. The secretary stops handing it things.
 - Or just tell an agent "make a bot that turns meeting recordings into notes"; it uses the commands above.
 
 Under the hood a bot is a panel's intake (`intakes/<id>.json`); the design is in

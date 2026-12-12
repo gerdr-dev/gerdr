@@ -79,6 +79,22 @@ func SessionPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]
 				}
 			}
 		}
+		if ids, _ := acpx.GetMeta(meta, ext.PluginTag); em != nil && ids != nil {
+			value, _ := ids.(string)
+			key, _ := acpx.GetMeta(meta, ProjectKey)
+			scope, _ := key.(string)
+			if scope == "" {
+				scope = "default"
+			}
+			plugins, err := em.SelectedPlugins(scope, value)
+			if err != nil {
+				parts = append(parts, "Agent Plugins unavailable: "+err.Error())
+			}
+			for _, p := range plugins {
+				dir, _ := em.PluginData(scope, p.Name)
+				parts = append(parts, fmt.Sprintf("# Agent Plugin %s\n%s\nSkills: %s. Use relevant skills for this work. Personal preferences for this plugin in this Gerdr project live in %s. Read before editing. Keep only reusable preferences specific to this plugin, never secrets, task details or copies of other plugins' memories.\n%s", p.Name, p.Description, strings.Join(p.Skills, ", "), filepath.Join(dir, "MEMORY.md"), memoryIndex(dir)))
+			}
+		}
 		if em != nil && cwd != "" {
 			parts = append(parts, repoMemoryText(em.Root(), cwd))
 		}

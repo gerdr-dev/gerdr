@@ -14,6 +14,7 @@ import { dialogOver } from "@/lib/phone";
 import { workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
 import { t } from "@/lib/i18n";
+import { AgentPluginPicker } from "./AgentPlugins";
 
 function tilde(p: string, home: string) {
   return home && p.startsWith(home) ? "~" + p.slice(home.length) : p;
@@ -271,7 +272,7 @@ function onlyPage(id: string) {
  * next one opened in the same workspace, so stepping away by mistake costs nothing. Only in this page's memory: not
  * synced, not saved, not a state anyone else sees.
  */
-let leftPick: { ws: string; agent: string; cwd: string; host: string } | undefined;
+let leftPick: { plugins: string[]; ws: string; agent: string; cwd: string; host: string } | undefined;
 
 /**
  * Panes whose Start (or hand-off) is on its way, kept outside the page: starting writes the pane's draft (createIn),
@@ -311,6 +312,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   });
   // Which computer it starts on: "" = this one (docs/dev/MULTIHOST.md)
   const [host, setHost] = useState(picked?.host ?? pane.draft?.host ?? "");
+  const [plugins, setPlugins] = useState<string[]>(picked?.plugins ?? pane.draft?.plugins ?? []);
   const [hostHomes, setHostHomes] = useState<Record<string, string>>({});
   const localHome = useStore((s) => s.home);
   const home = host ? (hostHomes[host] ?? "") : localHome;
@@ -341,8 +343,8 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
     return tilde((draft && !inUsual(draft) ? draft : usual) ?? home, home);
   });
   // Gone from the layout when it unmounts = left unused (one that became a conversation, a terminal… is still there)
-  const chosen = useRef({ agent, cwd, host });
-  chosen.current = { agent, cwd, host };
+  const chosen = useRef({ agent, cwd, host, plugins });
+  chosen.current = { agent, cwd, host, plugins };
   useEffect(
     () => () => {
       const l = get().layout;
@@ -473,7 +475,14 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
           }
           // A panel hosting Code starts it as its own (createInPane, core useCodeStart): no workspace of Code's for it
           if (imp || host || !hostStart()) intoWorkspace(cwd);
-          await createInPane(pane.id, { agent: as, cwd, import: imp, title, host: host || undefined });
+          await createInPane(pane.id, {
+            agent: as,
+            cwd,
+            tags: plugins.length && !imp ? { agentPlugins: plugins.join(",") } : undefined,
+            import: imp,
+            title,
+            host: host || undefined,
+          });
         })(),
       );
     } catch {
@@ -524,8 +533,8 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
         : t("newSession.titlePlain");
 
   return (
-    <div className="flex h-full items-start justify-center overflow-auto p-6">
-      <div className="mt-[8vh] w-full max-w-lg space-y-5">
+    <div className="flex h-full items-start justify-center overflow-auto p-6 max-md:pt-4">
+      <div className="w-full max-w-lg space-y-3.5 md:mt-[8vh] md:space-y-5">
         <div className="flex items-center text-[13px] font-medium text-muted-foreground">
           {title}
           {/* 角色、各 agent 新会话的默认模式 / 模型都在设置 → Agent 里，从这儿直接过去 */}
@@ -545,7 +554,10 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
               <button
                 key={h.id || "local"}
                 title={h.error}
-                onClick={() => setHost(h.id)}
+                onClick={() => {
+                  if (h.id !== host) setPlugins([]);
+                  setHost(h.id);
+                }}
                 className={cn(
                   "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors",
                   host === h.id ? "border-brand bg-brand/8" : "hover:bg-accent",
@@ -558,7 +570,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
             ))}
           </div>
         )}
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-1.5 md:gap-2">
           {agents.map((a) => (
             <button
               key={a.id}
@@ -567,16 +579,16 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
               onClick={() => setAgent(a.id)}
               onDoubleClick={() => start(undefined, undefined, a.id)}
               className={cn(
-                "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
+                "flex min-h-11 items-center gap-2 rounded-lg border px-2.5 py-1 text-left transition-colors md:gap-2.5 md:px-3 md:py-2.5",
                 agent === a.id ? "border-brand bg-brand/8" : "hover:bg-accent",
                 !a.available && "cursor-not-allowed opacity-50",
               )}
             >
               <AgentIcon agent={a.id} className="size-5" />
               <div className="min-w-0">
-                <div className="text-[13px] font-medium">{a.name}</div>
+                <div className="truncate text-[13px] font-medium max-md:leading-[18px]">{a.name}</div>
                 {(!a.available || roleHint(defs.find((d) => d.id === a.id))) && (
-                  <div className="truncate text-[11px] text-muted-foreground">
+                  <div className="truncate text-[11px] text-muted-foreground max-md:leading-[15px]">
                     {a.available ? roleHint(defs.find((d) => d.id === a.id)) : t("newSession.notInstalled")}
                   </div>
                 )}
@@ -616,6 +628,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
           )}
           <DirPicker value={cwd} onChange={setCwd} onEnter={(v) => start(undefined, undefined, agent, v)} host={host || undefined} hostHome={home} />
         </div>
+        <AgentPluginPicker key={host} host={host} selected={plugins} onChange={setPlugins} />
         <div className="flex gap-2">
           {/* Another computer's home isn't known until it answered: "~/x" would land in the wrong place */}
           <Button

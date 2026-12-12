@@ -16,7 +16,7 @@ import (
 func botCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bot",
-		Short: "Bots: a fixed entry for one kind of work, made without code (Settings → Bots): list, new, edit, memory, rm, on / off, send, open, close, switch",
+		Short: "Bots: a fixed entry for one kind of work, managed from the CLI: list, new, edit, memory, rm, on / off, send, open, close, switch",
 		Long: `A bot takes one kind of work: the secretary (or anyone) hands it a thing, and it opens a conversation of its
 own for it, with the bot's prompt as instructions, run by the agent chosen for it (--agent: who runs), working in its
 folder (~/Gerdr/<project>/Bot/<name> unless --cwd). Its own skills / MCP servers and what it switches off are its

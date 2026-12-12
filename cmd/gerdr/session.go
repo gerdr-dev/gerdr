@@ -623,7 +623,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	})
 
 	var nAgent, nCwd, nTitle, nMode, nModel, nEffort, nPrompt, nWorkspace, nReportTo, nHost string
-	var nTags []string
+	var nTags, plugins []string
 	var nWait, nFocus, nOpen bool
 	var nTimeout time.Duration
 	newCmd := &cobra.Command{
@@ -676,6 +676,9 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 			if len(config) > 0 {
 				body["config"] = config
 			}
+			if len(plugins) > 0 {
+				nTags = append(nTags, "agentPlugins="+strings.Join(plugins, ","))
+			}
 			tags, err := parseTags(nTags, false)
 			if err != nil {
 				return err
@@ -718,6 +721,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	}
 	newCmd.Flags().StringVar(&nAgent, "agent", "", i18n.S("claude、codex、native（Gerdr Agent），或者设置里加的角色 / 变体的 id（gerdr session agents）。不给 = 设置里的默认 agent", "claude, codex, native (Gerdr Agent), or the id of a role / variant from Settings (gerdr session agents). Omitted = the default agent in Settings"))
 	newCmd.Flags().StringVar(&nWorkspace, "workspace", "", i18n.S("放进这个 Code 工作空间（id、编号或名字；new = 新建一个），作为新标签页；不给 = 开在你旁边", "put it in this Code workspace (id, number or label; new = a new one) as a new tab; omitted = next to you"))
+	newCmd.Flags().StringArrayVar(&plugins, "plugin", nil, "Enable an installed Agent Plugin (repeatable)")
 	newCmd.Flags().StringArrayVar(&nTags, "tag", nil, i18n.S("给它打标签 k=v（可以给多个），之后 list --tag 找回来", "tag it k=v (repeatable), to find it again with list --tag"))
 	newCmd.Flags().StringVar(&nReportTo, "report-to", "", i18n.S("它每次停下（做完、等人、出错）就发一条回报给这个会话；self = 你自己。用了它就别再 --wait", "send a report to this session each time it stops (done, waiting for a person, error); self = you. Don't --wait as well"))
 	newCmd.Flags().StringVar(&nCwd, "cwd", "", i18n.S("工作目录（默认当前目录；--host 时默认那台电脑的家目录，~ 也指那台的）", "working directory (default: current directory; with --host, that computer's home, and ~ is its home)"))

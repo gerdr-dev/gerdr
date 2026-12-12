@@ -197,7 +197,7 @@ func (m *Manager) ForProject(project string) *Manager { return m.ForSession(proj
 // ForSession is m for a session of project working for bot (its key; "" for none): what both switched off taken out,
 // their own MCP servers added. A bot's switching off applies to its project's MCP servers too; its own are the last
 // word. m may be nil.
-func (m *Manager) ForSession(project, bot string) *Manager {
+func (m *Manager) ForSession(project, bot string, pluginTags ...string) *Manager {
 	if m == nil {
 		return m
 	}
@@ -224,6 +224,12 @@ func (m *Manager) ForSession(project, bot string) *Manager {
 			}
 		}
 		mcp = append(kept, l.MCP...)
+	}
+	for _, ids := range pluginTags {
+		plugins, _ := m.SelectedPlugins(project, ids)
+		for _, p := range plugins {
+			mcp = append(mcp, p.MCP...)
+		}
 	}
 	if len(off.Skills) == 0 && len(off.MCP) == 0 && len(mcp) == 0 {
 		return m

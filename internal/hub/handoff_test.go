@@ -393,3 +393,19 @@ func TestAgentHeardUserAfterHandoff(t *testing.T) {
 		t.Fatal("a message after the handoff not counted")
 	}
 }
+
+func TestForkInheritsAgentPluginsOnly(t *testing.T) {
+	src, _ := startFake(t, false)
+	src.mu.Lock()
+	src.rec.Tags = map[string]string{"agentPlugins": "video,game", "task": "source"}
+	src.mu.Unlock()
+	src.emit(msg("u1", "test"))
+	src.emit(agentText("ok"))
+	fork, err := src.h.Create(context.Background(), CreateOptions{Agent: "fake", ContinueFrom: src.rec.ID, Fork: true, Tags: map[string]string{"task": "target"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fork.rec.Tags["agentPlugins"] != "video,game" || fork.rec.Tags["task"] != "target" {
+		t.Fatal(fork.rec.Tags)
+	}
+}

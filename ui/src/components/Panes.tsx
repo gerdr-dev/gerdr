@@ -1948,7 +1948,21 @@ function PaneTag({ pane, session }: { pane: string; session?: string }) {
   useSyncExternalStore(subscribePaneTags, paneTagVersion);
   // The panel showing or not, and which one, decides whether there is a tag at all
   useStore((s) => `${s.mode}/${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
-  return codePaneTags(pane, session).map((tag, i) => <OnePaneTag key={i} tag={tag} />);
+  const plugins = useStore((s) => (session ? s.sessions[session]?.tags?.agentPlugins : undefined));
+  const ids = plugins?.split(",") ?? [];
+  return (
+    <>
+      {codePaneTags(pane, session).map((tag, i) => (
+        <OnePaneTag key={i} tag={tag} />
+      ))}
+      {plugins && (
+        <span className="max-w-28 truncate rounded-full bg-brand/10 px-1.5 text-[11px] text-brand" title={t("agentPlugins.title") + " · " + ids.join(", ")}>
+          {ids[0]}
+          {ids.length > 1 ? " +" + (ids.length - 1) : ""}
+        </span>
+      )}
+    </>
+  );
 }
 
 function OnePaneTag({ tag }: { tag: CodePaneTag }) {

@@ -68,7 +68,7 @@ group's row opens it (`MainBotChat`, `POST /api/bots/main`, `gerdr bot main`): t
 the group, never reused by + and never closed. The row (core `BotGroup`, which a panel can draw itself with its own
 badge and title, as Superagent does for the secretary) has a gear only when the bot says where it goes: `"settings":
 "panel"` (its panel's settings: the panel drawing the row says how to open them with `onSettings`, else the panel's
-page), `"bot"` (Settings → Bots with it in front), or nothing (no gear, the default). The person chose this
+page), `"bot"` (legacy value, gear hidden), or nothing (no gear, the default). The person chose this
 (2026-12-11) over the panel deciding it in its code: then every panel with a bot of its own would write the same
 special case again. The secretary's is panel: its agent, model and the like are the panel's settings.
 
@@ -80,7 +80,7 @@ give. A bot's is in its panel's `user/bots/<id>/` (`skills/`, `layer.json`; `wor
 intake has one too and panel updates leave it alone. Sessions get it through their `bot` tag: the hub puts it in
 `_meta` (`agentwire.BotKey`), `ext.Manager.ForSession` merges project and bot, `sessionSkills` adds the folder first.
 Agents (the old "roles") no longer pick skills / MCP: they say who runs. Their old lists still apply; the UI only
-offers to clear them. Settings → Bots → Skills & MCP (the project's dialog, `ProjectExtDialog`, kind botExt),
+offers to clear them. The former Bot settings page is hidden. Legacy bots still use
 `/api/bots/layer`, `/api/bots/skills`, `gerdr skill / mcp … --bot`.
 
 A panel can ship its bots' own skills and MCP servers (the person, 2026-12-12: a panel carrying a bot with skills of
@@ -100,7 +100,7 @@ with the panel's long- and mid-term memory; the person chose to leave it there f
 (Superseded the same day: the Superagent's rules for all its work became its panel memory, and the secretary a bot
 memory like any other.)
 
-Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
+Managed via `gerdr bot new` and `server/botsapi.go`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or
 removed; a panel's shipped intake is only switched off (`user/intakes/<id>.json` with `"off": true`).
 

@@ -6,7 +6,7 @@ import { t } from "@/lib/i18n";
 import { locateSession } from "@/lib/layout";
 import { hostedClose } from "@/lib/actions/hosted";
 import { openPanelView } from "@/lib/actions/panelViews";
-import { focusedSession, get, set, useStore } from "@/lib/store";
+import { focusedSession, get, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { CodeRow, type CodeRowProps, codeSessionMenu, showInCodeView } from "./CodeView";
 import { AgentIcon } from "@/components/AgentIcon";
@@ -17,7 +17,7 @@ import { useSession, useSessions } from "./sessions";
 // 吧」「应该参考 superagent 给秘书对话一样」): the bot's row heads its conversations (tag bot=<key>), folds them, and has
 // a + — a prompt bot, or a function bot with an `open`, opens an empty conversation the person talks into, a chat
 // like any other (POST /api/bots/open); a function bot without one takes a line or a link (POST /api/bots/send) — and
-// a ⋯ to edit it in Settings → Bots or switch it off.
+// the panel settings for panels that expose them.
 // A bot is a panel's intake (docs/dev/INTAKES.md); which bots a panel has is Gerdr's (GET /api/bots), not the panel's.
 
 type Sess = {
@@ -268,14 +268,7 @@ export function BotGroup(props: BotGroupProps) {
       setBusy(false);
     }
   };
-  // The gear is the bot's choice (Intake.settings, the person, 2026-12-11): its panel's settings, its own in Settings →
-  // Bots, or none
-  const settings =
-    bot?.settings === "panel"
-      ? (props.onSettings ?? (() => openPanelView({ key: bot.panel })))
-      : bot?.settings === "bot"
-        ? () => set({ dialog: { kind: "settings", tab: "bots", bot: key } })
-        : null;
+  const settings = bot?.settings === "panel" ? (props.onSettings ?? (() => openPanelView({ key: bot.panel }))) : undefined;
   const status = main?.status;
 
   return (

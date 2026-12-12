@@ -296,6 +296,9 @@ func (h *Hub) extMeta(rec Record, meta map[string]any) {
 	if p != "" {
 		meta["project"] = p
 	}
+	if ids := rec.Tags[ext.PluginTag]; ids != "" {
+		meta[ext.PluginTag] = ids
+	}
 	if b := rec.Tags["bot"]; b != "" {
 		meta["bot"] = b // agentwire.BotKey: the bot's own MCP and what it switches off
 	}
@@ -1237,6 +1240,25 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 	}
 	// 新建时给的标题是人起的（`gerdr session new --title`），算手动命名、不被自动标题盖掉；导入时带进来的是原会话的标题，照旧可以被更新
 	rec := Record{ID: newID(), Agent: o.Agent, Cwd: cwd, CreatedAt: now(), UpdatedAt: now(), Title: o.Title, CustomTitle: o.Title != "" && o.Import == "", TitleFixed: o.Title != "" && o.Import == "", Mode: o.Mode, Config: o.Config, Tags: tags, ReportTo: o.ReportTo, SkillDirs: o.SkillDirs, SystemFile: o.SystemFile, Parent: o.Parent, Project: o.Project, ArtifactsDir: o.ArtifactsDir, Muted: o.Muted, SkillUpdates: o.SkillUpdates, GerdrOnly: o.Import == ""}
+	if ids := tags[ext.PluginTag]; ids != "" && h.opt.Ext != nil {
+		project := rec.Project
+		if h.opt.Project != nil {
+			project = h.opt.Project(rec)
+		}
+		if project == "" {
+			project = "default"
+		}
+		plugins, err := h.opt.Ext.SelectedPlugins(project, ids)
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range plugins {
+			d, _ := h.opt.Ext.PluginData(project, p.Name)
+			if err := os.MkdirAll(d, 0700); err != nil {
+				return nil, err
+			}
+		}
+	}
 	if h.skillUpdatesOn(rec) {
 		rec.SkillsSeen = rec.CreatedAt // it reads its skills from here on: an edit after this is news
 	}

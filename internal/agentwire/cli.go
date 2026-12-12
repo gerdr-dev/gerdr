@@ -37,7 +37,9 @@ func forSession(m *ext.Manager, meta map[string]any) *ext.Manager {
 	s, _ := p.(string)
 	b, _ := acpx.GetMeta(meta, BotKey)
 	bot, _ := b.(string)
-	return m.ForSession(s, bot)
+	ids, _ := acpx.GetMeta(meta, ext.PluginTag)
+	selected, _ := ids.(string)
+	return m.ForSession(s, bot, selected)
 }
 
 func (x claudeExt) Fingerprint(meta map[string]any) string {

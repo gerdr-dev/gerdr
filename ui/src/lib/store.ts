@@ -549,6 +549,7 @@ export function hostDirs(s: Pick<State, "mode" | "layout" | "workPanels" | "code
  * nothing draws from it.
  */
 export type CodeStartFn = (o: {
+  agentPlugins?: string;
   agent: string;
   cwd: string;
   mode?: string;

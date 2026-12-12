@@ -5,7 +5,7 @@ import {
   BookOpen,
   Bot,
   Brain,
-  BotMessageSquare,
+  Blocks,
   CircleArrowUp,
   ExternalLink,
   FlaskConical,
@@ -47,7 +47,7 @@ import { DoctorPanel } from "./DoctorPanel";
 import { MCPSettings, SkillSettings } from "./ExtSettings";
 import { KeySettings } from "./KeySettings";
 import { MemorySettings } from "./MemorySettings";
-import { BotSettings } from "./BotSettings";
+import { AgentPluginSettings } from "./AgentPlugins";
 import { RemoteSettings } from "./RemoteSettings";
 import { ResourceStats } from "./ResourceStats";
 import { ServiceSetting } from "./ServiceSetting";
@@ -59,7 +59,21 @@ import { UpdateSetting } from "./UpdateSetting";
 // under it; at ten pages the row no longer fit and General had grown to several screens (user asked for a layout that
 // scales: a sidebar of groups, like Linear / Discord / macOS System Settings).
 type Page =
-  "general" | "notify" | "keys" | "roles" | "skills" | "mcp" | "memory" | "bots" | "panels" | "browser" | "addons" | "remote" | "update" | "resources" | "labs";
+  | "general"
+  | "notify"
+  | "keys"
+  | "roles"
+  | "skills"
+  | "mcp"
+  | "memory"
+  | "agentPlugins"
+  | "panels"
+  | "browser"
+  | "addons"
+  | "remote"
+  | "update"
+  | "resources"
+  | "labs";
 
 const NAV: { group?: MessageKey; items: { id: Page; icon: LucideIcon; label: () => string }[] }[] = [
   {
@@ -76,7 +90,7 @@ const NAV: { group?: MessageKey; items: { id: Page; icon: LucideIcon; label: () 
       { id: "skills", icon: Sparkles, label: () => "Skill" },
       { id: "mcp", icon: Plug, label: () => "MCP" },
       { id: "memory", icon: Brain, label: () => t("settings.agent.memory") },
-      { id: "bots", icon: BotMessageSquare, label: () => t("bots.tab") },
+      { id: "agentPlugins", icon: Blocks, label: () => t("agentPlugins.title") },
     ],
   },
   {
@@ -521,8 +535,8 @@ export function SettingsDialog({ open }: { open: boolean }) {
         return <MCPSettings open={shown} />;
       case "memory":
         return <MemorySettings open={shown} />;
-      case "bots":
-        return <BotSettings open={shown} onRoles={() => go("roles")} />;
+      case "agentPlugins":
+        return <AgentPluginSettings open={shown} />;
       case "panels":
         return <PanelSettings />;
       case "browser":

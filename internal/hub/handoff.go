@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -25,6 +26,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gerdr-dev/gerdr/chatlog"
+	"github.com/gerdr-dev/gerdr/internal/ext"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 
 	"github.com/coder/acp-go-sdk"
@@ -96,6 +98,14 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 	src.mu.Lock()
 	running, turnMsg := src.running, src.turnMsg
 	srcRec := src.rec
+	// A fork or agent switch carries the source conversation's plugins, never panel/task tags.
+	if ids := srcRec.Tags[ext.PluginTag]; ids != "" {
+		if o.Tags == nil {
+			o.Tags = map[string]string{}
+		}
+		o.Tags = maps.Clone(o.Tags)
+		o.Tags[ext.PluginTag] = ids
+	}
 	src.loadLocked()
 	// A fork while a turn runs takes what is settled: everything before the running turn (forkCut). A switch of
 	// agents still waits for the turn: it continues the very conversation, the running turn included.

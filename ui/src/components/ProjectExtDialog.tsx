@@ -93,8 +93,7 @@ export function ProjectExtDialog() {
     close();
   };
   const c = view ? candidates(view, "project") : null;
-  // Opened from Settings → Bots: back there when it closes (one dialog shows at a time)
-  const close = () => set({ dialog: ask?.kind === "botExt" && ask.back === "settings" ? { kind: "settings", tab: "bots", bot } : null });
+  const close = () => set({ dialog: null });
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
       {/* Taller than a phone's screen with both lists: scroll inside instead of losing the title and buttons */}

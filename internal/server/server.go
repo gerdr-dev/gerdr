@@ -303,6 +303,7 @@ func (s *Server) Handler() http.Handler {
 	s.llmRoutes(mux)
 	s.memoryRoutes(mux)
 	s.botRoutes(mux)
+	s.agentPluginRoutes(mux)
 	s.importRoutes(mux)
 	s.doctorRoutes(mux)
 	s.browserRoutes(mux)

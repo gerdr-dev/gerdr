@@ -24,7 +24,7 @@ export type PaneLeaf = {
   id: string;
   sessionId?: string;
   /** host: the computer it will run on (docs/dev/MULTIHOST.md); unset = this one */
-  draft?: { agent?: string; cwd?: string; host?: string };
+  draft?: { agent?: string; cwd?: string; host?: string; plugins?: string[] };
   sub?: { sessionId: string; toolCallId: string; title?: string };
   term?: { id: string; cwd: string };
   /** host: on another computer (docs/dev/MULTIHOST.md) */

@@ -22,7 +22,6 @@ const AGENTS: { id: MemoryStore["agent"] | "all"; name: string }[] = [
   { id: "all", name: "" }, // shown as t("memorySettings.all")
   { id: "project", name: "" }, // shown as t("memorySettings.projects"): each Gerdr project's shared memory
   { id: "panel", name: "" }, // shown as t("memorySettings.panels"): each panel's own memory
-  { id: "bot", name: "" }, // shown as t("memorySettings.bots"): each bot's own memory
   { id: "native", name: "Gerdr Agent" },
   { id: "claude", name: "Claude Code" },
   { id: "codex", name: "Codex" },
@@ -69,7 +68,7 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
   const load = () =>
     api
       .memory(bot)
-      .then((r) => setStores(r.stores))
+      .then((r) => setStores(bot ? r.stores : r.stores.filter((s) => s.agent !== "bot")))
       .catch((e) => toast.error(t("memorySettings.loadFailed", { error: e.message })));
   useEffect(() => {
     if (open) load();
