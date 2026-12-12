@@ -546,7 +546,7 @@ export function SessionPluginDialog({ id }: { id: string }) {
                     ))}
                   </span>
                   {actual.includes(name) !== active && (
-                    <span className="shrink-0 text-xs text-warn">{t(active ? "agentPlugins.next" : "agentPlugins.actual")}</span>
+                    <span className="shrink-0 text-[11px] text-warn">{t(active ? "agentPlugins.next" : "agentPlugins.actual")}</span>
                   )}
                   {active && <Check className="size-4 shrink-0" />}
                 </button>
