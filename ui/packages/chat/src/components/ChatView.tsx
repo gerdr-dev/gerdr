@@ -511,7 +511,7 @@ export function ChatView({
             {loaded && msgs.length === 0 && !sub && (
               <div className="py-16 text-center text-[13px] text-muted-foreground">
                 <div className="mb-1 text-foreground">{agentName}</div>
-                <div className="font-mono text-[12px]">{session.cwd}</div>
+                <div className="px-4 font-mono text-[12px] [overflow-wrap:anywhere]">{session.cwd}</div>
               </div>
             )}
             {loaded && msgs.length > 0 && (

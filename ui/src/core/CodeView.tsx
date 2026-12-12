@@ -1,7 +1,7 @@
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
-import { addTab, addTabForSession, focusPane, mergeTab, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
+import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
@@ -329,14 +329,20 @@ export function codeSessionMenu(session: string): CodeMenuItem[] {
   return out;
 }
 
-/** A conversation with no pane, opened on the right of the tab in front of its own side's panes, as a CodeRow's 在右侧分屏打开 puts its tab there. */
+/**
+ * Split directly into the active tab. Creating an intermediate tab can drop
+ * the source page (keepTabs=1), destroying embedded frames and unsaved edits.
+ * Reuse an existing pane rather than mounting a second copy of its chat.
+ */
 function openBeside(session: string) {
   showOwner(ownerHost(session));
   toggleOverview(false);
-  const before = activeTab(get().layout)?.id;
-  addTabForSession(session);
-  const loc = locateSession(get().layout, session);
-  if (before && loc && loc.tab.id !== before) mergeTab(loc.tab.id, before, undefined, "right");
+  const layout = get().layout;
+  const tab = activeTab(layout);
+  const source = locateSession(layout, session);
+  if (source && source.tab.id === tab?.id) focusPane(source.pane.id);
+  else if (tab) splitWithSession(session, { tabId: tab.id, paneId: tab.focus, side: "right" });
+  else addTabForSession(session);
   markRead(session);
 }
 
