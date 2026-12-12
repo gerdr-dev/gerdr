@@ -81,12 +81,14 @@
   margin-inline: calc(-1.5 * var(--spacing));
   padding-inline: calc(1.5 * var(--spacing));
 }
-/* When the last section folds against the footer, share the list's pb-2 above and below its title. */
+/* Keep the last drawer header the same height open or folded. Only the list's trailing
+   space disappears when the header sits directly against the footer. */
 [data-drawer-list]:has(> [data-code-slot] > [data-region] > [data-flat]:last-child) {
   padding-bottom: 0;
 }
-[data-drawer-list] > [data-code-slot] > [data-region] > [data-flat]:last-child {
-  padding-block: var(--spacing);
+[data-drawer-list] > [data-code-slot] > [data-region] > [data-piece="section"]:last-child > [data-section-header] {
+  height: calc(9 * var(--spacing));
+  align-items: stretch;
 }
 
 /* Views are hidden with `invisible` and kept mounted (the overview, kept tabs, panes behind a zoomed one). Tailwind v4's

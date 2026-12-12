@@ -382,7 +382,7 @@ function Shell({
   // scrollbar gutter, so it lines up whether or not the list scrolls. The arrow cursor, as on a pane's title bar (one
   // rule for bars, the person, 2026-12-11).
   const header = (
-    <div ref={atTop.ref} className={cn("flex shrink-0 items-center", listInset(inList), stack?.top ? paneHead : "h-7", top && "border-b")}>
+    <div ref={atTop.ref} data-section-header className={cn("flex shrink-0 items-center", listInset(inList), stack?.top ? paneHead : "h-7", top && "border-b")}>
       <div
         className="flex min-h-7 min-w-0 flex-1 cursor-default items-center gap-2 py-0.5 pr-1 pl-1.5 text-[12px] text-foreground/90 select-none"
         onPointerDown={headDown}
