@@ -415,7 +415,14 @@ export function QuickReplies({ data, onPick, enabled }: { data: GData["quickRepl
       {data.questions.flatMap((q) =>
         // Transcripts saved before the backend dropped open-ended questions still carry "options": null.
         (q.options ?? []).map((o) => (
-          <Button key={q.question + o} size="sm" variant="outline" className="h-7 rounded-full text-[12px]" disabled={!enabled} onClick={() => onPick(o)}>
+          <Button
+            key={q.question + o}
+            size="sm"
+            variant="outline"
+            className="h-auto min-h-7 max-w-full rounded-2xl py-1.5 text-left text-[12px] leading-4 text-balance whitespace-normal [overflow-wrap:anywhere]"
+            disabled={!enabled}
+            onClick={() => onPick(o)}
+          >
             {o}
           </Button>
         )),
