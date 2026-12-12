@@ -17,6 +17,8 @@ import { PanelKeyContext, PanelPaneContext, isPanelShown, isPlaceShown, onShownC
  */
 
 export type ScreenContext = {
+  /** When set, only this conversation receives the context (e.g. two sites side by side). */
+  session?: string;
   /** Short, for the person: what the chip and the notice above the message show ("「Gerdr 正式发布…」"). */
   title: string;
   /** For the agent: what it is and where (ids, folders, which tab). Plain lines. */
@@ -112,7 +114,7 @@ function build(session: string): { block: string; summary: string } {
   if (!s) return { block: "", summary: "" };
   // The latest page that is on screen: a page in a pane behind another tab stays mounted, and an article left in a
   // background tab went along as "what I'm looking at" while the person looked at a conversation (2026-12-10)
-  const page = [...s.page].reverse().find((e) => !e.place || isPlaceShown(key, e.place));
+  const page = [...s.page].reverse().find((e) => (!e.session || e.session === session) && (!e.place || isPlaceShown(key, e.place)));
   // The folder view's file is that page's: none on screen, none of its files either
   const file = page || !s.page.length ? s.file : undefined;
   if (!page && !file) return { block: "", summary: "" };

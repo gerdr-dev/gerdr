@@ -124,6 +124,7 @@ import { activeIds, addToActive, removeActive } from "@/lib/overview";
 import { usePhone } from "@/lib/phone";
 import { useCaughtUp } from "@/lib/catchup";
 import { cn } from "@/lib/utils";
+import { mountInfo } from "@/lib/mounts";
 import { FloatEdges } from "@/components/FloatEdges";
 import { ChipGrow, type PullEdge } from "@/components/ChipGrow";
 import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
@@ -214,6 +215,25 @@ export function TabView({ tab }: { tab: Tab }) {
     count = { i: i + 1, n: all.length, next: all[(i + 1) % all.length].id, pane: p.id };
   }
 
+  // Detaching an iframe destroys its browsing context even when its React root is cached.
+  // Only retain opted-in pages already visited in this tab. Don't start hidden sibling pages.
+  const visited = useRef(new Set<string>());
+  const tabActive = useContext(TabActive);
+  const visibleIds = new Set(panes.map(({ pane }) => pane.id));
+  const retained = phone
+    ? all.filter((p) => !visibleIds.has(p.id) && visited.current.has(p.id) && p.panel && mountInfo(p.panel.key)?.config?.keepOnPhone === true)
+    : [];
+  useLayoutEffect(() => {
+    visited.current = new Set([...panes.map(({ pane }) => pane.id), ...retained.map((p) => p.id)]);
+  });
+  // Preserve DOM order too: moving a frame to the end of a keyed list reloads it.
+  const placed = retained.length
+    ? all.flatMap((pane) => {
+        const visible = panes.find((p) => p.pane.id === pane.id);
+        return visible ? [visible] : retained.includes(pane) ? [{ pane, box: FULL }] : [];
+      })
+    : panes;
+
   const startDrag = (e: React.PointerEvent, split: PaneSplit, b: Box) => {
     e.preventDefault();
     const el = box.current;
@@ -248,13 +268,16 @@ export function TabView({ tab }: { tab: Tab }) {
   return (
     <div className="h-full min-h-0">
       <div ref={box} className="relative h-full w-full">
-        {panes.map(({ pane, box: b }) => {
+        {placed.map(({ pane, box: b }) => {
+          const hidden = !visibleIds.has(pane.id);
           const z = zoom === pane.id;
           const at = z ? FULL : b;
           const moving = anim === pane.id;
           return (
             <div
               key={pane.id}
+              inert={hidden}
+              aria-hidden={hidden || undefined}
               // The transition is an inline style, not a class: browser Tailwind generates a class's CSS only after it first shows up
               // in the DOM, which is one style change too late — the first zoom of a page load would jump instead of animate.
               style={{
@@ -266,6 +289,7 @@ export function TabView({ tab }: { tab: Tab }) {
               }}
               className={cn(
                 "absolute min-h-0 min-w-0 overflow-hidden",
+                hidden && "invisible pointer-events-none",
                 // The dividers: each pane draws the line on its left / top side when something is there
                 framed && !z && at.x > 0.0001 && "border-l",
                 framed && !z && at.y > 0.0001 && "border-t",
@@ -277,7 +301,9 @@ export function TabView({ tab }: { tab: Tab }) {
               {/* Opaque while moving: it slides over its neighbours, which panes don't otherwise need to cover */}
               <div className={cn("relative h-full w-full", moving && "bg-background")}>
                 <PanePin.Provider value={moving ? pin : undefined}>
-                  <PaneView pane={pane} tab={tab} framed={framed} zoomed={z || undefined} count={count?.pane === pane.id ? count : undefined} />
+                  <TabActive.Provider value={tabActive && !hidden}>
+                    <PaneView pane={pane} tab={tab} framed={framed} zoomed={z || undefined} count={count?.pane === pane.id ? count : undefined} />
+                  </TabActive.Provider>
                 </PanePin.Provider>
               </div>
             </div>

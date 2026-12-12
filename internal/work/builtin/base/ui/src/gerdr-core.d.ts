@@ -181,7 +181,8 @@ declare module "@gerdr/core" {
    * Off unless the panel's ui.json says "screen": true (neither this nor the folder's file is sent without
    * it): turn it on for a page people read and talk about ("shorten this one"), not for a board or a dashboard.
    */
-  export function useScreenContext(ctx: { title: string; text?: string } | null): void;
+  /** session limits the context to that conversation. */
+  export function useScreenContext(ctx: { title: string; text?: string; session?: string } | null): void;
 
   /**
    * A conversation's browser: the page its agent opened (`gerdr browser open`) in the project's own browser, with an
