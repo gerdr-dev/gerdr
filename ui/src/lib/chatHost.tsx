@@ -21,6 +21,7 @@ import {
   showThinkingFor,
   subTranscript,
   transcript,
+  turnRunning,
   useStore,
   type DraftImg,
   type SharedDraft,
@@ -356,7 +357,7 @@ function useTranscript(sessionId: string, sub?: string) {
   const loaded = useStore((s) => s.tv[sessionId] !== undefined);
   const older = useStore((s) => s.older[sessionId]);
   const t = sub ? subTranscript(sessionId, sub) : transcript(sessionId);
-  return { all: t.all, running: t.running, loaded, older, loadOlder: () => loadOlder(sessionId) };
+  return { all: t.all, running: turnRunning(t), loaded, older, loadOlder: () => loadOlder(sessionId) };
 }
 
 /** ```mermaid is gerdr's own (MermaidBlock); add-ons' languages (g.codeBlock) go over it, the later add-on winning. */

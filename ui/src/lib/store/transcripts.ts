@@ -22,6 +22,14 @@ export function transcript(id: string): Transcript {
 const rawEvents = new Map<string, HubEvent[]>();
 const subTranscripts = new Map<string, Transcript>();
 
+// A successful non-steer send confirms the turn before its log may reach this device. Keep that
+// separate from t.running: untouchedTurn needs the actual log to decide what a stop would roll back.
+const awaitingStart = new WeakMap<Transcript, string>();
+
+export function turnRunning(t: Transcript) {
+  return t.running || awaitingStart.has(t);
+}
+
 export function subTranscript(id: string, sub: string): Transcript {
   const k = `${id}#${sub}`;
   let t = subTranscripts.get(k);
@@ -49,6 +57,8 @@ export function applyEvents(id: string, events: HubEvent[], reset: boolean, olde
     rawEvents.set(id, raw);
     events = fresh;
   }
+  const expected = awaitingStart.get(t);
+  if (expected && (reset || events.some((e) => e.kind === "turn_start" && e.messageId === expected))) awaitingStart.delete(t);
   for (const [k, st] of subTranscripts) {
     if (!k.startsWith(id + "#")) continue;
     if (reset) st.reset(events);
@@ -197,17 +207,26 @@ export async function sendShown(id: string, content: ContentBlock[], onRetry?: (
     // A stop shown before the server had it (quickStop): this goes after it, not past it on another connection
     await afterStop(id);
     const r = await api.send(id, content, onRetry, now, msgId, signal);
+    // The user event drops the bubble and can arrive on its own just before turn_start. If both
+    // already arrived, trust the log: a fast turn may even have finished before the HTTP reply.
+    const bubblePending = () => t.sending.some((m) => m.id === msgId);
+    const last = rawEvents.get(id)?.at(-1);
+    if (!r.steered && !signal?.aborted && (bubblePending() || (last?.kind === "user" && last.messageId === msgId))) {
+      awaitingStart.set(t, msgId);
+      bump();
+    }
     // The server logs and pushes the message before answering, so the logged copy normally replaced the bubble
     // already. Still missing a moment later means the push connection is likely dead while looking open: check it
     // (a dead one reconnects, and the full re-push replaces the bubble). Dropping the bubble on a timer instead made
     // a delivered message look lost: seen on a phone over remote, the message and the reply reached the server, the
     // phone showed neither, the bubble vanished after 10s and the user sent it again. Give the bubble up only when
     // the connection answers and the copy still isn't there, so it doesn't hang half transparent for good.
-    const pending = () => t.sending.some((m) => m.id === msgId);
+    const pending = () => bubblePending() || awaitingStart.get(t) === msgId;
     const check = async (tries: number) => {
       if (!pending()) return;
       if ((await probeConn()) || tries <= 0) {
         if (!pending()) return;
+        if (awaitingStart.get(t) === msgId) awaitingStart.delete(t);
         t.dropSending(msgId);
         bump();
         return;
