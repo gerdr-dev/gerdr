@@ -119,7 +119,8 @@ above give (by name; Claude Code's own skills, plugins' and claude.ai connectors
   project …)"). The user's way: the project's right-click menu → Skills & memory.
 - **A bot** (`--bot <panel>:<id>`, the key from `gerdr bot list`): its conversations only (tag bot). The user's way:
   Settings → Bots → the bot → Skills & MCP. Kept in its panel's `user/bots/<id>/`, so a panel's own (the secretary) has
-  one too.
+  one too. A panel may also ship skills / MCP for its own bot (`bots/<id>/` in the panel, updated with it): listed as
+  `shipped`; the bot's own of the same name replaces one, `gerdr mcp disable <name> --bot …` switches a shipped server off.
 
 ```bash
 gerdr skill add jokes --bot default/superagent:jokes --file ./SKILL.md   # or --dir ./jokes (with scripts); --replace

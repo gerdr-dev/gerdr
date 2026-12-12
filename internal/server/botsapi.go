@@ -99,7 +99,12 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 			httpError(w, 400, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"skills": nz(ext.ScanSkills(d, ext.OriginBot))})
+		// shipped: what the bot's panel ships for it (bots/<id>/skills), read-only here, after the person's own
+		var shipped []ext.Skill
+		if sd, err := s.Work.ShippedBotSkillsDir(key); err == nil {
+			shipped = ext.ScanSkills(sd, ext.OriginBot)
+		}
+		writeJSON(w, map[string]any{"skills": nz(ext.ScanSkills(d, ext.OriginBot)), "shipped": nz(shipped)})
 	}
 	mux.HandleFunc("GET /api/bots/layer", func(w http.ResponseWriter, r *http.Request) {
 		key := r.URL.Query().Get("key")
@@ -115,7 +120,8 @@ func (s *Server) botRoutes(mux *http.ServeMux) {
 		if l.MCP == nil {
 			l.MCP = []ext.MCPServer{}
 		}
-		writeJSON(w, map[string]any{"layer": l})
+		// shipped: the MCP servers its panel ships for it (bots/<id>/mcp.json), read-only here
+		writeJSON(w, map[string]any{"layer": l, "shipped": nz(s.Work.ShippedBotMCP(key))})
 	})
 	mux.HandleFunc("PUT /api/bots/layer", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {

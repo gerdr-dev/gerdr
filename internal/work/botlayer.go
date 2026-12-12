@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/internal/ext"
@@ -22,6 +23,15 @@ import (
 //	user/bots/<id>/layer.json               { mcp: [...], disabledSkills: [...], disabledMcp: [...] }
 //
 // Applied before a conversation's next turn, as a project's are (ext.Manager.ForSession, agentwire.BotKey).
+//
+// A panel ships its bots' own too, beside their intakes (the person, 2026-12-12: a panel carrying a bot with skills
+// of its own), updated with the panel:
+//
+//	bots/<id>/skills/<name>/SKILL.md        given to the bot's conversations after the person's own (same name: theirs)
+//	bots/<id>/mcp.json                      { mcp: [...] }, under the person's own by name, switched off by disabledMcp
+//
+// Memory isn't shipped: it is what each person teaches the bot (user/bots/<id>/memory); what the panel's author wants
+// every install to start with is a skill.
 
 // BotLayer is a bot's layer.json.
 type BotLayer struct {
@@ -41,6 +51,51 @@ func (r *Runner) BotDir(key string) (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, UserDir, "bots", id), nil
+}
+
+// ShippedBotDir is the bot's folder in the panel itself (bots/<id>), what the panel ships for it.
+func (r *Runner) ShippedBotDir(key string) (string, error) {
+	d, err := r.BotDir(key)
+	if err != nil {
+		return "", err
+	}
+	panel := filepath.Dir(filepath.Dir(filepath.Dir(d))) // <panel>/user/bots/<id>
+	return filepath.Join(panel, "bots", filepath.Base(d)), nil
+}
+
+// ShippedBotSkillsDir is where the skills its panel ships for the bot are.
+func (r *Runner) ShippedBotSkillsDir(key string) (string, error) {
+	d, err := r.ShippedBotDir(key)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(d, "skills"), nil
+}
+
+// ShippedBotMCP is the MCP servers its panel ships for the bot (bots/<id>/mcp.json), the malformed ones left out.
+func (r *Runner) ShippedBotMCP(key string) []ext.MCPServer {
+	d, err := r.ShippedBotDir(key)
+	if err != nil {
+		return nil
+	}
+	b, err := os.ReadFile(filepath.Join(d, "mcp.json"))
+	if err != nil {
+		return nil
+	}
+	var f struct {
+		MCP []ext.MCPServer `json:"mcp"`
+	}
+	if json.Unmarshal(b, &f) != nil {
+		return nil
+	}
+	var out []ext.MCPServer
+	for _, s := range f.MCP {
+		if ext.ValidName(s.Name) && (s.Command != "" || s.URL != "") {
+			s.Enabled = true
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // BotSkillsDir is where the bot's own skills are.
@@ -108,7 +163,14 @@ func (r *Runner) BotExtLayer(key string) ext.Layer {
 	if err != nil {
 		return ext.Layer{}
 	}
-	return ext.Layer{Off: ext.Only{Skills: l.DisabledSkills, MCP: l.DisabledMCP}, MCP: l.MCP}
+	// What the panel ships, unless the person switched it off or has one of the same name
+	mcp := l.MCP
+	for _, s := range r.ShippedBotMCP(key) {
+		if !slices.Contains(l.DisabledMCP, s.Name) && !slices.ContainsFunc(l.MCP, func(o ext.MCPServer) bool { return o.Name == s.Name }) {
+			mcp = append(mcp, s)
+		}
+	}
+	return ext.Layer{Off: ext.Only{Skills: l.DisabledSkills, MCP: l.DisabledMCP}, MCP: mcp}
 }
 
 // intake finds one intake by key, switched-off ones too.

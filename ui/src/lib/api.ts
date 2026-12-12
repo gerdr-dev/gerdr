@@ -668,9 +668,10 @@ export const api = {
   deleteProjectSkill: (project: string, name: string) =>
     req<{ skills: ExtSkill[] }>("DELETE", `/api/projects/${encodeURIComponent(project)}/skills/${encodeURIComponent(name)}`),
   // A bot's own layer (internal/work/botlayer.go): its MCP servers, what it switches off, its own skills
-  botLayer: (key: string) => req<{ layer: BotLayer }>("GET", `/api/bots/layer?key=${encodeURIComponent(key)}`),
+  // shipped: what the bot's panel ships for it (bots/<id>/), read-only
+  botLayer: (key: string) => req<{ layer: BotLayer; shipped: MCPServer[] }>("GET", `/api/bots/layer?key=${encodeURIComponent(key)}`),
   saveBotLayer: (key: string, layer: BotLayer) => req<{ ok: true }>("PUT", "/api/bots/layer", { key, layer }),
-  botSkills: (key: string) => req<{ skills: ExtSkill[] }>("GET", `/api/bots/skills?key=${encodeURIComponent(key)}`),
+  botSkills: (key: string) => req<{ skills: ExtSkill[]; shipped?: ExtSkill[] }>("GET", `/api/bots/skills?key=${encodeURIComponent(key)}`),
   readBotSkill: (key: string, name: string) => req<{ content: string }>("GET", `/api/bots/skills/${encodeURIComponent(name)}?key=${encodeURIComponent(key)}`),
   writeBotSkill: (key: string, name: string, content: string) =>
     req<{ skills: ExtSkill[] }>("PUT", `/api/bots/skills/${encodeURIComponent(name)}?key=${encodeURIComponent(key)}`, { content }),

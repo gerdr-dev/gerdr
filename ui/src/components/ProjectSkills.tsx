@@ -30,13 +30,18 @@ export function ProjectSkills({ project, bot, open }: { project: string; bot?: s
         del: (n: string) => api.deleteProjectSkill(project, n),
       };
   const [skills, setSkills] = useState<ExtSkill[] | null>(null);
+  // A bot's: what its panel ships for it (bots/<id>/skills), read-only; one of the same name above replaces it
+  const [shipped, setShipped] = useState<ExtSkill[]>([]);
   const [edit, setEdit] = useState<{ name: string; content: string; isNew: boolean } | null>(null);
   // Bumped by the backend when any skill folder changes (an agent or `gerdr skill` adding one): refetch
   const version = useStore((s) => s.extVersion);
   const load = () =>
     io
       .list()
-      .then((r) => setSkills(r.skills))
+      .then((r) => {
+        setSkills(r.skills);
+        setShipped((r as { shipped?: ExtSkill[] }).shipped ?? []);
+      })
       .catch((e) => toast.error(t("projectSkills.loadFailed", { error: e.message })));
   useEffect(() => {
     if (open) load();
@@ -116,6 +121,22 @@ export function ProjectSkills({ project, bot, open }: { project: string; bot?: s
             </div>
           ))}
         </div>
+      )}
+      {shipped.length > 0 && (
+        <>
+          <div className="pt-2 text-[12px] text-muted-foreground">{t("botExt.skillsShipped")}</div>
+          <div className="divide-y rounded-md border">
+            {shipped.map((sk) => {
+              const mine = skills?.some((s) => dirName(s) === dirName(sk));
+              return (
+                <div key={sk.dir} className="px-3 py-2">
+                  <div className="truncate">{sk.name}</div>
+                  <div className="truncate text-[11px] text-muted-foreground">{mine ? t("botExt.skillShippedReplaced") : sk.description}</div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { MCPEditor } from "./ExtSettings";
 import { askConfirm } from "@/lib/confirm";
 import { t } from "@/lib/i18n";
@@ -12,7 +13,22 @@ import type { MCPServer } from "@/lib/types";
  * the MCP source or the agent says, and what it switches off of the layers above (the off tab). On while they are in
  * the list: removing one is how it goes. `onChange` saves.
  */
-export function LayerMCP({ list, onChange, intro }: { list: MCPServer[]; onChange: (l: MCPServer[]) => Promise<void> | void; intro: string }) {
+export function LayerMCP({
+  list,
+  onChange,
+  intro,
+  shipped,
+  shippedOff,
+  onShipped,
+}: {
+  list: MCPServer[];
+  onChange: (l: MCPServer[]) => Promise<void> | void;
+  intro: string;
+  /** A bot's: what its panel ships for it (bots/<id>/mcp.json), switched off by name, replaced by one of the same name above */
+  shipped?: MCPServer[];
+  shippedOff?: string[];
+  onShipped?: (name: string, on: boolean) => void;
+}) {
   const [edit, setEdit] = useState<{ server: MCPServer; at: number } | null>(null);
   if (edit)
     return (
@@ -65,6 +81,27 @@ export function LayerMCP({ list, onChange, intro }: { list: MCPServer[]; onChang
             </div>
           ))}
         </div>
+      )}
+      {!!shipped?.length && (
+        <>
+          <div className="pt-2 text-[12px] text-muted-foreground">{t("layerMcp.shipped")}</div>
+          <div className="divide-y rounded-md border">
+            {shipped.map((m) => {
+              const mine = list.some((o) => o.name === m.name);
+              return (
+                <div key={m.name} className="flex items-center gap-2.5 px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate">{m.name}</div>
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
+                      {mine ? t("layerMcp.shippedReplaced") : m.url || [m.command, ...(m.args ?? [])].join(" ")}
+                    </div>
+                  </div>
+                  <Switch checked={!mine && !shippedOff?.includes(m.name)} disabled={mine} onCheckedChange={(on) => onShipped?.(m.name, on)} />
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
     </div>
   );

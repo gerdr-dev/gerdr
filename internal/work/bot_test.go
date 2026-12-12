@@ -191,3 +191,28 @@ func TestBotLayer(t *testing.T) {
 		t.Fatal("the bot's own folder stayed after it was removed")
 	}
 }
+
+// A panel ships its bot's own skills and MCP (bots/<id>/): given after the person's own, switched off by name.
+func TestShippedBotLayer(t *testing.T) {
+	r := New(t.TempDir(), nil)
+	key, _ := r.NewPanel("default", "c")
+	dir, _ := r.Dir(key)
+	_ = os.MkdirAll(filepath.Join(dir, IntakesDir), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, IntakesDir, "jokes.json"), []byte(`{"description":"d","fn":"f.intake"}`), 0o644)
+	_ = os.MkdirAll(filepath.Join(dir, "bots", "jokes"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "bots", "jokes", "mcp.json"), []byte(`{"mcp":[{"name":"puns","command":"puns-mcp"},{"name":"facts","command":"facts-mcp"},{"name":"bad.name","command":"x"}]}`), 0o644)
+	bot := key + ":jokes"
+	if d, err := r.ShippedBotSkillsDir(bot); err != nil || d != filepath.Join(dir, "bots", "jokes", "skills") {
+		t.Fatalf("ShippedBotSkillsDir = %q %v", d, err)
+	}
+	if l := r.BotExtLayer(bot); len(l.MCP) != 2 {
+		t.Fatalf("shipped MCP = %+v", l.MCP)
+	}
+	// The person's own of the same name wins; one switched off is gone
+	if err := r.SaveBotLayer(bot, BotLayer{MCP: []ext.MCPServer{{Name: "puns", Command: "my-puns"}}, DisabledMCP: []string{"facts"}}); err != nil {
+		t.Fatal(err)
+	}
+	if l := r.BotExtLayer(bot); len(l.MCP) != 1 || l.MCP[0].Command != "my-puns" {
+		t.Fatalf("layer MCP = %+v", l.MCP)
+	}
+}

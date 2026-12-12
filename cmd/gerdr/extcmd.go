@@ -20,6 +20,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/ext"
+	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
 func openExt() *ext.Manager { return ext.New(config.FromEnv().Dir) }
@@ -169,6 +170,10 @@ For a server only one bot should have: gerdr mcp add <name> --bot <key> -- <comm
 				out := ly.label()
 				out["own"] = viewMCP(own)
 				out["disabled"] = ly.offNames("mcp")
+				if ly.bot != "" {
+					// What its panel ships for it (bots/<id>/mcp.json): switched off with disable, replaced by an own one of the same name
+					out["shipped"] = viewMCP(work.New(config.FromEnv().Dir, nil).ShippedBotMCP(ly.bot))
+				}
 				printJSON(out)
 				return nil
 			}
@@ -461,6 +466,12 @@ user's way: the project's right-click menu → Skills & memory; Settings → Bot
 				}
 				out := ly.label()
 				out["dir"], out["skills"], out["disabled"] = dir, viewSkills(ext.ScanSkills(dir, ext.OriginProject)), ly.offNames("skill")
+				if ly.bot != "" {
+					// What its panel ships for it (bots/<id>/skills), after its own: one of the same name replaces it
+					if sd, err := work.New(config.FromEnv().Dir, nil).ShippedBotSkillsDir(ly.bot); err == nil {
+						out["shippedDir"], out["shipped"] = sd, viewSkills(ext.ScanSkills(sd, ext.OriginBot))
+					}
+				}
 				printJSON(out)
 				return nil
 			}

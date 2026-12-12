@@ -57,6 +57,11 @@ here instead of doing it in a generic conversation, and the result lands in this
 - The person switches one off with a copy in `user/intakes/<id>.json` with `"off": true`.
 - No code needed for a plain one: `prompt` instead of `fn` makes a bot that opens a conversation for each thing
   (Settings → Bots, `gerdr bot new`); write a function only when the work should land in this panel's own data.
+- An intake's conversations (tag `bot=<panel>:<id>`) can have skills and MCP servers of their own that the panel
+  ships: `bots/<id>/skills/<name>/SKILL.md` and `bots/<id>/mcp.json` (`{ "mcp": [ { "name", "command", "args" } ] }`),
+  updated with the panel, given only to that bot's conversations (this panel's `skills/` go to all of its
+  conversations). The person's own for the bot come first and replace one of the same name. Don't ship memory: each
+  install's bot learns its own (`user/bots/<id>/memory`); what every install should start with is a skill.
 
 ## Other panels' pages in yours
 

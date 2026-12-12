@@ -32,6 +32,7 @@ export function ProjectExtDialog() {
   const [skillsOff, setSkillsOff] = useState<string[]>([]);
   const [mcpOff, setMcpOff] = useState<string[]>([]);
   const [ownMcp, setOwnMcp] = useState<MCPServer[]>([]);
+  const [shippedMcp, setShippedMcp] = useState<MCPServer[]>([]);
   const [view, setView] = useState<ExtView | null>(null);
   const [tab, setTab] = useState("skills");
   const version = useStore((s) => s.extVersion);
@@ -42,7 +43,8 @@ export function ProjectExtDialog() {
     if (bot) {
       api
         .botLayer(bot)
-        .then(({ layer }) => {
+        .then(({ layer, shipped }) => {
+          setShippedMcp(shipped ?? []);
           setSkillsOff(layer.disabledSkills ?? []);
           setMcpOff(layer.disabledMcp ?? []);
           setOwnMcp(layer.mcp ?? []);
@@ -53,6 +55,7 @@ export function ProjectExtDialog() {
     const cur = get().config.projects?.[ask.project];
     setSkillsOff(cur?.disabledSkills ?? []);
     setMcpOff(cur?.disabledMcp ?? []);
+    setShippedMcp([]);
   }, [ask?.kind, ask?.project, bot, ask?.tab]);
   useEffect(() => {
     if (!bot) setOwnMcp(projectMcp ?? []);
@@ -115,6 +118,13 @@ export function ProjectExtDialog() {
               <LayerMCP
                 list={ownMcp}
                 intro={t(bot ? "botExt.mcpIntro" : "projectExt.mcpIntro")}
+                shipped={shippedMcp}
+                shippedOff={mcpOff}
+                onShipped={async (name, on) => {
+                  const next = on ? mcpOff.filter((n) => n !== name) : [...mcpOff, name];
+                  await write({ off: [skillsOff, next] });
+                  setMcpOff(next);
+                }}
                 onChange={async (l) => {
                   await write({ mcp: l });
                   setOwnMcp(l);

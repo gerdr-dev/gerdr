@@ -795,6 +795,10 @@ func sessionSkills(dir string, layout *config.Store, em *ext.Manager) func(hub.R
 			if d, err := bots.BotSkillsDir(b); err == nil {
 				out = append(out, d)
 			}
+			// then what its panel ships for it (bots/<id>/skills): the person's own of the same name comes first
+			if d, err := bots.ShippedBotSkillsDir(b); err == nil {
+				out = append(out, d)
+			}
 		}
 		out = append(out, work(rec)...)
 		if d, err := em.ProjectSkillsDir(project(rec)); err == nil {

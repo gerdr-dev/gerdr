@@ -83,6 +83,13 @@ Agents (the old "roles") no longer pick skills / MCP: they say who runs. Their o
 offers to clear them. Settings → Bots → Skills & MCP (the project's dialog, `ProjectExtDialog`, kind botExt),
 `/api/bots/layer`, `/api/bots/skills`, `gerdr skill / mcp … --bot`.
 
+A panel can ship its bots' own skills and MCP servers (the person, 2026-12-12: a panel carrying a bot with skills of
+its own): `bots/<id>/skills/` and `bots/<id>/mcp.json` in the panel, updated with it. The person's own (user/bots/<id>/)
+come first and replace one of the same name; a shipped server is switched off by the bot's disabledMcp (a shipped
+skill can't be, like a panel's skills: replace it). Memory isn't shipped: it is what each install's person teaches
+the bot; what every install should start with is a skill. `work.Runner.ShippedBotDir`, `sessionSkills`, the `shipped`
+lists of `/api/bots/skills` / `/api/bots/layer` and `gerdr skill / mcp list --bot`.
+
 A bot also has its own memory (the person, 2026-12-12, "BOT 有自己的记忆吗？"; all the layers: docs/dev/MEMORY.md): its panel's `user/bots/<id>/memory`, the
 project memory's format, its index put into every conversation tagged with the bot whatever agent runs it, after the
 project's (`ext.Manager.BotMemory`, `agentwire.botMemoryText`). It holds how this kind of work should be done, which
