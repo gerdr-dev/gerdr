@@ -325,6 +325,7 @@ export type AgentPlugin = {
 };
 export const api = {
   agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", host ? "/h/" + encodeURIComponent(host) + "/api/agent-plugins?defaults=1" : "/api/agent-plugins"),
+  setSessionPlugins: (id: string, ids: string[]) => req<SessionSummary>("POST", `/api/sessions/${id}/meta`, { tags: { agentPlugins: ids.join(",") } }),
   installAgentPlugin: (o: { path?: string; name?: string; description?: string }) => req<AgentPlugin>("POST", "/api/agent-plugins", o),
   removeAgentPlugin: (id: string) => req("DELETE", "/api/agent-plugins/" + encodeURIComponent(id)),
   agentPluginFile: (id: string, project: string, part: string, skill: string, content?: string) =>

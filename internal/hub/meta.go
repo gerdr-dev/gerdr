@@ -3,8 +3,10 @@ package hub
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
 
+	"github.com/gerdr-dev/gerdr/internal/ext"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -58,6 +60,21 @@ func (s *Session) SetTags(change map[string]string) error {
 			return err
 		}
 	}
+	// Validate an exact selection outside the session lock. It is a snapshot,
+	// so clearing it must not reapply any project / panel defaults.
+	if ids, ok := change[ext.PluginTag]; ok && ids != "" {
+		s.mu.Lock()
+		rec := s.rec
+		s.mu.Unlock()
+		rec.Tags = maps.Clone(rec.Tags)
+		if rec.Tags == nil {
+			rec.Tags = map[string]string{}
+		}
+		rec.Tags[ext.PluginTag] = ids
+		if err := s.h.preparePlugins(&rec, true); err != nil {
+			return err
+		}
+	}
 	s.mu.Lock()
 	tags := map[string]string{}
 	for k, v := range s.rec.Tags {
@@ -76,6 +93,10 @@ func (s *Session) SetTags(change map[string]string) error {
 	}
 	if len(tags) == 0 {
 		tags = nil
+	}
+	if tags[ext.PluginTag] != s.rec.Tags[ext.PluginTag] {
+		// External ACP agents receive the contextual instructions in a message.
+		s.rec.ContextSent = ""
 	}
 	s.rec.Tags = tags
 	s.mu.Unlock()

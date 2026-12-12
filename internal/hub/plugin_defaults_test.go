@@ -3,6 +3,7 @@ package hub
 import (
 	"testing"
 
+	"github.com/gerdr-dev/gerdr/acpx"
 	"github.com/gerdr-dev/gerdr/internal/ext"
 )
 
@@ -52,5 +53,67 @@ func TestPluginDefaultsAtStart(t *testing.T) {
 	r := Record{Project: "first"}
 	if err := h.preparePlugins(&r, false); err != nil || r.Tags != nil {
 		t.Fatalf("no defaults: %v %v", r.Tags, err)
+	}
+}
+
+func TestChangePluginsBetweenTurns(t *testing.T) {
+	s, f := startFake(t, false)
+	m := ext.New(t.TempDir())
+	if _, err := m.CreatePlugin("video", ""); err != nil {
+		t.Fatal(err)
+	}
+	s.h.opt.Ext = m
+	change := func(id string) error { return s.SetTags(map[string]string{ext.PluginTag: id}) }
+	send(t, s, "before")
+	waitAnswer(t, s)
+	if err := change("missing"); err == nil {
+		t.Fatal("accepted unknown plugin")
+	}
+	if err := change("video"); err != nil {
+		t.Fatal(err)
+	}
+	if a := s.Summary().ActivePlugins; a == nil || *a != "" {
+		t.Fatal("adding a plugin should show a pending change")
+	}
+	if r := send(t, s, "steer"); !r.Steered {
+		t.Fatal("plugin change interrupted the running turn")
+	}
+	f.mu.Lock()
+	if len(f.closes) != 0 || len(f.resumes) != 1 {
+		t.Error("reloaded during steer")
+	}
+	f.mu.Unlock()
+	close(f.release)
+	waitPrompt(t, f)
+	waitIdle(t, s)
+	for _, id := range []string{"video", "video", ""} {
+		if err := change(id); err != nil {
+			t.Fatal(err)
+		}
+		if id == "" {
+			if a := s.Summary().ActivePlugins; a == nil || *a != "video" {
+				t.Fatal("disabling the last plugin must show a pending change")
+			}
+		}
+		send(t, s, "next")
+		waitPrompt(t, f)
+		waitIdle(t, s)
+		if s.Summary().ActivePlugins != nil {
+			t.Fatal("change still pending after resume")
+		}
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.resumes) != 3 || len(f.closes) != 2 {
+		t.Fatalf("resumes=%d closes=%d", len(f.resumes), len(f.closes))
+	}
+	for i, r := range f.resumes {
+		v, _ := acpx.GetMeta(r.Meta, ext.PluginTag)
+		if r.SessionId != "a1" || (i == 1 && v != "video") || (i != 1 && v != nil) {
+			t.Fatalf("resume %d: %v %v", i, r.SessionId, v)
+		}
+	}
+	if len(f.prompts) != 4 || f.prompts[0] != "before" {
+		t.Fatal(f.prompts)
 	}
 }

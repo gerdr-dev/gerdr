@@ -856,7 +856,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 
 	cmd.AddCommand(&cobra.Command{
 		Use:   i18n.S("tag <会话> <k=v>...", "tag <session> <k=v>..."),
-		Short: i18n.S("改会话的标签：k=v 设置，k= 删掉；没提到的不动。输出改完的会话", "Change a session's tags: k=v sets, k= removes; others stay. Prints the session"),
+		Short: i18n.S("改会话的标签：k=v 设置，k= 删掉。agentPlugins=a,b 替换这段对话的插件，agentPlugins= 清空。输出改完的会话", "Change tags. agentPlugins=a,b replaces the chat’s plugins, agentPlugins= clears them. Other keys stay. Prints the session"),
 		Args:  cobra.MinimumNArgs(2),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c := client()

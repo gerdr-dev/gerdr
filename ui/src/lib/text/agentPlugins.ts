@@ -1,5 +1,10 @@
 export const zh = {
   "agentPlugins.title": "Agent 插件",
+  "agentPlugins.sessionHint": "仅修改这段对话，保留聊天记录。当前工作结束后，从下一轮开始生效。",
+  "agentPlugins.missing": "已移除，请取消勾选",
+  "agentPlugins.pending": "Agent 插件有更改，尚未生效",
+  "agentPlugins.actual": "本轮在用",
+  "agentPlugins.next": "下一轮",
   "agentPlugins.global": "全局默认",
   "agentPlugins.project": "项目默认",
   "agentPlugins.panel": "面板默认",
@@ -41,6 +46,11 @@ export const zh = {
 };
 export const en: Record<keyof typeof zh, string> = {
   "agentPlugins.title": "Agent Plugins",
+  "agentPlugins.sessionHint": "Only this chat changes. History stays. Changes apply on the next turn after active work finishes.",
+  "agentPlugins.missing": "No longer installed. Deselect to remove.",
+  "agentPlugins.pending": "Agent Plugin changes pending",
+  "agentPlugins.actual": "In use this turn",
+  "agentPlugins.next": "Next turn",
   "agentPlugins.global": "Global default",
   "agentPlugins.project": "Project default",
   "agentPlugins.panel": "Panel default",

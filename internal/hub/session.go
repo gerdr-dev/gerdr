@@ -20,6 +20,7 @@ import (
 	"github.com/gerdr-dev/gerdr/acpx"
 	"github.com/gerdr-dev/gerdr/chatlog"
 	"github.com/gerdr-dev/gerdr/internal/agenthost"
+	"github.com/gerdr-dev/gerdr/internal/ext"
 )
 
 // Record 是落盘的那部分（sessions/index.json 里一条）。
@@ -158,17 +159,18 @@ type Session struct {
 	events  []*Event
 	// loaded: events holds the log. False = it's only on disk (memory.go): idle sessions don't keep their history in
 	// memory, every access goes through loadLocked first.
-	loaded      bool
-	lastSeq     int64     // Seq of the log's last event, kept while unloaded (Summary.LastSeq)
-	lastUse     time.Time // last loadLocked: idle sessions get unloaded (Hub.unloadIdle)
-	attached    bool      // agent 那边接上了（gerdr 重启后要先 ResumeSession）
-	status      string
-	running     bool
-	catchingUp  bool
-	adopting    bool              // 在等 gerdr 重启前没收尾的那一轮（adoptOrphanTurn），CatchUp 别插手
-	orphanSince int64             // 载入时日志里有一轮没收尾：最后一条日志的时间（只在 New 里用一次）
-	steering    map[string]string // 正在插的话（msgID → 早到的队列状态），见 SendFrom
-	deferred    []*deferredMsg    // slash commands sent mid-turn, waiting for the turn to end (deferred.go)
+	loaded        bool
+	lastSeq       int64     // Seq of the log's last event, kept while unloaded (Summary.LastSeq)
+	lastUse       time.Time // last loadLocked: idle sessions get unloaded (Hub.unloadIdle)
+	activePlugins string    // selection loaded by the last successful adapter attachment
+	attached      bool      // agent 那边接上了（gerdr 重启后要先 ResumeSession）
+	status        string
+	running       bool
+	catchingUp    bool
+	adopting      bool              // 在等 gerdr 重启前没收尾的那一轮（adoptOrphanTurn），CatchUp 别插手
+	orphanSince   int64             // 载入时日志里有一轮没收尾：最后一条日志的时间（只在 New 里用一次）
+	steering      map[string]string // 正在插的话（msgID → 早到的队列状态），见 SendFrom
+	deferred      []*deferredMsg    // slash commands sent mid-turn, waiting for the turn to end (deferred.go)
 	// Stop answers at once and finishes in the background (rewind.go Escape): stopping is non-nil, and closed, from
 	// the press until the agent has stopped and been rewound; the session reads as idle meanwhile, and Send / Rewind
 	// wait for it. stopTurn: the stopped turn hasn't ended at the agent yet; what it still sends is dropped (emit).
@@ -185,7 +187,7 @@ type Session struct {
 	// promptGen counts the session/prompt calls of the running turn: a PromptSteer agent ends the earlier prompt as
 	// soon as a later one arrives, and only the latest one's answer ends the turn (runTurn).
 	promptGen int
-	auto      bool   // 正在跑的这一轮是 agent 自己开的（后台任务跑完了在汇报），没有 runTurn 在等
+	auto      bool // 正在跑的这一轮是 agent 自己开的（后台任务跑完了在汇报），没有 runTurn 在等
 	// autoNext：「agent 自己开了一轮」先于上一轮 session/prompt 的响应到了（两条路，顺序不保证）。
 	// runTurn 收尾时看到它就直接接上一个 auto 的轮次，不然这一轮在界面上是「闲着」。
 	autoNext bool
@@ -291,7 +293,7 @@ func (s *Session) Pending() []PendingReq {
 }
 
 func newSession(h *Hub, r Record) *Session {
-	return &Session{h: h, rec: r, status: StIdle, pending: map[string]*pending{}, steering: map[string]string{}, loaded: true,
+	return &Session{h: h, rec: r, activePlugins: r.Tags[ext.PluginTag], status: StIdle, pending: map[string]*pending{}, steering: map[string]string{}, loaded: true,
 		lf: logFile{Path: filepath.Join(h.opt.Dir, "sessions", r.ID+".jsonl")}}
 }
 
@@ -341,6 +343,9 @@ func (h *Hub) nextSeqLocked() int64 {
 
 // Summary 是侧栏 / 面板一览要的那点东西。
 type Summary struct {
+	// Only while a change is pending. Empty string means none are loaded.
+	ActivePlugins *string `json:"activePlugins,omitempty"`
+
 	Record
 	Status string `json:"status"`
 	Error  string `json:"error,omitempty"`
@@ -494,7 +499,11 @@ func (s *Session) Summary() Summary {
 		}
 	}
 	modes, config, modeID, values := s.optionsLocked()
-	return Summary{Record: s.rec, Status: s.status, Error: s.lastErr, Login: s.loginLocked(), OptsKey: s.h.optSets.key(modes, config), ModeID: modeID, OptValues: values, Commands: cmds, CommandsKey: s.h.cmdSets.key(cmds), CommandsCached: cached && len(cmds) > 0, Pending: len(s.pending), LastSeq: last, Tasks: s.tasks, Turn: s.turnInfoLocked(), Context: s.contextLocked(), Base: s.h.Base(s.rec.Agent), Branch: gitBranch(s.rec.WorkDir()), Waiting: s.waitingLocked(), WaitingSince: s.waitingSinceLocked(), WaitingKind: s.waitingKindLocked(), ByPerson: s.byPerson, PersonSaid: s.personSaid, Quiet: s.quiet}
+	var actual *string
+	if loaded := s.activePlugins; loaded != s.rec.Tags[ext.PluginTag] {
+		actual = &loaded
+	}
+	return Summary{Record: s.rec, ActivePlugins: actual, Status: s.status, Error: s.lastErr, Login: s.loginLocked(), OptsKey: s.h.optSets.key(modes, config), ModeID: modeID, OptValues: values, Commands: cmds, CommandsKey: s.h.cmdSets.key(cmds), CommandsCached: cached && len(cmds) > 0, Pending: len(s.pending), LastSeq: last, Tasks: s.tasks, Turn: s.turnInfoLocked(), Context: s.contextLocked(), Base: s.h.Base(s.rec.Agent), Branch: gitBranch(s.rec.WorkDir()), Waiting: s.waitingLocked(), WaitingSince: s.waitingSinceLocked(), WaitingKind: s.waitingKindLocked(), ByPerson: s.byPerson, PersonSaid: s.personSaid, Quiet: s.quiet}
 }
 
 func (s *Session) waitingSinceLocked() int64 {
@@ -712,11 +721,34 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 		return nil, err
 	}
 	s.mu.Lock()
-	ok := s.attached
+	attached := s.attached
 	rec := s.rec
+	// The adapters retain metadata from attachment. A tag change alone would
+	// update the title bar but leave the old skills, MCP and prompt in use.
+	refresh := s.activePlugins != rec.Tags[ext.PluginTag] && !s.running && s.stopping == nil && len(s.pending) == 0
+	if refresh {
+		for _, task := range s.tasks {
+			if task.Status == "running" {
+				refresh = false
+				break
+			}
+		}
+	}
 	s.mu.Unlock()
-	if ok {
-		return c, nil
+	if attached {
+		if !refresh {
+			return c, nil
+		}
+		// Close only the idle adapter session. Hub.Shutdown also closes shells,
+		// reports the session ended and cancels work. Native refreshes in-place.
+		if s.h.Base(rec.Agent) != "native" {
+			if _, err := c.Conn.CloseSession(ctx, acp.CloseSessionRequest{SessionId: acp.SessionId(rec.AgentSessionID)}); err != nil {
+				return nil, fmt.Errorf(i18n.S("重新加载插件失败：%s", "reloading plugins failed: %s"), errText(err))
+			}
+		}
+		s.mu.Lock()
+		s.attached = false
+		s.mu.Unlock()
 	}
 	meta := map[string]any{}
 	if rec.Mode != "" {
@@ -736,7 +768,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 		}
 		s.h.rekey(s, string(res.SessionId))
 		s.mu.Lock()
-		s.attached, s.shut = true, false
+		s.attached, s.shut, s.activePlugins = true, false, rec.Tags[ext.PluginTag]
 		s.modes, s.config = s.h.withFullAccess(rec.Agent, res.Modes), res.ConfigOptions
 		s.h.opts.set(rec.Agent, s.modes, s.config)
 		s.mu.Unlock()
@@ -761,7 +793,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 			if nerr == nil {
 				s.h.rekey(s, string(nres.SessionId))
 				s.mu.Lock()
-				s.attached, s.shut = true, false
+				s.attached, s.shut, s.activePlugins = true, false, rec.Tags[ext.PluginTag]
 				s.modes, s.config = s.h.withFullAccess(rec.Agent, nres.Modes), nres.ConfigOptions
 				s.h.opts.set(s.rec.Agent, s.modes, s.config)
 				s.mu.Unlock()
@@ -774,7 +806,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 		return nil, fmt.Errorf(i18n.S("接回会话失败：%s", "reattaching the session failed: %s"), errText(err))
 	}
 	s.mu.Lock()
-	s.attached, s.shut = true, false
+	s.attached, s.shut, s.activePlugins = true, false, rec.Tags[ext.PluginTag]
 	s.modes, s.config = s.h.withFullAccess(rec.Agent, res.Modes), res.ConfigOptions
 	s.h.opts.set(s.rec.Agent, s.modes, s.config)
 	s.mu.Unlock()

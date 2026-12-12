@@ -3,6 +3,7 @@ import { refocusAfterDialog } from "@/lib/actions";
 import { useStore } from "@/lib/store";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FilePicker, FileViewer } from "./FileViewer";
+import { SessionPluginDialog } from "./AgentPlugins";
 import { ForkSessionDialog } from "./ForkSessionDialog";
 import { ImportAgentDialog } from "./ImportAgentDialog";
 import { ImportClaudeDesktop } from "./ImportClaudeDesktop";
@@ -35,6 +36,7 @@ export function Dialogs() {
       <RemoteScreen open={d?.kind === "screen"} />
       <MoveSessionDialog />
       <ForkSessionDialog />
+      {d?.kind === "sessionPlugins" && <SessionPluginDialog key={d.sessionId} id={d.sessionId} />}
       <SessionsDialog open={d?.kind === "sessions"} />
       <WorkspacesDialog open={d?.kind === "workspaces"} />
       <Rename />

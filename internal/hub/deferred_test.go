@@ -24,6 +24,8 @@ type fakeAgent struct {
 
 	conn       *acp.AgentSideConnection
 	mu         sync.Mutex
+	resumes    []acp.ResumeSessionRequest
+	closes     []acp.SessionId
 	prompts    []string
 	steers     []string
 	release    chan struct{}
@@ -50,7 +52,17 @@ func (f *fakeAgent) Initialize(ctx context.Context, p acp.InitializeRequest) (ac
 }
 
 func (f *fakeAgent) ResumeSession(ctx context.Context, p acp.ResumeSessionRequest) (acp.ResumeSessionResponse, error) {
+	f.mu.Lock()
+	f.resumes = append(f.resumes, p)
+	f.mu.Unlock()
 	return acp.ResumeSessionResponse{}, nil
+}
+
+func (f *fakeAgent) CloseSession(_ context.Context, p acp.CloseSessionRequest) (acp.CloseSessionResponse, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.closes = append(f.closes, p.SessionId)
+	return acp.CloseSessionResponse{}, nil
 }
 
 func (f *fakeAgent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResponse, error) {

@@ -8,6 +8,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/acpx"
 	"github.com/gerdr-dev/gerdr/internal/agentwire"
+	"github.com/gerdr-dev/gerdr/internal/ext"
 )
 
 // Gerdr's context for an external ACP agent (a config.json "command", e.g. `agy acp`).
@@ -47,8 +48,9 @@ func (s *Session) pendingContext() []acp.ContentBlock {
 	}
 	s.mu.Lock()
 	rec := s.rec
+	loaded := s.activePlugins
 	s.mu.Unlock()
-	if rec.AgentSessionID == "" || rec.ContextSent == rec.AgentSessionID {
+	if rec.AgentSessionID == "" || rec.ContextSent == rec.AgentSessionID || loaded != rec.Tags[ext.PluginTag] {
 		return nil
 	}
 	def, _ := s.h.agentDef(rec.Agent)

@@ -15,6 +15,25 @@ for one-tap access on that device. At most two shortcuts show. Changing the agen
 selection. Changing computers clears it and lists plugins installed on that computer. Starting a session records
 the selection. Resuming a prior session uses that session's plugins.
 
+## Change plugins in a conversation
+
+Use the pane menu (… → Agent Plugins), or click its plugin badge. Save changes to the existing selection.
+This preserves the conversation and never changes defaults. A yellow asterisk means the agent still has
+the previous selection. Click it to compare the current and next selections. Removing the last plugin keeps
+a temporary badge until the change takes effect.
+
+```sh
+gerdr session list --all
+gerdr session tag SESSION agentPlugins=video-production,game-dev
+gerdr session tag SESSION agentPlugins=
+```
+
+The tag replaces the entire selection. The hub validates packages before saving. Only the idle adapter
+session is refreshed, at the next attachment (normally the next turn). Active turns, pending approvals,
+and running tasks postpone the change. The session summary includes activePlugins only while the two
+lists differ, including the empty string when no plugins are loaded. Removing a plugin cannot erase
+information already in conversation history.
+
 ## Defaults for new conversations
 
 In Settings → Agent Plugins the switch on a package sets the global default. For a project, open

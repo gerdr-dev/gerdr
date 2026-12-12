@@ -231,6 +231,10 @@ panel, conversation. Read `gerdr config get agentPluginDefaults` before editing.
 Each scope list replaces its previous list. Use `global`, `project:default`, or the full `panel:default/superagent`
 key. Omit a name to inherit, prefix with a minus to disable. For just one conversation use
 `gerdr session new --plugin=-game-dev --plugin video-production`. Never change defaults for a one-off request.
+For an existing conversation, read its tags first with `gerdr session list --all`. To enable or disable a plugin,
+preserve the others and replace the whole selection with `gerdr session tag <id> agentPlugins=one,two`.
+`agentPlugins=` clears the selection. The pane's … → Agent Plugins edits this list. An asterisk means the
+change is pending until the adapter reloads between turns.
 Run `gerdr plugin list` first. To install a trusted Agent Plugins v1 folder use `gerdr plugin install DIR`.
 To create one use `gerdr plugin new video-production --description "Video production"`.
 Read a file with `gerdr plugin skill video-production storyboard`, `gerdr plugin mcp video-production` or

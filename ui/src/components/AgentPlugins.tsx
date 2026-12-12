@@ -3,10 +3,11 @@ import { Blocks, Check, ChevronDown, ChevronRight, FolderInput, Pin, Plus, Trash
 import { toast } from "sonner";
 import { api, type AgentPlugin } from "@/lib/api";
 import { currentSpace } from "@/lib/layout";
-import { hostStart, get, set, setConfig, useStore } from "@/lib/store";
+import { closeDialog, hostStart, get, set, setConfig, useStore } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { askConfirm } from "@/lib/confirm";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "./ui/dialog";
 import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -15,6 +16,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 function usePlugins(host: string, visible: boolean) {
   const [list, update] = useState<AgentPlugin[]>([]);
   const [error, fail] = useState("");
+  const [loaded, markLoaded] = useState(false);
   const [version, refresh] = useState(0);
   useEffect(() => {
     if (!visible) return;
@@ -24,6 +26,7 @@ function usePlugins(host: string, visible: boolean) {
       .then((r) => {
         if (live) {
           update(r);
+          markLoaded(true);
           fail("");
         }
       })
@@ -34,10 +37,16 @@ function usePlugins(host: string, visible: boolean) {
       live = false;
     };
   }, [visible, host, version]);
-  return { list, error, reload: () => refresh((v) => v + 1) };
+  return { list, loaded, error, reload: () => refresh((v) => v + 1) };
 }
 function details(p: AgentPlugin) {
   return [p.description, ...p.skills, ...p.servers, ...(p.warnings ?? [])].filter(Boolean).join(" · ");
+}
+// A package may contain dozens of skills. Keep all names searchable without
+// pushing the other choices off a phone screen.
+function pluginSummary(p: AgentPlugin) {
+  const parts = [p.skills.length > 0 && `${p.skills.length} Skill`, p.servers.length > 0 && `${p.servers.length} MCP`].filter(Boolean);
+  return [...parts, p.description].filter(Boolean).join(" · ");
 }
 // Match ext.PluginDefaults.For. A local change that agrees with the parent
 // drops the override, so future changes to the parent flow through.
@@ -202,8 +211,11 @@ export function AgentPluginPicker({
                       <span className="size-4 shrink-0">{active && <Check className="size-4" />}</span>
                       <div className="min-w-0 break-words">
                         {p.name}
-                        <div className="text-xs text-muted-foreground">
-                          {[choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : "", details(p)]
+                        <div className="line-clamp-2 text-xs text-muted-foreground" title={details(p)}>
+                          {[
+                            choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : "",
+                            pluginSummary(p),
+                          ]
                             .filter(Boolean)
                             .join(" · ")}
                         </div>
@@ -453,5 +465,113 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
         </>
       )}
     </div>
+  );
+}
+
+// Edit the effective selection. Recomputing today's defaults here could silently
+// enable a plugin on a conversation that predates the default.
+export function SessionPluginDialog({ id }: { id: string }) {
+  const session = useStore((s) => s.sessions[id]);
+  const host = session?.host?.id ?? "";
+  const { list, error, loaded } = usePlugins(host, true);
+  const current = session?.tags?.agentPlugins ?? "";
+  const [delta, change] = useState<Record<string, boolean>>({});
+  const [query, search] = useState("");
+  const [saving, save] = useState(false);
+  const ids = current.split(",").filter(Boolean);
+  const actual = (session?.activePlugins ?? current).split(",").filter(Boolean);
+  const names = [...new Set([...ids, ...actual, ...list.map((p) => p.name)])];
+  const selected = names.filter((name) => (Object.hasOwn(delta, name) ? delta[name] : ids.includes(name)));
+  const byName = new Map(list.map((p) => [p.name, p]));
+  const apply = async () => {
+    if (selected.join(",").length > 256) return toast.error(t("agentPlugins.truncated"));
+    save(true);
+    try {
+      await api.setSessionPlugins(id, selected);
+      const d = get().dialog;
+      if (d?.kind === "sessionPlugins" && d.sessionId === id) closeDialog();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      save(false);
+    }
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v && !saving) closeDialog();
+      }}
+    >
+      <DialogContent className="flex max-h-[85dvh] flex-col sm:max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>{t("agentPlugins.title")}</DialogTitle>
+          <DialogDescription>{t("agentPlugins.sessionHint")}</DialogDescription>
+        </DialogHeader>
+        {names.length > 4 && <Input placeholder={t("agentPlugins.search")} value={query} onChange={(e) => search(e.target.value)} />}
+        <div className="min-h-0 space-y-1 overflow-y-auto">
+          {error ? (
+            <p className="text-sm text-bad">{error}</p>
+          ) : !loaded ? (
+            <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
+          ) : !names.length ? (
+            <p className="text-sm text-muted-foreground">{t("agentPlugins.empty")}</p>
+          ) : (
+            names.map((name) => {
+              const p = byName.get(name);
+              const active = selected.includes(name);
+              if (!(name + " " + (p ? details(p) : "")).toLowerCase().includes(query.trim().toLowerCase())) return null;
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  disabled={saving}
+                  aria-pressed={active}
+                  className={cn(
+                    "flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent p-2.5 text-left text-sm hover:bg-accent",
+                    active && "border-brand/50 bg-brand/10 text-brand",
+                  )}
+                  onClick={() => change((prev) => ({ ...prev, [name]: !active }))}
+                >
+                  <Blocks className="size-4 shrink-0" />
+                  <span className="min-w-0 flex-1 break-words">
+                    {name}
+                    <span className="line-clamp-2 text-xs text-muted-foreground" title={p ? details(p) : undefined}>
+                      {p ? pluginSummary(p) : t("agentPlugins.missing")}
+                    </span>
+                    {p?.warnings?.map((w) => (
+                      <span key={w} className="block text-xs text-warn">
+                        {w}
+                      </span>
+                    ))}
+                  </span>
+                  {actual.includes(name) !== active && (
+                    <span className="shrink-0 text-xs text-warn">{t(active ? "agentPlugins.next" : "agentPlugins.actual")}</span>
+                  )}
+                  {active && <Check className="size-4 shrink-0" />}
+                </button>
+              );
+            })
+          )}
+        </div>
+        <DialogFooter className="flex-row items-center">
+          {!host && (
+            <Button disabled={saving} size="sm" variant="ghost" className="mr-auto" onClick={() => set({ dialog: { kind: "settings", tab: "agentPlugins" } })}>
+              {t("agentPlugins.manage")}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" disabled={saving} onClick={closeDialog}>
+            {t("common.cancel")}
+          </Button>
+          <Button
+            size="sm"
+            disabled={!session || !!error || !loaded || saving || selected.join(",") === current || selected.some((n) => !byName.has(n))}
+            onClick={apply}
+          >
+            {t("common.save")}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

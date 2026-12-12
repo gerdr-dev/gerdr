@@ -55,6 +55,7 @@ type Dialog =
   | { kind: "resume"; sessionId: string; paneId: string }
   /** carry a conversation on on another computer (MoveSessionDialog) */
   | { kind: "moveSession"; sessionId: string; paneId: string }
+  | { kind: "sessionPlugins"; sessionId: string }
   /** fork a conversation into a new one, with the same agent or another (ForkSessionDialog) */
   /** before: forked from a reply, the fork ends right before this user message (hub CreateOptions.ForkBefore) */
   | { kind: "forkSession"; sessionId: string; before?: string }

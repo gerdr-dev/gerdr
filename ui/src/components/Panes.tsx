@@ -1,5 +1,6 @@
 import {
   Bot,
+  Blocks,
   ChevronLeft,
   Columns2,
   Copy,
@@ -1685,6 +1686,10 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
                 <ListPlus /> {t("panes.addActive")}
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem onSelect={() => set({ dialog: { kind: "sessionPlugins", sessionId: session.id } })}>
+              <Blocks />
+              {t("agentPlugins.title")}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => set({ dialog: { kind: "rename", target: "session", id: session.id, value: session.title ?? "" } })}>
               <Pencil /> {t("panes.renameSession")}
               <ActionKeys action="renamePane" />
@@ -1949,17 +1954,28 @@ function PaneTag({ pane, session }: { pane: string; session?: string }) {
   // The panel showing or not, and which one, decides whether there is a tag at all
   useStore((s) => `${s.mode}/${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
   const plugins = useStore((s) => (session ? s.sessions[session]?.tags?.agentPlugins : undefined));
+  const activePlugins = useStore((s) => (session ? s.sessions[session]?.activePlugins : undefined));
+  const pending = activePlugins !== undefined && activePlugins !== (plugins ?? "");
   const ids = plugins?.split(",") ?? [];
   return (
     <>
       {codePaneTags(pane, session).map((tag, i) => (
         <OnePaneTag key={i} tag={tag} />
       ))}
-      {plugins && (
-        <span className="max-w-28 truncate rounded-full bg-brand/10 px-1.5 text-[11px] text-brand" title={t("agentPlugins.title") + " · " + ids.join(", ")}>
-          {ids[0]}
-          {ids.length > 1 ? " +" + (ids.length - 1) : ""}
-        </span>
+      {(plugins || pending) && session && (
+        <button
+          type="button"
+          onClick={() => set({ dialog: { kind: "sessionPlugins", sessionId: session } })}
+          className={cn(
+            "flex h-6 max-w-28 items-center rounded-full px-1.5 text-[11px]",
+            pending ? "bg-warn/10 text-warn hover:bg-warn/20" : "bg-brand/10 text-brand hover:bg-brand/20",
+          )}
+          title={pending ? t("agentPlugins.pending") : t("agentPlugins.title") + " · " + ids.join(", ")}
+        >
+          <span className="truncate">{ids[0] ?? t("agentPlugins.tab")}</span>
+          {ids.length > 1 && <span className="shrink-0 pl-1">+{ids.length - 1}</span>}
+          {pending && <span className="shrink-0">*</span>}
+        </button>
       )}
     </>
   );
