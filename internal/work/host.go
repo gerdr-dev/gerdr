@@ -512,6 +512,17 @@ func (r *runner) repoMemoryObject() map[string]any {
 	}
 }
 
+// panelMemoryObject is ctx.panelMemory: { dir } — this panel's memory folder (user/panel-memory, absolute), the
+// middle of the memory layers (project → panel → bot). The panel writes the files (one fact per .md, MEMORY.md the
+// index); Gerdr puts the index into the panel's conversations and their helpers.
+func (r *runner) panelMemoryObject() map[string]any {
+	d, err := r.r.PanelMemoryDir(r.project)
+	if err != nil {
+		return map[string]any{"dir": ""}
+	}
+	return map[string]any{"dir": d}
+}
+
 // notesMap: what the JS side gets (plain keys, as every ctx object returns).
 func notesMap(n repomem.Notes) map[string]any {
 	return map[string]any{"repo": n.Repo, "path": n.Path, "text": n.Text}

@@ -389,6 +389,9 @@ func (r *runner) ctxObject() jsValue {
 		"artifacts":  r.artifactsObject(),
 		// The person's notes per repository (internal/repomem): every session in a repository gets its own (host.go)
 		"repoMemory": r.repoMemoryObject(),
+		// This panel's own memory (docs/dev/MEMORY.md): its folder, which Gerdr puts into every conversation the panel
+		// starts and their helpers. Its presence tells a panel this Gerdr does that, so it can stop injecting its own.
+		"panelMemory": r.panelMemoryObject(),
 		"dirs":       r.dirsObject(),
 		// Events (trigger.go, docs/dev/EVENTS.md): what a poll found goes out as events; triggers/ subscribe to them
 		"events": r.eventsObject(),

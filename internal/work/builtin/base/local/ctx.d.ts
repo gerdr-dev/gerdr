@@ -290,6 +290,13 @@ interface Ctx {
    * repositories' files — so a panel writes here and doesn't inject them itself. `repo`: an absolute path; a
    * subdirectory or a worktree counts as its repository. `text`: plain "- " lines, "" when there are none.
    */
+  /**
+   * This panel's own memory (Gerdr's docs/dev/MEMORY.md): `dir` is its folder (the panel's user/panel-memory), one
+   * fact per .md with frontmatter (name, description, type) and MEMORY.md the index, one line per file. Gerdr puts the
+   * index into every conversation this panel starts and the helpers they start, so the panel writes here and doesn't
+   * inject it itself. Absent on a Gerdr from before it: inject your own then.
+   */
+  panelMemory?: { dir: string };
   repoMemory: {
     list(): RepoNotes[];
     read(repo: string): RepoNotes;
