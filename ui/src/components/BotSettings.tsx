@@ -2,6 +2,7 @@ import { Bot, Loader2, MessageSquare, Pencil, Plus, Puzzle, Send, Trash2 } from 
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -73,22 +74,34 @@ export function BotSettings({ open, onRoles }: { open: boolean; onRoles?: () => 
           </button>
         )}
       </p>
-      {form ? (
-        <BotForm
-          spec={form}
-          panels={panels}
-          onCancel={() => setForm(null)}
-          onSaved={() => {
-            setForm(null);
-            load();
-          }}
-        />
-      ) : (
-        <Button size="sm" onClick={() => setForm(fresh())} disabled={!list}>
-          <Plus className="size-4" />
-          {t("bots.new")}
-        </Button>
-      )}
+      <Button size="sm" onClick={() => setForm(fresh())} disabled={!list}>
+        <Plus className="size-4" />
+        {t("bots.new")}
+      </Button>
+      {/* New and edit in a dialog over Settings, like an agent's: open inline above the list, the form pushed the
+        bots down and on a phone left the person editing one bot with the others half under it (the person,
+        2026-12-12) */}
+      <Dialog open={!!form} onOpenChange={(o) => !o && setForm(null)}>
+        <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]" style={{ maxWidth: "min(36rem, calc(100% - 2rem))" }}>
+          <DialogHeader className="min-w-0 shrink-0 border-b px-6 pt-5 pr-12 pb-4 text-left max-md:px-4 max-md:pt-3 max-md:pb-3">
+            <DialogTitle className="truncate leading-normal max-md:text-[15px]">
+              {form?.id ? t("bots.editTitle", { name: form.name }) : t("bots.new")}
+            </DialogTitle>
+          </DialogHeader>
+          {form && (
+            <BotForm
+              key={form.id ?? "new"}
+              spec={form}
+              panels={panels}
+              onCancel={() => setForm(null)}
+              onSaved={() => {
+                setForm(null);
+                load();
+              }}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
       {!list ? (
         <Loader2 className="size-4 animate-spin text-muted-foreground" />
       ) : groups.length === 0 ? (
@@ -174,7 +187,9 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
 
   return (
     <div className="rounded-lg border px-3 py-2">
-      <div className="flex items-center gap-2">
+      {/* On a phone the actions take a line of their own under the name: in one line they squeezed the name and
+        description to nothing and ran over the "mine" tag (the person's screenshot, 2026-12-12) */}
+      <div className="flex items-center gap-2 max-md:flex-wrap">
         <Bot className="size-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5">
@@ -183,39 +198,41 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
           </div>
           <div className="truncate text-[12px] text-muted-foreground">{bot.description}</div>
         </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() =>
-            set({
-              dialog: {
-                kind: "botExt",
-                bot: bot.key,
-                project: bot.panel.split("/")[0],
-                name: bot.name,
-                ownMemory: bot.ownMemory,
-                back: "settings",
-              },
-            })
-          }
-        >
-          <Puzzle className="size-3.5" />
-          {t("bots.ext")}
-        </Button>
-        <Button size="sm" variant="ghost" disabled={off} onClick={() => setTrying(!trying)}>
-          <Send className="size-3.5" />
-          {t("bots.try")}
-        </Button>
-        {bot.own && (
-          <>
-            <Button size="icon" variant="ghost" className="size-7" onClick={onEdit} aria-label={t("bots.edit")}>
-              <Pencil className="size-3.5" />
-            </Button>
-            <Button size="icon" variant="ghost" className="size-7" onClick={remove} aria-label={t("common.delete")}>
-              <Trash2 className="size-3.5" />
-            </Button>
-          </>
-        )}
+        <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-5">
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              set({
+                dialog: {
+                  kind: "botExt",
+                  bot: bot.key,
+                  project: bot.panel.split("/")[0],
+                  name: bot.name,
+                  ownMemory: bot.ownMemory,
+                  back: "settings",
+                },
+              })
+            }
+          >
+            <Puzzle className="size-3.5" />
+            {t("bots.ext")}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={off} onClick={() => setTrying(!trying)}>
+            <Send className="size-3.5" />
+            {t("bots.try")}
+          </Button>
+          {bot.own && (
+            <>
+              <Button size="icon" variant="ghost" className="size-7" onClick={onEdit} aria-label={t("bots.edit")}>
+                <Pencil className="size-3.5" />
+              </Button>
+              <Button size="icon" variant="ghost" className="size-7" onClick={remove} aria-label={t("common.delete")}>
+                <Trash2 className="size-3.5" />
+              </Button>
+            </>
+          )}
+        </div>
         <Switch checked={!off} onCheckedChange={toggle} />
       </div>
       {trying && (
@@ -278,91 +295,92 @@ function BotForm({ spec, panels, onCancel, onSaved }: { spec: BotSpec; panels: P
     </label>
   );
   return (
-    <div className="space-y-3 rounded-lg border p-3" onKeyDown={stop}>
-      <div className="text-[13px] font-semibold">{spec.id ? t("bots.edit") : t("bots.new")}</div>
-      {field(
-        t("bots.name"),
-        null,
-        <Input value={f.name} onChange={(e) => put({ name: e.target.value })} placeholder={t("bots.namePh")} className="h-8 text-[13px]" />,
-      )}
-      {field(
-        t("bots.description"),
-        t("bots.descriptionHint"),
-        <Textarea
-          value={f.description}
-          onChange={(e) => put({ description: e.target.value })}
-          placeholder={t("bots.descriptionPh")}
-          rows={2}
-          className="text-[13px]"
-        />,
-      )}
-      {field(
-        t("bots.prompt"),
-        t("bots.promptHint"),
-        <Textarea value={f.prompt} onChange={(e) => put({ prompt: e.target.value })} placeholder={t("bots.promptPh")} rows={4} className="text-[13px]" />,
-      )}
-      <div className="grid grid-cols-2 gap-3">
+    <>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4 max-md:px-4" onKeyDown={stop}>
         {field(
-          t("bots.panel"),
-          t("bots.panelHint"),
-          <Select value={f.panel} onValueChange={(v) => put({ panel: v })} disabled={!!spec.id}>
-            <SelectTrigger className="h-8 w-full text-[13px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {panels.map((p) => (
-                <SelectItem key={p.key} value={p.key}>
-                  {p.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>,
+          t("bots.name"),
+          null,
+          <Input value={f.name} onChange={(e) => put({ name: e.target.value })} placeholder={t("bots.namePh")} className="h-8 text-[13px]" />,
         )}
         {field(
-          t("bots.agent"),
-          t("bots.agentHint"),
-          <Select value={f.agent || DEFAULT} onValueChange={(v) => put({ agent: v === DEFAULT ? "" : v })}>
+          t("bots.description"),
+          t("bots.descriptionHint"),
+          <Textarea
+            value={f.description}
+            onChange={(e) => put({ description: e.target.value })}
+            placeholder={t("bots.descriptionPh")}
+            rows={2}
+            className="text-[13px]"
+          />,
+        )}
+        {field(
+          t("bots.prompt"),
+          t("bots.promptHint"),
+          <Textarea value={f.prompt} onChange={(e) => put({ prompt: e.target.value })} placeholder={t("bots.promptPh")} rows={4} className="text-[13px]" />,
+        )}
+        <div className="grid grid-cols-2 gap-3 max-md:grid-cols-1">
+          {field(
+            t("bots.panel"),
+            t("bots.panelHint"),
+            <Select value={f.panel} onValueChange={(v) => put({ panel: v })} disabled={!!spec.id}>
+              <SelectTrigger className="h-8 w-full text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {panels.map((p) => (
+                  <SelectItem key={p.key} value={p.key}>
+                    {p.title}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>,
+          )}
+          {field(
+            t("bots.agent"),
+            t("bots.agentHint"),
+            <Select value={f.agent || DEFAULT} onValueChange={(v) => put({ agent: v === DEFAULT ? "" : v })}>
+              <SelectTrigger className="h-8 w-full text-[13px]">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={DEFAULT}>{t("bots.agentDefault")}</SelectItem>
+                {agents.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>,
+          )}
+        </div>
+        {field(
+          t("bots.cwd"),
+          null,
+          <Input value={f.cwd ?? ""} onChange={(e) => put({ cwd: e.target.value })} placeholder={t("bots.cwdPh")} className="h-8 text-[13px]" />,
+        )}
+        <label className="flex items-start justify-between gap-3">
+          <span className="min-w-0">
+            <span className="block text-[13px] font-medium">{t("bots.main")}</span>
+            <span className="block text-[12px] text-muted-foreground">{t("bots.mainHint")}</span>
+          </span>
+          <Switch checked={!!f.main} onCheckedChange={(v) => put({ main: v })} />
+        </label>
+        {field(
+          t("bots.gear"),
+          t("bots.gearHint"),
+          <Select value={f.settings || "none"} onValueChange={(v) => put({ settings: v === "none" ? "" : (v as "panel" | "bot") })}>
             <SelectTrigger className="h-8 w-full text-[13px]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={DEFAULT}>{t("bots.agentDefault")}</SelectItem>
-              {agents.map((a) => (
-                <SelectItem key={a.id} value={a.id}>
-                  {a.name}
-                </SelectItem>
-              ))}
+              <SelectItem value="none">{t("bots.gearNone")}</SelectItem>
+              <SelectItem value="bot">{t("bots.gearBot")}</SelectItem>
+              <SelectItem value="panel">{t("bots.gearPanel")}</SelectItem>
             </SelectContent>
           </Select>,
         )}
       </div>
-      {field(
-        t("bots.cwd"),
-        null,
-        <Input value={f.cwd ?? ""} onChange={(e) => put({ cwd: e.target.value })} placeholder={t("bots.cwdPh")} className="h-8 text-[13px]" />,
-      )}
-      <label className="flex items-start justify-between gap-3">
-        <span className="min-w-0">
-          <span className="block text-[13px] font-medium">{t("bots.main")}</span>
-          <span className="block text-[12px] text-muted-foreground">{t("bots.mainHint")}</span>
-        </span>
-        <Switch checked={!!f.main} onCheckedChange={(v) => put({ main: v })} />
-      </label>
-      {field(
-        t("bots.gear"),
-        t("bots.gearHint"),
-        <Select value={f.settings || "none"} onValueChange={(v) => put({ settings: v === "none" ? "" : (v as "panel" | "bot") })}>
-          <SelectTrigger className="h-8 w-full text-[13px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">{t("bots.gearNone")}</SelectItem>
-            <SelectItem value="bot">{t("bots.gearBot")}</SelectItem>
-            <SelectItem value="panel">{t("bots.gearPanel")}</SelectItem>
-          </SelectContent>
-        </Select>,
-      )}
-      <div className="flex justify-end gap-2">
+      <div className="flex shrink-0 justify-end gap-2 border-t px-6 py-3 max-md:px-4">
         <Button size="sm" variant="ghost" onClick={onCancel}>
           {t("common.cancel")}
         </Button>
@@ -371,6 +389,6 @@ function BotForm({ spec, panels, onCancel, onSaved }: { spec: BotSpec; panels: P
           {t("bots.save")}
         </Button>
       </div>
-    </div>
+    </>
   );
 }
