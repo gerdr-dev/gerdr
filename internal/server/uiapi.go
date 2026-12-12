@@ -115,8 +115,10 @@ func newNonce() string {
 // media-src blob:: a video picked in the composer previews (thumbnail, lightbox) from an object URL while it uploads,
 // and on phones until the message is sent; without it media fell back to default-src and the video never loaded.
 // https: same as img-src: an agent's reply can embed a video or audio file by its web address.
+// A panel may frame a local UI on a dedicated loopback subdomain. Keep
+// scripts and connections same-origin and exclude bare localhost (other apps).
 func cspWith(extraScript string) string {
-	return "default-src 'self'; script-src 'self' " + extraScript + " blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'none'"
+	return "default-src 'self'; script-src 'self' " + extraScript + " blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' http://*.gerdr.localhost:*; frame-ancestors 'none'"
 }
 
 func oneLineCap(t string, n int) string {
