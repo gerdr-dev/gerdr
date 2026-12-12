@@ -9,14 +9,14 @@ import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
  * already showing that page comes forward), while the list stays as it is: the 内容 panel's articles, the list on the
  * left, the article on the right. Null anywhere else: the page navigates itself there.
  */
-export function useOpenPage(): ((path: string) => void) | null {
+export function useOpenPage(opts?: { fromPane?: boolean }): ((path: string) => void) | null {
   const key = useContext(PanelKeyContext);
   const where = useContext(PanelPaneContext);
   const side = useContext(CodeSideContext);
   // A panel that hosts Code (CodeView) has panes on its own screen too, also outside its list (the part around
   // CodeView that runs the list's clicks, ⌘K and the inbox: the Superagent's Fusion)
   const hosts = useStore((s) => !!key && !!s.codeHosts[key]);
-  const on = !!key && (where?.place === "side" || (side && !where) || (hosts && !where));
+  const on = !!key && (where?.place === "side" || (side && !where) || (hosts && (!where || (opts?.fromPane === true && where.place === "pane"))));
   // Its home is where it was opened: the list it came from is beside it, so no "‹" back to the panel's home page
   // Opened from a page drawn in a screen piece (an article from the 内容 list): left out of the lists while a piece
   // draws that page (PaneLeaf.from, lib/shownPieces.ts)

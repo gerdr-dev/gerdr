@@ -283,7 +283,8 @@ declare module "@gerdr/core" {
    * page comes forward). Null elsewhere: navigate yourself there.
    *   const open = useOpenPage(); onClick={() => (open ? open(`/a/${id}`) : navigate(`/a/${id}`))}
    */
-  export function useOpenPage(): ((path: string) => void) | null;
+  /** With fromPane, a hosted page can open another tab without navigating away from itself. */
+  export function useOpenPage(opts?: { fromPane?: boolean }): ((path: string) => void) | null;
 
   /**
    * In a pane (usePanelPane place "pane"): what this page shows, named (an article's title), for the pane's head, its

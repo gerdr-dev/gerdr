@@ -1,6 +1,6 @@
 import type { Root } from "react-dom/client";
 import { allLeaves } from "./layout";
-import { mountName, type UIUpdate } from "./mounts";
+import { mountInfo, mountName, type UIUpdate } from "./mounts";
 import { get, useStore } from "./store";
 
 /**
@@ -37,6 +37,7 @@ export type KeptPage = PageBoxes & {
   pane?: string;
   /** What the root calls when its router moves: the place holding it now sets it. */
   nav: PageNav;
+  parked?: HTMLDivElement;
 };
 
 /**
@@ -51,6 +52,8 @@ export type PageNav = {
 };
 
 const MAX = 8;
+// The version of lib.dom used by the UI predates the state-preserving move API.
+const moveBefore = (Element.prototype as Element & { moveBefore?: (node: Node, before: Node | null) => void }).moveBefore;
 
 // Page-wide, on window: a UI update reaching this module evaluates a new copy of it (and of WorkView) next to the old
 // one. The place unmounting ran the old copy and kept its page in that copy's map; the new place looked in its own,
@@ -96,37 +99,75 @@ export function takePage(key: string, entry: string): KeptPage | undefined {
 
 /** Put page `k` back into place: its boxes into `el` / `portal`, then its scroll positions. */
 export function restorePage(k: KeptPage, el: HTMLElement, portal: HTMLElement) {
-  el.appendChild(k.el);
-  portal.appendChild(k.portal);
+  if (moveBefore && k.parked?.isConnected && el.isConnected && portal.isConnected) {
+    moveBefore.call(el, k.el, null);
+    moveBefore.call(portal, k.portal, null);
+  } else {
+    el.appendChild(k.el);
+    portal.appendChild(k.portal);
+  }
+  k.parked?.remove();
   for (const [x, [top, left]] of k.scroll) {
     if (!k.el.contains(x) && !k.portal.contains(x)) k.scroll.delete(x);
     else if (x.scrollTop !== top || x.scrollLeft !== left) x.scrollTo(left, top);
   }
 }
 
+// Detached DOM nodes keep React state but lose iframe documents. Move an
+// opted-in page into a hidden, inert container before its old parent goes away.
+// Preserve its viewport so the background page doesn't refit to a zero-size box.
+function park(k: KeptPage): HTMLDivElement | undefined {
+  if (!k.pane || !k.el.isConnected || !k.portal.isConnected || !moveBefore) return;
+  const paths = mountInfo(k.project)?.config?.keepAlivePaths;
+  if (!Array.isArray(paths) || !paths.some((path) => typeof path === "string" && path.startsWith("/") && k.nav.path?.startsWith(path))) return;
+  const host = document.createElement("div");
+  host.inert = true;
+  host.setAttribute("aria-hidden", "true");
+  host.style.cssText = "position:fixed;inset:0 auto auto 0;visibility:hidden;pointer-events:none;contain:strict;opacity:0";
+  host.style.width = k.el.offsetWidth + "px";
+  host.style.height = k.el.offsetHeight + "px";
+  document.body.appendChild(host);
+  moveBefore.call(host, k.el, null);
+  moveBefore.call(host, k.portal, null);
+  return host;
+}
+
 /** Keep page `k` of place `key`, its place unmounting. */
 export function keepPage(key: string, k: KeptPage) {
-  k.el.remove();
-  k.portal.remove();
+  k.parked = park(k);
+  if (!k.parked) {
+    k.el.remove();
+    k.portal.remove();
+  }
   const had = kept.get(key);
   if (had && had !== k) drop(had);
   kept.delete(key);
   kept.set(key, k);
-  for (const [x, old] of kept) {
-    if (kept.size <= MAX) break;
-    kept.delete(x);
-    drop(old);
-  }
   watch();
-  // The place may be going because its pane was closed: then there is nothing to come back to
-  setTimeout(prune);
+  // A switch from B back to A can park B before A is taken. Decide what
+  // to evict only once the commit has restored A and removed closed panes.
+  setTimeout(trim);
+}
+
+function trim() {
+  prune();
+  const parked = new Set<string>();
+  let ordinary = 0;
+  for (const [key, page] of [...kept].reverse()) {
+    if (page.parked ? parked.has(page.project) : ++ordinary > MAX) {
+      kept.delete(key);
+      drop(page);
+    } else if (page.parked) parked.add(page.project);
+  }
+  if (!kept.size) stop();
 }
 
 /** Unmount a page for good. Not synchronously: this runs in React's commit, and unmounting a root there warns. */
-export function dropPage(k: Pick<KeptPage, "root" | "off" | "el" | "portal">) {
+export function dropPage(k: Pick<KeptPage, "root" | "off" | "el" | "portal" | "parked">) {
   k.off();
   setTimeout(() => {
     k.root.unmount();
+    k.parked?.remove();
     k.el.remove();
     k.portal.remove();
   });

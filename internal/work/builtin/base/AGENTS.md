@@ -185,8 +185,9 @@ panel's own code: ask before changing it.
     read as the item, not the panel. Offer each list of yours as its own part (the 内容 panel: `/` its contents,
     `/part/chats` its conversations). With CodeView, `useOpenPage()` works from your own list too (`sidebar`), and
     `showInCodeView(id, undefined, { beside: true })` opens a conversation split beside the page in front.
-    A page with an iframe that must survive a phone switching between split panes can set `"keepOnPhone": true`
-    in ui.json. Already visited pages stay attached but hidden until the tab itself unmounts. Pass `session` to
+    To keep one recent iframe page per panel connected even when its tab or split leaves the screen,
+    set `"keepAlivePaths": ["/editor/"]` (page path prefixes) in ui.json. This needs DOM moveBefore support.
+    Use `useOpenPage({fromPane: true})` to switch pages without replacing the editor's own pane. Pass `session` to
     `useScreenContext` to bind a selection to one conversation.
     On a Gerdr older than these, `import * as core from "@gerdr/core"` and check `core.usePanelPane` before calling it,
     or raise `minGerdr`: a named import of a missing export stops the whole page from loading.
