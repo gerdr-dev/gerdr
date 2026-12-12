@@ -264,11 +264,11 @@ const ROW_LAYOUT = "flex items-center gap-2 pr-2 pl-1.5";
  * A row's content. Alone it is laid out by the row's own box; with a line under it (`below`), in a box of its own
  * over that line, which starts where the title does (the icon's width and the gap in) and belongs to the same row.
  */
-function RowBox({ below, roomy, children }: { below?: React.ReactNode; roomy: boolean; children: React.ReactNode }) {
+function RowBox({ below, roomy, oneLine, children }: { below?: React.ReactNode; roomy: boolean; oneLine: boolean; children: React.ReactNode }) {
   if (!below) return children;
   return (
     <>
-      <div className={cn(ROW_LAYOUT, roomy ? "min-h-10 pt-1.5" : "h-7")}>{children}</div>
+      <div className={cn(ROW_LAYOUT, roomy ? ["pt-1.5", oneLine ? "min-h-6" : "min-h-10"] : "h-7")}>{children}</div>
       <div className={cn("pr-2 leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>{below}</div>
     </>
   );
@@ -1232,7 +1232,7 @@ const Row = memo(function Row({
           )}
         >
           {loading && <BorderFlow />}
-          <RowBox below={below} roomy={!!roomy}>
+          <RowBox below={below} roomy={!!roomy} oneLine={oneLine}>
             <IconSlot n={num} pinned={pinned}>
               {s ? (
                 <AgentIcon agent={s.agent} className={cn("shrink-0", roomy ? "size-4" : "size-3.5")} />
