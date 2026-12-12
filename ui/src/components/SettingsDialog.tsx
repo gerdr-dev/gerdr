@@ -20,10 +20,11 @@ import {
   Settings2,
   Sparkles,
   type LucideIcon,
+  X,
 } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { lightboxOpen } from "@/components/Lightbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
@@ -584,6 +585,8 @@ export function SettingsDialog({ open }: { open: boolean }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent
+        // On a phone the close button is in the header row (PhoneSettings)
+        showCloseButton={!phone}
         className={cn(
           "flex gap-0 overflow-hidden p-0",
           phone ? "h-[85vh] flex-col" : "h-[min(820px,88vh)] w-[min(1080px,calc(100vw-4rem))] sm:max-w-[calc(100vw-4rem)]",
@@ -765,8 +768,9 @@ function PhoneSettings({
 
   return (
     <Tabs value={page} onValueChange={(v) => go(v as Page)} className="flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-      {/* pr-12: room for the dialog's close button */}
-      <div className="flex min-w-0 items-center gap-1 px-4 pt-3 pr-12">
+      {/* The close button sits in this row, not the dialog's absolute corner one: that one is centred 4px higher
+        than the 32px search button, so the two looked out of line */}
+      <div className="flex min-w-0 items-center gap-1 px-4 pt-3 pr-3">
         <DialogTitle className="text-[15px]">{t("settings.title")}</DialogTitle>
         {searching ? (
           <Button variant="ghost" size="sm" className="ml-auto h-8 px-2 text-[13px]" onClick={() => setSearching(false)}>
@@ -777,6 +781,11 @@ function PhoneSettings({
             <Search className="size-4" />
           </Button>
         )}
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon" className="size-8 text-muted-foreground" aria-label={t("common.close")}>
+            <X className="size-4" />
+          </Button>
+        </DialogClose>
       </div>
       {searching ? (
         <>
