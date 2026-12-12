@@ -40,8 +40,37 @@
 /* The Sheet (components/ui/sheet.tsx): its frame and the slide for every side */
 @source inline("fixed z-50 flex flex-col gap-4 bg-background shadow-lg transition ease-in-out data-[state=closed]:duration-300 data-[state=open]:duration-500 inset-y-0 inset-x-0 top-0 right-0 bottom-0 left-0 h-full h-auto w-3/4 border-l border-r border-t border-b sm:max-w-sm");
 @source inline("data-[state=open]:slide-in-from-{top,right,bottom,left} data-[state=closed]:slide-out-to-{top,right,bottom,left}");
-/* The phone drawer's slide and fade (App.tsx PhoneDrawer) */
-@source inline("w-[min(20rem,88vw)] gap-0 border-r-0 shadow-xl data-[state=open]:ease-[cubic-bezier(0.4,0,0.2,1)] data-[state=open]:duration-[200ms]");
+/* Keep the drawer and backdrop on their own layers even at rest. The exit is deliberately slower. */
+.phone-shade,
+.phone-drawer {
+  opacity: 0;
+  will-change: opacity;
+  transition: opacity 150ms ease-in-out;
+}
+.phone-shade[data-state="closed"] {
+  pointer-events: none;
+}
+.phone-drawer {
+  width: min(20rem, 88vw);
+  /* Even an overflowing panel item must leave the hit-test area when the drawer slides offscreen. */
+  overflow: clip;
+  transform: translateX(-100%);
+  transition: transform 300ms ease-in-out, opacity 300ms ease-in-out;
+}
+/* Intercept taps on the departing list without changing inherited pointer-events on all its rows. */
+.phone-drawer[data-state="closed"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
+.phone-shade[data-state="open"],
+.phone-drawer[data-state="open"] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
 
 /* Views are hidden with `invisible` and kept mounted (the overview, kept tabs, panes behind a zoomed one). Tailwind v4's
    `transition` / `transition-all` (every Button) include visibility, and a visibility transition stays visible until it
@@ -243,7 +272,7 @@
 
   /* The stretch of a message an add-on's action is on (ctx.highlight: the paragraph being read aloud), lib/readingHighlight.ts.
      A highlight pseudo-element takes only colors, so no padding / radius: a tint of the brand behind the words. */
-  ::highlight(gerdr-reading) {
+  :where([data-message], [data-message] *)::highlight(gerdr-reading) {
     background-color: color-mix(in oklab, var(--brand) 22%, transparent);
   }
   /* A paragraph just clicked to jump to, until it sounds (synthesis takes a second or two): the brand tint breathing,
@@ -251,7 +280,7 @@
      its tint comes from --reading-wait, animated on the message's elements only while they wait ([data-reading-wait],
      lib/readingHighlight.ts), so nothing else restyles every frame. Gray was a second color for one thing; an
      underline too loud. */
-  ::highlight(gerdr-reading-pending) {
+  :where([data-message], [data-message] *)::highlight(gerdr-reading-pending) {
     background-color: color-mix(in oklab, var(--brand) var(--reading-wait, 18%), transparent);
   }
   [data-reading-wait] {
@@ -359,7 +388,7 @@
    where the segment's head is (0-100 round the border); --bf-grow takes it from nothing to its full --len as it starts
    (asked for: it lengthens in rather than popping up), the head leading. Both are registered so they animate.
    Reduced motion: nothing moves; the `line` kind leaves a still outline, the `gap` kind just its border. */
-/* The waiting paragraph's tint (::highlight(gerdr-reading-pending)): registered so it animates as a percentage */
+/* The waiting paragraph's tint is registered so it animates as a percentage. */
 @property --reading-wait {
   syntax: "<percentage>";
   inherits: true;

@@ -70,7 +70,10 @@ export function SidebarHeader({ className, style }: { className?: string; style?
       <div className="flex min-w-16 flex-1">
         <SpaceSwitcher />
       </div>
-      <ModeSwitch />
+      {/* Many installed panels can exceed the drawer width. Let the strip scroll without shrinking the icons. */}
+      <div className="flex min-w-0 overflow-x-auto">
+        <ModeSwitch />
+      </div>
     </div>
   );
 }

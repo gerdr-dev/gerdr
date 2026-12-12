@@ -1,8 +1,7 @@
 import { KeyRound } from "lucide-react";
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Toaster } from "@/components/ui/sonner";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConnToast } from "./components/ConnStatus";
 import { PhoneBar as PhoneBarView } from "./components/PhoneBar";
@@ -129,62 +128,86 @@ function useAttention() {
   }, []);
 }
 
-/**
- * The phone's sidebar as a drawer over the page: shadcn's Sheet from the left (a Radix Dialog), so it slides in and out
- * like the add-ons' sheets. Timed after MiniMax Agent's phone menu, which the person pointed to: 200ms in on cubic-bezier(0.4, 0, 0.2, 1) (theirs is
- * 270ms; asked for quicker), the drawer fading as it slides and the backdrop fading with it, rather than the Sheet's 500ms.
- * Closing is the Sheet's own (300ms ease-in-out, the backdrop 150ms), which the person chose after trying 200–280ms
- * curves and no animation. These classes are precompiled in index.css, or the first frame would show it already open.
- */
+// Keep the entire drawer in the document. Reattaching its list and mounting a modal Sheet on each tap
+// restyled both the list and the page under it (body pointer events and scroll lock). The backdrop intercepts
+// touches locally instead. Subscribe here so the chat underneath doesn't re-render on open / close.
 function PhoneDrawer() {
-  // Read here, not in App: App re-rendering on every open / close re-rendered the whole page under it (the open chat's
-  // list measures itself on each render, forcing a layout inside the tap), which cost ~50ms per open / close on a phone
   const open = useStore((s) => s.drawer);
-  // Keep the list (including a hosting panel's codeSlot) mounted from the start. Rebuilding it on each tap took
-  // ~80ms on a phone. Only attach its DOM for the lifetime of the sheet, including its exit animation: keeping the
-  // modal itself mounted would leave Radix hiding the page from screen readers and locking scroll behind it.
-  const [list] = useState(() => {
-    const el = document.createElement("div");
-    el.className = "h-full";
-    return el;
-  });
   const sidebar = useRef<DrawerList>(null);
-  const attach = useCallback(
-    (slot: HTMLDivElement | null) => {
-      if (!slot) return;
-      slot.appendChild(list);
-      const frame = requestAnimationFrame(() => sidebar.current?.reveal());
-      return () => {
-        cancelAnimationFrame(frame);
-        list.remove();
-        sidebar.current?.resetSearch();
+  const panel = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = panel.current!;
+    if (!open) {
+      // Offscreen and aria-hidden already exclude touch and screen readers. Only keyboard navigation needs
+      // inert: flipping it on every tap restyles every descendant (~40ms for 52 rows at 4x CPU slowdown).
+      const skip = (e: KeyboardEvent) => {
+        if (e.key === "Tab") el.inert = true;
       };
-    },
-    [list],
-  );
-  return (
-    <Sheet open={open} onOpenChange={(o) => set({ drawer: o })}>
-      {createPortal(<UnifiedSidebar ref={sidebar} className="w-full" />, list)}
-      <SheetContent
-        side="left"
-        showCloseButton={false}
-        aria-describedby={undefined}
-        className={cn(DRAWER_TIMING, "w-[min(20rem,88vw)] gap-0 border-r-0 shadow-xl data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0")}
-        overlayClassName={DRAWER_TIMING}
-        // The portal is inside the sheet in the DOM but outside its React tree, which is what Radix checks.
-        onInteractOutside={(e) => {
-          if (list.contains(e.target as Node)) e.preventDefault();
+      document.addEventListener("keydown", skip, true);
+      return () => document.removeEventListener("keydown", skip, true);
+    }
+    el.inert = false;
+    // Focus the frame, never the search input: opening shouldn't bring up the soft keyboard.
+    const trigger = document.activeElement;
+    el.focus({ preventScroll: true });
+    const frame = requestAnimationFrame(() => sidebar.current?.reveal());
+    const key = (e: KeyboardEvent) => {
+      // A popover or dialog above us gets first refusal (Radix handles Escape on capture).
+      if (e.defaultPrevented || e.isComposing) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        set({ drawer: false });
+      } else if (e.key === "Tab" && el.contains(document.activeElement)) {
+        const stops = [...el.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], [tabindex]")].filter(
+          (x) => x.tabIndex >= 0 && !x.matches(":disabled") && x.getClientRects().length,
+        );
+        const first = stops[0],
+          last = stops.at(-1);
+        if (document.activeElement === (e.shiftKey ? first : last) || (e.shiftKey && document.activeElement === el)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first)?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", key);
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", key);
+      if (el.contains(document.activeElement)) {
+        (document.activeElement as HTMLElement)?.blur();
+        if (trigger instanceof HTMLButtonElement) trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
+  return createPortal(
+    <>
+      <div
+        data-slot="sheet-overlay"
+        className="phone-shade fixed inset-0 z-50 touch-none bg-black/50"
+        data-state={open ? "open" : "closed"}
+        aria-hidden
+        onClick={() => set({ drawer: false })}
+      />
+      <div
+        ref={panel}
+        data-slot="sheet-content"
+        data-state={open ? "open" : "closed"}
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
+        aria-label={t("app.drawer")}
+        aria-hidden={!open}
+        tabIndex={-1}
+        className="phone-drawer fixed inset-y-0 left-0 z-50 bg-background shadow-xl outline-none"
+        onTransitionEnd={(e) => {
+          if (!open && e.target === e.currentTarget && e.propertyName === "transform") sidebar.current?.resetSearch();
         }}
-        // Focusing the search box would bring the phone's keyboard up over the list
-        onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <SheetTitle className="sr-only">{t("app.drawer")}</SheetTitle>
-        <div className="contents" ref={attach} />
-      </SheetContent>
-    </Sheet>
+        <UnifiedSidebar ref={sidebar} className="w-full" />
+      </div>
+    </>,
+    document.body,
   );
 }
-const DRAWER_TIMING = "data-[state=open]:ease-[cubic-bezier(0.4,0,0.2,1)] data-[state=open]:duration-[200ms]";
 
 export default function App() {
   const ready = useStore((s) => s.ready);

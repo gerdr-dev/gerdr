@@ -486,7 +486,7 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
     const raf = requestAnimationFrame(reveal);
     return () => cancelAnimationFrame(raf);
   }, [curTab?.id, curTab?.focus, gridOn, roomy]);
-  // The sheet attaches the same list on every open. Clear the filter only once the exit animation is over.
+  // The drawer stays mounted. Clear the filter only once the exit animation is over.
   useImperativeHandle(ref, () => ({ reveal, resetSearch: () => setQ("") }), []);
 
   const here = currentSpace(layout);
