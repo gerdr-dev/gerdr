@@ -198,7 +198,7 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
           </div>
           <div className="truncate text-[12px] text-muted-foreground">{bot.description}</div>
         </div>
-        <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:basis-full max-md:pl-5">
+        <div className="flex shrink-0 items-center gap-1 max-md:order-last max-md:-ml-2 max-md:min-w-0 max-md:basis-full max-md:flex-wrap">
           <Button
             size="sm"
             variant="ghost"
