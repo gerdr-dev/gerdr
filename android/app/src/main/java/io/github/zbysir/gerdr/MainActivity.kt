@@ -925,7 +925,10 @@ open class MainActivity : ComponentActivity() {
             val u = req.url
             return when (u.scheme) {
                 "http", "https" -> {
-                    if (Server.origin(u) == origin || Server.isLocalHost(u.host)) false
+                    // Keep an authenticated port frame and its redirects inside the page.
+                    // Top-level links still open in the system browser.
+                    if (!req.isForMainFrame && Server.isPortFrame(origin, u)) false
+                    else if (Server.origin(u) == origin || Server.isLocalHost(u.host)) false
                     else { openExternal(u.toString()); true }
                 }
                 "about", "blob", "data" -> false

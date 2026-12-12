@@ -35,6 +35,17 @@ object Server {
         return "${u.scheme}://${u.host}$port"
     }
 
+    fun isPortFrame(origin: String?, target: Uri): Boolean {
+        if (origin == null || target.scheme != "https" || target.userInfo != null) return false
+        val parent = Uri.parse(origin)
+        if (parent.scheme != "https" || target.port != parent.port) return false
+        val host = target.host ?: return false
+        val label = host.substringBefore('.')
+        if (host != "$label.${parent.host}") return false
+        val port = label.toIntOrNull() ?: return false
+        return port in 1024..65535 && port.toString() == label
+    }
+
     fun load(ctx: Context): Uri? =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)?.let(Uri::parse)
 

@@ -423,6 +423,9 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	if s.ports != nil && auth.FromRemote(r) && (only == nil || only["portDomain"]) {
 		if d := s.ports.Domain(); d != "" {
 			out["portDomain"] = d
+			if s.panelPortDomain(r) != "" {
+				out["portFrames"] = true
+			}
 		}
 	}
 	writeJSON(w, out)

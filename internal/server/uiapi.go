@@ -5,10 +5,12 @@ import (
 	"encoding/base64"
 	"net/http"
 	"path"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/uisite"
 	"github.com/gerdr-dev/gerdr/internal/webui"
@@ -100,7 +102,7 @@ func (s *Server) ui() http.Handler {
 		default:
 			// 前端路由：不认识的路径都出页面。importMap 只能内联，内联脚本靠 nonce 过 CSP。
 			nonce := newNonce()
-			w.Header().Set("Content-Security-Policy", cspWith("'nonce-"+nonce+"'"))
+			w.Header().Set("Content-Security-Policy", s.pagePolicy(r, "'nonce-"+nonce+"'"))
 			s.UI.ServePage(w, r, nonce)
 		}
 	})
@@ -118,7 +120,34 @@ func newNonce() string {
 // A panel may frame a local UI on a dedicated loopback subdomain. Keep
 // scripts and connections same-origin and exclude bare localhost (other apps).
 func cspWith(extraScript string) string {
-	return "default-src 'self'; script-src 'self' " + extraScript + " blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self' http://*.gerdr.localhost:*; frame-ancestors 'none'"
+	return framePolicy(extraScript, " http://*.gerdr.localhost:*")
+}
+
+func framePolicy(extraScript, extraFrames string) string {
+	return "default-src 'self'; script-src 'self' " + extraScript + " blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'self'" + extraFrames + "; frame-ancestors 'none'"
+}
+
+// Remote panel frames run on a different origin from the signed-in main page.
+// Only the configured proxy domain may supply this source, never the Host header.
+var frameDomain = regexp.MustCompile(`^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(:[0-9]{1,5})?$`)
+
+func (s *Server) panelPortDomain(r *http.Request) string {
+	if s.ports != nil && auth.FromRemote(r) {
+		if domain := s.ports.Domain(); frameDomain.MatchString(domain) && strings.EqualFold(domain, r.Host) {
+			return domain
+		}
+	}
+	return ""
+}
+
+func (s *Server) pagePolicy(r *http.Request, nonce string) string {
+	if !auth.FromRemote(r) {
+		return cspWith(nonce)
+	}
+	if d := s.panelPortDomain(r); d != "" {
+		return framePolicy(nonce, " https://*."+d)
+	}
+	return framePolicy(nonce, "")
 }
 
 func oneLineCap(t string, n int) string {
