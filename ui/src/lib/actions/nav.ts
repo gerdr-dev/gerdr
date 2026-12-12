@@ -4,7 +4,7 @@
 // per window, like lastTab: it's "where I just was", not layout, and another device moving its own focus doesn't touch
 // it (that's its view, not ours). Places span panels: Code's panes and a panel's own (HOSTED-CODE.md) are separate
 // layouts, so each place says whose layout its pane is in, and a jump brings that layout back on screen.
-import { activeTab, allLeaves, currentSpace, spaceList, type Layout } from "../layout";
+import { activeTab, allLeaves, blankLeaf, findLeaf, currentSpace, spaceList, type Layout } from "../layout";
 import { settledView } from "../hostView";
 import { isNative } from "../native";
 import { codeLayout, codeShown, get, layoutOf, overviewShown, setMode, setWorkPanel, useStore } from "../store";
@@ -19,7 +19,7 @@ type Mode = "agents" | "work";
  * used to count as one place whatever pane was in front (as a page that covers the panes does), so back from
  * conversation B went out of the panel instead of to A.
  */
-/** tab: the tab the pane was in, to tell a closed tab (go back, closedTab) from a pane moved or a split folded. */
+/** tab: the tab the pane was in, to tell a closed tab (go back, closedPlace) from a pane moved or a split folded. */
 /**
  * owner: whose layout the pane is in ("" = Code's, a panel key = that panel's own). Without it a jump looked for the
  * pane in the layout on screen only, so back from a Superagent task to a Code conversation (or the other way) found
@@ -30,7 +30,14 @@ type Place = { mode: Mode; owner: string; pane: string; tab: string; space: stri
 const MAX = 100;
 const back: Place[] = [];
 const forward: Place[] = [];
-let jumping = false;
+let jumping: false | "history" | "close" = false;
+
+// Closing the current pane can change focus twice: first to a neighbour, then backAfterClose restores
+// the previous tab. Neither is a pick from the phone drawer, even if React draws both changes separately.
+let fallbackPane: string | undefined;
+export function focusedAfterClose(pane: string) {
+  return fallbackPane === pane;
+}
 
 type Shown = Parameters<typeof codeShown>[0] & { mode: Mode; layoutOwner: string };
 const here = (s: NonNullable<Shown>): Place => {
@@ -59,14 +66,17 @@ useStore.subscribe((s, p) => {
   // A panel saying it hosts Code (a moment after it is switched to) changes what kind of place this is, not where
   if (key(next) === key(cur) || (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels)) return void (cur = next);
   // A panel switch puts another layout on screen. The old tab is still in its own layout.
-  const gone = !jumping && s.layoutOwner === p.layoutOwner && s.layout !== p.layout && closedTab(s.layout, cur);
+  const closed = !jumping && s.layoutOwner === p.layoutOwner && s.layout !== p.layout && cur.panes ? closedPlace(s.layout, cur) : undefined;
+  // Leaving the new-conversation page removes it too (dropIdleBlanks), even on an explicit pick.
+  const before = closed && findLeaf(activeTab(p.layout).root, cur.pane);
+  fallbackPane = jumping === "close" || (before && !blankLeaf(before)) ? next.pane : undefined;
   if (!jumping) {
     if (!back.length || key(back[back.length - 1]) !== key(cur)) back.push(cur);
     if (back.length > MAX) back.shift();
     forward.length = 0;
   }
   cur = next;
-  if (gone) {
+  if (closed === "tab") {
     const owner = s.layoutOwner;
     const landed = key(next);
     queueMicrotask(() => {
@@ -83,10 +93,10 @@ useStore.subscribe((s, p) => {
  * starting something (the person, 2026-12-07: 这种空的只应该在新建任务才出现). One rule for Code and a panel hosting
  * it, however the tab was closed; a pane closed inside a split leaves its neighbour, still in the same tab, as it is.
  */
-function closedTab(l: Layout, p: Place) {
-  if (!p.panes) return false;
+function closedPlace(l: Layout, p: Place) {
   const all = allLeaves(l);
-  return !all.some((x) => x.pane.id === p.pane) && !all.some((x) => x.tab.id === p.tab);
+  if (all.some((x) => x.pane.id === p.pane)) return;
+  return all.some((x) => x.tab.id === p.tab) ? "pane" : "tab";
 }
 
 /** As navBack, staying in the view on screen (closing a Code tab never opens Work), and stopping where it already is. */
@@ -98,7 +108,7 @@ function backAfterClose() {
     if (p.mode !== cur.mode || p.panel !== cur.panel || p.owner !== cur.owner || !p.panes) continue;
     if (key(p) === key(cur)) return;
     if (!allLeaves(l).some((x) => x.pane.id === p.pane)) continue;
-    jumping = true;
+    jumping = "close";
     try {
       focusPane(p.pane);
     } finally {
@@ -135,7 +145,7 @@ function step(from: Place[], to: Place[]) {
     const p = from.pop()!;
     if (!there(p) || key(p) === key(cur)) continue;
     to.push(cur);
-    jumping = true;
+    jumping = "history";
     try {
       go(p);
     } finally {
