@@ -13,12 +13,17 @@ import (
 func (s *Server) memoryRoutes(mux *http.ServeMux) {
 	roots := func() memstore.Roots {
 		r := memstore.DefaultRoots(s.Dir)
-		// Each bot's own memory (work.Runner.BotMemory): listed and editable like a project's
+		// Each panel's and bot's own memory (work.Runner.PanelMemory / BotMemory): listed and editable like a project's
 		if s.Work != nil {
 			list, _ := s.Work.AllIntakes()
 			for _, in := range list {
 				if d, err := s.Work.BotDir(in.Key); err == nil && !in.OwnMemory {
-					r.Bots = append(r.Bots, memstore.BotRoot{Key: in.Key, Name: in.Name, Dir: filepath.Join(d, "memory")})
+					r.Bots = append(r.Bots, memstore.LayerRoot{Key: in.Key, Name: in.Name, Dir: filepath.Join(d, "memory")})
+				}
+			}
+			for _, key := range s.Work.Projects() {
+				if d, err := s.Work.PanelMemoryDir(key); err == nil {
+					r.Panels = append(r.Panels, memstore.LayerRoot{Key: key, Name: s.Work.PanelTitle(key), Dir: d})
 				}
 			}
 		}
@@ -32,6 +37,7 @@ func (s *Server) memoryRoutes(mux *http.ServeMux) {
 		// The Gerdr projects' shared memories first: they're the ones a person keeps up by hand
 		rt := roots()
 		stores := memstore.ListProjects(rt, SpaceNames(s.Layout.Get()))
+		stores = append(stores, memstore.ListPanels(rt, r.URL.Query().Get("panel"))...)
 		stores = append(stores, memstore.ListBots(rt, r.URL.Query().Get("bot"))...)
 		stores = append(stores, memstore.List(rt, cwds, native.ProjectMemorySlug)...)
 		writeJSON(w, map[string]any{"stores": stores})

@@ -30,7 +30,7 @@ func TestProjectMemory(t *testing.T) {
 func TestBotMemory(t *testing.T) {
 	dir := t.TempDir()
 	bots := filepath.Join(dir, "panels", "s", "user", "bots")
-	r := Roots{Bots: []BotRoot{
+	r := Roots{Bots: []LayerRoot{
 		{Key: "default/s:jokes", Name: "jokes", Dir: filepath.Join(bots, "jokes", "memory")},
 		{Key: "default/s:news", Name: "news", Dir: filepath.Join(bots, "news", "memory")},
 	}}
@@ -51,5 +51,23 @@ func TestBotMemory(t *testing.T) {
 	}
 	if got := ListBots(r, "default/s:news"); len(got) != 2 || got[1].Bot != "default/s:news" {
 		t.Fatalf("ListBots(news) = %+v", got)
+	}
+}
+
+func TestPanelMemory(t *testing.T) {
+	dir := t.TempDir()
+	mem := filepath.Join(dir, "panels", "s", "user", "panel-memory")
+	r := Roots{Panels: []LayerRoot{{Key: "default/s", Name: "Superagent", Dir: mem}}}
+	if _, err := Allowed(r, filepath.Join(dir, "panels", "s", "user", "memory", "_mid.md")); err == nil {
+		t.Error("a panel's own files allowed")
+	}
+	if got := ListPanels(r, ""); len(got) != 0 {
+		t.Fatalf("an empty panel memory listed: %+v", got)
+	}
+	if err := Write(r, filepath.Join(mem, "push.md"), "x"); err != nil {
+		t.Fatal(err)
+	}
+	if got := ListPanels(r, ""); len(got) != 1 || got[0].Panel != "default/s" || got[0].Agent != "panel" || len(got[0].Entries) != 1 {
+		t.Fatalf("ListPanels = %+v", got)
 	}
 }

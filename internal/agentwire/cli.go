@@ -27,6 +27,10 @@ const ProjectKey = "project"
 // what it switches off apply on top of its project's (ext.Manager.ForSession).
 const BotKey = "bot"
 
+// PanelKey is the _meta key of the panel a session works for (its panel tag, or that of the conversation it reports
+// to): the panel's own memory (botMemoryText's sibling, panelMemoryText).
+const PanelKey = "panel"
+
 // forSession is m narrowed to the session's project and bot.
 func forSession(m *ext.Manager, meta map[string]any) *ext.Manager {
 	p, _ := acpx.GetMeta(meta, ProjectKey)

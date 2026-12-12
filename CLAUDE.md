@@ -23,6 +23,8 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
 - Repository memory (the person's notes per repository path, shared by every project and agent, put into every session
   working there: `internal/repomem`, `agentwire.repoMemoryText`, `gerdr memory`, `ctx.repoMemory`): why and the layout
   in the package doc of internal/repomem. Panels write it; they don't inject it themselves.
+- Memory layers (project → panel → bot by whose conversation, repository by where the work is; which goes into whose
+  prompt, `agentwire.SessionPrompt`, `memstore`): docs/dev/MEMORY.md.
 - Artifacts (folders under `~/Gerdr` and the records a piece of work leaves: files, links, paths, text; session
   `artifactsDir`, `gerdr artifacts`, the `<Folder>` component): docs/dev/ARTIFACTS.md.
 - Measured-and-postponed work (why, numbers, how to do it): docs/dev/todo/, one file each, listed in its README.md. Add one instead of losing the investigation.

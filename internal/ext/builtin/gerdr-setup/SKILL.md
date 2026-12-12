@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`) and a project's shared memory; per-repository memory (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); bots, a fixed entry for one kind of work (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`); memory by project, panel, bot and repository (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -189,6 +189,18 @@ gerdr project resume lb   # reports, event watches, waits): held, sent on resume
 - **Memory**: `<GERDR_DIR>/projects/<id>/memory/`, one .md per fact plus the `MEMORY.md` index, the format of Claude
   Code's auto memory. Every session of the project starts with the index. Edit the files directly; keep the index in
   step.
+
+### A panel's and a bot's memory
+
+Between the project and the bot sits the panel: the project's memory goes to every conversation in it, a panel's to
+the conversations that panel starts and the helpers they start (two panels of one project may work differently), a
+bot's to that bot's conversations. Same format as the project's; your system prompt has each one you get ("Panel
+memory", "Bot memory") with its folder. Save a fact in the narrowest layer it holds for.
+
+```bash
+gerdr panel memory default/superagent   # the panel's folder (user/panel-memory) and index
+gerdr bot memory default/content:<id>   # the bot's
+```
 
 ### A repository's memory
 

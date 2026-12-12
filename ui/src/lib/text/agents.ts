@@ -285,6 +285,9 @@ export const zh = {
     "这个项目里所有会话共用的记忆，不管用的是哪个 Agent、在哪个仓库：每个会话开始时会拿到下面的索引，需要时再读具体的条目。Agent 会把跨仓库都成立的事（团队的做法、东西在哪、定过的事）记到这里，你也可以自己写。",
   "memorySettings.projectEmpty": "还没有。Agent 遇到整个项目都适用的事会记到这里，也可以手动新建。",
   "memorySettings.bots": "Bot",
+  "memorySettings.panels": "面板",
+  "memorySettings.panelLabel": "面板「{name}」",
+  "memorySettings.panelEmpty": "还没有。这块面板的做法（只在这块板上成立、同项目别的板可能不一样的）会记到这里，它开的对话和帮手都拿得到。",
   "memorySettings.botLabel": "Bot「{name}」",
   "memorySettings.botIntro":
     "这个 bot 自己的记忆，它的每个对话都共用，不管用的是哪个 Agent：对话开始时拿到下面的索引，需要时再读具体的条目。Agent 会把做这类活学到的事（你的要求、纠正过的做法）记到这里，你也可以自己写。",
@@ -609,6 +612,10 @@ export const en: Record<keyof typeof zh, string> = {
     "Memory shared by every session of this project, whatever agent and repository: each session starts with the index below and reads entries as it needs them. Agents save here what holds across the project's repositories (how the team works, where things are, decisions made); you can write entries too.",
   "memorySettings.projectEmpty": "Nothing yet. Agents save what holds for the whole project here; you can also add an entry by hand.",
   "memorySettings.bots": "Bots",
+  "memorySettings.panels": "Panels",
+  "memorySettings.panelLabel": "Panel “{name}”",
+  "memorySettings.panelEmpty":
+    "Nothing yet. How work is done through this panel (what may differ on another panel of the same project) is saved here; the conversations it starts and their helpers all get it.",
   "memorySettings.botLabel": "Bot “{name}”",
   "memorySettings.botIntro":
     "This bot's own memory, shared by all its conversations whatever agent runs them: each starts with the index below and reads entries as it needs them. Agents save here what they learn doing this kind of work (what you asked for, corrections); you can write entries too.",

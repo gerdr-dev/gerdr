@@ -83,13 +83,15 @@ Agents (the old "roles") no longer pick skills / MCP: they say who runs. Their o
 offers to clear them. Settings → Bots → Skills & MCP (the project's dialog, `ProjectExtDialog`, kind botExt),
 `/api/bots/layer`, `/api/bots/skills`, `gerdr skill / mcp … --bot`.
 
-A bot also has its own memory (the person, 2026-12-12, "BOT 有自己的记忆吗？"): its panel's `user/bots/<id>/memory`, the
+A bot also has its own memory (the person, 2026-12-12, "BOT 有自己的记忆吗？"; all the layers: docs/dev/MEMORY.md): its panel's `user/bots/<id>/memory`, the
 project memory's format, its index put into every conversation tagged with the bot whatever agent runs it, after the
 project's (`ext.Manager.BotMemory`, `agentwire.botMemoryText`). It holds how this kind of work should be done, which
 the project's memory, shared by all its conversations, shouldn't. Edited in Settings → Memory (agent "bot") and the
 bot dialog's Memory tab (`memstore.Roots.Bots`, filled by the server from the intakes); `gerdr bot memory <key>`. An
 intake with `"ownMemory": true` gets none: its panel keeps that bot's memory itself. The Superagent's secretary does,
 with the panel's long- and mid-term memory; the person chose to leave it there for now rather than give it two.
+(Superseded the same day: the Superagent's rules for all its work became its panel memory, and the secretary a bot
+memory like any other.)
 
 Made in Settings → Bots (`server/botsapi.go`) or `gerdr bot new`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or

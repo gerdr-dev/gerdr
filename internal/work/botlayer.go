@@ -149,3 +149,37 @@ func (r *Runner) BotMemory(key string) (dir, name string, ok bool) {
 	}
 	return filepath.Join(d, "memory"), in.Name, true
 }
+
+// PanelMemoryDir is where a panel's own memory is (user/panel-memory): the middle of the three memory layers by whose
+// conversations (project → panel → bot; the person, 2026-12-12). Not user/memory: a panel may keep files of its own
+// there (the Superagent's mid-term memory), which aren't entries.
+func (r *Runner) PanelMemoryDir(key string) (string, error) {
+	dir, err := r.Dir(r.Canon(key))
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, UserDir, "panel-memory"), nil
+}
+
+// PanelMemory is the panel's own memory and its title, its index put into every conversation the panel started and
+// their helpers (agentwire.panelMemoryText). ok false when there is no such panel.
+func (r *Runner) PanelMemory(key string) (dir, name string, ok bool) {
+	d, err := r.PanelMemoryDir(key)
+	if err != nil {
+		return "", "", false
+	}
+	if st, err := os.Stat(filepath.Dir(filepath.Dir(d))); err != nil || !st.IsDir() {
+		return "", "", false
+	}
+	return d, r.PanelTitle(key), true
+}
+
+// PanelTitle is the panel's title from its ui.json, its key when it has none.
+func (r *Runner) PanelTitle(key string) string {
+	if c, err := r.UIConfig(key); err == nil {
+		if t, _ := c["title"].(string); strings.TrimSpace(t) != "" {
+			return t
+		}
+	}
+	return key
+}

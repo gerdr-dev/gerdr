@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, Check, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Bot, Check, LayoutGrid, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AgentIcon } from "@/components/AgentIcon";
@@ -21,6 +21,7 @@ const stop = (e: React.KeyboardEvent) => e.stopPropagation();
 const AGENTS: { id: MemoryStore["agent"] | "all"; name: string }[] = [
   { id: "all", name: "" }, // shown as t("memorySettings.all")
   { id: "project", name: "" }, // shown as t("memorySettings.projects"): each Gerdr project's shared memory
+  { id: "panel", name: "" }, // shown as t("memorySettings.panels"): each panel's own memory
   { id: "bot", name: "" }, // shown as t("memorySettings.bots"): each bot's own memory
   { id: "native", name: "Gerdr Agent" },
   { id: "claude", name: "Claude Code" },
@@ -46,6 +47,7 @@ function ago(ms: number) {
 function storeLabel(s: MemoryStore) {
   if (s.agent === "project") return t("memorySettings.projectLabel", { name: s.label });
   if (s.agent === "bot") return t("memorySettings.botLabel", { name: s.label });
+  if (s.agent === "panel") return t("memorySettings.panelLabel", { name: s.label });
   return s.scope === "global" ? s.label : shortPath(s.label);
 }
 
@@ -237,9 +239,11 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
                 ? t("memorySettings.all")
                 : a.id === "project"
                   ? t("memorySettings.projects")
-                  : a.id === "bot"
-                    ? t("memorySettings.bots")
-                    : a.name}
+                  : a.id === "panel"
+                    ? t("memorySettings.panels")
+                    : a.id === "bot"
+                      ? t("memorySettings.bots")
+                      : a.name}
             </button>
           ))}
         </div>
@@ -279,6 +283,8 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
               >
                 {s.agent === "project" ? (
                   <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : s.agent === "panel" ? (
+                  <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : s.agent === "bot" ? (
                   <Bot className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
@@ -322,9 +328,11 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
                     ? t("memorySettings.codexEmpty")
                     : cur.agent === "project"
                       ? t("memorySettings.projectEmpty")
-                      : cur.agent === "bot"
-                        ? t("memorySettings.botEmpty")
-                        : t("memorySettings.emptyHint")}
+                      : cur.agent === "panel"
+                        ? t("memorySettings.panelEmpty")
+                        : cur.agent === "bot"
+                          ? t("memorySettings.botEmpty")
+                          : t("memorySettings.emptyHint")}
                 </div>
               ) : (
                 <div className="divide-y rounded-md border">

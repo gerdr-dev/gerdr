@@ -303,10 +303,12 @@ export type MemoryEntry = { file: string; path: string; name?: string; descripti
 export type MemoryStore = {
   id: string;
   // project: a Gerdr project's shared memory (<GERDR_DIR>/projects/<id>/memory), given to all its sessions
-  // bot: a bot's own memory (its panel's user/bots/<id>/memory), given to all its conversations
-  agent: "native" | "claude" | "codex" | "project" | "bot";
-  scope: "global" | "project" | "bot";
+  // panel / bot: a panel's own memory (its user/panel-memory), given to the conversations it starts and their helpers;
+  // a bot's (its panel's user/bots/<id>/memory), given to all its conversations
+  agent: "native" | "claude" | "codex" | "project" | "panel" | "bot";
+  scope: "global" | "project" | "panel" | "bot";
   project?: string;
+  panel?: string;
   bot?: string;
   label: string;
   dir: string;
