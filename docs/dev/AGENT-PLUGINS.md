@@ -15,7 +15,30 @@ for one-tap access on that device. At most two shortcuts show. Changing the agen
 selection. Changing computers clears it and lists plugins installed on that computer. Starting a session records
 the selection. Resuming a prior session uses that session's plugins.
 
-The same operations from the CLI:
+## Defaults for new conversations
+
+In Settings → Agent Plugins the switch on a package sets the global default. For a project, open
+Projects & panels → the project's skills dialog → Plugins. In the same panel list, use the panel's plugin
+button (on phones, More → Agent Plugins). A more specific choice wins for that plugin. Inherit removes an
+override. The new-session picker shows which settings applied and can override them just for that chat.
+Pinning affects visibility only. Existing conversations, including ones with no plugins, keep their original selection.
+
+For example, to start with code review everywhere, add video in one project, and opt out of code review in
+one panel, inspect the current lists before replacing them:
+
+```sh
+gerdr config get agentPluginDefaults
+gerdr config set agentPluginDefaults.global '["code-review"]'
+gerdr config set agentPluginDefaults.project:default '["video-production"]'
+gerdr config set agentPluginDefaults.panel:default/superagent '["-code-review","game-dev"]'
+gerdr session new --plugin=-video-production --plugin game-dev
+```
+
+The project's own panel has key `panel:default`. Helpers inherit their panel's defaults through the report
+chain. A parent's temporary choices stay with that conversation. Missing default packages are ignored.
+The hub resolves overrides once before creating the session and persists only the enabled names.
+
+## Package commands
 
 ```sh
 gerdr plugin new video-production --description 'Video production'

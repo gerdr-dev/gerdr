@@ -12,6 +12,7 @@ import { usePhone } from "@/lib/phone";
 import { codeLayout, set, useStore } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { askAgentToEditPanel, removePanel, updatePanel } from "@/lib/panelActions";
+import { PluginDefaults } from "./AgentPlugins";
 import { PanelIcon, ProjectIcon } from "./PanelIcon";
 import { projectExtDialog, projectIconDialog } from "./SpaceSwitcher";
 import { spaceInitials, type Space } from "@/lib/layout";
@@ -155,6 +156,7 @@ function ProjectRow({ sp }: { sp: Space }) {
 function PanelRow({ p, project }: { p: Panel; project: string }) {
   const phone = usePhone();
   const [busy, setBusy] = useState("");
+  const [plugins, showPlugins] = useState(false);
   // A clone of a repository on this computer (file://…, a panel being made here and installed from it) read as a file,
   // and its 更新 as nonsense: it says 本机仓库 and the folder, from home
   const home = useStore((s) => s.home);
@@ -170,85 +172,99 @@ function PanelRow({ p, project }: { p: Panel; project: string }) {
   const remove = () => removePanel({ key: p.key, title: p.title });
   const askAgent = () => askAgentToEditPanel(p.dir);
   return (
-    <div className="flex items-center gap-3 px-3 py-2.5">
-      <button
-        title={t("panelIcon.menu")}
-        className="flex size-8 shrink-0 items-center justify-center rounded-md border hover:bg-accent"
-        onClick={() => {
-          returnTo = project;
-          set({ dialog: { kind: "panelIcon", key: p.key, title: p.title, icon: p.icon, color: p.color, back: "settings" } });
-        }}
-      >
-        <PanelIcon icon={p.icon} color={p.color} title={p.title} />
-      </button>
-      <div className="min-w-0 flex-1">
-        <InlineName value={p.title} save={(v) => api.renamePanel(p.key, v).then(() => panelsChanged())} />
-        <div className="truncate text-[12px] text-muted-foreground">
-          {remote && p.source.web ? (
-            // A repository on the web opens in the browser (asked for); a local one (file://) has nothing to open
-            <a href={p.source.web} target="_blank" rel="noreferrer" title={p.source.web} className="hover:text-foreground hover:underline">
-              {t("panelSettings.from", { remote })}
-            </a>
-          ) : remote ? (
-            t("panelSettings.from", { remote })
-          ) : p.source.git ? (
-            t("panelSettings.localGit")
-          ) : (
-            t("panelSettings.local")
-          )}
-          {p.source.dirty && ` · ${t("panelSettings.dirty")}`}
+    <div>
+      <div className="flex items-center gap-3 px-3 py-2.5">
+        <button
+          title={t("panelIcon.menu")}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md border hover:bg-accent"
+          onClick={() => {
+            returnTo = project;
+            set({ dialog: { kind: "panelIcon", key: p.key, title: p.title, icon: p.icon, color: p.color, back: "settings" } });
+          }}
+        >
+          <PanelIcon icon={p.icon} color={p.color} title={p.title} />
+        </button>
+        <div className="min-w-0 flex-1">
+          <InlineName value={p.title} save={(v) => api.renamePanel(p.key, v).then(() => panelsChanged())} />
+          <div className="truncate text-[12px] text-muted-foreground">
+            {remote && p.source.web ? (
+              // A repository on the web opens in the browser (asked for); a local one (file://) has nothing to open
+              <a href={p.source.web} target="_blank" rel="noreferrer" title={p.source.web} className="hover:text-foreground hover:underline">
+                {t("panelSettings.from", { remote })}
+              </a>
+            ) : remote ? (
+              t("panelSettings.from", { remote })
+            ) : p.source.git ? (
+              t("panelSettings.localGit")
+            ) : (
+              t("panelSettings.local")
+            )}
+            {p.source.dirty && ` · ${t("panelSettings.dirty")}`}
+          </div>
         </div>
-      </div>
-      {!!p.source.behind && (
-        // Only told: updating stays this row's button (an update can change how the panel works)
-        <span className="shrink-0 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] text-brand" title={t("panelSettings.behindHint", { n: p.source.behind })}>
-          {t("panelSettings.behind")}
-        </span>
-      )}
-      {phone ? (
-        // A phone's row is too narrow for three buttons: they left the name and source a few characters (reported)
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="icon-sm" variant="ghost" className="shrink-0" aria-label={t("common.more")}>
-              {busy ? <RefreshCw className="animate-spin" /> : <Ellipsis />}
+        {!!p.source.behind && (
+          // Only told: updating stays this row's button (an update can change how the panel works)
+          <span className="shrink-0 rounded-full bg-brand/15 px-2 py-0.5 text-[11px] text-brand" title={t("panelSettings.behindHint", { n: p.source.behind })}>
+            {t("panelSettings.behind")}
+          </span>
+        )}
+        {phone ? (
+          // A phone's row is too narrow for three buttons: they left the name and source a few characters (reported)
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="icon-sm" variant="ghost" className="shrink-0" aria-label={t("common.more")}>
+                {busy ? <RefreshCw className="animate-spin" /> : <Ellipsis />}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onClick={() => showPlugins(!plugins)}>
+                <Blocks />
+                {t("agentPlugins.title")}
+              </DropdownMenuItem>
+              {p.dir && (
+                <>
+                  <DropdownMenuItem onClick={askAgent}>
+                    <Bot /> {t("panelSettings.askAgent")}
+                  </DropdownMenuItem>
+                </>
+              )}
+              {remote && (
+                <DropdownMenuItem disabled={!!busy} onClick={() => void update()}>
+                  <RefreshCw /> {t("panelSettings.update")}
+                </DropdownMenuItem>
+              )}
+              <DropdownMenuItem variant="destructive" onClick={() => void remove()}>
+                <Trash2 /> {t("workSource.remove")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          // One group, tight: as three items of the row they were spaced like the row's parts (gap-3) on top of their own padding
+          <div className="flex shrink-0 items-center gap-0.5">
+            <Button size="icon-sm" variant="ghost" title={t("agentPlugins.title")} aria-expanded={plugins} onClick={() => showPlugins(!plugins)}>
+              <Blocks />
             </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
             {p.dir && (
               <>
-                <DropdownMenuItem onClick={askAgent}>
-                  <Bot /> {t("panelSettings.askAgent")}
-                </DropdownMenuItem>
+                <Button size="sm" variant="ghost" title={t("panelSettings.askAgentHint", { dir: p.dir })} onClick={askAgent}>
+                  <Bot /> {t("panelSettings.askAgentShort")}
+                </Button>
               </>
             )}
             {remote && (
-              <DropdownMenuItem disabled={!!busy} onClick={() => void update()}>
-                <RefreshCw /> {t("panelSettings.update")}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem variant="destructive" onClick={() => void remove()}>
-              <Trash2 /> {t("workSource.remove")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ) : (
-        // One group, tight: as three items of the row they were spaced like the row's parts (gap-3) on top of their own padding
-        <div className="flex shrink-0 items-center gap-0.5">
-          {p.dir && (
-            <>
-              <Button size="sm" variant="ghost" title={t("panelSettings.askAgentHint", { dir: p.dir })} onClick={askAgent}>
-                <Bot /> {t("panelSettings.askAgentShort")}
+              <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void update()}>
+                <RefreshCw className={busy === "update" ? "animate-spin" : undefined} /> {t("panelSettings.update")}
               </Button>
-            </>
-          )}
-          {remote && (
-            <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => void update()}>
-              <RefreshCw className={busy === "update" ? "animate-spin" : undefined} /> {t("panelSettings.update")}
+            )}
+            <Button size="sm" variant="ghost" className="text-bad hover:text-bad" onClick={() => void remove()}>
+              <Trash2 /> {t("workSource.remove")}
             </Button>
-          )}
-          <Button size="sm" variant="ghost" className="text-bad hover:text-bad" onClick={() => void remove()}>
-            <Trash2 /> {t("workSource.remove")}
-          </Button>
+          </div>
+        )}
+      </div>
+      {plugins && (
+        <div className="px-3 pb-3">
+          <PluginDefaults project={project} panel={p.key} />
         </div>
       )}
     </div>

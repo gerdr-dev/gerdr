@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { candidates, type Cand } from "./AgentSettings";
 import { MemorySettings } from "./MemorySettings";
+import { PluginDefaults } from "./AgentPlugins";
 import { ProjectSkills } from "./ProjectSkills";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -103,12 +104,18 @@ export function ProjectExtDialog() {
           <DialogDescription>{t(bot ? "botExt.intro" : "projectExt.intro")}</DialogDescription>
         </DialogHeader>
         <Tabs value={tab} onValueChange={setTab} className="min-w-0">
-          <TabsList>
+          <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none] [&>button]:flex-none max-md:[&>button]:px-2 max-md:[&>button]:text-xs">
             <TabsTrigger value="skills">{t("projectExt.tabSkills")}</TabsTrigger>
             <TabsTrigger value="mcp">MCP</TabsTrigger>
+            {!bot && <TabsTrigger value="plugins">{t("agentPlugins.tab")}</TabsTrigger>}
             {!(ask?.kind === "botExt" && ask.ownMemory) && <TabsTrigger value="memory">{t("projectExt.tabMemory")}</TabsTrigger>}
             <TabsTrigger value="off">{t("projectExt.tabOff")}</TabsTrigger>
           </TabsList>
+          {ask && !bot && (
+            <TabsContent value="plugins" className="pt-2">
+              <PluginDefaults project={ask.project} />
+            </TabsContent>
+          )}
           <TabsContent value="skills" className="pt-2">
             {ask && <ProjectSkills project={ask.project} bot={bot} open={tab === "skills"} />}
           </TabsContent>

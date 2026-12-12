@@ -225,7 +225,12 @@ time. Switched-off names are `projects.<id>.disabledSkills` / `.disabledMcp` in 
 
 ## Agent Plugins (Settings → Agent Plugins)
 
-An Agent Plugin bundles skills and MCP for any agent. Enable plugins per conversation when creating it.
+An Agent Plugin bundles skills and MCP for any agent. Defaults apply to new sessions, in order: global, project,
+panel, conversation. Read `gerdr config get agentPluginDefaults` before editing. For example:
+`gerdr config set agentPluginDefaults.panel:default/superagent '["video-production","-game-dev"]'`.
+Each scope list replaces its previous list. Use `global`, `project:default`, or the full `panel:default/superagent`
+key. Omit a name to inherit, prefix with a minus to disable. For just one conversation use
+`gerdr session new --plugin=-game-dev --plugin video-production`. Never change defaults for a one-off request.
 Run `gerdr plugin list` first. To install a trusted Agent Plugins v1 folder use `gerdr plugin install DIR`.
 To create one use `gerdr plugin new video-production --description "Video production"`.
 Read a file with `gerdr plugin skill video-production storyboard`, `gerdr plugin mcp video-production` or

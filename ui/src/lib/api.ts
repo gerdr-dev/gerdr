@@ -313,9 +313,18 @@ export type PendingReq = {
 /** 等批准的一次 App 登录（auth.CLIRequest） */
 export type CliRequest = { label: string; ip: string; local: boolean; device: string; deviceLabel?: string; expires: string };
 
-export type AgentPlugin = { name: string; description?: string; version?: string; dir: string; skills: string[]; servers: string[]; warnings?: string[] };
+export type AgentPlugin = {
+  defaultEnabled?: boolean;
+  name: string;
+  description?: string;
+  version?: string;
+  dir: string;
+  skills: string[];
+  servers: string[];
+  warnings?: string[];
+};
 export const api = {
-  agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", (host ? "/h/" + encodeURIComponent(host) : "") + "/api/agent-plugins"),
+  agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", host ? "/h/" + encodeURIComponent(host) + "/api/agent-plugins?defaults=1" : "/api/agent-plugins"),
   installAgentPlugin: (o: { path?: string; name?: string; description?: string }) => req<AgentPlugin>("POST", "/api/agent-plugins", o),
   removeAgentPlugin: (id: string) => req("DELETE", "/api/agent-plugins/" + encodeURIComponent(id)),
   agentPluginFile: (id: string, project: string, part: string, skill: string, content?: string) =>

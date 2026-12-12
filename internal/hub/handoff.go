@@ -98,6 +98,7 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 	src.mu.Lock()
 	running, turnMsg := src.running, src.turnMsg
 	srcRec := src.rec
+	o.pluginsResolved = true
 	// A fork or agent switch carries the source conversation's plugins, never panel/task tags.
 	if ids := srcRec.Tags[ext.PluginTag]; ids != "" {
 		if o.Tags == nil {

@@ -3,10 +3,11 @@ import { Blocks, Check, ChevronDown, ChevronRight, FolderInput, Pin, Plus, Trash
 import { toast } from "sonner";
 import { api, type AgentPlugin } from "@/lib/api";
 import { currentSpace } from "@/lib/layout";
-import { set, useStore } from "@/lib/store";
+import { hostStart, get, set, setConfig, useStore } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { askConfirm } from "@/lib/confirm";
+import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
@@ -38,16 +39,123 @@ function usePlugins(host: string, visible: boolean) {
 function details(p: AgentPlugin) {
   return [p.description, ...p.skills, ...p.servers, ...(p.warnings ?? [])].filter(Boolean).join(" · ");
 }
-export function AgentPluginPicker({ host, selected, onChange }: { host: string; selected: string[]; onChange: (ids: string[]) => void }) {
+// Match ext.PluginDefaults.For. A local change that agrees with the parent
+// drops the override, so future changes to the parent flow through.
+function choice(ids: string[] | undefined, id: string) {
+  if (!Array.isArray(ids)) return undefined;
+  for (let i = ids.length - 1; i >= 0; i--) {
+    if (ids[i] === id) return true;
+    if (ids[i] === "-" + id) return false;
+  }
+  return undefined;
+}
+function changeChoice(ids: string[] | undefined, id: string, want: boolean, parent: boolean) {
+  const rest = (ids ?? []).filter((n) => n !== id && n !== "-" + id);
+  if (want !== parent) rest.push(want ? id : "-" + id);
+  return rest;
+}
+function setDefault(scope: string, id: string, want: boolean, parent = false) {
+  const rules = { ...get().config.agentPluginDefaults };
+  const next = changeChoice(rules[scope], id, want, parent);
+  if (next.length) rules[scope] = next;
+  else delete rules[scope];
+  setConfig({ agentPluginDefaults: rules });
+}
+function useDefaultLayers(project: string, panel?: string) {
+  const rules = useStore((s) => s.config.agentPluginDefaults);
+  return [
+    { key: "global", label: t("agentPlugins.global") },
+    { key: "project:" + project, label: t("agentPlugins.project") },
+    ...(panel ? [{ key: "panel:" + panel, label: t("agentPlugins.panel") }] : []),
+  ].map((s) => ({ ...s, ids: rules?.[s.key] }));
+}
+
+function inherited(layers: ReturnType<typeof useDefaultLayers>, id: string) {
+  for (let i = layers.length - 1; i >= 0; i--) {
+    const layer = layers[i],
+      enabled = choice(layer.ids, id);
+    if (enabled !== undefined) return { enabled, label: layer.label };
+  }
+  return { enabled: false, label: "" };
+}
+
+export function PluginDefaults({ project, panel }: { project: string; panel?: string }) {
+  const { list, error } = usePlugins("", true);
+  const layers = useDefaultLayers(project, panel);
+  const scope = layers.pop()!;
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">{t(panel ? "agentPlugins.panelHint" : "agentPlugins.projectHint")}</p>
+      {error ? (
+        <p>{error}</p>
+      ) : !list.length ? (
+        <Button variant="outline" size="sm" onClick={() => set({ dialog: { kind: "settings", tab: "agentPlugins" } })}>
+          {t("agentPlugins.manage")}
+        </Button>
+      ) : (
+        <div className="divide-y">
+          {list.map((p) => {
+            const parent = inherited(layers, p.name),
+              own = choice(scope.ids, p.name);
+            return (
+              <div key={p.name} className="flex items-center gap-2 py-2 text-sm">
+                <div className="min-w-0 flex-1">
+                  <div className="truncate">{p.name}</div>
+                  <div className="truncate text-xs text-muted-foreground">
+                    {[own === undefined ? parent.label : scope.label, p.description].filter(Boolean).join(" · ")}
+                  </div>
+                </div>
+                {own !== undefined && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs text-muted-foreground"
+                    onClick={() => setDefault(scope.key, p.name, parent.enabled, parent.enabled)}
+                  >
+                    {t("agentPlugins.inherit")}
+                  </Button>
+                )}
+                <Switch aria-label={p.name} checked={own ?? parent.enabled} onCheckedChange={(value) => setDefault(scope.key, p.name, value, parent.enabled)} />
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AgentPluginPicker({
+  host,
+  project,
+  selected: changes,
+  onChange,
+}: {
+  host: string;
+  project: string;
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const panel = useStore((s) => {
+    if (host || !hostStart(s)) return undefined;
+    const space = currentSpace(s.layout);
+    const name = s.workPanels[space];
+    return name ? space + "/" + name : space;
+  });
+  const layers = useDefaultLayers(project, panel);
   const [open, show] = useState(false);
   const [query, search] = useState("");
   const settings = useStore((s) => s.dialog?.kind === "settings");
   const { list, error } = usePlugins(host, !settings);
   const key = "gerdr.agentPlugins.pinned." + host;
   const [pins, pin] = useState(() => localStorage.getItem(key)?.split(",").filter(Boolean) ?? []);
+  const defaults = (id: string) =>
+    host ? { enabled: !!list.find((p) => p.name === id)?.defaultEnabled, label: t("agentPlugins.hostDefault") } : inherited(layers, id);
+  const selected = list.map((p) => p.name).filter((id) => choice(changes, id) ?? defaults(id).enabled);
   const toggle = (id: string) => {
-    const ids = selected.includes(id) ? selected.filter((n) => n !== id) : [...selected, id];
-    if (ids.join(",").length > 256) return toast.error(t("agentPlugins.truncated"));
+    const ids = changeChoice(changes, id, !selected.includes(id), defaults(id).enabled);
+    const effective = list.map((p) => p.name).filter((n) => choice(ids, n) ?? defaults(n).enabled);
+    if (ids.join(",").length > 256 || (effective.join(",").length > 256 && effective.length > selected.length)) return toast.error(t("agentPlugins.truncated"));
     onChange(ids);
   };
   const quick = [...new Set([...selected, ...pins.filter((id) => list.some((p) => p.name === id))])].slice(0, 2);
@@ -69,6 +177,14 @@ export function AgentPluginPicker({ host, selected, onChange }: { host: string; 
         </PopoverTrigger>
         <PopoverContent align="start" className="w-[min(22rem,90vw)] space-y-2 p-2 text-[13px]" onOpenAutoFocus={(e) => e.preventDefault()}>
           {list.length > 4 && <Input placeholder={t("agentPlugins.search")} value={query} onChange={(e) => search(e.target.value)} />}
+          <div className="flex items-center justify-between gap-1 px-2 text-xs text-muted-foreground">
+            {t("agentPlugins.temporary")}
+            {changes.length > 0 && (
+              <Button variant="ghost" size="sm" className="h-6 px-1 text-xs" onClick={() => onChange([])}>
+                {t("agentPlugins.reset")}
+              </Button>
+            )}
+          </div>
           <div className="max-h-[40dvh] overflow-auto">
             {error || (!list.length && <p className="p-2 text-muted-foreground">{t("agentPlugins.empty")}</p>)}
             {list
@@ -86,7 +202,11 @@ export function AgentPluginPicker({ host, selected, onChange }: { host: string; 
                       <span className="size-4 shrink-0">{active && <Check className="size-4" />}</span>
                       <div className="min-w-0 break-words">
                         {p.name}
-                        <div className="text-xs text-muted-foreground">{details(p)}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {[choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : "", details(p)]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </div>
                       </div>
                     </button>
                     <Button
@@ -141,6 +261,7 @@ export function AgentPluginPicker({ host, selected, onChange }: { host: string; 
 type Edit = { project: string; id: string; part: "skill" | "memory" | "mcp"; skill: string; content: string; fresh?: boolean };
 export function AgentPluginSettings({ open }: { open: boolean }) {
   const project = useStore((s) => currentSpace(s.layout));
+  const global = useStore((s) => s.config.agentPluginDefaults?.global);
   const { list, error, reload } = usePlugins("", open);
   const [mode, setMode] = useState<"new" | "install" | null>(null);
   const [value, change] = useState(""),
@@ -253,20 +374,28 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
             </Button>
           </div>
           {!list.length && <div className="rounded-lg border border-dashed p-5 text-center text-muted-foreground">{t("agentPlugins.empty")}</div>}
+          {list.length > 0 && <p className="text-xs text-muted-foreground">{t("agentPlugins.globalHint")}</p>}
           {list.map((p) => (
             <div className="rounded-lg border" key={p.name}>
-              <button
-                className="flex w-full items-center gap-2 p-3 text-left hover:bg-accent"
-                onClick={() => expand(expanded === p.name ? "" : p.name)}
-                aria-expanded={expanded === p.name}
-              >
-                <Blocks className="size-4 shrink-0 text-muted-foreground" />
-                <div className="min-w-0 flex-1 break-words">
-                  {p.name} {p.version}
-                  <p className="text-xs text-muted-foreground">{p.description}</p>
-                </div>
-                <ChevronRight className={cn("size-4", expanded === p.name && "rotate-90")} />
-              </button>
+              <div className="flex items-center gap-2 pr-3">
+                <button
+                  className="flex min-w-0 flex-1 items-center gap-2 p-3 text-left hover:bg-accent"
+                  onClick={() => expand(expanded === p.name ? "" : p.name)}
+                  aria-expanded={expanded === p.name}
+                >
+                  <Blocks className="size-4 shrink-0 text-muted-foreground" />
+                  <div className="min-w-0 flex-1 break-words">
+                    {p.name} {p.version}
+                    <p className="text-xs text-muted-foreground">{p.description}</p>
+                  </div>
+                  <ChevronRight className={cn("size-4", expanded === p.name && "rotate-90")} />
+                </button>
+                <Switch
+                  aria-label={t("agentPlugins.globalSwitch", { name: p.name })}
+                  checked={choice(global, p.name) ?? false}
+                  onCheckedChange={(v) => setDefault("global", p.name, v)}
+                />
+              </div>
               {expanded === p.name && (
                 <div className="space-y-2 border-t p-3">
                   <p className="select-text break-all font-mono text-xs text-muted-foreground">{p.dir}</p>

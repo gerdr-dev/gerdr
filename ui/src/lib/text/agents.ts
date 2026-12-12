@@ -171,7 +171,7 @@ export const zh = {
   "projectExt.intro": "只给这个项目里的会话用，不管用的是哪个 Agent。都存在这台电脑上，不进仓库。",
   "projectExt.tabSkills": "Skill",
   "projectExt.tabMemory": "记忆",
-  "projectExt.tabOff": "关掉的 Skill / MCP",
+  "projectExt.tabOff": "已禁用",
   "projectSkills.intro":
     "这个项目自己的 Skill：只有这个项目的会话能用，和 Gerdr 的 Skill 同名时用这里的。新加或删掉的，正在跑的会话下一轮生效；改内容立即生效。",
   "projectSkills.empty": "还没有。把这个项目的做事方法（怎么发布、去哪查日志）写成 Skill，Agent 遇到相关的事会自己去读。",
@@ -496,7 +496,7 @@ export const en: Record<keyof typeof zh, string> = {
   "projectExt.intro": "Given only to this project's sessions, whatever agent runs them. Kept on this computer, not in any repository.",
   "projectExt.tabSkills": "Skills",
   "projectExt.tabMemory": "Memory",
-  "projectExt.tabOff": "Switched-off skills / MCP",
+  "projectExt.tabOff": "Disabled",
   "projectSkills.intro":
     "This project's own skills: only its sessions get them, and they win over a Gerdr skill of the same name. A skill added or removed reaches running sessions before their next turn; an edit applies at once.",
   "projectSkills.empty": "None yet. Write how this project works (how it deploys, where its logs are) as a skill; agents read it when it's relevant.",

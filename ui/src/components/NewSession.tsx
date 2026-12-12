@@ -628,7 +628,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
           )}
           <DirPicker value={cwd} onChange={setCwd} onEnter={(v) => start(undefined, undefined, agent, v)} host={host || undefined} hostHome={home} />
         </div>
-        <AgentPluginPicker key={host} host={host} selected={plugins} onChange={setPlugins} />
+        <AgentPluginPicker key={host} host={host} project={paneSpace(layout, pane.id)} selected={plugins} onChange={setPlugins} />
         <div className="flex gap-2">
           {/* Another computer's home isn't known until it answered: "~/x" would land in the wrong place */}
           <Button

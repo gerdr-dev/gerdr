@@ -75,6 +75,8 @@ export type Config = {
   /** Per project (layout space id): skills / MCP servers its sessions don't get (ProjectExtDialog). Read by the backend
    *  (cmd/gerdr: ext.Manager.ForProject), whatever the agent's own settings. */
   projects?: Record<string, ProjectConf>;
+  /** Signed plugin names by scope. Absent entries follow the broader scope. */
+  agentPluginDefaults?: Record<string, string[]>;
   /** 输入框里 pin 住的 / 命令（命令名，不带 /）：附图按钮旁边多一个 / 按钮，点开就是这些。存 config 是让手机和电脑共用一份。 */
   pinnedCommands?: string[];
   /** Inbox: put an item in when the gerdr machine runs on battery at or below `percent`. Missing = on at 20%. */

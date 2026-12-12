@@ -1,5 +1,19 @@
 export const zh = {
   "agentPlugins.title": "Agent 插件",
+  "agentPlugins.global": "全局默认",
+  "agentPlugins.project": "项目默认",
+  "agentPlugins.panel": "面板默认",
+  "agentPlugins.globalHint": "右侧开关控制这台电脑上所有项目的新对话。点插件名编辑内容。",
+  "agentPlugins.projectHint": "只影响这个项目的新对话。未单独设置的插件沿用全局默认。",
+  "agentPlugins.panelHint": "只影响这个面板新开的对话和任务。未单独设置的插件沿用项目默认。",
+  "agentPlugins.inherit": "跟随上级",
+  "agentPlugins.reset": "恢复默认",
+  "agentPlugins.temporary": "仅调整本次对话",
+  "agentPlugins.once": "本次调整",
+  "agentPlugins.tab": "插件",
+  "agentPlugins.hostDefault": "远程默认",
+  "agentPlugins.globalSwitch": "全局默认启用 {name}",
+
   "agentPlugins.intro": "把 Skill 和 MCP 放在一起，新建对话时按需选择。插件装在这台电脑上，个人记忆按 Gerdr 项目分开保存。",
   "agentPlugins.new": "新建插件",
   "agentPlugins.install": "从目录安装",
@@ -27,6 +41,20 @@ export const zh = {
 };
 export const en: Record<keyof typeof zh, string> = {
   "agentPlugins.title": "Agent Plugins",
+  "agentPlugins.global": "Global default",
+  "agentPlugins.project": "Project default",
+  "agentPlugins.panel": "Panel default",
+  "agentPlugins.globalHint": "Switches set defaults for new chats across projects on this computer. Select a plugin to edit it.",
+  "agentPlugins.projectHint": "Only new chats in this project. Plugins follow global defaults until changed here.",
+  "agentPlugins.panelHint": "Only new chats and tasks in this panel. Plugins follow project defaults until changed here.",
+  "agentPlugins.inherit": "Inherit",
+  "agentPlugins.reset": "Reset",
+  "agentPlugins.temporary": "Changes apply to this chat only",
+  "agentPlugins.once": "This chat",
+  "agentPlugins.tab": "Plugins",
+  "agentPlugins.hostDefault": "Remote default",
+  "agentPlugins.globalSwitch": "Enable {name} globally",
+
   "agentPlugins.intro":
     "Bundle skills and MCP servers. Pick plugins when starting a chat. Packages live on this computer and personal memory is separate for each Gerdr project.",
   "agentPlugins.new": "New plugin",

@@ -200,6 +200,7 @@ func runsProgram(d AgentDef, prog string) bool {
 }
 
 type Options struct {
+	PluginDefaults func() ext.PluginDefaults // snapshotted for new sessions, never applied retroactively
 	// noFlusher: tests that call flush / unloadIdle themselves. The flusher calling unloadIdle at the same time as
 	// the test made two of them run at once (in production only the flusher calls it), unloading more than asked.
 	noFlusher bool
@@ -1066,6 +1067,8 @@ func (h *Hub) List() []Summary {
 }
 
 type CreateOptions struct {
+	pluginsResolved bool // a handoff keeps the original selection, even if empty
+
 	Agent  string            `json:"agent"`
 	Cwd    string            `json:"cwd"`
 	Mode   string            `json:"mode,omitempty"`
@@ -1178,6 +1181,55 @@ func ModeLevel(base, mode string) int {
 	return 0
 }
 
+// Store only effective plugin IDs, so resuming, forking and switching agents
+// keep the original selection after changes to the defaults.
+func (h *Hub) preparePlugins(rec *Record, resolved bool) error {
+	m := h.opt.Ext
+	if m == nil {
+		return nil
+	}
+	var defaults ext.PluginDefaults
+	if !resolved && h.opt.PluginDefaults != nil {
+		defaults = h.opt.PluginDefaults()
+	}
+	ids := rec.Tags[ext.PluginTag]
+	if len(defaults) == 0 && ids == "" {
+		return nil
+	}
+	project := rec.Project
+	if h.opt.Project != nil {
+		project = h.opt.Project(*rec)
+	}
+	if project == "" {
+		project = "default"
+	}
+	if !resolved {
+		ids = m.ResolvePluginTag(defaults, project, h.panelOf(*rec), ids)
+		if ids == "" {
+			delete(rec.Tags, ext.PluginTag)
+			return nil
+		}
+		if rec.Tags == nil {
+			rec.Tags = map[string]string{}
+		}
+		rec.Tags[ext.PluginTag] = ids
+		if _, err := cleanTags(rec.Tags); err != nil {
+			return err
+		}
+	}
+	plugins, err := m.SelectedPlugins(project, ids)
+	if err != nil {
+		return err
+	}
+	for _, p := range plugins {
+		d, _ := m.PluginData(project, p.Name)
+		if err := os.MkdirAll(d, 0700); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 	if o.ContinueFrom != "" {
 		return h.continueFrom(ctx, o)
@@ -1240,24 +1292,8 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 	}
 	// 新建时给的标题是人起的（`gerdr session new --title`），算手动命名、不被自动标题盖掉；导入时带进来的是原会话的标题，照旧可以被更新
 	rec := Record{ID: newID(), Agent: o.Agent, Cwd: cwd, CreatedAt: now(), UpdatedAt: now(), Title: o.Title, CustomTitle: o.Title != "" && o.Import == "", TitleFixed: o.Title != "" && o.Import == "", Mode: o.Mode, Config: o.Config, Tags: tags, ReportTo: o.ReportTo, SkillDirs: o.SkillDirs, SystemFile: o.SystemFile, Parent: o.Parent, Project: o.Project, ArtifactsDir: o.ArtifactsDir, Muted: o.Muted, SkillUpdates: o.SkillUpdates, GerdrOnly: o.Import == ""}
-	if ids := tags[ext.PluginTag]; ids != "" && h.opt.Ext != nil {
-		project := rec.Project
-		if h.opt.Project != nil {
-			project = h.opt.Project(rec)
-		}
-		if project == "" {
-			project = "default"
-		}
-		plugins, err := h.opt.Ext.SelectedPlugins(project, ids)
-		if err != nil {
-			return nil, err
-		}
-		for _, p := range plugins {
-			d, _ := h.opt.Ext.PluginData(project, p.Name)
-			if err := os.MkdirAll(d, 0700); err != nil {
-				return nil, err
-			}
-		}
+	if err := h.preparePlugins(&rec, o.pluginsResolved); err != nil {
+		return nil, err
 	}
 	if h.skillUpdatesOn(rec) {
 		rec.SkillsSeen = rec.CreatedAt // it reads its skills from here on: an edit after this is news

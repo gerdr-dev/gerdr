@@ -387,7 +387,7 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	asvc := addons.NewServices(am, log)
 	asvc.Env = func() []string { return sysenv.ChildEnv() }
 	artsOf := server.SessionArtifacts(arts, sessionProject(env.Dir, layout))
-	h, err := hub.New(hub.Options{Routes: asvc, Dir: env.Dir, ClaudeIdle: env.ClaudeIdle, ExtraAgents: cfgAgents(), AgentOrder: cfgAgentOrder(), LLM: cfgLLM, Defaults: cfgDefaults, Log: log, Ext: em, SkillDirs: sessionSkills(env.Dir, layout, em), MCP: sessionMCP(env.Dir, am), Project: sessionProject(env.Dir, layout),
+	h, err := hub.New(hub.Options{Routes: asvc, Dir: env.Dir, ClaudeIdle: env.ClaudeIdle, ExtraAgents: cfgAgents(), AgentOrder: cfgAgentOrder(), LLM: cfgLLM, Defaults: cfgDefaults, Log: log, Ext: em, PluginDefaults: func() ext.PluginDefaults { return ext.ReadPluginDefaults(cfg.Get()) }, SkillDirs: sessionSkills(env.Dir, layout, em), MCP: sessionMCP(env.Dir, am), Project: sessionProject(env.Dir, layout),
 		Artifacts: func(rec hub.Record) string { d, _, _ := artsOf(rec); return d },
 		// config.json skillUpdates: tell sessions their skill files changed (hub skillnote.go); left out = on
 		SkillUpdates: func() bool {

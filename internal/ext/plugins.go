@@ -29,6 +29,8 @@ func validPlugin(id string) bool {
 }
 
 type Plugin struct {
+	DefaultEnabled bool `json:"defaultEnabled,omitempty"` // remote new-session preview
+
 	Name        string      `json:"name"`
 	Description string      `json:"description,omitempty"`
 	Version     string      `json:"version,omitempty"`
