@@ -1588,6 +1588,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   useStore((s) => hostTasks(s));
   // A task alone on screen, which the panel's close doesn't close (hostedClosable: the same rule as ⌘W and the list's ×)
   const taskOnly = noActive && !!session && !hostedClosable(pane.id);
+  const pluginCount = new Set(session?.tags?.agentPlugins?.split(",").filter(Boolean)).size;
   const agents = useStore((s) => s.agents);
   const home = useStore((s) => s.home);
   // The tab's only pane on a phone: the top bar (PhoneBar) already says its title and status, so this bar says where
@@ -1689,6 +1690,14 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             <DropdownMenuItem onSelect={() => set({ dialog: { kind: "sessionPlugins", sessionId: session.id } })}>
               <Blocks />
               {t("agentPlugins.title")}
+              {pluginCount > 0 && (
+                <span
+                  className="ml-auto rounded-full bg-brand/15 px-1.5 text-center text-[11px] leading-5 font-medium text-brand tabular-nums min-w-5"
+                  aria-label={t("agentPlugins.picked", { count: pluginCount })}
+                >
+                  {pluginCount}
+                </span>
+              )}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => set({ dialog: { kind: "rename", target: "session", id: session.id, value: session.title ?? "" } })}>
               <Pencil /> {t("panes.renameSession")}
