@@ -5,8 +5,8 @@
 //   - project: <GERDR_DIR>/projects/<id>/memory, given to the project's conversations;
 //   - repository: internal/repomem, given to every conversation working in that repository.
 //
-// Global and project share Claude Code's auto-memory format (one fact per .md with frontmatter name / description /
-// type, MEMORY.md the index, one line per file; the index goes into the prompt, entries are read on demand). A
+// Global and project share Claude Code's auto-memory format, without its types (one fact per .md with frontmatter
+// name / description, MEMORY.md the index, one line per file; the index goes into the prompt, entries are read on demand). A
 // repository's notes are one-sentence rules, kept as "- " lines and put in whole (repomem).
 //
 // The agents' own memories (Claude Code's auto memory, Codex's memories, Gerdr Agent's) are switched off inside
@@ -30,9 +30,6 @@ const Index = "MEMORY.md"
 // GlobalDir is the global layer of a Gerdr data directory.
 func GlobalDir(root string) string { return filepath.Join(root, "memory") }
 
-// Types an entry may have (Claude Code's).
-var Types = []string{"user", "feedback", "project", "reference"}
-
 var slugRE = regexp.MustCompile(`[^\p{L}\p{N}]+`)
 
 // slug is a file name for a fact: its first words, readable in a file list.
@@ -51,22 +48,14 @@ func slug(fact string) string {
 // oneLine squeezes a fact into an index line's hook.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-// Add writes one fact as an entry of the layer in dir and adds its index line. typ "" is "feedback". A fact whose
-// text is already some entry's description isn't added again (added false, path of that entry).
-func Add(dir, fact, typ string) (path string, added bool, err error) {
+// Add writes one fact as an entry of the layer in dir and adds its index line. A fact whose text is already some
+// entry's description isn't added again (added false, path of that entry). No type: a memory is a memory (the
+// person, 2026-12-14: Claude Code's user / feedback / project / reference labels meant nothing to them); a type
+// in an older entry's frontmatter is left alone.
+func Add(dir, fact string) (path string, added bool, err error) {
 	fact = strings.TrimSpace(fact)
 	if fact == "" {
 		return "", false, errors.New("nothing to add")
-	}
-	if typ == "" {
-		typ = "feedback"
-	}
-	ok := false
-	for _, t := range Types {
-		ok = ok || t == typ
-	}
-	if !ok {
-		return "", false, fmt.Errorf("type %q: one of %s", typ, strings.Join(Types, ", "))
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", false, err
@@ -80,7 +69,7 @@ func Add(dir, fact, typ string) (path string, added bool, err error) {
 	for i := 2; exists(path); i++ {
 		path = filepath.Join(dir, fmt.Sprintf("%s-%d.md", name, i))
 	}
-	body := fmt.Sprintf("---\nname: %s\ndescription: %s\ntype: %s\n---\n\n%s（%s）\n", strings.TrimSuffix(filepath.Base(path), ".md"), desc, typ, fact, time.Now().Format("2006-01-02"))
+	body := fmt.Sprintf("---\nname: %s\ndescription: %s\n---\n\n%s（%s）\n", strings.TrimSuffix(filepath.Base(path), ".md"), desc, fact, time.Now().Format("2006-01-02"))
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		return "", false, err
 	}

@@ -27,13 +27,6 @@ const AGENTS: { id: MemoryStore["agent"] | "all"; name: MessageKey }[] = [
   { id: "repo", name: "memorySettings.repos" },
 ];
 
-const TYPE_NAMES: Record<string, MessageKey> = {
-  user: "memorySettings.type.user",
-  feedback: "memorySettings.type.feedback",
-  project: "memorySettings.type.project",
-  reference: "memorySettings.type.reference",
-};
-
 function ago(ms: number) {
   const s = (Date.now() - ms) / 1000;
   if (s < 60) return t("memorySettings.justNow");
@@ -143,11 +136,10 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
   const newEntry = () => {
     if (!cur) return;
     const slug = `memory-${Date.now().toString(36)}`;
-    const type = cur.scope === "global" ? "user" : "project";
     setEdit({
       path: `${cur.dir}/${slug}.md`,
       title: t("memorySettings.newTitle"),
-      content: `---\nname: ${slug}\ndescription: ${t("memorySettings.templateDescription")}\ntype: ${type}\n---\n\n${t("memorySettings.templateBody")}\n`,
+      content: `---\nname: ${slug}\ndescription: ${t("memorySettings.templateDescription")}\n---\n\n${t("memorySettings.templateBody")}\n`,
       saved: "",
       isNew: true,
     });
@@ -329,11 +321,6 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                     >
                       <div className="flex items-center gap-2">
                         <span className="min-w-0 truncate font-medium">{e.name || e.file}</span>
-                        {e.type && (
-                          <span className="shrink-0 rounded-sm bg-muted px-1.5 text-[11px] text-muted-foreground">
-                            {TYPE_NAMES[e.type] ? t(TYPE_NAMES[e.type]) : e.type}
-                          </span>
-                        )}
                         <span className="flex-1" />
                         <span className="shrink-0 text-[11px] text-muted-foreground">{ago(e.modTime)}</span>
                       </div>

@@ -313,8 +313,8 @@ interface Ctx {
     dir: string;
     /** Its index lines: `text` is the one-line fact. */
     list(): { file: string; text: string; line: string }[];
-    /** One fact (type: user | feedback (default) | project | reference), unless it is there already: `added` false. */
-    add(text: string, type?: string): { path: string; added: boolean };
+    /** One fact, unless it is there already: `added` false. */
+    add(text: string): { path: string; added: boolean };
     /** An entry (its file name) and its index line. */
     remove(file: string): void;
   };

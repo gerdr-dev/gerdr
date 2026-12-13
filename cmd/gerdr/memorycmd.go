@@ -21,7 +21,7 @@ import (
 // notes (internal/repomem). Files only, no server: an agent runs it in its own directory, and the repository is the
 // one that directory belongs to (a worktree's is its main repository).
 func memoryCmd() *cobra.Command {
-	var repo, scope, project, typ string
+	var repo, scope, project string
 	var asJSON bool
 	which := func() (string, error) {
 		d := repo
@@ -52,14 +52,14 @@ func memoryCmd() *cobra.Command {
   global   关于人本身、到处都成立的（~/.gerdr/memory），每个对话都有它的索引
   project  一个 Gerdr 项目里跨仓库成立的（~/.gerdr/projects/<id>/memory），这个项目的对话都有它的索引
   repo     一个仓库的规矩（走不走 MR、谁来合、发布找谁批；~/.gerdr/repo-memory），在这个仓库（或它的 worktree）里干活的对话都有全文
-global / project 一条一个 .md（frontmatter name / description / type），MEMORY.md 是索引；repo 一行一条。
+global / project 一条一个 .md（frontmatter name / description），MEMORY.md 是索引；repo 一行一条。
 只记人说过或确认过、代码和 git 里没有的事。不带子命令：打印当前目录所属仓库的记忆和文件路径。`,
 			`Three layers, shared by every agent and conversation (the agents' own memories are off in Gerdr):
   global   about the person, holds everywhere (~/.gerdr/memory); every conversation gets its index
   project  holds across a Gerdr project's repositories (~/.gerdr/projects/<id>/memory); its conversations get the index
   repo     a repository's rules (MR or not, who merges, who approves a release; ~/.gerdr/repo-memory); every
            conversation working in it (or a worktree of it) gets them whole
-Global / project: one fact per .md (frontmatter name / description / type), MEMORY.md the index; repo: a line each.
+Global / project: one fact per .md (frontmatter name / description), MEMORY.md the index; repo: a line each.
 Only what the person said or confirmed and the code and git don't record. Without a subcommand: prints the notes of
 the repository the current directory belongs to, and their file.`),
 		Args: cobra.NoArgs,
@@ -106,7 +106,7 @@ the repository the current directory belongs to, and their file.`),
 					}
 					dir = d
 				}
-				path, added, err := memlayer.Add(dir, fact, typ)
+				path, added, err := memlayer.Add(dir, fact)
 				if err != nil {
 					return err
 				}
@@ -144,7 +144,6 @@ the repository the current directory belongs to, and their file.`),
 	}
 	add.Flags().StringVar(&scope, "scope", "repo", i18n.S("哪一层：global（关于人、到处成立）、project（一个 Gerdr 项目里）、repo（一个仓库）", "which layer: global (about the person, everywhere), project (a Gerdr project), repo (a repository)"))
 	add.Flags().StringVar(&project, "project", "", i18n.S("--scope project 时：Gerdr 项目 id", "with --scope project: the Gerdr project's id"))
-	add.Flags().StringVar(&typ, "type", "", i18n.S("global / project 条目的类型：user | feedback（默认）| project | reference", "global / project entries' type: user | feedback (default) | project | reference"))
 	cmd.AddCommand(add)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",

@@ -529,9 +529,10 @@ func (r *runner) projectMemoryObject() map[string]any {
 			}
 			return l
 		},
-		// ctx.projectMemory.add(text, type?) → { path, added }: one fact, unless it is there already
-		"add": func(text, typ string) map[string]any {
-			p, added, err := memlayer.Add(dir, text, typ)
+		// ctx.projectMemory.add(text) → { path, added }: one fact, unless it is there already
+		// (a second argument, the type older callers pass, is ignored: entries have none)
+		"add": func(text string) map[string]any {
+			p, added, err := memlayer.Add(dir, text)
 			if err != nil {
 				r.throw(err)
 			}

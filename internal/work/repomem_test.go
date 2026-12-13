@@ -33,8 +33,8 @@ export async function go(input, ctx) {
 func TestCtxProjectMemory(t *testing.T) {
 	r, _ := newProject(t, map[string]string{"t.ts": `
 export async function go(input, ctx) {
-  const a = ctx.projectMemory.add("all tasks ship without an MR")
-  const b = ctx.projectMemory.add("all tasks ship without an MR")
+  const a = ctx.projectMemory.add("all tasks ship without an MR", "feedback")
+  const b = ctx.projectMemory.add("all tasks ship without an MR", "feedback")
   const l = ctx.projectMemory.list()
   ctx.projectMemory.remove(l[0].file)
   return [a.added, b.added, l.length, l[0].text, ctx.projectMemory.list().length].join("|")

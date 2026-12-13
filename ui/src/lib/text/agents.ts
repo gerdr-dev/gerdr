@@ -287,9 +287,9 @@ export const zh = {
 
   // MemorySettings
   "memorySettings.all": "全部",
-  "memorySettings.addPrompt": "帮我记住：…（按它在哪儿成立，记进 Gerdr 的全局 / 项目 / 仓库记忆）",
-  "memorySettings.addProjectPrompt": "帮我在 Gerdr 项目「{project}」的记忆里记住：…",
-  "memorySettings.editPrompt": "先读这条记忆 {path}，再帮我修改：…",
+  "memorySettings.addPrompt": "记住：…",
+  "memorySettings.addProjectPrompt": "在项目「{project}」的记忆里记住：…",
+  "memorySettings.editPrompt": "改这条记忆 {path}：…",
   "memorySettings.global": "全局",
   "memorySettings.repos": "仓库",
   "memorySettings.editAll": "编辑全文",
@@ -299,10 +299,6 @@ export const zh = {
   "memorySettings.projectIntro":
     "这个项目里所有会话共用的记忆，不管用的是哪个 Agent、在哪个仓库：每个会话开始时会拿到下面的索引，需要时再读具体的条目。Agent 会把跨仓库都成立的事（团队的做法、东西在哪、定过的事）记到这里，你也可以自己写。",
   "memorySettings.projectEmpty": "还没有。Agent 遇到整个项目都适用的事会记到这里，也可以手动新建。",
-  "memorySettings.type.user": "偏好",
-  "memorySettings.type.feedback": "纠正",
-  "memorySettings.type.project": "项目",
-  "memorySettings.type.reference": "资料",
   "memorySettings.justNow": "刚刚",
   "memorySettings.minutesAgo": "{n} 分钟前",
   "memorySettings.hoursAgo": "{n} 小时前",
@@ -620,9 +616,9 @@ export const en: Record<keyof typeof zh, string> = {
   "extSettings.env": "Environment, one per line (KEY=VALUE)",
 
   "memorySettings.all": "All",
-  "memorySettings.addPrompt": "Remember this for me: … (in Gerdr's global, project or repository memory, wherever it holds)",
-  "memorySettings.addProjectPrompt": "Remember this in the memory of the Gerdr project “{project}”: …",
-  "memorySettings.editPrompt": "Read this memory {path}, then change it: …",
+  "memorySettings.addPrompt": "Remember: …",
+  "memorySettings.addProjectPrompt": "Remember in the project “{project}”: …",
+  "memorySettings.editPrompt": "Change this memory {path}: …",
   "memorySettings.global": "Global",
   "memorySettings.repos": "Repositories",
   "memorySettings.editAll": "Edit all",
@@ -633,10 +629,6 @@ export const en: Record<keyof typeof zh, string> = {
   "memorySettings.projectIntro":
     "Memory shared by every session of this project, whatever agent and repository: each session starts with the index below and reads entries as it needs them. Agents save here what holds across the project's repositories (how the team works, where things are, decisions made); you can write entries too.",
   "memorySettings.projectEmpty": "Nothing yet. Agents save what holds for the whole project here; you can also add an entry by hand.",
-  "memorySettings.type.user": "Preference",
-  "memorySettings.type.feedback": "Correction",
-  "memorySettings.type.project": "Project",
-  "memorySettings.type.reference": "Reference",
   "memorySettings.justNow": "just now",
   "memorySettings.minutesAgo": "{n}m ago",
   "memorySettings.hoursAgo": "{n}h ago",

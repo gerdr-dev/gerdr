@@ -9,29 +9,26 @@ import (
 
 func TestAdd(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "memory")
-	p, added, err := Add(dir, "用中文回复", "")
+	p, added, err := Add(dir, "用中文回复")
 	if err != nil || !added {
 		t.Fatal(p, added, err)
 	}
 	b, _ := os.ReadFile(p)
-	if !strings.Contains(string(b), "description: 用中文回复\ntype: feedback\n") {
+	if !strings.Contains(string(b), "description: 用中文回复\n---") {
 		t.Fatalf("entry:\n%s", b)
 	}
 	// The same fact again: not added
-	if p2, added, _ := Add(dir, " 用中文回复 ", ""); added || p2 != p {
+	if p2, added, _ := Add(dir, " 用中文回复 "); added || p2 != p {
 		t.Fatal("added twice")
 	}
 	// Another one whose name would clash
-	p3, added, _ := Add(dir, "用中文回复!", "user")
+	p3, added, _ := Add(dir, "用中文回复!")
 	if !added || p3 == p {
 		t.Fatal("clash", p3)
 	}
 	idx, _ := os.ReadFile(filepath.Join(dir, Index))
 	if n := strings.Count(string(idx), "\n"); n != 2 {
 		t.Fatalf("index:\n%s", idx)
-	}
-	if _, _, err := Add(dir, "x", "bogus"); err == nil {
-		t.Fatal("bad type accepted")
 	}
 }
 
@@ -63,8 +60,8 @@ func TestImport(t *testing.T) {
 
 func TestListRemove(t *testing.T) {
 	dir := t.TempDir()
-	p, _, _ := Add(dir, "a fact", "")
-	Add(dir, "another", "")
+	p, _, _ := Add(dir, "a fact")
+	Add(dir, "another")
 	l := List(dir)
 	if len(l) != 2 || l[0].Text != "a fact" || l[0].File != filepath.Base(p) {
 		t.Fatalf("%+v", l)

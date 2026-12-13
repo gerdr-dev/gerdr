@@ -211,7 +211,7 @@ plugins have no memory of their own: how they work is their skills.
 
 ```bash
 gerdr memory add --scope global "<fact>"                 # about the person, everywhere
-gerdr memory add --scope project --project lb "<fact>"   # one Gerdr project ([--type user|feedback|project|reference])
+gerdr memory add --scope project --project lb "<fact>"   # one Gerdr project
 gerdr memory                       # this directory's repository: its notes and file
 gerdr memory add "发布要找张三批"     # one sentence the person said or confirmed (--repo <path> for another one)
 gerdr memory list                  # the repositories with notes

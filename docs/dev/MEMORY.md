@@ -9,7 +9,8 @@ in three layers chosen by **where a fact holds**, never by who wrote it or which
 | Project | `<GERDR_DIR>/projects/<id>/memory/` | the project's conversations, any repository | the index |
 | Repository | `<GERDR_DIR>/repo-memory/<name>-<hash>.md` (`internal/repomem`) | every conversation working in that repository (or a worktree of it), any project | whole |
 
-Global and project use Claude Code's auto-memory format: one fact per `.md` with frontmatter (name, description, type),
+Global and project use Claude Code's auto-memory format without its types (the person: a memory is a memory): one fact
+per `.md` with frontmatter (name, description),
 `MEMORY.md` the index, one line per file; the index goes in, entries are read on demand. A repository's notes are
 one-sentence rules as `- ` lines and go in whole: they must be followed, and an agent that has to remember to look
 won't, every time.
