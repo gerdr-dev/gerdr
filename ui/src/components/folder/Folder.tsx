@@ -15,7 +15,7 @@ import {
   MoreHorizontal,
   Music,
   Pencil,
-  Pin,
+  ListPlus,
   RefreshCw,
   Trash2,
   Upload,
@@ -489,7 +489,7 @@ function EntryMenu({ onRename, onTrash, onPin, onReveal }: { onRename: () => voi
       <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}>
         {onPin && (
           <DropdownMenuItem onClick={onPin}>
-            <Pin /> {t("folder.pin")}
+            <ListPlus /> {t("folder.pin")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={onRename}>

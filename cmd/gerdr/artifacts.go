@@ -26,12 +26,12 @@ func artifactsCmd() *cobra.Command {
 			"Task folder: where this task's output that isn't committed and the material it is based on go (prints the folder), and the links / paths / text to record"),
 		Long: i18n.S(`不进仓库、但人要看或要留的东西（生成的图和视频、报告、草稿、导出的数据、要发布的文案）放进任务文件夹；代码和跟代码走的文档照常提交，不放这里。
 只有面板（看板）开的任务对话才有任务文件夹（每个任务一个，系统提示里写着路径）；普通的 Code 对话没有。文件夹第一次放东西时才建，人在面板里浏览、改其中的 Markdown。
-不是文件的东西记一条：开的 PR / MR、任务依据的 PRD / 设计稿 / demo / 文档（link）、在仓库外建的东西（path）、一句要留下的结果（text）、置顶一个主要文件（pin）。
-随手整理：出了新版本用 --supersedes 换掉旧的，过时、记错、重复的用 rm 删掉，标签不清楚、链接或文件位置变了用 edit 改。文件本身用 mv / mkdir 整理，挪了被置顶的文件记得 edit 它的 --path。`,
+不是文件的东西记一条：开的 PR / MR、任务依据的 PRD / 设计稿 / demo / 文档（link）、在仓库外建的东西（path）、一句要留下的结果（text）、文件夹里要人先看的那个文件（file：成片、终稿）。
+随手整理：出了新版本用 --supersedes 换掉旧的，过时、记错、重复的用 rm 删掉，标签不清楚、链接或文件位置变了用 edit 改。文件本身用 mv / mkdir 整理，挪了被记下的文件记得 edit 它的 --path。`,
 			`What the person needs to see or keep but the repository shouldn't hold (generated images and videos, reports, drafts, exported data, copy to publish) goes in the task folder; code and the docs that belong with it are committed as usual, not put here.
 Only task conversations a panel (a board) started have a task folder (one per task, named in the system prompt); a plain Code conversation has none. The folder is created the first time something goes in; the person browses it on the panel and edits its Markdown there.
-What isn't a file gets a record: a PR / MR you opened, the PRD / designs / demo / docs the task is based on (link), something created outside the repository (path), a short result worth keeping (text), the main file among many (pin).
-Keep it tidy: replace a record with its newer version (--supersedes), delete outdated, wrong or duplicated ones (rm), fix a vague label or a moved link or file (edit). Organise the files themselves with mv / mkdir; after moving a pinned file, edit its --path.`),
+What isn't a file gets a record: a PR / MR you opened, the PRD / designs / demo / docs the task is based on (link), something created outside the repository (path), a short result worth keeping (text), the file in the folder to look at first among many (file: the final cut, the final draft).
+Keep it tidy: replace a record with its newer version (--supersedes), delete outdated, wrong or duplicated ones (rm), fix a vague label or a moved link or file (edit). Organise the files themselves with mv / mkdir; after moving a recorded file, edit its --path.`),
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c := artifactsClient()
@@ -139,9 +139,9 @@ Keep it tidy: replace a record with its newer version (--supersedes), delete out
 				p, err := filepath.Abs(expandHome(a))
 				return artifacts.Item{Path: p}, err
 			}),
-		record("text <text>", i18n.S("记一句要留下的结果（长的写成 .md 放进文件夹再 pin）", "Record a short result worth keeping (longer: write a .md in the folder and pin it)"), artifacts.KindText,
+		record("text <text>", i18n.S("记一句要留下的结果（长的写成 .md 放进文件夹再用 file 记下）", "Record a short result worth keeping (longer: write a .md in the folder and record it with file)"), artifacts.KindText,
 			func(a string) (artifacts.Item, error) { return artifacts.Item{Text: a}, nil }),
-		record("pin <file>", i18n.S("把文件夹里的一个文件置顶（主要的那个：成片、终稿）", "Pin a file in the folder (the main one: the final cut, the final draft)"), artifacts.KindFile,
+		record("file <file>", i18n.S("记下文件夹里的一个文件（主要的那个：成片、终稿），和其他记录列在一起", "Record a file in the folder (the main one: the final cut, the final draft), listed with the other records"), artifacts.KindFile,
 			func(a string) (artifacts.Item, error) {
 				p := expandHome(a)
 				if !filepath.IsAbs(p) {
@@ -152,6 +152,10 @@ Keep it tidy: replace a record with its newer version (--supersedes), delete out
 				return artifacts.Item{Path: p}, nil
 			}),
 	)
+	// "pin" was this command's name when files showed as a separate pinned strip; kept so older habits still work.
+	if f, _, err := cmd.Find([]string{"file"}); err == nil {
+		f.Aliases = []string{"pin"}
+	}
 	cmd.AddCommand(artifactsRmCmd(&dir, &session, &asJSON), artifactsEditCmd(&dir, &session, &asJSON))
 	return cmd
 }
@@ -244,7 +248,7 @@ func artifactsEditCmd(dir, session *string, asJSON *bool) *cobra.Command {
 	}
 	c.Flags().StringVar(&label, "label", "", i18n.S("新标签", "new label"))
 	c.Flags().StringVar(&link, "url", "", i18n.S("新链接（link）", "new URL (link)"))
-	c.Flags().StringVar(&path, "path", "", i18n.S("新位置（path：绝对路径；pin：文件夹里的文件）", "new place (path: absolute; pin: a file in the folder)"))
+	c.Flags().StringVar(&path, "path", "", i18n.S("新位置（path：绝对路径；file：文件夹里的文件）", "new place (path: absolute; file: a file in the folder)"))
 	c.Flags().StringVar(&text, "text", "", i18n.S("新文字（text）", "new text (text)"))
 	return c
 }

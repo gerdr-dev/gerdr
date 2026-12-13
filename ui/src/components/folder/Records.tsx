@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Pin, Plus, Trash2, Type } from "lucide-react";
+import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Plus, Trash2, Type } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * The records of an artifacts folder (docs/dev/ARTIFACTS.md): what the work left that isn't a file here — a PR, a
- * place on this computer, a line of text, the PRD / designs a task is based on — and the pinned files. An outdated one
- * is deleted (or replaced in place by its newer version): the list shows only what holds now.
+ * place on this computer, a line of text, the PRD / designs a task is based on, a file in the folder worth finding
+ * first. One list, newest first, every kind drawn the same way (a separate "pinned" strip of chips was one concept too
+ * many). An outdated one is deleted (or replaced in place by its newer version): the list shows only what holds now.
  */
 export function Records({
   items,
@@ -32,8 +33,6 @@ export function Records({
 }) {
   const [adding, setAdding] = useState(false);
   const live = [...items].reverse(); // newest first
-  const pinned = live.filter((i) => i.kind === "file");
-  const rest = live.filter((i) => i.kind !== "file");
   const remove = (it: ArtifactItem) =>
     api
       .removeArtifacts(by, [it.id], host)
@@ -57,32 +56,28 @@ export function Records({
         </button>
       </div>
       {adding && <AddRecord by={by} host={host} onDone={() => (setAdding(false), onChanged())} />}
-      {pinned.length > 0 && (
-        <div className="mb-1.5 flex flex-wrap gap-1.5">
-          {pinned.map((it) => (
-            <button
-              key={it.id}
-              type="button"
-              onClick={() => onOpenFile(it.path!)}
-              className="flex max-w-full items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1 text-[12px] hover:bg-accent"
-              title={it.path}
-            >
-              <Pin className="size-3 shrink-0 text-brand" />
-              <span className="truncate">{it.label || it.path}</span>
-            </button>
-          ))}
-        </div>
-      )}
       <div className="flex flex-col gap-1">
-        {rest.map((it) => (
-          <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onRemove={() => remove(it)} />
+        {live.map((it) => (
+          <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onOpenFile={onOpenFile} onRemove={() => remove(it)} />
         ))}
       </div>
     </div>
   );
 }
 
-function Row({ it, host, onBrowse, onRemove }: { it: ArtifactItem; host?: string; onBrowse: (path: string) => void; onRemove?: () => void }) {
+function Row({
+  it,
+  host,
+  onBrowse,
+  onOpenFile,
+  onRemove,
+}: {
+  it: ArtifactItem;
+  host?: string;
+  onBrowse: (path: string) => void;
+  onOpenFile: (rel: string) => void;
+  onRemove?: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   const Icon = it.kind === "link" ? Link2 : it.kind === "path" ? FolderOpen : it.kind === "file" ? FileText : Type;
   const value = it.url ?? it.path ?? it.text ?? "";
@@ -100,6 +95,7 @@ function Row({ it, host, onBrowse, onRemove }: { it: ArtifactItem; host?: string
       if (isNative()) nativeOpenURL(it.url!);
       else window.open(it.url, "_blank", "noopener");
     } else if (it.kind === "path") onBrowse(it.path!);
+    else if (it.kind === "file") onOpenFile(it.path!);
   };
   return (
     <div className="group flex items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-accent/60">

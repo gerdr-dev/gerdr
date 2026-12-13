@@ -570,7 +570,7 @@ func (it *Item) Validate() error {
 		}
 	case KindFile:
 		if it.Path == "" || filepath.IsAbs(it.Path) || strings.HasPrefix(filepath.Clean(it.Path), "..") {
-			return fmt.Errorf("a pinned file is a path inside the folder: %q", it.Path)
+			return fmt.Errorf("a recorded file is a path inside the folder: %q", it.Path)
 		}
 	case KindRetire:
 		if it.Supersedes == "" {

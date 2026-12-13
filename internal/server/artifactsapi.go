@@ -213,7 +213,7 @@ func (s *Server) artifactsRoutes(mux *http.ServeMux) {
 			return
 		}
 		if p := body.Path; p != nil && *p != "" {
-			// Same forms as a new record: a path record's place is absolute, a pinned file's is inside the folder
+			// Same forms as a new record: a path record's place is absolute, a recorded file's is inside the folder
 			// (an absolute path into the folder is taken as that).
 			items, _ := artifacts.Items(t.dir)
 			v := *p

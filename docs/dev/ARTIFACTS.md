@@ -45,7 +45,7 @@ artifacts folder unless there is such output.
 | link | PR / MR, pipeline, published post, external doc | a record in the folder's list |
 | path | "the new project is at `~/dev/xxx`", a folder created elsewhere | a record (points there, never copied) |
 | text | a test account, the one-line pitch, a command to remember, a conclusion | a record if short; a `.md` file if longer than a few lines |
-| pinned file | the final video among twenty drafts | a record pointing at a file in the folder |
+| recorded file | the final video among twenty drafts | a record pointing at a file in the folder |
 
 ## On disk
 
@@ -90,7 +90,7 @@ artifacts folder unless there is such output.
   folder):
   - `gerdr artifacts` → prints the folder (creating nothing)
   - `gerdr artifacts link <url> [--label]`, `gerdr artifacts path <path> [--label]`, `gerdr artifacts text <text> [--label]`,
-    `gerdr artifacts pin <file>`; `--supersedes <id>`
+    `gerdr artifacts file <file>` (alias `pin`, its old name); `--supersedes <id>`
   - `gerdr artifacts ls` → records and files
   - The built-in gerdr-events skill documents it; its description mentions artifacts / outputs so it is read.
 - Panels: `ctx.folders.create({name, under, owner}) → {id, path}`, `resolve(id)`, `move(id, newName)` (keeps the id),
@@ -102,7 +102,8 @@ artifacts folder unless there is such output.
 `<Folder path>` in `@gerdr/core` (panels) and in the app (Code):
 
 - **Records** strip on top: links as cards (an MR / PR shows its state through the existing waits / MR add-on), paths
-  as rows (browse beside, reveal, open a session there), text as copyable blocks, pinned files as thumbnails.
+  as rows (browse beside, reveal, open a session there), text as copyable blocks, recorded files as rows that open the file. One list, newest first: an earlier separate
+  strip of "pinned" file chips was one concept too many (files and records are the only two).
 - **Files** below: tree + list / grid, preview in place reusing FileViewer's renderers (image, video with Range, audio,
   PDF, text). Toolbar: new file, new folder, upload / drop, reveal in Finder, refresh; rename, move, delete (to trash).
 - **Markdown is editable in place**, like Annulo (rich text with a source toggle; tiptap + @tiptap/markdown, with
@@ -143,10 +144,10 @@ Proposal, same shape as the conversation share: **a copy, one-way, opt-in.**
 - A team task taken on a computer is a task there, so it has an artifacts folder there (owner `{panel, task, team}`).
   That computer is the only writer; the server holds a copy; others read the copy (their computer may be offline, the
   worker's too).
-- **Records always go up** with the task: links, text, pinned files' names. They are tiny and they are the answer to
+- **Records always go up** with the task: links, text, recorded files' names. They are tiny and they are the answer to
   "where is the PR". A `path` record shows as "on B's computer: ~/dev/xxx" (not reachable, but it says where).
 - **Files go up when shared**: the same switch as the conversation (not shared / the creator can see), or by attaching
-  them to a team message / to "reply and deliver" (the explicit hand-over, which preselects pinned files). Shared:
+  them to a team message / to "reply and deliver" (the explicit hand-over, which preselects recorded files). Shared:
   every change is uploaded (by sha256, so unchanged files cost nothing; `.gerdrignore` applies, so `草稿/` and caches
   stay home; a size cap per file, a setting). Deleting locally moves it to the server's trash.
 - Others see it read-only in the team task's drawer with the same `<Folder>` (a remote source: list + raw URL from the

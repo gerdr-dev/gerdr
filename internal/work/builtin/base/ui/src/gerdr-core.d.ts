@@ -162,7 +162,7 @@ declare module "@gerdr/core" {
    */
   export function openPath(path: string, cwd?: string): Promise<void>;
   /**
-   * An artifacts folder (ctx.artifacts.folder's path): its records (links, paths, text, pinned files), then its files
+   * An artifacts folder (ctx.artifacts.folder's path): its records (links, paths, text, files in it), then its files
    * as a tree with a preview; Markdown is edited in place, other files previewed. Drop files in to add them. It fills
    * its box (give it a height) and re-reads the folder every few seconds while shown, so a worker's new files appear.
    * A folder that doesn't exist yet shows as empty with its path.
