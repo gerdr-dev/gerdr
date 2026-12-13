@@ -10,10 +10,11 @@ import { get, holdPane, hostDirs, hostNoun, hostOrder, hostStart, set, useStore,
 import { keyText } from "./KeyCaps";
 import { allLeaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
 import { cn } from "@/lib/utils";
-import { dialogOver } from "@/lib/phone";
+import { dialogOver, usePhone } from "@/lib/phone";
 import { workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
 import { t } from "@/lib/i18n";
+import { PhoneWorkspacePicker } from "./PhoneWorkspacePicker";
 import { AgentPluginPicker } from "./AgentPlugins";
 
 function tilde(p: string, home: string) {
@@ -52,6 +53,7 @@ export function DirPicker({
   autoFocus,
   host,
   hostHome,
+  compact,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -61,6 +63,7 @@ export function DirPicker({
   /** Browse another computer's folders (docs/dev/MULTIHOST.md); its home directory is hostHome. */
   host?: string;
   hostHome?: string;
+  compact?: boolean;
 }) {
   const localHome = useStore((s) => s.home);
   const home = host ? (hostHome ?? "") : localHome;
@@ -171,7 +174,12 @@ export function DirPicker({
             <Folder className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               autoFocus={autoFocus}
-              className={cn("pl-8 font-mono text-[13px]", status?.kind === "missing" && "border-warn", status?.kind === "bad" && "border-bad")}
+              className={cn(
+                "pl-8 font-mono text-[13px]",
+                compact && "h-7 py-0",
+                status?.kind === "missing" && "border-warn",
+                status?.kind === "bad" && "border-bad",
+              )}
               value={value}
               placeholder={t("newSession.dirPlaceholder")}
               onFocus={() => setFocused(true)}
@@ -243,8 +251,8 @@ export function DirPicker({
           </div>
         </PopoverContent>
       </Popover>
-      {/* The line is always there, empty or not: the check re-runs as you type, and a line coming and going made the dialog jump */}
-      <div className={cn("h-[18px] truncate text-[12px] leading-[18px]", status?.kind === "bad" ? "text-bad" : "text-warn")}>
+      {/* Reserve the status line in dialogs to keep them still while typing. The phone start page can use that space for shortcuts. */}
+      <div className={cn("h-[18px] truncate text-[12px] leading-[18px]", compact && "empty:hidden", status?.kind === "bad" ? "text-bad" : "text-warn")}>
         {status?.kind === "missing" ? t("newSession.dirMissing") : status?.kind === "bad" ? status.msg : null}
       </div>
     </div>
@@ -302,6 +310,7 @@ function within(a: string, b: string) {
 }
 
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
+  const phone = usePhone();
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
   const [picked] = useState(() => {
@@ -375,6 +384,9 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   // A panel hosting Code gives its own instead (core useCodeDirs): where work goes there isn't the workspaces, which
   // such a panel may not even show (the repositories in its settings). Code mode keeps the workspaces.
   const panelDirs = useStore((s) => hostDirs(s));
+  const project = paneSpace(layout, pane.id);
+  const panel = useStore((s) => s.workPanels[project]);
+  const scope = JSON.stringify([project, panelDirs ? (panel ?? "") : null]);
   const wsDirs = useMemo(() => {
     // A panel's path may be written "~/…" (the Superagent panel's settings take what the person typed): expanded, or
     // the chip never matched the folder it picked and showed as not chosen
@@ -400,16 +412,6 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
     const to = spaceWorkspaces(l, paneSpace(l, pane.id)).find((w) => w.cwd === d);
     if (to) movePaneToWorkspace(pane.id, to.id);
   };
-  // The picked one may sit past the row's right edge: bring it into view (scrollLeft, not scrollIntoView, which would
-  // also scroll the page)
-  const wsRow = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const row = wsRow.current;
-    const on = row?.querySelector<HTMLElement>("[data-on]");
-    if (!row || !on) return;
-    const l = on.offsetLeft - row.offsetLeft;
-    if (l < row.scrollLeft || l + on.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = l - 4;
-  }, [abs, wsDirs.length]);
   // Earlier conversations here = gerdr's own sessions in this directory, whatever agent had them: a click carries one on
   // with its own agent, and the row's button hands it to the agent picked above (hub/handoff.go), so running out of one
   // agent's quota doesn't strand a conversation. Ones a pane already shows are listed too, marked, and clicking one with the
@@ -533,43 +535,49 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
         : t("newSession.titlePlain");
 
   return (
-    <div className="flex h-full items-start justify-center overflow-auto p-6 max-md:pt-4">
-      <div className="w-full max-w-lg space-y-3.5 md:mt-[8vh] md:space-y-5">
-        <div className="flex items-center text-[13px] font-medium text-muted-foreground">
-          {title}
-          {/* 角色、各 agent 新会话的默认模式 / 模型都在设置 → Agent 里，从这儿直接过去 */}
+    <div className="flex h-full items-start justify-center overflow-auto p-6 max-md:px-0 max-md:pt-4 max-md:[scrollbar-gutter:stable_both-edges]">
+      {/* Match the pane header's 1rem phone inset. Count the scrollbar gutters inside that margin. */}
+      <div className="w-full max-w-lg space-y-3.5 max-md:max-w-[calc(100vw-2rem)] md:mt-[8vh] md:space-y-5">
+        <div className="flex flex-wrap items-center gap-1.5 md:gap-y-5">
+          {!phone && <span className="text-[13px] font-medium text-muted-foreground">{title}</span>}
+          {/* Align the unboxed settings icon with PhoneBar's + and PaneBar's ×, 24px from the right. */}
           <button
-            className="ml-auto flex items-center gap-1 text-[11px] font-normal hover:text-foreground"
+            className={cn(
+              "ml-auto flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground max-md:order-last max-md:-mr-2 max-md:flex-row-reverse max-md:px-2",
+              hosts.length > 0 && "max-md:h-8",
+            )}
+            aria-label={t("newSession.agentSettings")}
+            title={t("newSession.agentSettings")}
             onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })}
           >
-            <Settings2 className="size-3.5" />
-            {t("newSession.agentSettings")}
+            <Settings2 className="size-3.5 max-md:size-4" />
+            {(!phone || !hosts.length) && t("newSession.agentSettings")}
           </button>
+          {hosts.length > 0 && (
+            // Where it runs: this computer or one it drives. The agents below are this computer's list; the other one
+            // needs the same agent installed.
+            <div className="flex min-w-0 flex-wrap gap-1.5 max-md:flex-1 md:w-full">
+              {[{ id: "", name: t("newSession.thisComputer"), online: true, error: undefined as string | undefined }, ...hosts].map((h) => (
+                <button
+                  key={h.id || "local"}
+                  title={h.error}
+                  onClick={() => {
+                    if (h.id !== host) setPlugins([]);
+                    setHost(h.id);
+                  }}
+                  className={cn(
+                    "flex min-w-0 items-center gap-1.5 rounded-md border px-2.5 text-[12px] transition-colors max-md:h-7 md:py-1",
+                    host === h.id ? "border-brand bg-brand/8" : "hover:bg-accent",
+                  )}
+                >
+                  {h.id ? <Server className="size-3.5" /> : <Laptop className="size-3.5" />}
+                  <span className="truncate">{h.name}</span>
+                  {h.id && <span className={cn("size-1.5 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {hosts.length > 0 && (
-          // Where it runs: this computer or one it drives. The agents below are this computer's list; the other one
-          // needs the same agent installed.
-          <div className="flex flex-wrap gap-1.5">
-            {[{ id: "", name: t("newSession.thisComputer"), online: true, error: undefined as string | undefined }, ...hosts].map((h) => (
-              <button
-                key={h.id || "local"}
-                title={h.error}
-                onClick={() => {
-                  if (h.id !== host) setPlugins([]);
-                  setHost(h.id);
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors",
-                  host === h.id ? "border-brand bg-brand/8" : "hover:bg-accent",
-                )}
-              >
-                {h.id ? <Server className="size-3.5" /> : <Laptop className="size-3.5" />}
-                {h.name}
-                {h.id && <span className={cn("size-1.5 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />}
-              </button>
-            ))}
-          </div>
-        )}
         <div className="grid grid-cols-2 gap-1.5 md:gap-2">
           {agents.map((a) => (
             <button
@@ -587,7 +595,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
               <AgentIcon agent={a.id} className="size-5" />
               <div className="min-w-0">
                 <div className="truncate text-[13px] font-medium max-md:leading-[18px]">{a.name}</div>
-                {(!a.available || roleHint(defs.find((d) => d.id === a.id))) && (
+                {(!a.available || (!phone && roleHint(defs.find((d) => d.id === a.id)))) && (
                   <div className="truncate text-[11px] text-muted-foreground max-md:leading-[15px]">
                     {a.available ? roleHint(defs.find((d) => d.id === a.id)) : t("newSession.notInstalled")}
                   </div>
@@ -597,38 +605,49 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
           ))}
         </div>
         <div className="space-y-2">
-          {!host && wsDirs.length > (panelDirs ? 0 : 1) && (
-            // One row that scrolls sideways: wrapped, a dozen workspaces ate half a phone screen. Both scrollbar hiders, as
-            // Android's WebView ignores scrollbar-width (OverviewPhone).
-            <div
-              ref={wsRow}
-              // Wider than a phone there is room: the chips wrap, up to three rows (then that box scrolls), instead of
-              // hiding most of them past the right edge of one row
-              className="-mx-1 flex gap-1.5 px-1 [scrollbar-width:none] max-md:overflow-x-auto md:max-h-[6.25rem] md:flex-wrap md:overflow-y-auto md:py-px [&::-webkit-scrollbar]:hidden"
-            >
-              {wsDirs.map((w) => (
-                <button
-                  key={w.id}
-                  data-on={w.cwd === trimSlash(abs) || undefined}
-                  title={tilde(w.cwd, home)}
-                  onClick={() => setCwd(tilde(w.cwd, home))}
-                  // Same as double-clicking an agent card: pick it and start right away
-                  onDoubleClick={() => start(undefined, undefined, agent, w.cwd)}
-                  className={cn(
-                    "flex max-w-48 shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors",
-                    w.cwd === trimSlash(abs) ? "border-brand bg-brand/8" : "hover:bg-accent",
-                  )}
-                >
-                  {/* A panel's colour for the repository (core useCodeDirs `color`): the person's own data, not a theme colour */}
-                  <Folder className={cn("size-3.5 shrink-0", !w.color && "text-muted-foreground")} style={w.color ? { color: w.color } : undefined} />
-                  <span className="truncate">{w.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-          <DirPicker value={cwd} onChange={setCwd} onEnter={(v) => start(undefined, undefined, agent, v)} host={host || undefined} hostHome={home} />
+          {!host &&
+            wsDirs.length > (panelDirs ? 0 : 1) &&
+            (phone ? (
+              <PhoneWorkspacePicker
+                key={scope}
+                scope={scope}
+                dirs={wsDirs}
+                current={trimSlash(abs)}
+                home={home}
+                onPick={(dir) => setCwd(tilde(dir, home))}
+                onStart={(dir) => start(undefined, undefined, agent, dir)}
+              />
+            ) : (
+              <div className="-mx-1 flex gap-1.5 px-1 [scrollbar-width:none] max-h-[6.25rem] flex-wrap overflow-y-auto py-px [&::-webkit-scrollbar]:hidden">
+                {wsDirs.map((w) => (
+                  <button
+                    key={w.id}
+                    title={tilde(w.cwd, home)}
+                    onClick={() => setCwd(tilde(w.cwd, home))}
+                    // Same as double-clicking an agent card: pick it and start right away
+                    onDoubleClick={() => start(undefined, undefined, agent, w.cwd)}
+                    className={cn(
+                      "flex max-w-48 shrink-0 items-center gap-1.5 rounded-md border px-2.5 py-1 text-[12px] transition-colors",
+                      w.cwd === trimSlash(abs) ? "border-brand bg-brand/8" : "hover:bg-accent",
+                    )}
+                  >
+                    {/* A panel's colour for the repository (core useCodeDirs `color`): the person's own data, not a theme colour */}
+                    <Folder className={cn("size-3.5 shrink-0", !w.color && "text-muted-foreground")} style={w.color ? { color: w.color } : undefined} />
+                    <span className="truncate">{w.name}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          <DirPicker
+            compact={phone}
+            value={cwd}
+            onChange={setCwd}
+            onEnter={(v) => start(undefined, undefined, agent, v)}
+            host={host || undefined}
+            hostHome={home}
+          />
         </div>
-        <AgentPluginPicker key={host} host={host} project={paneSpace(layout, pane.id)} selected={plugins} onChange={setPlugins} />
+        <AgentPluginPicker key={host} host={host} project={project} selected={plugins} onChange={setPlugins} />
         <div className="flex gap-2">
           {/* Another computer's home isn't known until it answered: "~/x" would land in the wrong place */}
           <Button

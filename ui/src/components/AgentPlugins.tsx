@@ -11,6 +11,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "./ui/context-menu";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
+import { usePhone, useVvhStyle } from "@/lib/phone";
 import { Popover, PopoverTrigger, PopoverContent } from "./ui/popover";
 
 function usePlugins(host: string, visible: boolean) {
@@ -83,7 +86,10 @@ function PluginToggle({
         {status && <span className={cn("text-[11px] whitespace-nowrap", compact ? "text-muted-foreground" : "text-warn")}>{status}</span>}
       </span>
       <Switch aria-label={name} checked={checked} disabled={disabled} onCheckedChange={onChange} />
-      <span className="col-span-2 line-clamp-2 min-w-0 break-words text-xs text-muted-foreground" title={plugin ? details(plugin) : undefined}>
+      <span
+        className={cn("col-span-2 line-clamp-2 min-w-0 break-words text-xs text-muted-foreground", compact && "max-md:line-clamp-1")}
+        title={plugin ? details(plugin) : undefined}
+      >
         {plugin ? pluginSummary(plugin) : t("agentPlugins.missing")}
       </span>
       {plugin?.warnings?.map((w) => (
@@ -214,90 +220,138 @@ export function AgentPluginPicker({
     onChange(ids);
   };
   const quick = [...new Set([...selected, ...pins.filter((id) => list.some((p) => p.name === id))])].slice(0, 2);
+  const phone = usePhone();
+  const style = useVvhStyle(phone && open);
+  const setOpen = (v: boolean) => {
+    show(v);
+    if (v) search("");
+  };
+  const choices = (
+    <>
+      {list.length > 4 && <Input placeholder={t("agentPlugins.search")} value={query} onChange={(e) => search(e.target.value)} />}
+      <div className="flex items-center justify-between gap-1 px-2 text-xs text-muted-foreground">
+        {t("agentPlugins.temporary")}
+        {changes.length > 0 && (
+          <Button variant="ghost" size="sm" className="h-6 px-1 text-xs" onClick={() => onChange([])}>
+            {t("agentPlugins.reset")}
+          </Button>
+        )}
+      </div>
+      <div className="min-h-0 overflow-auto overscroll-contain md:max-h-[40dvh]">
+        {error || (!list.length && <p className="p-2 text-muted-foreground">{t("agentPlugins.empty")}</p>)}
+        {list
+          .filter((p) => (p.name + " " + details(p)).toLowerCase().includes(query.trim().toLowerCase()))
+          .map((p) => {
+            const active = selected.includes(p.name),
+              pinned = pins.includes(p.name);
+            const togglePin = () => {
+              const next = pinned ? pins.filter((x) => x !== p.name) : [p.name, ...pins];
+              localStorage.setItem(key, next.join(","));
+              pin(next);
+            };
+            const pinLabel = t(pinned ? "agentPlugins.unpin" : "agentPlugins.pin");
+            const control = (
+              <PluginToggle
+                compact
+                name={p.name}
+                plugin={p}
+                checked={active}
+                onChange={() => toggle(p.name)}
+                status={choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : undefined}
+              />
+            );
+            if (phone)
+              return (
+                <ContextMenu key={p.name}>
+                  <ContextMenuTrigger asChild>
+                    <div className="flex">{control}</div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem onSelect={togglePin}>
+                      <Pin className="size-3.5" />
+                      {pinLabel}
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
+              );
+            return (
+              <div className="flex items-center gap-1" key={p.name}>
+                {control}
+                <Button variant="ghost" size="icon" title={pinLabel} onClick={togglePin}>
+                  <Pin className={cn("size-4", pinned && "fill-brand text-brand")} />
+                </Button>
+              </div>
+            );
+          })}
+      </div>
+      <div className="flex items-center justify-between border-t pt-2">
+        {!host && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              show(false);
+              set({ dialog: { kind: "settings", tab: "agentPlugins" } });
+            }}
+          >
+            {t("agentPlugins.manage")}
+          </Button>
+        )}
+        <Button className="ml-auto" size="sm" onClick={() => show(false)}>
+          {t("common.close")}
+        </Button>
+      </div>
+    </>
+  );
   return (
     <div className="flex min-w-0 items-center gap-1.5 text-[12px]">
-      <Popover
-        open={open}
-        onOpenChange={(v) => {
-          show(v);
-          search("");
-        }}
-      >
-        <PopoverTrigger asChild>
-          <button type="button" className="flex h-8 shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground">
-            <Blocks className="size-4" />
-            {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.title")}
-            <ChevronDown className="size-3.5" />
-          </button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-[min(22rem,90vw)] space-y-2 p-2 text-[13px]" onOpenAutoFocus={(e) => e.preventDefault()}>
-          {list.length > 4 && <Input placeholder={t("agentPlugins.search")} value={query} onChange={(e) => search(e.target.value)} />}
-          <div className="flex items-center justify-between gap-1 px-2 text-xs text-muted-foreground">
-            {t("agentPlugins.temporary")}
-            {changes.length > 0 && (
-              <Button variant="ghost" size="sm" className="h-6 px-1 text-xs" onClick={() => onChange([])}>
-                {t("agentPlugins.reset")}
-              </Button>
-            )}
-          </div>
-          <div className="max-h-[40dvh] overflow-auto">
-            {error || (!list.length && <p className="p-2 text-muted-foreground">{t("agentPlugins.empty")}</p>)}
-            {list
-              .filter((p) => (p.name + " " + details(p)).toLowerCase().includes(query.trim().toLowerCase()))
-              .map((p) => {
-                const active = selected.includes(p.name),
-                  pinned = pins.includes(p.name);
-                return (
-                  <div className="flex items-center gap-1" key={p.name}>
-                    <PluginToggle
-                      compact
-                      name={p.name}
-                      plugin={p}
-                      checked={active}
-                      onChange={() => toggle(p.name)}
-                      status={choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : undefined}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      title={t(pinned ? "agentPlugins.unpin" : "agentPlugins.pin")}
-                      onClick={() => {
-                        const a = pinned ? pins.filter((x) => x !== p.name) : [p.name, ...pins];
-                        localStorage.setItem(key, a.join(","));
-                        pin(a);
-                      }}
-                    >
-                      <Pin className={cn("size-4", pinned && "fill-brand text-brand")} />
-                    </Button>
-                  </div>
-                );
-              })}
-          </div>
-          <div className="flex items-center justify-between border-t pt-2">
-            {!host && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  show(false);
-                  set({ dialog: { kind: "settings", tab: "agentPlugins" } });
-                }}
-              >
-                {t("agentPlugins.manage")}
-              </Button>
-            )}
-            <Button className="ml-auto" size="sm" onClick={() => show(false)}>
-              {t("common.close")}
-            </Button>
-          </div>
-        </PopoverContent>
-      </Popover>
+      {phone ? (
+        <Sheet open={open} onOpenChange={setOpen}>
+          <span className="shrink-0 text-muted-foreground">
+            {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.tab")}
+          </span>
+          <SheetTrigger asChild>
+            <button
+              type="button"
+              className="relative order-last ml-auto flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border px-2 text-muted-foreground after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-accent"
+              aria-label={t("agentPlugins.title")}
+            >
+              <Plus className="size-4" />
+              {!quick.length && t("agentPlugins.select")}
+            </button>
+          </SheetTrigger>
+          <SheetContent
+            side="bottom"
+            style={style}
+            aria-describedby={undefined}
+            className="max-h-[min(75dvh,calc(var(--vvh,100dvh)-1rem))] gap-2 rounded-t-xl px-3 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px]"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+          >
+            <SheetTitle className="px-2 text-[15px]">{t("agentPlugins.title")}</SheetTitle>
+            {choices}
+          </SheetContent>
+        </Sheet>
+      ) : (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <button type="button" className="flex h-8 shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground">
+              <Blocks className="size-4" />
+              {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.title")}
+              <ChevronDown className="size-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[min(22rem,90vw)] space-y-2 p-2 text-[13px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+            {choices}
+          </PopoverContent>
+        </Popover>
+      )}
       {quick.map((n) => (
         <label
           key={n}
           title={n}
           className={cn(
-            "flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2",
+            "flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 md:h-8 md:rounded-lg",
+            "max-md:relative max-md:isolate max-md:before:absolute max-md:before:-z-10 max-md:before:inset-x-0 max-md:before:-inset-y-1",
             selected.includes(n) ? "border-brand bg-brand/10 text-brand" : "hover:bg-accent",
           )}
         >

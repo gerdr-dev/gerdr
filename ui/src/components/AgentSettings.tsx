@@ -14,6 +14,7 @@ import { ImageModels, LLMSettings } from "@/components/LLMSettings";
 import { api } from "@/lib/api";
 import { MODE, defaultsOf, flatOptions, optionsOf, setDefaults, withoutDefaults } from "@/lib/defaults";
 import { t } from "@/lib/i18n";
+import { usePhone } from "@/lib/phone";
 import { get, refreshAgents, setConfig, showThinkingFor, useStore, type AgentDef, type LLMProvider, type ThinkingDisplay } from "@/lib/store";
 import type { AgentInfo, ExtView } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -238,6 +239,7 @@ function defaultsSummary(agents: AgentInfo[], id: string, base: string, d: Recor
 }
 
 export function AgentSettings() {
+  const phone = usePhone();
   const presets = usePresetEngines();
   const agents = useStore((s) => s.agents);
   // Opening the page fetches the list once, so a missed "agents" frame can't leave it stale for good
@@ -404,8 +406,11 @@ export function AgentSettings() {
           const def = defs.find((d) => d.id === a.id);
           const base = def?.base ?? a.id;
           const summary = defaultsSummary(agents, a.id, base, defaultsOf(a.id));
+          const engine = engineName(def ? (def.base ?? "command") : BUILTIN.has(a.id) ? a.id : "command", def?.command?.[0] ?? PRESET_CMD[a.id], presets);
+          const engineLabel = t("agentSettings.engineOf", { name: engine }) + (isBuiltin(a.id) ? t("agentSettings.builtinSuffix") : "");
           const thinking = showThinkingFor(cfg, a.id);
           const chips = [
+            ...(phone && engine !== a.name ? [engineLabel] : []),
             ...(def && def.base ? roleChips(def, providers) : []),
             ...(thinking === "latest" ? [t("agentSettings.chip.thinkingLatest")] : thinking === "collapsed" ? [t("agentSettings.chip.thinkingCollapsed")] : []),
           ];
@@ -415,7 +420,10 @@ export function AgentSettings() {
               key={a.id}
               data-agent-id={a.id}
               onPointerDown={(e) => startDrag(e, a.id)}
-              className={cn("relative flex items-start gap-2 rounded-md border px-3 py-2", dragging && "bg-background shadow-md")}
+              className={cn(
+                "relative flex items-start gap-2 rounded-md border px-3 py-2 max-md:flex-wrap max-md:gap-y-0",
+                dragging && "bg-background shadow-md",
+              )}
             >
               {canSort && (
                 <button
@@ -434,19 +442,14 @@ export function AgentSettings() {
                   <GripVertical className="size-3.5" />
                 </button>
               )}
-              <div className="min-w-0 flex-1">
-                {/* 第一行只放短的（名字、引擎、可用没有），都不换行；不可用的原因放到下面一行 —— 原来原因塞在这一行里，
-                    一长就把名字和引擎挤成两三行（用户报的） */}
-                <div className="flex items-center gap-2 whitespace-nowrap">
+              {/* On phones only the header shares a row with the drag handle. Details wrap across the entire card. */}
+              <div className="min-w-0 flex-1 max-md:contents">
+                <div className="flex items-center gap-2 whitespace-nowrap max-md:min-w-0 max-md:flex-1 max-md:gap-1.5">
                   <AgentIcon agent={a.id} className="size-4" />
-                  {/* The engine label gives way first, the name only past 60% (on phones it got cut to "Claude…") */}
-                  <span className="max-w-[60%] shrink-0 truncate font-medium">{a.name}</span>
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
-                    {t("agentSettings.engineOf", {
-                      name: engineName(def ? (def.base ?? "command") : BUILTIN.has(a.id) ? a.id : "command", def?.command?.[0] ?? PRESET_CMD[a.id], presets),
-                    })}
-                    {isBuiltin(a.id) && t("agentSettings.builtinSuffix")}
+                  <span className="truncate font-medium max-md:flex-1 md:max-w-[60%] md:shrink-0" title={engineLabel}>
+                    {a.name}
                   </span>
+                  {!phone && <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">{engineLabel}</span>}
                   <span className={cn("shrink-0 text-[12px]", a.available ? "text-ok" : "text-bad")}>
                     {a.available ? t("agentSettings.available") : t("agentSettings.unavailable")}
                   </span>
@@ -501,12 +504,12 @@ export function AgentSettings() {
                   </div>
                 </div>
                 {!a.available && a.error && (
-                  <div data-no-drag className="mt-1 pl-6 text-[12px] text-bad">
+                  <div data-no-drag className="mt-1 text-[12px] text-bad max-md:w-full max-md:wrap-anywhere md:pl-6">
                     {a.error}
                   </div>
                 )}
                 {(summary || chips.length > 0) && (
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 pl-6 text-[12px] text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12px] text-muted-foreground max-md:w-full max-md:wrap-anywhere md:pl-6">
                     {chips.map((c) => (
                       <span key={c}>{c}</span>
                     ))}
