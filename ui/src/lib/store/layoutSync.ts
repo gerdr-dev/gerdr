@@ -116,6 +116,13 @@ export function setLayout(fn: (l: Layout) => Layout) {
   setLayoutOf(get().layoutOwner, fn);
 }
 
+// Navigation checks for closed tabs before idle blanks are removed. Leaving a blank for a
+// chosen conversation must keep that choice, while explicitly closing it still goes back.
+const beforeCleanup = new WeakMap<Layout, Layout>();
+export function layoutBeforeCleanup(layout: Layout) {
+  return beforeCleanup.get(layout) ?? layout;
+}
+
 /** Change `owner`'s layout, on screen or not (a conversation placed in the other view). */
 export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
   const st = get();
@@ -128,7 +135,8 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
   // from a phone may still be its foreground page, even during an unrelated edit.
   const front = activeTab(prev).focus;
   let background: Set<string> | undefined;
-  const next = dropIdleBlanks(dockFloatsUnderBrowsers(fn(prev)), (id) => {
+  const requested = dockFloatsUnderBrowsers(fn(prev));
+  const next = dropIdleBlanks(requested, (id) => {
     if (held(id)) return true;
     if (id === front) return false;
     background ??= new Set(
@@ -139,6 +147,7 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
     return background.has(id);
   });
   if (next === prev) return;
+  if (next !== requested) beforeCleanup.set(next, requested);
   if (pending.size) {
     // A local close or replacement wins even if the first save is still in flight.
     const remaining = new Map(allLeaves(next).map(({ pane }) => [pane.id, pane.sessionId]));

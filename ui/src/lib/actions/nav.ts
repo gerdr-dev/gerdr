@@ -4,10 +4,10 @@
 // per window, like lastTab: it's "where I just was", not layout, and another device moving its own focus doesn't touch
 // it (that's its view, not ours). Places span panels: Code's panes and a panel's own (HOSTED-CODE.md) are separate
 // layouts, so each place says whose layout its pane is in, and a jump brings that layout back on screen.
-import { activeTab, allLeaves, blankLeaf, findLeaf, currentSpace, spaceList, type Layout } from "../layout";
+import { activeTab, allLeaves, currentSpace, spaceList, type Layout } from "../layout";
 import { settledView } from "../hostView";
 import { isNative } from "../native";
-import { codeLayout, codeShown, get, layoutOf, overviewShown, setMode, setWorkPanel, useStore } from "../store";
+import { codeLayout, codeShown, get, layoutBeforeCleanup, layoutOf, overviewShown, setMode, setWorkPanel, useStore } from "../store";
 import { focusPane, focusPaneOf } from "./panes";
 import { switchSpace } from "./spaces";
 
@@ -67,9 +67,7 @@ useStore.subscribe((s, p) => {
   if (key(next) === key(cur) || (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels)) return void (cur = next);
   // A panel switch puts another layout on screen. The old tab is still in its own layout.
   const closed = !jumping && s.layoutOwner === p.layoutOwner && s.layout !== p.layout && cur.panes ? closedPlace(s.layout, cur) : undefined;
-  // Leaving the new-conversation page removes it too (dropIdleBlanks), even on an explicit pick.
-  const before = closed && findLeaf(activeTab(p.layout).root, cur.pane);
-  fallbackPane = jumping === "close" || (before && !blankLeaf(before)) ? next.pane : undefined;
+  fallbackPane = jumping === "close" || closed ? next.pane : undefined;
   if (!jumping) {
     if (!back.length || key(back[back.length - 1]) !== key(cur)) back.push(cur);
     if (back.length > MAX) back.shift();
@@ -94,7 +92,7 @@ useStore.subscribe((s, p) => {
  * it, however the tab was closed; a pane closed inside a split leaves its neighbour, still in the same tab, as it is.
  */
 function closedPlace(l: Layout, p: Place) {
-  const all = allLeaves(l);
+  const all = allLeaves(layoutBeforeCleanup(l));
   if (all.some((x) => x.pane.id === p.pane)) return;
   return all.some((x) => x.tab.id === p.tab) ? "pane" : "tab";
 }

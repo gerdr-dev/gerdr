@@ -19,7 +19,7 @@ mock.module("../../ui/src/lib/api", () => ({
     },
   },
 }));
-const { applyRemotePanelLayout, flushLayout, holdPane, setCreatedSession, setLayout } = await import("../../ui/src/lib/store/layoutSync");
+const { applyRemotePanelLayout, flushLayout, holdPane, layoutBeforeCleanup, setCreatedSession, setLayout } = await import("../../ui/src/lib/store/layoutSync");
 
 for (const timing of ["during start", "before save", "with a stale blank"]) {
   test("a remote layout cannot lose a new conversation " + timing, async () => {
@@ -65,6 +65,26 @@ test("editing another tab leaves the phone's new page alone, switching away loca
   choose(fresh.id);
   choose(old.id);
   expect(state.layout.workspaces[0].tabs).toEqual([old]);
+  await flushLayout();
+});
+
+test("picking another conversation from a new tab and closing it explicitly are distinct for history", async () => {
+  const layout = defaultLayout();
+  const ws = layout.workspaces[0];
+  const original = newTab(undefined, "original");
+  const picked = newTab(undefined, "picked");
+  const fresh = newTab();
+  ws.tabs = [original, picked, fresh];
+  ws.activeTab = fresh.id;
+  const select = (tabs: typeof ws.tabs) => {
+    state = { layoutOwner: owner, layout, stashed: {}, starting: {} };
+    setLayout((l) => ({ ...l, workspaces: [{ ...ws, activeTab: picked.id, tabs }] }));
+    expect(state.layout.workspaces[0].tabs).toEqual([original, picked]);
+    return layoutBeforeCleanup(state.layout).workspaces[0].tabs;
+  };
+  // Both land on the same neighbour. Only an explicit close should go back to original.
+  expect(select(ws.tabs)).toContain(fresh);
+  expect(select([original, picked])).not.toContain(fresh);
   await flushLayout();
 });
 
