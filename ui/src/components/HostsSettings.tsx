@@ -156,7 +156,7 @@ function AddHostDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent data-settings-form className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("hostsSettings.addHost")}</DialogTitle>
           <DialogDescription>{t("hostsSettings.addHow")}</DialogDescription>
@@ -264,7 +264,7 @@ function InviteDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent data-settings-form className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t("hostsSettings.invite")}</DialogTitle>
           <DialogDescription>{t("hostsSettings.inviteHow")}</DialogDescription>

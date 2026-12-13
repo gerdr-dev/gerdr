@@ -332,6 +332,15 @@
   }
 }
 
+/* Phone settings keep large input text for typing. Only cap the hint, including the
+   search field and editors rendered in their own dialogs. Preserve smaller code hints. */
+@media (width < 48rem) {
+  [data-settings-form] :is(input, textarea)::placeholder,
+  [data-settings-form] [data-slot="select-trigger"][data-placeholder] [data-slot="select-value"] {
+    font-size: min(1em, 13px);
+  }
+}
+
 /* `truncate` fades text out at its right edge instead of ending it in "…", the same look as the tab names and FadeText
    (asked for: every cut-off text the same). The fade must only be there when the text overflows, else it eats the end of a
    short one: an overflow:hidden box is a scroll container, and its scroll timeline is active only when there's something

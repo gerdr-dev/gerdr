@@ -98,7 +98,7 @@ export function ProjectExtDialog() {
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
       {/* Taller than a phone's screen with both lists: scroll inside instead of losing the title and buttons */}
-      <DialogContent className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-3xl">
+      <DialogContent data-settings-form className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{t(bot ? "botExt.title" : "projectExt.title", { name: ask?.name ?? "" })}</DialogTitle>
           <DialogDescription>{t(bot ? "botExt.intro" : "projectExt.intro")}</DialogDescription>

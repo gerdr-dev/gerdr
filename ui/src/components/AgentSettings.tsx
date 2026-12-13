@@ -549,6 +549,7 @@ export function AgentSettings() {
         {/* 宽度写成内联样式：界面的 Tailwind 是浏览器里现编的，页面上头一回出现的 class（sm:max-w-2xl）样式要晚一拍才生成，
             第一次打开时先按没限宽铺满全屏、再缩回来（用户报的），第二次才正常 */}
         <DialogContent
+          data-settings-form
           // Three parts: title and buttons stay put, only the form between them scrolls (Editor)
           className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
           style={{ maxWidth: "min(42rem, calc(100% - 2rem))" }}

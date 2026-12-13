@@ -599,6 +599,7 @@ export function SettingsDialog({ open }: { open: boolean }) {
   return (
     <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent
+        data-settings-form
         // On a phone the close button is in the header row (PhoneSettings)
         showCloseButton={!phone}
         className={cn(

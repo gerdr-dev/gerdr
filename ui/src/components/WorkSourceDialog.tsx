@@ -106,7 +106,7 @@ export function WorkSourceDialog() {
   };
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+      <DialogContent data-settings-form className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("workSource.add")}</DialogTitle>
           <DialogDescription>{install ? t("workSource.installDesc") : compose ? t("composeBlocks.newHint") : t("workSource.newDesc")}</DialogDescription>

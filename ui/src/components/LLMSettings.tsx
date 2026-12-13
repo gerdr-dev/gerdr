@@ -197,6 +197,7 @@ export function LLMSettings() {
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
         {/* Width inline, not sm:max-w-2xl: a class first seen when the dialog opens is styled a frame late (docs/dev/TAILWIND.md) */}
         <DialogContent
+          data-settings-form
           className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
           style={{ maxWidth: "min(40rem, calc(100% - 2rem))" }}
           onInteractOutside={(e) => e.preventDefault()}
