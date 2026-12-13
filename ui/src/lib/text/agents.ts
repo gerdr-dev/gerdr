@@ -287,9 +287,9 @@ export const zh = {
 
   // MemorySettings
   "memorySettings.all": "全部",
-  "memorySettings.addPrompt": "请帮我记住：…（按它在哪儿成立，记进 Gerdr 的全局 / 项目 / 仓库记忆）",
-  "memorySettings.addProjectPrompt": "请帮我在 Gerdr 项目「{project}」的记忆里记住：…",
-  "memorySettings.editPrompt": "请先读这条记忆 {path}，再帮我修改：…",
+  "memorySettings.addPrompt": "帮我记住：…（按它在哪儿成立，记进 Gerdr 的全局 / 项目 / 仓库记忆）",
+  "memorySettings.addProjectPrompt": "帮我在 Gerdr 项目「{project}」的记忆里记住：…",
+  "memorySettings.editPrompt": "先读这条记忆 {path}，再帮我修改：…",
   "memorySettings.global": "全局",
   "memorySettings.repos": "仓库",
   "memorySettings.editAll": "编辑全文",
