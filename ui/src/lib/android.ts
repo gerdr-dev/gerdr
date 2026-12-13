@@ -480,16 +480,23 @@ export type AndroidUpdate = {
   checkedAt: number;
 };
 
-/** A new App downloaded by itself: offer to install it, once per version (installing needs a tap on Android anyway). */
+/**
+ * A new App downloaded by itself: offer to install it, once per version (installing needs a tap on Android anyway).
+ * Closed with ✕ it stays closed for that version, also across reopening the App (it showed on every start before
+ * and the person found it intrusive, 2026-12-14); Settings → Android still offers the install.
+ */
+const DISMISSED = "gerdr.androidUpdateDismissed";
 let offered = "";
 function updateReady(m: AndroidMsg) {
   const u = m as unknown as AndroidUpdate;
   if (u.phase !== "ready" || !u.latest || offered === u.latest) return;
   offered = u.latest;
+  if (localStorage.getItem(DISMISSED) === u.latest) return;
   toast(t("android.updateReady", { version: u.latest }), {
     id: "android-update",
     duration: Infinity,
     closeButton: true,
+    onDismiss: () => localStorage.setItem(DISMISSED, u.latest),
     description: t("android.updateReadyDesc", { version: u.version }),
     action: { label: t("common.install"), onClick: () => postAndroid({ t: "update", op: "install" }) },
   });
