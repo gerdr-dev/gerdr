@@ -3,10 +3,34 @@ package server
 import (
 	"net/http"
 	"path/filepath"
+	"strings"
 
 	"github.com/gerdr-dev/gerdr/agents/native"
 	"github.com/gerdr-dev/gerdr/internal/memstore"
+	"github.com/gerdr-dev/gerdr/internal/work"
 )
+
+// disambiguate adds the project's name to the panels' / bots' names that more than one project uses: every project can
+// install the same Superagent board, and Settings → Memory listed two 面板「Superagent」 with no way to tell them apart.
+// A name used once stays as it is.
+func disambiguate(roots []memstore.LayerRoot, projectNames map[string]string) {
+	count := map[string]int{}
+	for _, r := range roots {
+		count[r.Name]++
+	}
+	for i, r := range roots {
+		if count[r.Name] < 2 {
+			continue
+		}
+		panel, _, _ := strings.Cut(r.Key, ":") // a bot's key is "<panel>:<id>"
+		p, _ := work.SplitKey(panel)
+		name := projectNames[p]
+		if name == "" {
+			name = p
+		}
+		roots[i].Name = r.Name + " · " + name
+	}
+}
 
 // 设置 →「记忆」：三家 agent 的长期记忆（Gerdr Agent、Claude Code、Codex）and each Gerdr project's shared memory，看、改、删。
 // 只认它们记忆目录里的 .md（memstore.Allowed）。
@@ -26,6 +50,9 @@ func (s *Server) memoryRoutes(mux *http.ServeMux) {
 					r.Panels = append(r.Panels, memstore.LayerRoot{Key: key, Name: s.Work.PanelTitle(key), Dir: d})
 				}
 			}
+			names := SpaceNames(s.Layout.Get())
+			disambiguate(r.Panels, names)
+			disambiguate(r.Bots, names)
 		}
 		return r
 	}
