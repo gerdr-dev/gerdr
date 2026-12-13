@@ -605,7 +605,7 @@ export const blankLeaf = (p: PaneLeaf) => !p.sessionId && !p.term && !p.sub && !
  * where the new thing will be, and leaving it unused leaves no trace, like dismissing a dialog. Kept: a workspace's
  * only tab when that page is all it holds (the workspace's own empty state), and `keep` (a pane whose session is being
  * created right now, so the conversation has a pane to land in). Run on every change made here (setLayoutOf), not on
- * a layout pushed by another device: its own blank page would vanish under it.
+ * a layout pushed by another device. Blanks already in the background are kept by the caller for the same reason.
  */
 export function dropIdleBlanks(l: Layout, keep: (paneId: string) => boolean): Layout {
   let changed = false;
@@ -615,7 +615,7 @@ export function dropIdleBlanks(l: Layout, keep: (paneId: string) => boolean): La
       const looked = w.id === l.active && t.id === w.activeTab;
       let tab: Tab | null = t;
       for (const p of leaves(t.root)) {
-        if (!tab || !blankLeaf(p) || keep(p.id) || (looked && tab.focus === p.id)) continue;
+        if (!tab || !blankLeaf(p) || (looked && tab.focus === p.id) || keep(p.id)) continue;
         if (tabs.length === 1 && tab.root.type === "pane") continue;
         tab = closePane(tab, p.id);
       }

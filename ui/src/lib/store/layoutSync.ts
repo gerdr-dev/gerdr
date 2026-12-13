@@ -1,10 +1,15 @@
 import { api, clientId } from "../api";
 import {
+  activeTab,
+  allLeaves,
+  blankLeaf,
   currentSpace,
   DEFAULT_SPACE,
   dockFloatsUnderBrowsers,
   dropIdleBlanks,
   newWorkspace,
+  setPane,
+  updateWs,
   validLayout,
   viewOf,
   withView,
@@ -60,10 +65,29 @@ export function loadView(owner = ""): View | null {
 }
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+// A start is local until a save containing the session succeeds. An earlier save of
+// the blank tab can finish in between, so acknowledge only the bindings it sent.
+const pending = new Map<string, string>();
+export function setCreatedSession(owner: string, paneId: string, sessionId: string) {
+  setLayoutOf(owner, (l) => {
+    const target = allLeaves(l).find(({ pane }) => pane.id === paneId);
+    if (!target || !blankLeaf(target.pane)) return l;
+    pending.set(paneId, sessionId);
+    return setPane(l, paneId, { sessionId, draft: undefined });
+  });
+}
+
 function save(owner: string) {
   const l = layoutOf(owner);
   if (!l) return Promise.resolve();
-  return (owner ? api.putPanelLayout(owner, l, clientId) : api.putLayout(l, clientId)).catch(() => {});
+  return (owner ? api.putPanelLayout(owner, l, clientId) : api.putLayout(l, clientId))
+    .then(() => {
+      if (pending.size)
+        for (const { pane } of allLeaves(l)) {
+          if (pane.sessionId && pending.get(pane.id) === pane.sessionId) pending.delete(pane.id);
+        }
+    })
+    .catch(() => {});
 }
 function queueSave(owner: string) {
   clearTimeout(timers.get(owner));
@@ -100,8 +124,28 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
   if (!prev) return;
   // no floating Browser pane under a docked one's page, whatever made the change (layout.dockFloatsUnderBrowsers);
   // no new-conversation page left behind once it isn't looked at (layout.dropIdleBlanks)
-  const next = dropIdleBlanks(dockFloatsUnderBrowsers(fn(prev)), held);
+  // Only dismiss a blank we just left or made here. A background blank received
+  // from a phone may still be its foreground page, even during an unrelated edit.
+  const front = activeTab(prev).focus;
+  let background: Set<string> | undefined;
+  const next = dropIdleBlanks(dockFloatsUnderBrowsers(fn(prev)), (id) => {
+    if (held(id)) return true;
+    if (id === front) return false;
+    background ??= new Set(
+      allLeaves(prev)
+        .filter(({ pane }) => blankLeaf(pane))
+        .map(({ pane }) => pane.id),
+    );
+    return background.has(id);
+  });
   if (next === prev) return;
+  if (pending.size) {
+    // A local close or replacement wins even if the first save is still in flight.
+    const remaining = new Map(allLeaves(next).map(({ pane }) => [pane.id, pane.sessionId]));
+    for (const { pane } of allLeaves(prev)) {
+      if (pending.has(pane.id) && pending.get(pane.id) !== remaining.get(pane.id)) pending.delete(pane.id);
+    }
+  }
   if (shown) {
     // Same set() as the layout: listeners (nav history) never see the new project in the old project's mode
     const space = currentSpace(next);
@@ -178,8 +222,32 @@ export function applyRemotePanelLayout(key: string, l: unknown) {
   if (key && isPanelLayout(l)) applyRemote(key, panelProject(key, l));
 }
 
+// A different device can drop a blank tab it isn't looking at (dropIdleBlanks),
+// or a reconnect can bring back a snapshot from before the start. Restore only
+// the local start, before withView tests whether its focused tab still exists.
+function keepStarts(local: Layout, incoming: Layout) {
+  if (!creating.size && !pending.size) return incoming;
+  let out = incoming;
+  for (const { ws, tab, pane } of allLeaves(local)) {
+    const starting = creating.has(pane.id) && blankLeaf(pane);
+    const unsaved = pane.sessionId && pending.get(pane.id) === pane.sessionId;
+    if (!starting && !unsaved) continue;
+    const remote = allLeaves(out);
+    if (pane.sessionId && remote.some((x) => x.pane.sessionId === pane.sessionId)) continue;
+    const at = remote.find((x) => x.pane.id === pane.id);
+    if (at) {
+      if (pane.sessionId && blankLeaf(at.pane)) out = setPane(out, pane.id, { sessionId: pane.sessionId, draft: undefined });
+    } else if (tab.root.type === "pane" && !remote.some((x) => x.tab.id === tab.id)) {
+      out = updateWs(out, ws.id, (w) => ({ ...w, tabs: [...w.tabs, tab] }));
+    }
+  }
+  return out;
+}
+
 function applyRemote(owner: string, l: Layout) {
   const st = get();
+  const local = layoutOf(owner, st);
+  if (local) l = keepStarts(local, l);
   if (st.layoutOwner === owner) {
     const prev = st.layout;
     const next = withView(l, viewOf(prev));

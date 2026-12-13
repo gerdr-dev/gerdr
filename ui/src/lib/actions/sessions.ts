@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import { askConfirm } from "../confirm";
 import { allLeaves, currentSpace, locateSession, mutedSession, paneSpace, setPane, spaceList, type PaneLeaf } from "../layout";
-import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setLayout, setMode, setWorkPanel } from "../store";
+import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setMode, setWorkPanel } from "../store";
 import { focusTile, overviewIds, replaceTile, toggleOverview } from "../overview";
 import { openWorkChat, panelOfKey, spaceOfKey, workProjectOf } from "../work";
 import { currentView } from "./views";
@@ -26,6 +26,7 @@ export function createInPane(paneId: string, o: NewIn): Promise<SessionSummary |
 }
 
 async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
+  const owner = get().layoutOwner;
   setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host, plugins: o.tags?.agentPlugins?.split(",") } });
   // A panel hosting Code starts it as its own (core useCodeStart): a task's worker, not a Code conversation. Every
   // way a pane gets a new conversation comes here (the new-conversation page, ⌘D, a new tab that starts at once), so
@@ -37,7 +38,7 @@ async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | unde
       // starts sessions as code an agent may have written (workHost FromCLI), which skips a permissive default on
       // its own, and a Native agent set to full access came up asking. Settings win over the panel's own choice.
       const id = await viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] });
-      setLayout((l) => setPane(l, paneId, { sessionId: id, draft: undefined }));
+      setCreatedSession(owner, paneId, id);
       return get().sessions[id];
     } catch (e: any) {
       toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
@@ -48,7 +49,7 @@ async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | unde
     // On another computer its projects aren't ours: no project
     const s = await api.createSession({ ...o, project: o.host ? undefined : paneSpace(get().layout, paneId) });
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
-    setLayout((l) => setPane(l, paneId, { sessionId: s.id, draft: undefined }));
+    setCreatedSession(owner, paneId, s.id);
     return s;
   } catch (e: any) {
     toast.error(t("actionsSessions.openFailed", { error: e.message ?? e }));
