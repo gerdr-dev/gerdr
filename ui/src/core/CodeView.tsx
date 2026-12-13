@@ -72,8 +72,8 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
     const confirm = setTimeout(() => confirmCodeCloses(key), 3000);
     return () => {
       clearTimeout(confirm);
-      // Crossing the phone breakpoint remounts the panel. Its old root unmounts on a timer (dropPage) and may
-      // outlive the new registration. Only remove our own, or the drawer loses the panel's list on rotation.
+      // On a panel reload its old root unmounts on a timer (dropPage) and may
+      // outlive the new registration. Only remove our own, or the drawer loses the panel's list.
       if (get().codeHosts[key] === host) setCodeHost(key, null);
     };
   }, [key, list, inPane]);

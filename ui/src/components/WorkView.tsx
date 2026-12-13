@@ -1125,19 +1125,13 @@ function WorkViewBody() {
   const pageLoading = usePageLoading(project);
   // Every panel of the project removed, its own Work too: nothing to show but the way to add one
   if (loaded && !panels.length) return <NoPanels space={space} ownRemoved={ownRemoved} />;
-  if (ownChat && !phone)
-    return (
-      <div className="flex h-full bg-background">
-        <div className="min-w-0 flex-1">
-          <WorkFrames />
-        </div>
-        {browser()}
-        <BrowserStrip panel={project} sessions={sessions} />
-      </div>
-    );
-  if (phone) {
-    return (
-      <div className="flex h-full flex-col bg-background">
+  // The panel owns a separate React root. Keep its slot and the chat's at the same
+  // position across rotation: remounting WorkFrames briefly drops CodeView and
+  // shows the page loader over an already open conversation.
+  const chatHidden = phone ? at !== "chat" : hidden;
+  return (
+    <div className={cn("flex h-full bg-background", phone && "flex-col")}>
+      {phone && (
         <div data-phone-titlebar className={cn("flex h-11 shrink-0 items-center gap-1 border-b bg-sidebar px-1.5", pageLoading && at === "page" && "hidden")}>
           {/* The drawer, as in Code (PhoneBar): projects, the Code / panel switch, settings, and the panel's own items
               (core/phoneMenu.ts). It used to be a Code button, which left a phone no way to anything else */}
@@ -1159,40 +1153,31 @@ function WorkViewBody() {
           </div>
           {!barFilled && <div className="size-9" />}
         </div>
-        {/* both stay mounted: switching tabs keeps the page's state and the chat's scroll */}
-        <div className={cn("min-h-0 flex-1", (at === "browser" || (at !== "page" && !ownChat)) && "hidden")}>
-          <WorkFrames onShowChat={showChat} />
-        </div>
-        {/* The same header as on wider screens: without it a phone has no history, no new chat and no agent picker */}
-        <div className={cn("flex min-h-0 flex-1 flex-col", (at !== "chat" || ownChat) && "hidden")}>
-          <ChatHeader />
+      )}
+      <div className={phone ? cn("min-h-0 flex-1", (at === "browser" || (at !== "page" && !ownChat)) && "hidden") : "min-w-0 flex-1"}>
+        <WorkFrames onShowChat={phone ? showChat : undefined} />
+      </div>
+      {/* With the browser docked, the way back to the folded chat is in its title bar. */}
+      {!phone && !ownChat && hidden && !docked && (
+        <ChatStrip onOpen={() => setHidden(false)} extra={<PanelBrowserButton panel={project} sessions={sessions} />} />
+      )}
+      {!ownChat && (
+        <div
+          className={cn("flex flex-col", phone ? "min-h-0 flex-1" : "relative max-w-[70%] shrink-0 border-l", chatHidden && "hidden")}
+          style={phone ? undefined : { width: chatW }}
+        >
+          {!phone && <ChatEdge width={chatW} onWidth={setChatW} />}
+          <ChatHeader
+            onHide={phone ? undefined : () => setHidden(true)}
+            extra={!phone && <PanelBrowserButton panel={project} sessions={sessions} className="pointer-coarse:size-9" />}
+          />
           <div className="min-h-0 flex-1" data-composer-scope>
             <WorkChat />
           </div>
         </div>
-        {at === "browser" && browser(true)}
-      </div>
-    );
-  }
-  return (
-    // The rail (Rail.tsx) is left of this: the site gets everything up to the chat, nothing of gerdr's laid over it
-    <div className="flex h-full bg-background">
-      <div className="min-w-0 flex-1">
-        <WorkFrames />
-      </div>
-      {/* Folded away: a strip with the way back and the agent's state. The chat stays mounted (its scroll, its draft).
-          With the browser column docked beside it, no strip: the way back is first in the browser's title bar (asked
-          for: a full-height strip for one button took the panel's room) */}
-      {hidden && !docked && <ChatStrip onOpen={() => setHidden(false)} extra={<PanelBrowserButton panel={project} sessions={sessions} />} />}
-      {/* max-w: a window made smaller after dragging still leaves the Work site some room */}
-      <div className={cn("relative flex max-w-[70%] shrink-0 flex-col border-l", hidden && "hidden")} style={{ width: chatW }}>
-        <ChatEdge width={chatW} onWidth={setChatW} />
-        <ChatHeader onHide={() => setHidden(true)} extra={<PanelBrowserButton panel={project} sessions={sessions} className="pointer-coarse:size-9" />} />
-        <div className="min-h-0 flex-1" data-composer-scope>
-          <WorkChat />
-        </div>
-      </div>
-      {browser(false, hidden && <ChatOpen onOpen={() => setHidden(false)} className="-ml-1" />)}
+      )}
+      {(!phone || at === "browser") && browser(phone, !phone && !ownChat && hidden && <ChatOpen onOpen={() => setHidden(false)} className="-ml-1" />)}
+      {!phone && ownChat && <BrowserStrip panel={project} sessions={sessions} />}
     </div>
   );
 }
