@@ -58,9 +58,6 @@ func (a *Agent) systemPrompt(s *session, cwd string) string {
 			fmt.Fprintf(&b, "- %s: %s (%s)\n", sk.Name, oneLine(sk.Description, 1536), filepath.Join(sk.Dir, "SKILL.md"))
 		}
 	}
-	if !a.opt.NoMemory {
-		b.WriteString("\n" + memorySection(s.memory()))
-	}
 	if !custom {
 		b.WriteString("\n" + acpx.GUIHint + "\n")
 	}

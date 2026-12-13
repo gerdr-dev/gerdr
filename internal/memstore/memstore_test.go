@@ -5,31 +5,30 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gerdr-dev/gerdr/internal/repomem"
 )
 
-func roots(t *testing.T) Roots {
+func roots(t *testing.T) (Roots, string) {
 	base := t.TempDir()
-	r := Roots{Native: filepath.Join(base, "gerdr", "native", "memory"), Claude: filepath.Join(base, "claude", "projects"), Codex: filepath.Join(base, "codex", "memories")}
-	for _, d := range []string{filepath.Join(r.Native, "global"), filepath.Join(r.Claude, "-w-app", "memory"), r.Codex} {
-		os.MkdirAll(d, 0o755)
-	}
-	return r
+	r := DefaultRoots(base)
+	os.MkdirAll(r.Global, 0o755)
+	return r, base
 }
 
 func TestAllowed(t *testing.T) {
-	r := roots(t)
+	r, _ := roots(t)
 	outside := t.TempDir()
-	os.Symlink(outside, filepath.Join(r.Native, "global", "escape"))
+	os.Symlink(outside, filepath.Join(r.Global, "escape"))
 	for p, ok := range map[string]bool{
-		filepath.Join(r.Native, "global", "a.md"):                   true,
-		filepath.Join(r.Native, "projects", "x", "new.md"):          true,
-		filepath.Join(r.Claude, "-w-app", "memory", "a.md"):         true,
-		filepath.Join(r.Claude, "-w-app", "session.jsonl"):          false,
-		filepath.Join(r.Claude, "-w-app", "notes.md"):               false, // 不在 memory/ 下
-		filepath.Join(r.Codex, "summary.md"):                        true,
-		filepath.Join(r.Native, "global", "a.txt"):                  false,
-		filepath.Join(r.Native, "global", "..", "..", "..", "x.md"): false,
-		filepath.Join(r.Native, "global", "escape", "x.md"):         false, // 符号链接链到别处
+		filepath.Join(r.Global, "a.md"):                   true,
+		filepath.Join(r.Global, "sub", "a.md"):            false,
+		filepath.Join(r.Repos, "gerdr-1234.md"):           true,
+		filepath.Join(r.Repos, "x", "a.md"):               false,
+		filepath.Join(r.Projects, "lb", "memory", "a.md"): true,
+		filepath.Join(r.Global, "a.txt"):                  false,
+		filepath.Join(r.Global, "..", "..", "x.md"):       false,
+		filepath.Join(r.Global, "escape", "x.md"):         false, // a symlink out
 		"relative/a.md": false,
 	} {
 		_, err := Allowed(r, p)
@@ -40,39 +39,21 @@ func TestAllowed(t *testing.T) {
 }
 
 func TestListAndDelete(t *testing.T) {
-	r := roots(t)
-	g := filepath.Join(r.Native, "global")
+	r, base := roots(t)
+	g := r.Global
 	os.WriteFile(filepath.Join(g, "lang.md"), []byte("---\nname: lang\ndescription: reply in Chinese\ntype: user\n---\nbody"), 0o644)
 	os.WriteFile(filepath.Join(g, "old.md"), []byte("x"), 0o644)
 	os.WriteFile(filepath.Join(g, Index), []byte("- [Lang](lang.md) — zh\n- [Old](old.md) — stale\n"), 0o644)
-	cm := filepath.Join(r.Claude, "-w-app", "memory")
-	os.WriteFile(filepath.Join(cm, "x.md"), []byte("---\nname: x\ndescription: d\nmetadata:\n  type: project\n---\n"), 0o644)
-	os.MkdirAll(filepath.Join(r.Claude, "-w-empty", "memory"), 0o755) // 空的不列
-
-	ss := List(r, []string{"/w/app"}, nil)
-	byAgent := map[string][]Store{}
-	for _, s := range ss {
-		byAgent[s.Agent] = append(byAgent[s.Agent], s)
+	if _, _, err := repomem.Add(base, "/src/app", "ships straight to main"); err != nil {
+		t.Fatal(err)
 	}
-	if n := len(byAgent["native"]); n != 1 || len(byAgent["native"][0].Entries) != 2 || !byAgent["native"][0].Index {
-		t.Fatalf("native stores: %+v", byAgent["native"])
+	ss := ListAll(r, map[string]string{"default": "default"})
+	if len(ss) != 3 || ss[0].Agent != "global" || len(ss[0].Entries) != 2 || ss[1].Agent != "project" || ss[2].Agent != "repo" {
+		t.Fatalf("stores: %+v", ss)
 	}
-	if c := byAgent["claude"]; len(c) != 1 || c[0].Label != "/w/app" || c[0].Entries[0].Type != "project" {
-		t.Fatalf("claude stores: %+v", c)
+	if rp := ss[2]; rp.Label != "/src/app" || len(rp.Entries) != 1 || rp.Entries[0].Name != "ships straight to main" || rp.File == "" {
+		t.Fatalf("repo store: %+v", rp)
 	}
-	if len(byAgent["codex"]) != 1 {
-		t.Fatal("codex store should be listed even when empty")
-	}
-	var lang Entry
-	for _, e := range byAgent["native"][0].Entries {
-		if e.File == "lang.md" {
-			lang = e
-		}
-	}
-	if lang.Description != "reply in Chinese" || lang.Type != "user" {
-		t.Fatalf("frontmatter: %+v", lang)
-	}
-
 	if err := Delete(r, filepath.Join(g, "old.md")); err != nil {
 		t.Fatal(err)
 	}

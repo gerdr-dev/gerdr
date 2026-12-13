@@ -294,13 +294,6 @@ interface Ctx {
    * repositories' files — so a panel writes here and doesn't inject them itself. `repo`: an absolute path; a
    * subdirectory or a worktree counts as its repository. `text`: plain "- " lines, "" when there are none.
    */
-  /**
-   * This panel's own memory (Gerdr's docs/dev/MEMORY.md): `dir` is its folder (the panel's user/panel-memory), one
-   * fact per .md with frontmatter (name, description, type) and MEMORY.md the index, one line per file. Gerdr puts the
-   * index into every conversation this panel starts and the helpers they start, so the panel writes here and doesn't
-   * inject it itself. Absent on a Gerdr from before it: inject your own then.
-   */
-  panelMemory?: { dir: string };
   repoMemory: {
     list(): RepoNotes[];
     read(repo: string): RepoNotes;
@@ -308,6 +301,22 @@ interface Ctx {
     write(repo: string, text: string): RepoNotes;
     /** One "- " line, unless the same fact (ignoring a trailing "（…）") is already there: `added` false then. */
     add(repo: string, line: string): RepoNotes & { added: boolean };
+  };
+
+  /**
+   * The project layer of the person's memory (Gerdr's docs/dev/MEMORY.md) for this panel's project: one fact per .md,
+   * MEMORY.md the index. Gerdr puts the index into every conversation of the project, so what holds for all this
+   * panel's work (its rules for every task) goes here and the panel doesn't inject it itself. Absent on a Gerdr from
+   * before 2026-12-14.
+   */
+  projectMemory?: {
+    dir: string;
+    /** Its index lines: `text` is the one-line fact. */
+    list(): { file: string; text: string; line: string }[];
+    /** One fact (type: user | feedback (default) | project | reference), unless it is there already: `added` false. */
+    add(text: string, type?: string): { path: string; added: boolean };
+    /** An entry (its file name) and its index line. */
+    remove(file: string): void;
   };
 
   /** The Code side's workspaces (not this panel: that's `ctx.workspace`). */

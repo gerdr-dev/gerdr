@@ -425,10 +425,13 @@ var builtinCommands = []acp.AvailableCommand{
 	{Name: "mcp", Description: i18n.S("MCP 服务器：连上没有、报了什么错、有哪些工具；/mcp <名字> 看工具说明，/mcp reconnect [名字] 重连", "MCP servers: connection status, errors and tools; /mcp <name> shows tool descriptions, /mcp reconnect [name] reconnects")},
 }
 
+// memoryOn: the host keeps a memory this agent may write (Options.MemoryFile) and it isn't switched off.
+func (a *Agent) memoryOn() bool { return a.opt.MemoryFile != nil && !a.opt.NoMemory }
+
 func (a *Agent) announceCommands(s *session) {
 	var cmds []acp.AvailableCommand
 	for _, c := range builtinCommands {
-		if c.Name != "memory" || !a.opt.NoMemory {
+		if c.Name != "memory" || a.memoryOn() {
 			cmds = append(cmds, c)
 		}
 	}
@@ -504,11 +507,11 @@ func (a *Agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 			return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: s.turnUsage()}, nil
 		}
 	} else {
-		if name == "memory" && !a.opt.NoMemory {
+		if name == "memory" && a.memoryOn() {
 			// 换成一句给模型的话（记忆就是文件，它自己会读写）；界面上显示的还是人打的 /memory
-			text := "Show me what you remember across conversations: read both memory indexes (global and project) and list the memories grouped by scope, one line each with its file path. Do not change anything."
+			text := "Show me what you remember across conversations: read the memory indexes in your instructions (global, project and repository) and list the memories grouped by layer, one line each with its file path. Do not change anything."
 			if args != "" {
-				text = "About your long-term memory: " + args + "\n\n(Act on this by reading / writing / deleting files in your memory directories as described in your instructions, then tell me what changed.)"
+				text = "About your long-term memory: " + args + "\n\n(Act on this by reading / writing / deleting the memory files described in your instructions, then tell me what changed.)"
 			}
 			blocks = append([]acp.ContentBlock{acp.TextBlock(text)}, blocks[1:]...)
 		} else if name != "" {

@@ -27,14 +27,13 @@ func TestAgentPluginLifecycle(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	write("memory", "", "draft first")
 	write("skill", "storyboard", "---\nname: storyboard\ndescription: Plan the shots\n---\n")
 	write("mcp", "", `{"$schema":"`+mcpSchema+`","mcpServers":{"frames":{"type":"stdio","command":"node","args":["${PLUGIN_ROOT}/index.js"],"env":{"CACHE":"${PLUGIN_DATA}/cache"}},"files":{"type":"streamable-http","url":"https://example.com/mcp"}}}`)
 	if _, err = m.PluginFile("first", p.Name, "skill", "../foo", nil); err == nil {
 		t.Fatal("unsafe path")
 	}
-	if v, e := m.PluginFile("second", p.Name, "memory", "", nil); v != "" || e != nil {
-		t.Fatal(v, e)
+	if _, e := m.PluginFile("second", p.Name, "memory", "", nil); e == nil {
+		t.Fatal("a plugin has no memory of its own")
 	}
 	if len(m.ForSession("first", "").LayerMCP()) != 0 {
 		t.Fatal("plugins must be opt in")
@@ -72,9 +71,6 @@ func TestAgentPluginLifecycle(t *testing.T) {
 	}
 	if _, err := m.CreatePlugin(p.Name, ""); err != nil {
 		t.Fatal(err)
-	}
-	if v, e := m.PluginFile("first", p.Name, "memory", "", nil); e != nil || v != "draft first" {
-		t.Fatal(v, e)
 	}
 }
 func TestPluginValidation(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/ext"
 	"github.com/gerdr-dev/gerdr/internal/mcpauth"
+	"github.com/gerdr-dev/gerdr/internal/memstore"
 	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
@@ -25,6 +26,7 @@ const SessionEnvKey = "GERDR_NATIVE_SESSION_ID"
 func NativeOptions(dir string, em *ext.Manager, cfg func() native.Config, prompt string) native.Options {
 	return native.Options{
 		Dir: dir, Config: cfg, Prompt: prompt, AppendPrompt: SessionPrompt(em), ModelLists: true,
+		MemoryFile: memoryFile(em),
 		Skills: func(cwd string, meta map[string]any) []native.Skill {
 			return skillsFor(forSession(em, meta), cwd, acpx.SkillRoots(meta))
 		},
@@ -164,4 +166,17 @@ func WithKey(p native.Provider, sec *config.Secrets) native.Provider {
 		p.APIKey = sec.Get(config.LLMKeyName(p.ID))
 	}
 	return p
+}
+
+// memoryFile is native.Options.MemoryFile: the files of the person's memory (memstore's three layers), nil without
+// a manager (the stand-alone adapter keeps none).
+func memoryFile(em *ext.Manager) func(string) (string, bool) {
+	if em == nil {
+		return nil
+	}
+	r := memstore.DefaultRoots(em.Root())
+	return func(p string) (string, bool) {
+		l := memstore.LayerOf(r, p)
+		return l, l != ""
+	}
 }

@@ -40,6 +40,7 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/hub"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/mcpauth"
+	"github.com/gerdr-dev/gerdr/internal/memlayer"
 	"github.com/gerdr-dev/gerdr/internal/peer"
 	"github.com/gerdr-dev/gerdr/internal/projbrowser"
 	"github.com/gerdr-dev/gerdr/internal/remote"
@@ -346,8 +347,20 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 		_ = json.Unmarshal(cfg.Get(), &c)
 		return ext.Layer{MCP: c.Projects[project].MCP}
 	}, botRunner.BotExtLayer)
-	// A panel's own memory (user/panel-memory), its index in its conversations' prompt
-	em.SetPanelMemory(botRunner.PanelMemory)
+	// Gerdr Agent's own global memory became the global layer (2026-12-14, internal/memlayer): moved once, same format
+	if err := memlayer.Import(filepath.Join(env.Dir, "native", "memory", "global"), memlayer.GlobalDir(env.Dir)); err != nil {
+		log.Warn("moving Gerdr Agent's global memory", "err", err)
+	}
+	// Panels' own memories became their projects' (the person chose it so that nothing hangs on the panel being updated
+	// too): moved once, the same facts of two boards merged
+	for key, dir := range botRunner.OldPanelMemories() {
+		project, _ := work.SplitKey(key)
+		if dst, err := em.ProjectMemoryDir(project); err == nil {
+			if err := memlayer.Import(dir, dst); err != nil {
+				log.Warn("moving a panel's memory into its project's", "panel", key, "err", err)
+			}
+		}
+	}
 	// Artifacts folders (docs/dev/ARTIFACTS.md): under config.json artifactsRoot, ~/Gerdr by default
 	arts := artifacts.New(func() string {
 		var c struct {

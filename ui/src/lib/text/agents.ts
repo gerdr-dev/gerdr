@@ -287,14 +287,15 @@ export const zh = {
 
   // MemorySettings
   "memorySettings.all": "全部",
+  "memorySettings.global": "全局",
+  "memorySettings.repos": "仓库",
+  "memorySettings.editAll": "编辑全文",
+  "memorySettings.repoHint": "仓库记忆：一行一条规矩（- 开头），在这个仓库里干活的每个对话都会整份读到，不分项目和 Agent。",
   "memorySettings.projects": "项目",
   "memorySettings.projectLabel": "项目「{name}」",
   "memorySettings.projectIntro":
     "这个项目里所有会话共用的记忆，不管用的是哪个 Agent、在哪个仓库：每个会话开始时会拿到下面的索引，需要时再读具体的条目。Agent 会把跨仓库都成立的事（团队的做法、东西在哪、定过的事）记到这里，你也可以自己写。",
   "memorySettings.projectEmpty": "还没有。Agent 遇到整个项目都适用的事会记到这里，也可以手动新建。",
-  "memorySettings.panels": "面板",
-  "memorySettings.panelLabel": "面板「{name}」",
-  "memorySettings.panelEmpty": "还没有。这块面板的做法（只在这块板上成立、同项目别的板可能不一样的）会记到这里，它开的对话和帮手都拿得到。",
   "memorySettings.type.user": "偏好",
   "memorySettings.type.feedback": "纠正",
   "memorySettings.type.project": "项目",
@@ -315,7 +316,8 @@ export const zh = {
   "memorySettings.discardTitle": "还没保存，放弃改动？",
   "memorySettings.discard": "放弃",
   "memorySettings.indexHint": "索引：一条记忆一行（- [标题](文件名.md) — 一句话）。Agent 每轮都会读到它，只靠它决定要不要去读哪条的全文。",
-  "memorySettings.intro": "Agent 跨会话记住的东西：你纠正过它的、你的偏好、项目的约定。都是它自己写的 Markdown 文件，在这里看、改、删，下一轮就按新的来。",
+  "memorySettings.intro":
+    "Agent 跨会话记住的东西，分三层：全局（关于你，所有对话都有）、项目（这个项目的对话都有）、仓库（在这个仓库里干活的对话都有）。所有 Agent 共用一份；在这里看、改、删，下一轮就按新的来。",
   "memorySettings.search": "搜记忆",
   "memorySettings.noResults": "没搜到",
   "memorySettings.empty": "还没有记忆",
@@ -323,7 +325,6 @@ export const zh = {
   "memorySettings.indexTitle": "索引 MEMORY.md",
   "memorySettings.index": "索引",
   "memorySettings.newEntry": "新建一条",
-  "memorySettings.codexEmpty": "Codex 还没有生成记忆（它的记忆是从过去的会话里自动总结的，要在 Codex 里开了记忆功能才会有）",
   "memorySettings.emptyHint": "还没有记忆：Agent 遇到该记的事（你纠正它、说了偏好）会自己写进来，也可以手动新建",
 };
 
@@ -616,15 +617,16 @@ export const en: Record<keyof typeof zh, string> = {
   "extSettings.env": "Environment, one per line (KEY=VALUE)",
 
   "memorySettings.all": "All",
+  "memorySettings.global": "Global",
+  "memorySettings.repos": "Repositories",
+  "memorySettings.editAll": "Edit all",
+  "memorySettings.repoHint":
+    "Repository notes: one rule per line (starting with -). Every conversation working in this repository gets all of them, whatever the project or agent.",
   "memorySettings.projects": "Projects",
   "memorySettings.projectLabel": "Project “{name}”",
   "memorySettings.projectIntro":
     "Memory shared by every session of this project, whatever agent and repository: each session starts with the index below and reads entries as it needs them. Agents save here what holds across the project's repositories (how the team works, where things are, decisions made); you can write entries too.",
   "memorySettings.projectEmpty": "Nothing yet. Agents save what holds for the whole project here; you can also add an entry by hand.",
-  "memorySettings.panels": "Panels",
-  "memorySettings.panelLabel": "Panel “{name}”",
-  "memorySettings.panelEmpty":
-    "Nothing yet. How work is done through this panel (what may differ on another panel of the same project) is saved here; the conversations it starts and their helpers all get it.",
   "memorySettings.type.user": "Preference",
   "memorySettings.type.feedback": "Correction",
   "memorySettings.type.project": "Project",
@@ -647,7 +649,7 @@ export const en: Record<keyof typeof zh, string> = {
   "memorySettings.indexHint":
     "Index: one line per memory (- [Title](file.md) — one sentence). The agent reads it every turn and decides from it alone which memories to read in full.",
   "memorySettings.intro":
-    "What agents remember across sessions: your corrections, your preferences, project conventions. They're Markdown files the agent writes itself; view, edit or delete them here and the next turn follows.",
+    "What agents remember across sessions, in three layers: global (about you, every conversation), project (that project's conversations) and repository (conversations working in it). One memory shared by every agent; view, edit or delete it here and the next turn follows.",
   "memorySettings.search": "Search memory",
   "memorySettings.noResults": "No matches",
   "memorySettings.empty": "No memories yet",
@@ -655,7 +657,6 @@ export const en: Record<keyof typeof zh, string> = {
   "memorySettings.indexTitle": "Index MEMORY.md",
   "memorySettings.index": "Index",
   "memorySettings.newEntry": "New memory",
-  "memorySettings.codexEmpty": "Codex hasn't made any memories yet (it summarizes them from past sessions, once memory is turned on in Codex)",
   "memorySettings.emptyHint":
     "No memories yet: agents write here when there's something to remember (you correct them, state a preference); you can also add one",
 };

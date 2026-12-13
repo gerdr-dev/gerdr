@@ -197,28 +197,18 @@ func cleanNames(in []string) []string {
 	return out
 }
 
-// PanelMemoryDir is where a panel's own memory is (user/panel-memory): below the project's in the memory layers by whose
-// conversations (project → panel; the person, 2026-12-12; bots' own memory dropped 2026-12-14). Not user/memory: a panel may keep files of its own
-// there (the Superagent's mid-term memory), which aren't entries.
-func (r *Runner) PanelMemoryDir(key string) (string, error) {
-	dir, err := r.Dir(r.Canon(key))
-	if err != nil {
-		return "", err
+// OldPanelMemories are the panels' own memory folders from before the three layers (user/panel-memory, 2026-12-12 to
+// 2026-12-14), by panel key, for main to move into their projects' memory (docs/dev/MEMORY.md "Upgrading").
+func (r *Runner) OldPanelMemories() map[string]string {
+	out := map[string]string{}
+	for _, key := range r.Projects() {
+		if d, err := r.Dir(key); err == nil {
+			if st, err := os.Stat(filepath.Join(d, UserDir, "panel-memory")); err == nil && st.IsDir() {
+				out[key] = filepath.Join(d, UserDir, "panel-memory")
+			}
+		}
 	}
-	return filepath.Join(dir, UserDir, "panel-memory"), nil
-}
-
-// PanelMemory is the panel's own memory and its title, its index put into every conversation the panel started and
-// their helpers (agentwire.panelMemoryText). ok false when there is no such panel.
-func (r *Runner) PanelMemory(key string) (dir, name string, ok bool) {
-	d, err := r.PanelMemoryDir(key)
-	if err != nil {
-		return "", "", false
-	}
-	if st, err := os.Stat(filepath.Dir(filepath.Dir(d))); err != nil || !st.IsDir() {
-		return "", "", false
-	}
-	return d, r.PanelTitle(key), true
+	return out
 }
 
 // PanelTitle is the panel's title from its ui.json, its key when it has none.

@@ -158,12 +158,6 @@ func TestBotLayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, _, ok := r.PanelMemory(key); !ok || filepath.Base(d) != "panel-memory" {
-		t.Fatalf("PanelMemory = %q %v", d, ok)
-	}
-	if _, _, ok := r.PanelMemory("default/nope"); ok {
-		t.Fatal("a memory for no panel")
-	}
 	l := r.BotExtLayer(b.Key)
 	if len(l.MCP) != 1 || !l.MCP[0].Enabled || len(l.Off.Skills) != 1 || l.Off.Skills[0] != "lark-im" {
 		t.Fatalf("layer %+v", l)

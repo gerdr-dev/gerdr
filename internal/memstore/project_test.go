@@ -26,21 +26,3 @@ func TestProjectMemory(t *testing.T) {
 		t.Fatalf("ListProjects = %+v", got)
 	}
 }
-
-func TestPanelMemory(t *testing.T) {
-	dir := t.TempDir()
-	mem := filepath.Join(dir, "panels", "s", "user", "panel-memory")
-	r := Roots{Panels: []LayerRoot{{Key: "default/s", Name: "Superagent", Dir: mem}}}
-	if _, err := Allowed(r, filepath.Join(dir, "panels", "s", "user", "memory", "_mid.md")); err == nil {
-		t.Error("a panel's own files allowed")
-	}
-	if got := ListPanels(r, ""); len(got) != 0 {
-		t.Fatalf("an empty panel memory listed: %+v", got)
-	}
-	if err := Write(r, filepath.Join(mem, "push.md"), "x"); err != nil {
-		t.Fatal(err)
-	}
-	if got := ListPanels(r, ""); len(got) != 1 || got[0].Panel != "default/s" || got[0].Agent != "panel" || len(got[0].Entries) != 1 {
-		t.Fatalf("ListPanels = %+v", got)
-	}
-}

@@ -111,33 +111,3 @@ is printed; progress goes to stderr. --file attaches a file (repeat it); paths a
 	send.Flags().StringVar(&label, "from", "", "where it came from, in words (飞书 张三), for the intake to note")
 	return []*cobra.Command{list, send}
 }
-
-// panelMemoryCmd: `gerdr panel memory [<panel>]` — where a panel's own memory is and its index (work.Runner.PanelMemory).
-func panelMemoryCmd(which func() string) *cobra.Command {
-	return &cobra.Command{
-		Use:   "memory [<project>/<panel>]",
-		Short: "Where the panel's own memory is (one fact per .md, MEMORY.md the index) and its index now",
-		Long: `A panel's own memory: user/panel-memory in the panel, the same format as a project's (one fact per .md with
-frontmatter name / description / type, MEMORY.md the index, one line per file). Its index is put into every
-conversation the panel starts and the helpers they start: below the project's (all of the project's
-conversations) in the layers by whose conversations. How the work through this panel is done goes here;
-another panel of the same project may work differently. Edit the files directly. Default panel: --project, else the
-one this command runs for.`,
-		Args: cobra.MaximumNArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			key := which()
-			if len(args) == 1 {
-				key = args[0]
-			}
-			dir, _, ok := work.New(config.FromEnv().Dir, nil).PanelMemory(key)
-			if !ok {
-				return fmt.Errorf(i18n.S("没有面板 %s", "no panel %s"), key)
-			}
-			fmt.Println(dir)
-			if b, err := os.ReadFile(filepath.Join(dir, "MEMORY.md")); err == nil {
-				fmt.Print("\n" + string(b))
-			}
-			return nil
-		},
-	}
-}

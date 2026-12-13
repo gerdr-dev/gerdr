@@ -273,8 +273,7 @@ func (h *Hub) panelOf(rec Record) string {
 		if p := tags["panel"]; p != "" {
 			return p
 		}
-		// A bot's conversation works for the panel the bot lives in (its key is <panel>:<id>); bots have no memory of
-		// their own, so this is where theirs comes from
+		// A bot's conversation works for the panel the bot lives in (its key is <panel>:<id>)
 		if b, _, ok := strings.Cut(tags["bot"], ":"); ok && b != "" {
 			return b
 		}
@@ -309,7 +308,7 @@ func (h *Hub) extMeta(rec Record, meta map[string]any) {
 		meta["bot"] = b // agentwire.BotKey: the bot's own MCP and what it switches off
 	}
 	if p := h.panelOf(rec); p != "" {
-		meta["panel"] = p // agentwire.PanelKey: the panel's memory
+		meta["panel"] = p // agentwire.PanelKey
 	}
 	if rec.SystemFile != "" {
 		meta["systemFile"] = rec.SystemFile
@@ -845,9 +844,9 @@ func (h *Hub) startHost(ctx context.Context, def AgentDef) (*agenthost.Host, err
 	em := h.opt.Ext.Scoped(def.only())
 	switch base {
 	case "claude":
-		return agenthost.StartInProc(sctx, claude.New(log, claude.Options{IdleTimeout: h.opt.ClaudeIdle, Ext: agentwire.ClaudeExt(em), Bin: def.Bin, Args: def.Args, Env: def.envList(), Prompt: def.Prompt, AppendPrompt: agentwire.SessionPrompt(em), Routes: claudeRoutes(h.opt.Routes, agent)}), handler, log)
+		return agenthost.StartInProc(sctx, claude.New(log, claude.Options{IdleTimeout: h.opt.ClaudeIdle, Ext: agentwire.ClaudeExt(em), Bin: def.Bin, Args: def.Args, Env: append(def.envList(), agentwire.ClaudeNoMemoryEnv...), Prompt: def.Prompt, AppendPrompt: agentwire.SessionPrompt(em), Routes: claudeRoutes(h.opt.Routes, agent)}), handler, log)
 	case "codex":
-		return agenthost.StartInProc(sctx, codex.NewWith(log, agentwire.CodexExt(em), codex.Options{Bin: def.Bin, Args: def.Args, Env: def.envList(), Prompt: def.Prompt, AppendPrompt: agentwire.SessionPrompt(em), Routes: codexRoutes(h.opt.Routes, agent)}), handler, log)
+		return agenthost.StartInProc(sctx, codex.NewWith(log, agentwire.CodexExt(em), codex.Options{Bin: def.Bin, Args: append(append([]string(nil), agentwire.CodexNoMemoryArgs...), def.Args...), Env: def.envList(), Prompt: def.Prompt, AppendPrompt: agentwire.SessionPrompt(em), Routes: codexRoutes(h.opt.Routes, agent)}), handler, log)
 	case "native":
 		// 基于 Gerdr Agent 的角色和原版共用会话目录（id 是 uuid，撞不了）和记忆：记忆是人的偏好、项目的约定，不分角色
 		return agenthost.StartInProc(sctx, native.New(log, agentwire.NativeOptions(filepath.Join(h.opt.Dir, "native"), em, func() native.Config { return routeLLM(h.llm().Only(def.Providers), h.opt.Routes, agent) }, def.Prompt)), handler, log)

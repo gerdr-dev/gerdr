@@ -56,8 +56,8 @@ func pluginCmd() *cobra.Command {
 		}
 		return e
 	}},
-		&cobra.Command{Use: "remove NAME", Short: "Archive the package, retaining personal memory", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, a []string) error { return manager().ArchivePlugin(a[0]) }})
-	for _, part := range []string{"memory", "skill", "mcp"} {
+		&cobra.Command{Use: "remove NAME", Short: "Archive the package", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, a []string) error { return manager().ArchivePlugin(a[0]) }})
+	for _, part := range []string{"skill", "mcp"} {
 		var write bool
 		use := part + " NAME"
 		n := 1

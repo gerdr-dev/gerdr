@@ -109,8 +109,6 @@ type core struct {
 	// projectLayer / botLayer: what a project / a bot adds and switches off (Layer), looked up on every use. nil = nothing.
 	projectLayer func(project string) Layer
 	botLayer     func(bot string) Layer
-	// panelMemory: where a panel's own memory is and what it is called (SetPanelMemory). nil = none.
-	panelMemory func(panel string) (dir, name string, ok bool)
 	// addonSkills: the skills the enabled add-ons bring (their skills/ folders; main wires it to internal/addons).
 	// nil = none, as in the CLI, which lists what is installed without the backend's add-ons. See SetAddonSkills.
 	addonSkills func() []Skill
@@ -152,20 +150,6 @@ type Layer struct {
 // Set once at start-up, before any agent starts. A project's switched-off names may also come from SetProjectOff.
 func (m *Manager) SetLayers(project func(string) Layer, bot func(string) Layer) {
 	m.core.projectLayer, m.core.botLayer = project, bot
-}
-
-// SetPanelMemory installs where a panel's own memory is (main: work.Runner.PanelMemory): ok false = none (no such
-// panel). Set once at start-up.
-func (m *Manager) SetPanelMemory(panel func(string) (dir, name string, ok bool)) {
-	m.core.panelMemory = panel
-}
-
-// PanelMemory is a panel's own memory folder and its title, for agentwire's prompt.
-func (m *Manager) PanelMemory(panel string) (dir, name string, ok bool) {
-	if m == nil || panel == "" || m.core.panelMemory == nil {
-		return "", "", false
-	}
-	return m.core.panelMemory(panel)
 }
 
 // SetAddonSkills installs where the add-ons' skills come from (main: every enabled add-on's skills/ folder). They are

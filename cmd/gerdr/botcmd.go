@@ -19,8 +19,8 @@ func botCmd() *cobra.Command {
 		Long: `A bot takes one kind of work: the secretary (or anyone) hands it a thing, and it opens a conversation of its
 own for it, with the bot's prompt as instructions, run by the agent chosen for it (--agent: who runs), working in its
 folder (~/Gerdr/<project>/Bot/<name> unless --cwd). Its own skills / MCP servers and what it switches off are its
-layer: gerdr skill / mcp … --bot <key>. It has no memory of its own: its conversations get the project's and
-its panel's (gerdr panel memory).
+layer: gerdr skill / mcp … --bot <key>. It has no memory of its own: its conversations get the person's memory
+(gerdr memory).
 Its conversations are tagged bot=<key>. A bot lives in a panel, the one its work belongs to, as that panel's
 user/intakes/<id>.json; the key is <panel>:<id>. Panels' own intakes (with a function) are listed too and can
 only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs/dev/INTAKES.md.`,

@@ -27,8 +27,8 @@ const ProjectKey = "project"
 // what it switches off apply on top of its project's (ext.Manager.ForSession).
 const BotKey = "bot"
 
-// PanelKey is the _meta key of the panel a session works for (its panel tag, or that of the conversation it reports
-// to): the panel's own memory (panelMemoryText).
+// PanelKey is the _meta key of the panel a session works for (its panel tag, its bot's panel, or that of the
+// conversation it reports to).
 const PanelKey = "panel"
 
 // forSession is m narrowed to the session's project and bot.
@@ -193,3 +193,12 @@ func underAny(p string, dirs []string, under func(p, dir string) bool) bool {
 	}
 	return false
 }
+
+// The agents' own memories are off inside Gerdr: the person's memory is Gerdr's three layers (internal/memlayer), given
+// to every agent, and what one agent kept to itself would be lost to the others (2026-12-14, docs/dev/MEMORY.md).
+// Claude Code's auto memory has an environment switch; Codex's memories are config keys of its [memories] table,
+// passed to app-server as -c overrides (a person's config.toml doesn't win over them).
+var (
+	ClaudeNoMemoryEnv = []string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY=1"}
+	CodexNoMemoryArgs = []string{"-c", "memories.generate_memories=false", "-c", "memories.use_memories=false"}
+)

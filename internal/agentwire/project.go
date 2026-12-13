@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/acpx"
 	"github.com/gerdr-dev/gerdr/internal/ext"
+	"github.com/gerdr-dev/gerdr/internal/memlayer"
 	"github.com/gerdr-dev/gerdr/internal/repomem"
 )
 
@@ -15,24 +17,23 @@ import (
 // ~200 lines): the index is one line per entry, and a runaway one shouldn't eat the context of every session.
 const projectIndexMax = 25 << 10
 
-// ProjectPrompt is the text appended to a session's system prompt about its Gerdr project's memory
-// (<GERDR_DIR>/projects/<id>/memory, ext.ProjectMemoryDir): where it is, what belongs in it, and its index as it
-// is now. "" without a project (or em nil: the stand-alone adapters). The index goes in whole and the entries are
-// read on demand, the way Claude Code's auto memory and native's memory work. Read when the agent starts (claude:
-// the process, codex: the thread, native: every model call), so an entry another session adds shows up in the
-// next one; an index change doesn't restart a running session (it would cost a cold prompt cache for little).
-func ProjectPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]any) string {
-	return func(_, _ string, meta map[string]any) string {
+// MemoryPrompt is the person's memory for a session (internal/memlayer, docs/dev/MEMORY.md): the global layer's
+// index, its Gerdr project's index and the notes of the repository it works in, with how to add to each. "" with em
+// nil (the stand-alone adapters). Indexes go in and entries are read on demand, the way Claude Code's auto memory
+// works; a repository's notes go in whole (they are rules to follow). Read when the agent starts (claude: the
+// process, codex: the thread, native: every model call), so an entry another session adds shows up in the next one.
+func MemoryPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]any) string {
+	return func(_, cwd string, meta map[string]any) string {
 		if em == nil {
 			return ""
 		}
 		p, _ := acpx.GetMeta(meta, ProjectKey)
 		project, _ := p.(string)
-		dir, err := em.ProjectMemoryDir(project)
+		pdir, err := em.ProjectMemoryDir(project)
 		if err != nil {
-			return ""
+			pdir = ""
 		}
-		return projectMemoryText(project, dir)
+		return memoryText(em.Root(), project, pdir, cwd)
 	}
 }
 
@@ -59,18 +60,11 @@ The folder also gathers what the work is based on, so the person finds it all in
 // session's system file if it has one (a panel's instructions for the agent it runs: kept out of the chat, and
 // changed by rewriting the file — the next process / thread / call reads the new text).
 func SessionPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]any) string {
-	project := ProjectPrompt(em)
+	memory := MemoryPrompt(em)
 	return func(id, cwd string, meta map[string]any) string {
 		parts := []string{}
-		if p := strings.TrimSpace(project(id, cwd, meta)); p != "" {
+		if p := strings.TrimSpace(memory(id, cwd, meta)); p != "" {
 			parts = append(parts, p)
-		}
-		if p, _ := acpx.GetMeta(meta, PanelKey); p != nil {
-			if key, _ := p.(string); key != "" {
-				if dir, name, ok := em.PanelMemory(key); ok {
-					parts = append(parts, panelMemoryText(key, name, dir))
-				}
-			}
 		}
 		if ids, _ := acpx.GetMeta(meta, ext.PluginTag); em != nil && ids != nil {
 			value, _ := ids.(string)
@@ -84,12 +78,8 @@ func SessionPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]
 				parts = append(parts, "Agent Plugins unavailable: "+err.Error())
 			}
 			for _, p := range plugins {
-				dir, _ := em.PluginData(scope, p.Name)
-				parts = append(parts, fmt.Sprintf("# Agent Plugin %s\n%s\nSkills: %s. Use relevant skills for this work. Personal preferences for this plugin in this Gerdr project live in %s. Read before editing. Keep only reusable preferences specific to this plugin, never secrets, task details or copies of other plugins' memories.\n%s", p.Name, p.Description, strings.Join(p.Skills, ", "), filepath.Join(dir, "MEMORY.md"), memoryIndex(dir)))
+				parts = append(parts, fmt.Sprintf("# Agent Plugin %s\n%s\nSkills: %s. Use relevant skills for this work.", p.Name, p.Description, strings.Join(p.Skills, ", ")))
 			}
-		}
-		if em != nil && cwd != "" {
-			parts = append(parts, repoMemoryText(em.Root(), cwd))
 		}
 		if d := acpx.ArtifactsDir(meta); d != "" {
 			parts = append(parts, artifactsText(d))
@@ -131,34 +121,79 @@ func memoryIndex(dir string) string {
 	return index
 }
 
-// panelMemoryText is a panel's own memory (work.Runner.PanelMemory), for every conversation the panel started and
-// the helpers they started: how this panel's work is done, which another panel in the same project may do otherwise
-// (the person, 2026-12-12: two boards in one project each have their own way of working, so this can't be the
-// project's memory). Below the project's in the layers by whose conversations: project → panel.
-func panelMemoryText(key, name, dir string) string {
-	return fmt.Sprintf(`# Panel memory (panel %q)
+// memoryText is the "# Memory" section: the three layers (memlayer) as this session gets them. One section, one way
+// to add (gerdr memory add --scope), so an agent never has to work out which of several things called "project
+// memory" is meant (2026-12-14: an agent asked to "remember this for the project" could land in any of four places).
+func memoryText(root, project, projectDir, cwd string) string {
+	var b strings.Builder
+	global := memlayer.GlobalDir(root)
+	fmt.Fprintf(&b, `# Memory
 
-This conversation works for the panel %q (%s), directly or as a helper of one of its conversations. The panel has its own memory, shared by all the conversations it starts and their helpers, kept in %s:
-- Same format as the project memory: one fact per .md file with frontmatter (name, description, type), MEMORY.md the index, one line per file: "- [Title](file.md) — hook". Update the index whenever you add, rename or delete a file. Its current content is below; read an entry's file when its line looks relevant, and follow what it says like the person's rules.
-- Save here what holds for the work done through this panel, whatever the repository: how the person wants it done here. What holds for the whole project goes in the project memory; what holds for one repository, in the repository memory (gerdr memory add). Another panel of the same project may work differently, so don't put this panel's ways in the project memory.
-- Before saving, check for an entry that already covers it and update that one instead. Delete entries that turn out to be wrong. The person also edits these files in Gerdr, so read a file again before changing it.
+Gerdr keeps the person's memory in three layers, shared by every agent (Claude Code, Codex, Gerdr Agent) and every conversation: the global one, the Gerdr project's and the repository's. Your agent's own memory (Claude Code's auto memory and the like) is off in Gerdr; don't write to it.
+- Save right away, without asking, when the person corrects you or tells you how they want things done, confirms a non-obvious approach, or tells you a durable fact you would otherwise have to ask again. Never save what the repository records (code, git history, CLAUDE.md / AGENTS.md), secrets, or what only this conversation needs. How a panel does its work is that panel's skills (its 流程 page), not memory.
+- Put a fact in the narrowest layer it holds for: about the person and everywhere → global; across this project's repositories → project; one repository → repository. Add with `+"`gerdr memory add --scope global|project|repo [--project <id>] [--repo <path>] \"<the fact in one sentence>\"`"+`.
+- Before adding, check the index below for an entry on the same subject; to correct or delete one, edit its file and its index line (read the file again first: the person edits these in Gerdr too). Memories were true when written: check that a file, function or flag one names still exists before relying on it.
+- Global and project entries: one fact per .md with frontmatter (name, description, type: user | feedback | project | reference), MEMORY.md the index, one line per file ("- [Title](file.md) — hook"); read an entry when its line looks relevant.
 
-Current MEMORY.md:
-%s`, name, name, key, dir, memoryIndex(dir))
+## Global (every conversation): %s
+%s
+`, global, memoryIndex(global))
+	if projectDir != "" {
+		name := project
+		if name == "" {
+			name = "default"
+		}
+		fmt.Fprintf(&b, "\n## Project %q (its conversations, any repository; add with --scope project --project %s): %s\n%s\n", name, name, projectDir, memoryIndex(projectDir))
+	}
+	if cwd != "" {
+		b.WriteString("\n" + repoMemoryText(root, cwd))
+		if l := legacyText(root, cwd); l != "" {
+			b.WriteString("\n\n" + l)
+		}
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
-func projectMemoryText(project, dir string) string {
-	index := memoryIndex(dir)
-	return fmt.Sprintf(`# Project memory (Gerdr project %q)
+var legacySlug = regexp.MustCompile(`[^A-Za-z0-9]`)
 
-This conversation belongs to the Gerdr project %q, which can span several repositories. The project has a memory shared by all its conversations, whatever agent runs them, kept in %s:
-- One fact per .md file, with frontmatter (name: short-kebab-slug, description: one line used to judge relevance, type: user | feedback | project | reference) and the fact as the body; for feedback / project, add **Why:** and **How to apply:** lines.
-- MEMORY.md is the index, one line per file: "- [Title](file.md) — hook". Update it whenever you add, rename or delete a file. Its current content is below; read an entry's file when its line looks relevant.
-- Save here what holds across the project's repositories and conversations: how the team works, where things are, decisions and why, the person's preferences for this project. Facts about a single repository belong in that repository (its CLAUDE.md / AGENTS.md) or your own memory; don't duplicate them here. Don't save what the code or git history already records.
-- Before saving, check for an entry that already covers it and update that one instead. Delete entries that turn out to be wrong. The person also edits these files in Gerdr, so read a file again before changing it.
+// legacyDirs are the agents' own memory folders for the repository a session works in, from before the three layers:
+// Claude Code's auto memory (~/.claude/projects/<the path, every other character a dash>/memory) and Gerdr Agent's
+// (<GERDR_DIR>/native/memory/projects/<slug>). Switching them off mustn't lose what a person's agents learned, and
+// nobody else has a tool to sort hundreds of entries, so their indexes stay in the prompt, read-only, until they are
+// moved (a folder renamed *.migrated is gone from here).
+func legacyDirs(root, cwd string) []string {
+	home, _ := os.UserHomeDir()
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range []string{repomem.Root(cwd), filepath.Clean(cwd)} {
+		cands := []string{filepath.Join(root, "native", "memory", "projects", strings.Trim(regexp.MustCompile(`-+`).ReplaceAllString(legacySlug.ReplaceAllString(p, "-"), "-"), "-"))}
+		if home != "" {
+			cands = append(cands, filepath.Join(home, ".claude", "projects", legacySlug.ReplaceAllString(p, "-"), "memory"))
+		}
+		for _, d := range cands {
+			if !seen[d] {
+				seen[d] = true
+				if b, err := os.ReadFile(filepath.Join(d, "MEMORY.md")); err == nil && strings.TrimSpace(string(b)) != "" {
+					out = append(out, d)
+				}
+			}
+		}
+	}
+	return out
+}
 
-Current MEMORY.md:
-%s`, project, project, dir, index)
+// legacyText is the "older notes" part of the Memory section ("" when there are none).
+func legacyText(root, cwd string) string {
+	dirs := legacyDirs(root, cwd)
+	if len(dirs) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("## Older notes about this repository (read-only)\nFrom the agents' own memories, kept before Gerdr's layers and no longer written. Read an entry when its line looks relevant, and check it still holds. When the person confirms one or it clearly still holds, add it to the right layer above with gerdr memory add; never add to these folders.\n")
+	for _, d := range dirs {
+		fmt.Fprintf(&b, "\n%s:\n%s\n", d, memoryIndex(d))
+	}
+	return strings.TrimRight(b.String(), "\n")
 }
 
 // repoMemoryMax caps one repository's notes in the prompt; repoIndexMax how many other repositories are listed.
@@ -196,12 +231,10 @@ func repoMemoryText(root, cwd string) string {
 	if len(others) > 0 {
 		idx = strings.Join(others, "\n")
 	}
-	return fmt.Sprintf(`# Repository memory
-
-The person's notes about the repository this conversation works in (%s): what earlier conversations learned from them that isn't in the repository, such as whether it ships through an MR or straight to the branch, who merges, who approves a release, a pitfall they told you about. Follow them like their rules. Kept by Gerdr in %s, shared by every agent and Gerdr project working in this repository:
+	return fmt.Sprintf(`## Repository %s (every conversation working in it, any project; add with --scope repo): %s
+One rule per "- " line, in whole below; follow them like the person's rules. Only what the person said or confirmed, never your own guess.
 %s
 
-- Add a note only for what the person said or confirmed about this repository, never your own guess: `+"`gerdr memory add \"<the fact in one sentence>\"`"+` (`+"`--repo <path>`"+` for another repository). To correct or remove one, edit the file (read it again first: the person edits it in Gerdr too). What holds for all repositories goes in the project memory instead; what the code or git history records goes nowhere.
-- Before working in another repository, or handing work there to another session, read that repository's notes (and pass on what matters). Other repositories with notes:
+Before working in another repository, or handing work there to another session, read that repository's notes (and pass on what matters). Other repositories with notes:
 %s`, repo, own.Path, text, idx)
 }

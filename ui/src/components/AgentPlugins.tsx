@@ -363,7 +363,7 @@ export function AgentPluginPicker({
     </div>
   );
 }
-type Edit = { project: string; id: string; part: "skill" | "memory" | "mcp"; skill: string; content: string; fresh?: boolean };
+type Edit = { project: string; id: string; part: "skill" | "mcp"; skill: string; content: string; fresh?: boolean };
 export function AgentPluginSettings({ open }: { open: boolean }) {
   const project = useStore((s) => currentSpace(s.layout));
   const global = useStore((s) => s.config.agentPluginDefaults?.global);
@@ -424,7 +424,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
       <div className="space-y-3 text-sm">
         <h3 className="font-medium">
           {edit
-            ? edit.id + " / " + (edit.part === "memory" ? t("agentPlugins.memory") : edit.part === "mcp" ? "mcp.json" : edit.skill || t("agentPlugins.method"))
+            ? edit.id + " / " + (edit.part === "mcp" ? "mcp.json" : edit.skill || t("agentPlugins.method"))
             : t(mode === "link" ? "agentPlugins.importSkill" : mode === "new" ? "agentPlugins.new" : "agentPlugins.install")}
         </h3>
         {mode === "new" && <SettingsPrompt text={t("agentPlugins.createPrompt")} />}
@@ -437,11 +437,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
         {edit ? (
           <>
             {edit.fresh && <Input value={edit.skill} onChange={(e) => write({ ...edit, skill: e.target.value })} placeholder={t("agentPlugins.skillName")} />}
-            {edit.part !== "skill" && (
-              <p className="text-xs text-muted-foreground">
-                {edit.part === "memory" ? t("agentPlugins.scope", { project: edit.project }) : t("agentPlugins.mcpHint")}
-              </p>
-            )}
+            {edit.part !== "skill" && <p className="text-xs text-muted-foreground">{t("agentPlugins.mcpHint")}</p>}
             <textarea
               spellCheck={false}
               value={edit.content}
@@ -565,9 +561,6 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
                   <div className="flex flex-wrap gap-2">
                     <Button variant="outline" size="sm" onClick={() => file(p.name, "mcp")}>
                       MCP · {p.servers.length}
-                    </Button>
-                    <Button variant="outline" size="sm" onClick={() => file(p.name, "memory")}>
-                      {t("agentPlugins.memory")}
                     </Button>
                     <Button
                       size="icon"

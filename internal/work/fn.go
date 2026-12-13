@@ -400,11 +400,11 @@ func (r *runner) ctxObject() jsValue {
 		"workspaces": r.workspacesObject(),
 		"artifacts":  r.artifactsObject(),
 		// The person's notes per repository (internal/repomem): every session in a repository gets its own (host.go)
-		"repoMemory": r.repoMemoryObject(),
+		"repoMemory":    r.repoMemoryObject(),
+		"projectMemory": r.projectMemoryObject(),
 		// This panel's own memory (docs/dev/MEMORY.md): its folder, which Gerdr puts into every conversation the panel
 		// starts and their helpers. Its presence tells a panel this Gerdr does that, so it can stop injecting its own.
-		"panelMemory": r.panelMemoryObject(),
-		"dirs":        r.dirsObject(),
+		"dirs": r.dirsObject(),
 		// Events (trigger.go, docs/dev/EVENTS.md): what a poll found goes out as events; triggers/ subscribe to them
 		"events": r.eventsObject(),
 		// ctx.states.get(source, key) → { state, detail, url, at } | null: what a source last said one thing is like

@@ -438,7 +438,7 @@ Three layers, the same two things in each: global (gerdr's skills and the source
 --project / --bot, list / add / rm work on that layer's own skills (given to its sessions only, whatever agent and
 source, winning over a skill of the same name from above), and disable / enable switch off one the layers above give
 (any skill by name: Claude Code's own too). Running sessions pick a change up before their next turn. Your own
-project's id is in your system prompt ("Project memory (Gerdr project …)"); a bot's key is in gerdr bot list. The
+project's id is in your system prompt (the "# Memory" section's Project heading); a bot's key is in gerdr bot list. The
 user's way: the project's right-click menu → Skills & memory; Settings → Bots → the bot → Skill & MCP.
 
 ` + sourceHelp + `

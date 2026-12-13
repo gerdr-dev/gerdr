@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/gerdr-dev/gerdr/internal/memlayer"
 	"github.com/gerdr-dev/gerdr/internal/repomem"
 	"io"
 	"os"
@@ -512,15 +513,37 @@ func (r *runner) repoMemoryObject() map[string]any {
 	}
 }
 
-// panelMemoryObject is ctx.panelMemory: { dir } — this panel's memory folder (user/panel-memory, absolute), below
-// the project's in the memory layers (project → panel). The panel writes the files (one fact per .md, MEMORY.md the
-// index); Gerdr puts the index into the panel's conversations and their helpers.
-func (r *runner) panelMemoryObject() map[string]any {
-	d, err := r.r.PanelMemoryDir(r.project)
-	if err != nil {
-		return map[string]any{"dir": ""}
+// projectMemoryObject is ctx.projectMemory: the project layer of the person's memory (internal/memlayer) for this
+// panel's project, which Gerdr puts into every conversation of the project — what a panel learns that holds for all
+// its work (a board's rules for every task) goes here, and the panel doesn't inject it itself.
+func (r *runner) projectMemoryObject() map[string]any {
+	project, _ := SplitKey(r.project)
+	dir := filepath.Join(r.r.Root, "projects", project, "memory")
+	return map[string]any{
+		"dir": dir,
+		// ctx.projectMemory.list() → [{ file, text, line }]: its index lines
+		"list": func() []memlayer.Fact {
+			l := memlayer.List(dir)
+			if l == nil {
+				l = []memlayer.Fact{}
+			}
+			return l
+		},
+		// ctx.projectMemory.add(text, type?) → { path, added }: one fact, unless it is there already
+		"add": func(text, typ string) map[string]any {
+			p, added, err := memlayer.Add(dir, text, typ)
+			if err != nil {
+				r.throw(err)
+			}
+			return map[string]any{"path": p, "added": added}
+		},
+		// ctx.projectMemory.remove(file): an entry and its index line
+		"remove": func(file string) {
+			if err := memlayer.Remove(dir, file); err != nil {
+				r.throw(err)
+			}
+		},
 	}
-	return map[string]any{"dir": d}
 }
 
 // notesMap: what the JS side gets (plain keys, as every ctx object returns).

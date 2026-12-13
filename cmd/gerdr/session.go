@@ -1727,11 +1727,10 @@ func panelCmd() *cobra.Command {
 		return work.PanelKey(project(), arg)
 	}
 	client := func() (*apiClient, error) { return newAPIClient() }
-	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, catalog, install from git or an add-on, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status); pass work to another panel (intakes, intake); its own memory (memory)"}
+	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, catalog, install from git or an add-on, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status); pass work to another panel (intakes, intake)"}
 	cmd.PersistentFlags().StringVar(&projectArg, "project", "", "project id, or a panel's key (<project>/<name>) for run / functions / logs …  (default: the one the current directory belongs to, else the panel whose ctx.exec started this command)")
 	cmd.AddCommand(panelFnCmds(which)...)
 	cmd.AddCommand(intakeCmds()...)
-	cmd.AddCommand(panelMemoryCmd(which))
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
 		Short: "The project's panels (JSON): key, name, config (its ui.json with this person's title / icon / color over it), where it came from",

@@ -31,8 +31,11 @@ type Options struct {
 	// NoInstructionFiles: don't read ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md and the AGENTS.md / CLAUDE.md files
 	// from the git root down to the cwd into the system prompt.
 	NoInstructionFiles bool
-	// NoMemory turns long-term memory off: no memory section in the prompt, no approval-free writes to the
-	// memory directories, no /memory command.
+	// MemoryFile tells whether a path is a file of the person's memory, which the host keeps and describes in
+	// AppendPrompt (gerdr: its three layers, memstore.LayerOf), and its scope (global / project / repo): writing or
+	// deleting one needs no approval, and the call is titled as remembering. nil = no memory.
+	MemoryFile func(path string) (scope string, ok bool)
+	// NoMemory turns long-term memory off even with MemoryFile: no approval-free writes, no /memory command.
 	NoMemory bool
 
 	// Skills lists the skills offered to the model (name, description, where SKILL.md is), and as /<name>

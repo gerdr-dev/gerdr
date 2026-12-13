@@ -49,6 +49,6 @@ marked `"kind": "image"`.
 
 Transcripts go to `~/.gerdr/native/`. Interjecting, rewind, approvals, subagents (backgroundable), background
 commands, web fetch, `/compact`, `/clear`, skills and MCP (Claude Code's servers plus Gerdr's; no OAuth servers) all
-work. **Long-term memory**: corrections, your preferences and project conventions are remembered across sessions, one
-Markdown file each under `~/.gerdr/native/memory/` (`global/`, and `projects/` per project). `/memory` lists them,
-`/memory forget xxx` deletes one; Settings → Memory shows them too, alongside Claude Code's and Codex's.
+work. **Long-term memory**: corrections, your preferences and project conventions are remembered across sessions in
+Gerdr's memory, shared with Claude Code and Codex: global (`~/.gerdr/memory/`), per Gerdr project and per
+repository. `/memory` lists them, `/memory forget xxx` deletes one; Settings → Memory shows and edits them.

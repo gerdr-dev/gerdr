@@ -458,12 +458,13 @@ func (s *session) cancel() {
 	}
 }
 
-// memory：这个会话的两层记忆目录（memory.go）。Empty with Options.NoMemory, so nothing counts as a memory file.
+// memory: which files are the person's memory (memory.go). Empty with Options.NoMemory or without a host that keeps
+// one, so nothing counts as a memory file.
 func (s *session) memory() memoryDirs {
 	if s.a.opt.NoMemory {
 		return memoryDirs{}
 	}
-	return memoryFor(s.a.st.dir, s.home()) // the project's memory, also from its worktrees
+	return memoryDirs{of: s.a.opt.MemoryFile}
 }
 
 func (s *session) newRun(ctx context.Context) *run {

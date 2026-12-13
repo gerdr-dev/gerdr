@@ -305,12 +305,12 @@ export type TermInfo = {
 export type MemoryEntry = { file: string; path: string; name?: string; description?: string; type?: string; size: number; modTime: number };
 export type MemoryStore = {
   id: string;
-  // project: a Gerdr project's shared memory (<GERDR_DIR>/projects/<id>/memory), given to all its sessions
-  // panel: a panel's own memory (its user/panel-memory), given to the conversations it starts and their helpers
-  agent: "native" | "claude" | "codex" | "project" | "panel";
-  scope: "global" | "project" | "panel";
+  // The layer (Gerdr's docs/dev/MEMORY.md): global (<GERDR_DIR>/memory), project (<GERDR_DIR>/projects/<id>/memory)
+  // or repo (a repository's notes, one file of "- " lines: file, each line an entry)
+  agent: "global" | "project" | "repo";
+  scope: "global" | "project" | "repo";
   project?: string;
-  panel?: string;
+  file?: string;
   label: string;
   dir: string;
   index: boolean;

@@ -1,25 +1,24 @@
-// Package memstore 是设置 →「记忆」那一页的后端：把三家 agent 的长期记忆列出来、读、改、删。
+// Package memstore is the back end of Settings → Memory: the person's memory in its three layers (internal/memlayer,
+// docs/dev/MEMORY.md) listed, read, edited and deleted — global (<GERDR_DIR>/memory), each Gerdr project's
+// (<GERDR_DIR>/projects/<id>/memory) and each repository's notes (<GERDR_DIR>/repo-memory, internal/repomem).
 //
-//   - Gerdr Agent（native）：<GERDR_DIR>/native/memory/{global,projects/<项目>}（native/memory.go）；
-//   - Claude Code：~/.claude/projects/<cwd 变形>/memory/（它自己的自动记忆，格式和我们的一样：一条一个 .md + MEMORY.md 索引）；
-//   - Codex：~/.codex/memories/（它从过去的会话自动总结出来的文件；原始数据在 memories_*.sqlite，那是它的内部格式，不碰）。
-//
-// 三家的记忆都是 agent 自己写的文件，这里只是给人一个看和改的地方，agent 下一轮读到的就是改过的。
-// 安全：只认这几个目录里的 .md（Allowed），符号链接解开再判断 —— 这几个接口能写文件，不能被拿去读写别处。
+// The agents write these files themselves; this is where a person sees and changes them, and the agents' next turn
+// reads what was changed. Safety: only .md files in those folders (Allowed), symlinks resolved first — these
+// endpoints write files and mustn't reach anywhere else.
 package memstore
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/memlayer"
+	"github.com/gerdr-dev/gerdr/internal/repomem"
 )
 
 const Index = "MEMORY.md"
@@ -35,13 +34,14 @@ type Entry struct {
 }
 
 type Store struct {
-	ID    string `json:"id"`    // 记忆目录的路径（唯一）
-	Agent string `json:"agent"` // native | claude | codex | project (a Gerdr project's shared memory)
+	ID string `json:"id"` // 记忆目录的路径（唯一）
+	// Agent: which layer — global | project | repo (named agent from when it listed each agent's own memory)
+	Agent string `json:"agent"`
 	// Project: the Gerdr project's id, for agent "project".
 	Project string `json:"project,omitempty"`
-	// Panel: the panel's key (<project>/<panel>) for agent "panel".
-	Panel string `json:"panel,omitempty"`
-	Scope string `json:"scope"` // global | project
+	Scope   string `json:"scope"` // global | project | repo
+	// File: a repository's notes file (agent "repo"): the whole of its notes, one "- " line each (its entries)
+	File string `json:"file,omitempty"`
 	// Label：给人看的。项目的是项目路径（从目录名认不回来时就是目录名）
 	Label   string  `json:"label"`
 	Dir     string  `json:"dir"`
@@ -50,112 +50,43 @@ type Store struct {
 	ModTime int64   `json:"modTime"` // 最近一次改动，排序用
 }
 
-// Roots 是三家记忆的根目录。
+// Roots are the three layers' folders.
 type Roots struct {
-	Native string // <GERDR_DIR>/native/memory
-	Claude string // ~/.claude/projects
-	Codex  string // ~/.codex/memories
-	// Projects: <GERDR_DIR>/projects, each Gerdr project's shared memory in <id>/memory (agentwire.ProjectPrompt).
+	Global string // <GERDR_DIR>/memory (memlayer.GlobalDir)
+	// Projects: <GERDR_DIR>/projects, each Gerdr project's memory in <id>/memory (agentwire.MemoryPrompt).
 	Projects string
-	// Panels: the panels' own memories (work.Runner.PanelMemory), filled by the caller that knows them.
-	Panels []LayerRoot
+	Repos    string // <GERDR_DIR>/repo-memory (repomem.Dir)
 }
-
-// LayerRoot is one panel's memory folder.
-type LayerRoot struct{ Key, Name, Dir string }
 
 func DefaultRoots(gerdrDir string) Roots {
-	home, _ := os.UserHomeDir()
-	return Roots{
-		Native:   filepath.Join(gerdrDir, "native", "memory"),
-		Claude:   filepath.Join(home, ".claude", "projects"),
-		Codex:    filepath.Join(home, ".codex", "memories"),
-		Projects: filepath.Join(gerdrDir, "projects"),
-	}
+	return Roots{Global: memlayer.GlobalDir(gerdrDir), Projects: filepath.Join(gerdrDir, "projects"), Repos: repomem.Dir(gerdrDir)}
 }
 
-// claudeSlug：Claude Code 的项目目录名 —— 每个非字母数字的字符换成 -（/Users/me/a.b → -Users-me-a-b）。
-var claudeChars = regexp.MustCompile(`[^A-Za-z0-9]`)
+// ListAll is every layer: global first, then the projects (names: id → name, see ListProjects), then the
+// repositories with notes.
+func ListAll(r Roots, names map[string]string) []Store {
+	out := []Store{scan(Store{ID: r.Global, Agent: "global", Scope: "global", Label: i18n.S("全局", "Global"), Dir: r.Global})}
+	out = append(out, ListProjects(r, names)...)
+	return append(out, listRepos(r)...)
+}
 
-func claudeSlug(p string) string { return claudeChars.ReplaceAllString(p, "-") }
-
-// List 列出所有记忆。cwds 是已知的工作目录（gerdr 里各会话的），拿来把目录名认回项目路径；nativeSlug 是 native 的项目目录名规则。
-// Claude 那边没有记忆文件的项目目录（绝大多数）不列；native 的全局目录和 Codex 即使是空的也列（让人知道在哪）。
-func List(r Roots, cwds []string, nativeSlug func(cwd string) string) []Store {
-	labels := map[string]string{} // 目录名 → 项目路径
-	home, _ := os.UserHomeDir()
-	for _, c := range append(cwds, home) {
-		if c == "" {
-			continue
-		}
-		for _, p := range []string{c, gitRoot(c)} {
-			if p == "" {
-				continue
-			}
-			labels["claude:"+claudeSlug(p)] = p
-			if nativeSlug != nil {
-				labels["native:"+nativeSlug(p)] = p
-			}
-		}
-	}
+// listRepos: each repository's notes as a store whose entries are its lines (all in one file, edited whole).
+func listRepos(r Roots) []Store {
 	var out []Store
-	if r.Native != "" {
-		g := scan(Store{ID: filepath.Join(r.Native, "global"), Agent: "native", Scope: "global", Label: i18n.S("全局（所有项目）", "Global (all projects)"), Dir: filepath.Join(r.Native, "global")})
-		out = append(out, g)
-		ents, _ := os.ReadDir(filepath.Join(r.Native, "projects"))
-		for _, e := range ents {
-			if !e.IsDir() {
-				continue
-			}
-			dir := filepath.Join(r.Native, "projects", e.Name())
-			label := labels["native:"+e.Name()]
-			if label == "" {
-				label = e.Name()
-			}
-			if s := scan(Store{ID: dir, Agent: "native", Scope: "project", Label: label, Dir: dir}); len(s.Entries) > 0 || s.Index {
-				out = append(out, s)
+	for _, n := range repomem.List(filepath.Dir(r.Repos)) {
+		st := Store{ID: n.Path, Agent: "repo", Scope: "repo", Label: n.Repo, Dir: r.Repos, File: n.Path, Index: true}
+		var mod int64
+		if fi, err := os.Stat(n.Path); err == nil {
+			mod = fi.ModTime().UnixMilli()
+		}
+		st.ModTime = mod
+		for _, l := range strings.Split(n.Text, "\n") {
+			if l = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(l), "- ")); l != "" {
+				st.Entries = append(st.Entries, Entry{File: filepath.Base(n.Path), Path: n.Path, Name: l, ModTime: mod})
 			}
 		}
+		out = append(out, st)
 	}
-	if r.Claude != "" {
-		ents, _ := os.ReadDir(r.Claude)
-		for _, e := range ents {
-			dir := filepath.Join(r.Claude, e.Name(), "memory")
-			if st, err := os.Stat(dir); err != nil || !st.IsDir() {
-				continue
-			}
-			label := labels["claude:"+e.Name()]
-			if label == "" {
-				label = claudeCwd(filepath.Join(r.Claude, e.Name()))
-			}
-			if label == "" {
-				label = e.Name()
-			}
-			scope := "project"
-			if home != "" && e.Name() == claudeSlug(home) {
-				label = i18n.S("~（在家目录里开的会话）", "~ (sessions started in the home directory)")
-			}
-			if s := scan(Store{ID: dir, Agent: "claude", Scope: scope, Label: label, Dir: dir}); len(s.Entries) > 0 || s.Index {
-				out = append(out, s)
-			}
-		}
-	}
-	if r.Codex != "" {
-		if _, err := os.Stat(r.Codex); err == nil {
-			out = append(out, scan(Store{ID: r.Codex, Agent: "codex", Scope: "global", Label: i18n.S("全局（从过去的会话自动总结）", "Global (summarized from past sessions)"), Dir: r.Codex}))
-		}
-	}
-	order := map[string]int{"native": 0, "claude": 1, "codex": 2}
-	sort.SliceStable(out, func(i, j int) bool {
-		a, b := out[i], out[j]
-		if order[a.Agent] != order[b.Agent] {
-			return order[a.Agent] < order[b.Agent]
-		}
-		if a.Scope != b.Scope {
-			return a.Scope == "global"
-		}
-		return a.ModTime > b.ModTime
-	})
 	return out
 }
 
@@ -184,22 +115,6 @@ func ListProjects(r Roots, names map[string]string) []Store {
 		}
 		dir := filepath.Join(r.Projects, id, "memory")
 		out = append(out, scan(Store{ID: dir, Agent: "project", Scope: "project", Project: id, Label: label, Dir: dir}))
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
-	return out
-}
-
-// ListPanels lists the panels' own memories (agent "panel"): those that have one, plus the one with key include even
-// when it has nothing yet (its settings open there to start one). By name.
-func ListPanels(r Roots, include string) []Store {
-	var out []Store
-	for _, b := range r.Panels {
-		if b.Key != include {
-			if st, err := os.Stat(b.Dir); err != nil || !st.IsDir() {
-				continue
-			}
-		}
-		out = append(out, scan(Store{ID: b.Dir, Agent: "panel", Scope: "panel", Panel: b.Key, Label: b.Name, Dir: b.Dir}))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out
@@ -277,17 +192,6 @@ func frontmatter(s string) (name, desc, typ string) {
 	return
 }
 
-func gitRoot(dir string) string {
-	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(filepath.Join(d, ".git")); err == nil {
-			return d
-		}
-		if filepath.Dir(d) == d {
-			return ""
-		}
-	}
-}
-
 // ---- 读 / 写 / 删 ----
 
 var ErrNotAllowed = errors.New(i18n.S("只能读写记忆目录里的 .md 文件", "Only .md files in the memory directory can be read or written"))
@@ -338,30 +242,32 @@ func inRoots(r Roots, p string, resolve bool) bool {
 		x, err := filepath.Rel(norm(root), p)
 		return x, err == nil && x != "." && !strings.HasPrefix(x, "..")
 	}
-	if _, ok := rel(r.Native); ok {
+	if x, ok := rel(r.Global); ok && !strings.Contains(x, string(filepath.Separator)) {
 		return true
 	}
-	if _, ok := rel(r.Codex); ok {
+	if x, ok := rel(r.Repos); ok && !strings.Contains(x, string(filepath.Separator)) {
 		return true
-	}
-	for _, b := range r.Panels {
-		if _, ok := rel(b.Dir); ok {
-			return true
-		}
 	}
 	// A Gerdr project's directory also holds its panels and layout: only <id>/memory/ counts
 	if x, ok := rel(r.Projects); ok {
 		parts := strings.Split(filepath.ToSlash(x), "/")
-		if len(parts) >= 3 && parts[1] == "memory" {
-			return true
-		}
-	}
-	// Claude 只认 <项目>/memory/ 下面的：~/.claude/projects 里还有会话记录（.jsonl）等别的东西
-	if x, ok := rel(r.Claude); ok {
-		parts := strings.Split(filepath.ToSlash(x), "/")
-		return len(parts) >= 3 && parts[1] == "memory"
+		return len(parts) == 3 && parts[1] == "memory"
 	}
 	return false
+}
+
+// LayerOf is the layer a path is a file of (global / project / repo), "" when it is none of the memory's files.
+func LayerOf(r Roots, p string) string {
+	p, err := Allowed(r, p)
+	if err != nil {
+		return ""
+	}
+	for _, x := range []struct{ root, layer string }{{r.Global, "global"}, {r.Repos, "repo"}} {
+		if x.root != "" && filepath.Dir(p) == filepath.Clean(x.root) {
+			return x.layer
+		}
+	}
+	return "project"
 }
 
 func Read(r Roots, p string) (string, error) {
@@ -421,30 +327,3 @@ func Delete(r Roots, p string) error {
 	}
 	return Write(r, idx, strings.Join(keep, "\n"))
 }
-
-// claudeCwd：从 Claude 项目目录里的会话记录认回项目路径（目录名是 cwd 的有损变形，认不回来；记录里每行带着 cwd）。
-// 只读一个 .jsonl 的开头几十 KB。
-func claudeCwd(dir string) string {
-	ents, err := os.ReadDir(dir)
-	if err != nil {
-		return ""
-	}
-	for _, e := range ents {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		head, err := readHead(filepath.Join(dir, e.Name()), 64<<10)
-		if err != nil {
-			continue
-		}
-		if m := cwdField.FindStringSubmatch(head); m != nil {
-			var s string
-			if json.Unmarshal([]byte(`"`+m[1]+`"`), &s) == nil && filepath.IsAbs(s) {
-				return s
-			}
-		}
-	}
-	return ""
-}
-
-var cwdField = regexp.MustCompile(`"cwd"\s*:\s*"((?:[^"\\]|\\.)*)"`)

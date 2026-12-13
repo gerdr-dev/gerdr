@@ -19,7 +19,7 @@ import (
 //
 // How sessions get them: the skills folder is one more of the session's skill roots (hub.Options.SkillDirs →
 // _meta skillRoots, like a panel's skills), the memory index is appended to the session's system prompt
-// (agentwire.ProjectPrompt).
+// (agentwire.MemoryPrompt).
 
 // OriginProject is a skill of the session's Gerdr project (<GERDR_DIR>/projects/<id>/skills).
 const OriginProject = "project"

@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills, MCP and project-specific memory. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), project, panel, bot and repository memory (`gerdr memory`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
+description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills and MCP. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), memory in three layers — global, project, repository (`gerdr memory add --scope`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr settings, agents, plugins, add-ons, panels and layout
@@ -125,8 +125,8 @@ user can switch on per conversation, see Agent Plugins below.
 
 - **Global**: Gerdr's pool (`gerdr skill add` / `gerdr mcp add`, no flag), Claude Code's / Codex's own, and the source
   setting (`gerdr skill source`, `gerdr mcp source`) deciding which of those the engines get.
-- **A project** (`--project <id>`): every session in it. Its id is in your system prompt ("Project memory (Gerdr
-  project …)"). The user's way: the project's right-click menu → Skills & memory.
+- **A project** (`--project <id>`): every session in it. Its id is in your system prompt (the "# Memory" section's
+  Project heading). The user's way: the project's right-click menu → Skills & memory.
 - **A bot** (`--bot <panel>:<id>`, the key from `gerdr bot list`): its conversations only (tag bot). CLI only. Kept in its panel's `user/bots/<id>/`, so a panel's own (the secretary) has
   one too. A panel may also ship skills / MCP for its own bot (`bots/<id>/` in the panel, updated with it): listed as
   `shipped`; the bot's own of the same name replaces one, `gerdr mcp disable <name> --bot …` switches a shipped server off.
@@ -178,7 +178,7 @@ MCP tokens (headers, env) are secrets like API keys: put in only what the user h
 
 A Gerdr project (the user's lb, default…) spans several repositories and has its own skills and memory, kept on this
 computer and given only to that project's sessions, whatever agent runs them. Your own project's id and its memory
-folder are in your system prompt ("Project memory (Gerdr project …)"). The user edits both in the project's
+folder are in your system prompt (the "# Memory" section's Project heading). The user edits both in the project's
 right-click menu → Skills & memory.
 
 Projects are listed and created from the command line too (the sidebar's New project; the name is also the id that
@@ -196,30 +196,22 @@ gerdr project resume lb   # reports, event watches, waits): held, sent on resume
 
 - **Skills / MCP**: its own and what it switches off, the project layer above (`--project <id>`).
 
-- **Memory**: `<GERDR_DIR>/projects/<id>/memory/`, one .md per fact plus the `MEMORY.md` index, the format of Claude
-  Code's auto memory. Every session of the project starts with the index. Edit the files directly; keep the index in
-  step.
+- **Memory**: the project's layer of the person's memory, below.
 
-### A panel's memory
+### Memory: three layers
 
-Below the project sits the panel: the project's memory goes to every conversation in it, a panel's to the
-conversations that panel starts (its bots' included) and the helpers they start (two panels of one project may work
-differently). Same format as the project's; your system prompt has it ("Panel memory") with its folder. Save a fact in
-the narrowest layer it holds for. Bots have no memory of their own.
-
-```bash
-gerdr panel memory default/superagent   # the panel's folder (user/panel-memory) and index
-```
-
-### A repository's memory
-
-What the person told agents about one repository that isn't in it (ships without an MR, who merges, who approves a
-release) is kept per repository path, shared by every project and agent: `<GERDR_DIR>/repo-memory/<name>-<hash>.md`,
-plain "- " lines. Every session started in the repository, or in a worktree of it, has its notes whole in its system
-prompt ("Repository memory"), with the other repositories' files listed. What holds for every repository belongs in the
-project memory instead.
+The person's memory is Gerdr's, shared by every agent and conversation, in three layers by where a fact holds
+(your system prompt's "# Memory" section shows each with its folder): **global** (`<GERDR_DIR>/memory`, about the
+person, every conversation), **project** (`<GERDR_DIR>/projects/<id>/memory`, the project's conversations) and
+**repository** (`<GERDR_DIR>/repo-memory/<name>-<hash>.md`, every conversation working in that repository or a
+worktree of it, whole). Global and project: one .md per fact plus the `MEMORY.md` index (Claude Code's auto-memory
+format); a repository's: one "- " line per rule. The agents' own memories (Claude Code's auto memory, Codex's, Gerdr
+Agent's) are off in Gerdr; their old per-repository notes show as read-only "older notes" until moved. Panels, bots and
+plugins have no memory of their own: how they work is their skills.
 
 ```bash
+gerdr memory add --scope global "<fact>"                 # about the person, everywhere
+gerdr memory add --scope project --project lb "<fact>"   # one Gerdr project ([--type user|feedback|project|reference])
 gerdr memory                       # this directory's repository: its notes and file
 gerdr memory add "发布要找张三批"     # one sentence the person said or confirmed (--repo <path> for another one)
 gerdr memory list                  # the repositories with notes

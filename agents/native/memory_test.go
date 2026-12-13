@@ -12,24 +12,21 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestMemoryForSharesRepo(t *testing.T) {
-	repo := t.TempDir()
-	os.MkdirAll(filepath.Join(repo, ".git"), 0o755)
-	os.MkdirAll(filepath.Join(repo, "sub", "dir"), 0o755)
-	a, b := memoryFor("/x", repo), memoryFor("/x", filepath.Join(repo, "sub", "dir"))
-	if a.Project == "" || a.Project != b.Project {
-		t.Fatalf("subdirectory should share the repo's memory: %q vs %q", a.Project, b.Project)
+// testMemory: a host's memory in two folders, global and project, as Options.MemoryFile.
+type testMemory struct{ Global, Project string }
+
+func (m testMemory) of(p string) (string, bool) {
+	switch filepath.Dir(p) {
+	case m.Global:
+		return "global", true
+	case m.Project:
+		return "project", true
 	}
-	if a.Global != "/x/memory/global" {
-		t.Fatalf("global %q", a.Global)
-	}
-	if !a.inMemory(filepath.Join(a.Project, "x.md")) || a.inMemory(filepath.Join(a.Project, "x.sh")) || a.inMemory(filepath.Join(repo, "x.md")) {
-		t.Fatal("inMemory wrong")
-	}
+	return "", false
 }
 
-func TestMemoryInPromptAndNoApproval(t *testing.T) {
-	var mem memoryDirs
+func TestMemoryNoApproval(t *testing.T) {
+	var mem testMemory
 	e := setup(t, func(n int, msgs []any) reply {
 		switch n {
 		case 0:
@@ -41,7 +38,8 @@ func TestMemoryInPromptAndNoApproval(t *testing.T) {
 		}
 		return reply{text: "remembered"}
 	})
-	mem = memoryFor(e.ag.st.dir, e.cwd)
+	mem = testMemory{Global: filepath.Join(e.ag.st.dir, "g"), Project: filepath.Join(e.ag.st.dir, "p")}
+	e.ag.opt.MemoryFile = mem.of
 	os.MkdirAll(mem.Global, 0o755)
 	os.WriteFile(filepath.Join(mem.Global, "MEMORY.md"), []byte("- [Speaks Chinese](lang.md) — reply in Chinese\n"), 0o644)
 	os.WriteFile(filepath.Join(mem.Global, "old.md"), []byte("stale"), 0o644)
@@ -50,17 +48,6 @@ func TestMemoryInPromptAndNoApproval(t *testing.T) {
 	sid := e.newSession(modeDefault)
 	if _, err := e.prompt(sid, uuid.NewString(), "remember I prefer tabs"); err != nil {
 		t.Fatal(err)
-	}
-	sys := e.llm.request(0)["messages"].([]any)[0].(map[string]any)["content"].(string)
-	for _, want := range []string{"reply in Chinese", mem.Project} {
-		if !strings.Contains(sys, want) {
-			t.Errorf("system prompt lacks %q", want)
-		}
-	}
-	for _, forbid := range []string{"fake-model", "API provider"} {
-		if strings.Contains(sys, forbid) {
-			t.Errorf("system prompt should not include %q", forbid)
-		}
 	}
 	if asked != 0 {
 		t.Fatalf("memory writes should not ask for approval (asked %d)", asked)
@@ -71,12 +58,6 @@ func TestMemoryInPromptAndNoApproval(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(mem.Global, "old.md")); err == nil {
 		t.Fatal("rm of a memory file should run without approval")
 	}
-	// 下一轮的提示词里有新的项目索引
-	e.prompt(sid, uuid.NewString(), "again")
-	sys = e.llm.request(-1)["messages"].([]any)[0].(map[string]any)["content"].(string)
-	if !strings.Contains(sys, "Prefers tabs") {
-		t.Fatal("new project index not in the next turn's prompt")
-	}
 	// 卡片标题
 	if st := e.h.toolStatus("call_0_0"); st != acp.ToolCallStatusCompleted {
 		t.Fatalf("status %v", st)
@@ -84,7 +65,7 @@ func TestMemoryInPromptAndNoApproval(t *testing.T) {
 }
 
 func TestMemoryRmGuard(t *testing.T) {
-	m := memoryDirs{Global: "/m/global", Project: "/m/projects/p"}
+	m := memoryDirs{of: testMemory{Global: "/m/global", Project: "/m/projects/p"}.of}
 	for cmd, want := range map[string]bool{
 		"rm /m/global/a.md":                       true,
 		"rm -f /m/projects/p/a.md /m/global/b.md": true,

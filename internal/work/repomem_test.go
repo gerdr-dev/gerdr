@@ -29,3 +29,21 @@ export async function go(input, ctx) {
 		t.Fatalf("not on disk: %+v", n)
 	}
 }
+
+func TestCtxProjectMemory(t *testing.T) {
+	r, _ := newProject(t, map[string]string{"t.ts": `
+export async function go(input, ctx) {
+  const a = ctx.projectMemory.add("all tasks ship without an MR")
+  const b = ctx.projectMemory.add("all tasks ship without an MR")
+  const l = ctx.projectMemory.list()
+  ctx.projectMemory.remove(l[0].file)
+  return [a.added, b.added, l.length, l[0].text, ctx.projectMemory.list().length].join("|")
+}`})
+	res, _, err := run(t, r, "t.go", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(res); got != "true|false|1|all tasks ship without an MR|0" {
+		t.Fatalf("got %s", got)
+	}
+}

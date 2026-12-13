@@ -1,7 +1,6 @@
-import { ArrowLeft, Check, LayoutGrid, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, Copy, FileText, FolderKanban, GitBranch, Globe, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { AgentIcon } from "@/components/AgentIcon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
@@ -12,19 +11,19 @@ import type { MemoryEntry, MemoryStore } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useCopied } from "@/lib/useCopied";
 
-// 设置 →「记忆」：三家 agent 跨会话记住的东西（Gerdr Agent 的、Claude Code 的自动记忆、Codex 从会话里总结的）。
-// 记忆都是 agent 自己写的 Markdown 文件，这里给人看、改、删；改完 agent 下一轮读到的就是新的。
-// 后端只认它们记忆目录里的 .md（internal/memstore）。
+// Settings → Memory: the person's memory in Gerdr's three layers — global, each project's, each repository's notes
+// (docs/dev/MEMORY.md), shared by every agent. The agents write these Markdown files; here a person sees, edits and
+// deletes them, and the agents' next turn reads what changed. The back end only takes .md files in those folders
+// (internal/memstore). The agents' own memories (Claude Code's auto memory…) are off in Gerdr and not listed.
 
 const stop = (e: React.KeyboardEvent) => e.stopPropagation();
 
-const AGENTS: { id: MemoryStore["agent"] | "all"; name: string }[] = [
-  { id: "all", name: "" }, // shown as t("memorySettings.all")
-  { id: "project", name: "" }, // shown as t("memorySettings.projects"): each Gerdr project's shared memory
-  { id: "panel", name: "" }, // shown as t("memorySettings.panels"): each panel's own memory
-  { id: "native", name: "Gerdr Agent" },
-  { id: "claude", name: "Claude Code" },
-  { id: "codex", name: "Codex" },
+// The three layers (Gerdr's docs/dev/MEMORY.md), each tab's name a text key
+const AGENTS: { id: MemoryStore["agent"] | "all"; name: MessageKey }[] = [
+  { id: "all", name: "memorySettings.all" },
+  { id: "global", name: "memorySettings.global" },
+  { id: "project", name: "memorySettings.projects" },
+  { id: "repo", name: "memorySettings.repos" },
 ];
 
 const TYPE_NAMES: Record<string, MessageKey> = {
@@ -45,8 +44,8 @@ function ago(ms: number) {
 
 function storeLabel(s: MemoryStore) {
   if (s.agent === "project") return t("memorySettings.projectLabel", { name: s.label });
-  if (s.agent === "panel") return t("memorySettings.panelLabel", { name: s.label });
-  return s.scope === "global" ? s.label : shortPath(s.label);
+  if (s.agent === "repo") return shortPath(s.label);
+  return s.label;
 }
 
 // 编辑中的那一个：一条记忆，或者某个目录的 MEMORY.md
@@ -181,7 +180,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
           </Button>
           <span className="min-w-0 truncate font-medium">{edit.title}</span>
           <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{edit.path}</span>
-          {entry && (
+          {entry && !cur?.file && (
             <Button size="sm" variant="ghost" className="text-bad" onClick={() => remove(entry)}>
               <Trash2 className="size-3.5" /> {t("common.delete")}
             </Button>
@@ -191,6 +190,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
           </Button>
         </div>
         {edit.index && <div className="text-[12px] text-muted-foreground">{t("memorySettings.indexHint")}</div>}
+        {cur?.file === edit.path && <div className="text-[12px] text-muted-foreground">{t("memorySettings.repoHint")}</div>}
         <textarea
           className="h-[52vh] w-full resize-none rounded-md border bg-card p-3 font-mono text-[12px] leading-relaxed"
           value={edit.content}
@@ -228,13 +228,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                 setSel(null);
               }}
             >
-              {a.id === "all"
-                ? t("memorySettings.all")
-                : a.id === "project"
-                  ? t("memorySettings.projects")
-                  : a.id === "panel"
-                    ? t("memorySettings.panels")
-                    : a.name}
+              {t(a.name)}
             </button>
           ))}
         </div>
@@ -276,10 +270,10 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
               >
                 {s.agent === "project" ? (
                   <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
-                ) : s.agent === "panel" ? (
-                  <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
+                ) : s.agent === "repo" ? (
+                  <GitBranch className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
-                  <AgentIcon agent={s.agent} className="size-3.5 shrink-0" />
+                  <Globe className="size-3.5 shrink-0 text-muted-foreground" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{storeLabel(s)}</span>
                 <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{s.entries.length}</span>
@@ -302,7 +296,12 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                     {pathCopied ? <Check className="size-3 shrink-0 text-ok" /> : <Copy className="size-3 shrink-0" />}
                   </button>
                 </div>
-                {cur.agent !== "codex" && (
+                {cur.file ? (
+                  // A repository's notes are one file, a rule per line: edited whole
+                  <Button size="sm" variant="outline" onClick={() => openFile(cur.file!, storeLabel(cur))}>
+                    <FileText className="size-3.5" /> {t("memorySettings.editAll")}
+                  </Button>
+                ) : (
                   <>
                     <Button size="sm" variant="ghost" onClick={() => openFile(`${cur.dir}/MEMORY.md`, t("memorySettings.indexTitle"), true)}>
                       <FileText className="size-3.5" /> {t("memorySettings.index")}
@@ -315,13 +314,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
               </div>
               {cur.entries.length === 0 ? (
                 <div className="rounded-md border border-dashed px-3 py-6 text-center text-[12px] text-muted-foreground">
-                  {cur.agent === "codex"
-                    ? t("memorySettings.codexEmpty")
-                    : cur.agent === "project"
-                      ? t("memorySettings.projectEmpty")
-                      : cur.agent === "panel"
-                        ? t("memorySettings.panelEmpty")
-                        : t("memorySettings.emptyHint")}
+                  {cur.agent === "project" ? t("memorySettings.projectEmpty") : t("memorySettings.emptyHint")}
                 </div>
               ) : (
                 <div className="divide-y rounded-md border">
@@ -329,7 +322,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                     <button
                       key={e.path}
                       className="group/mem block w-full px-3 py-2 text-left hover:bg-muted/50"
-                      onClick={() => openFile(e.path, e.name || e.file)}
+                      onClick={() => openFile(e.path, cur.file ? storeLabel(cur) : e.name || e.file)}
                     >
                       <div className="flex items-center gap-2">
                         <span className="min-w-0 truncate font-medium">{e.name || e.file}</span>

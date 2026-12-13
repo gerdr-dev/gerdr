@@ -260,7 +260,7 @@ next:
 	return out, errors.Join(problems...)
 }
 
-// Only expose the three editable parts, never a path supplied by a caller.
+// Only expose the editable parts (a plugin has no memory of its own: docs/dev/MEMORY.md), never a path supplied by a caller.
 func (m *Manager) PluginFile(project, id, part, skill string, content *string) (string, error) {
 	p, err := m.Plugin(project, id)
 	if err != nil {
@@ -269,8 +269,6 @@ func (m *Manager) PluginFile(project, id, part, skill string, content *string) (
 	data, _ := m.PluginData(project, id)
 	var file string
 	switch part {
-	case "memory":
-		file = filepath.Join(data, "MEMORY.md")
 	case "mcp":
 		file = filepath.Join(p.Dir, "mcp.json")
 		if content != nil {

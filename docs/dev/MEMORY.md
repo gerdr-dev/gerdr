@@ -1,45 +1,61 @@
-# Memory: which conversations get what
+# Memory: three layers, one rule
 
-Gerdr keeps the person's memory in a few places, each scoped by what decides whether it applies. The person settled
-the shape on 2026-12-12, after bots got memory of their own and the Superagent's "rules for everything" turned out to
-belong to neither the project nor the secretary.
+The person's memory is kept by Gerdr, shared by every agent (Claude Code, Codex, Gerdr Agent) and every conversation,
+in three layers chosen by **where a fact holds**, never by who wrote it or which agent runs (`internal/memlayer`):
 
-| Memory | Kept in | Given to | In the prompt |
+| Layer | Kept in | Given to | In the prompt |
 |---|---|---|---|
-| Project | `<GERDR_DIR>/projects/<id>/memory/` | every conversation of the project, Code's included | the index |
-| Panel | the panel's `user/panel-memory/` | the conversations a panel starts and the helpers they start | the index |
-| Repository | `<GERDR_DIR>/repo-memory/` (internal/repomem) | every conversation working in that repository, any project | whole |
+| Global | `<GERDR_DIR>/memory/` | every conversation | the index |
+| Project | `<GERDR_DIR>/projects/<id>/memory/` | the project's conversations, any repository | the index |
+| Repository | `<GERDR_DIR>/repo-memory/<name>-<hash>.md` (`internal/repomem`) | every conversation working in that repository (or a worktree of it), any project | whole |
 
-The first two nest by whose conversation it is: project → panel. Bots had a layer of their own below the panel's
-(2026-12-12); none was ever written, and the person dropped it on 2026-12-14 to make memory simpler: a bot's
-conversations get its project's and its panel's, and how it does its kind of work is its prompt or skills.
-They share one format, Claude Code's auto memory: one fact per `.md` with frontmatter (name, description, type),
-`MEMORY.md` the index, one line per file; the index goes in, entries are read on demand. The repository's is another
-axis: it applies by where the work happens, not by who started it, so it crosses projects and panels.
+Global and project use Claude Code's auto-memory format: one fact per `.md` with frontmatter (name, description, type),
+`MEMORY.md` the index, one line per file; the index goes in, entries are read on demand. A repository's notes are
+one-sentence rules as `- ` lines and go in whole: they must be followed, and an agent that has to remember to look
+won't, every time.
 
-What the agents' own memories (Claude Code's per directory, Codex's, Gerdr Agent's) hold is theirs; Settings → Memory
-lists them beside these.
+One way to add, for agents and people alike: `gerdr memory add --scope global|project|repo [--project <id>]
+[--repo <path>] "<fact>"` (repo by default, as before). Settings → Memory shows the three layers.
 
-## Why a panel layer
+## Why (2026-12-14)
 
-Two panels in one project (two Superagent boards, `superagent` and `fusion`) each have their own way of working:
-their own process, how they deliver. In the project's memory one board's ways would leak into the other's agents
-(the person: "记忆串了…调不到 a 面板，调不到 b 面板的方法"). Kept as the secretary's alone they would
-miss the workers, who follow them too. So the panel has its own, named for its scope.
+Memory had grown to seven places: project, panel, bot, repository, the Superagent's mid-term notes, each agent's own
+memory per directory, and each Agent Plugin's per project. Asked "remember this for the project", an agent could land
+in any of four places called "project"; Claude Code's auto memory held hundreds of entries no other agent could see;
+the bot layer was never written to; two boards of one project held identical panel memories. The person chose one
+rule — the layer is where the fact holds — and these went:
 
-A panel's conversation is the one with its `panel` tag, or a helper whose report-to chain leads to one (hub.panelOf,
-up to four hops, as server.panelOf for triggers). The hub puts it in `_meta` (`agentwire.PanelKey`).
+- **Bot memory** (`user/bots/<id>/memory`): never used. A bot's conversations count as its panel's (`hub.panelOf`
+  reads the bot tag), and how a bot works is its prompt and skills.
+- **Panel memory** (`user/panel-memory`): see "Upgrading" below. How a panel works is its skills; facts go in the
+  project's layer.
+- **Agent Plugin memory** (`plugin-data/<id>/MEMORY.md`): none existed; a plugin's way of working is its skills.
+- **The agents' own memories** are off inside Gerdr: Claude Code by `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, Codex by
+  `-c memories.generate_memories=false -c memories.use_memories=false` (`agentwire.ClaudeNoMemoryEnv` /
+  `CodexNoMemoryArgs`), Gerdr Agent by having none: it is told which files are the person's memory
+  (`native.Options.MemoryFile` = `memstore.LayerOf`) so writing them needs no approval.
+
+The Superagent's mid-term memory (who is waiting on what right now) is not a layer: it changes by the hour and is
+looked up when needed (`memory.mid`).
+
+## Upgrading without losing anything
+
+Other people run Gerdr and the Superagent board, and update them at different times, so nothing may depend on both
+being new:
+
+- Gerdr Agent's global memory (`native/memory/global`, the same format) is moved into the global layer at start-up,
+  once, then renamed `*.migrated` (`memlayer.Import`).
+- The agents' own per-directory memories are left where they are; the Memory section lists their indexes for the
+  repository a session works in as "older notes (read-only)" (`agentwire.legacyText`), so what they learned still
+  reaches the agent until someone moves the entries that hold into the layers. A folder renamed `*.migrated` drops
+  out.
+- Repository and project memories did not change.
 
 ## Where things are
 
-- Prompt: `agentwire.SessionPrompt` — project, panel, repository, artifacts, system file, in that order.
-- Resolvers: `ext.Manager.SetPanelMemory` (main: `work.Runner.PanelMemory`); `ProjectMemoryDir`.
-- Settings → Memory and the project dialog's Memory tab: `memstore` (`Roots.Panels`, filled by the server from the
-  panels; `Allowed` keeps writes inside those folders), `/api/memory?panel=`.
-- CLI: `gerdr panel memory`, `gerdr memory` (repository).
-- Panels write these folders as files; they never inject memory themselves (the lesson of internal/repomem).
-- Not `user/memory/`: a panel may keep its own files there (the Superagent's mid-term memory, `_mid.md`), which aren't
-  entries.
-
-Mid-term memory (who is waiting on what right now) is not a layer: it changes by the hour and is looked up when
-needed, so it stays the Superagent's (`memory.mid`).
+- Prompt: `agentwire.SessionPrompt` → `MemoryPrompt` / `memoryText` (one "# Memory" section: how to save, global,
+  project, repository, older notes), then plugins, artifacts, the system file.
+- CLI: `gerdr memory` (`cmd/gerdr/memorycmd.go`). Panels: `ctx.repoMemory` for repositories.
+- Settings → Memory and the project dialog's Memory tab: `memstore` (`ListAll`, `Allowed` keeps writes inside the
+  three layers), `/api/memory`.
+- Panels write these files or call the CLI; they never inject memory themselves (the lesson of internal/repomem).
