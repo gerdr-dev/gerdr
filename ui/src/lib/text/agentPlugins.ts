@@ -21,6 +21,10 @@ export const zh = {
 
   "agentPlugins.intro": "把 Skill 和 MCP 放在一起，新建对话时按需选择。插件装在这台电脑上，个人记忆按 Gerdr 项目分开保存。",
   "agentPlugins.new": "新建插件",
+  "agentPlugins.createPrompt": "请帮我创建一个 Gerdr Agent 插件，默认关闭。我想用它来…",
+  "agentPlugins.editPrompt": "请先读 Gerdr Agent 插件「{plugin}」，再帮我修改…",
+  "agentPlugins.addSkillPrompt": "请在 Gerdr Agent 插件「{plugin}」里新增一个 Skill，用来…",
+  "agentPlugins.editSkillPrompt": "请帮我修改 Gerdr Agent 插件「{plugin}」里的 Skill「{name}」，我想…",
   "agentPlugins.install": "从目录安装",
   "agentPlugins.importSkill": "导入 Skill",
   "agentPlugins.link": "粘贴 Skill 链接",
@@ -75,6 +79,10 @@ export const en: Record<keyof typeof zh, string> = {
   "agentPlugins.intro":
     "Bundle skills and MCP servers. Pick plugins when starting a chat. Packages live on this computer and personal memory is separate for each Gerdr project.",
   "agentPlugins.new": "New plugin",
+  "agentPlugins.createPrompt": "Create a Gerdr Agent Plugin and keep it off by default. I want to use it to…",
+  "agentPlugins.editPrompt": "Read the Gerdr Agent Plugin “{plugin}”, then update it to…",
+  "agentPlugins.addSkillPrompt": "Add a skill to the Gerdr Agent Plugin “{plugin}” that helps me…",
+  "agentPlugins.editSkillPrompt": "Update the skill “{name}” in the Gerdr Agent Plugin “{plugin}” to…",
   "agentPlugins.install": "Install from folder",
   "agentPlugins.importSkill": "Import Skill",
   "agentPlugins.link": "Paste a skill link",

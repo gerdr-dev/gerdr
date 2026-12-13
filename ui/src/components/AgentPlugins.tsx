@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { askConfirm } from "@/lib/confirm";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "./ui/dialog";
+import { SettingsPrompt } from "./SettingsPrompt";
 import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -426,6 +427,13 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
             ? edit.id + " / " + (edit.part === "memory" ? t("agentPlugins.memory") : edit.part === "mcp" ? "mcp.json" : edit.skill || t("agentPlugins.method"))
             : t(mode === "link" ? "agentPlugins.importSkill" : mode === "new" ? "agentPlugins.new" : "agentPlugins.install")}
         </h3>
+        {mode === "new" && <SettingsPrompt text={t("agentPlugins.createPrompt")} />}
+        {edit?.part === "skill" && (
+          <SettingsPrompt
+            editing={!edit.fresh}
+            text={edit.fresh ? t("agentPlugins.addSkillPrompt", { plugin: edit.id }) : t("agentPlugins.editSkillPrompt", { plugin: edit.id, name: edit.skill })}
+          />
+        )}
         {edit ? (
           <>
             {edit.fresh && <Input value={edit.skill} onChange={(e) => write({ ...edit, skill: e.target.value })} placeholder={t("agentPlugins.skillName")} />}
@@ -510,6 +518,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
               {t("agentPlugins.install")}
             </Button>
           </div>
+          <SettingsPrompt text={t("agentPlugins.createPrompt")} />
           {!list.length && <div className="rounded-lg border border-dashed p-5 text-center text-muted-foreground">{t("agentPlugins.empty")}</div>}
           {list.length > 0 && <p className="text-xs text-muted-foreground">{t("agentPlugins.globalHint")}</p>}
           {list.map((p) => (
@@ -535,6 +544,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
               </div>
               {expanded === p.name && (
                 <div className="space-y-2 border-t p-3">
+                  <SettingsPrompt editing text={t("agentPlugins.editPrompt", { plugin: p.name })} />
                   <p className="select-text break-all font-mono text-xs text-muted-foreground">{p.dir}</p>
                   {p.warnings?.map((w) => (
                     <p key={w} className="break-words text-xs text-warn">

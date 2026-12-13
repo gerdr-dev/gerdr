@@ -1,6 +1,7 @@
 import { Download, Info, KeyRound, LogOut, MoreHorizontal, Pencil, Plus, Power, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
+import { SettingsPrompt } from "./SettingsPrompt";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -182,6 +183,7 @@ export function SkillSettings({ open }: { open: boolean }) {
     return (
       <SkillEditor
         edit={edit}
+        prompt={edit.isNew ? t("extSettings.createPrompt") : t("extSettings.editPrompt", { name: edit.name })}
         onCancel={() => setEdit(null)}
         onSave={async (name, content) => {
           if (edit.isNew && mine.has(name)) {
@@ -217,6 +219,7 @@ export function SkillSettings({ open }: { open: boolean }) {
           <SourcePicker value={s.skillSource} onChange={(x) => save({ skillSource: x })} />
         </div>
       </div>
+      <SettingsPrompt text={t("extSettings.createPrompt")} />
       {groups.map((g) => (
         <Group
           key={g.id}
@@ -301,10 +304,12 @@ export function SkillSettings({ open }: { open: boolean }) {
 
 export function SkillEditor({
   edit,
+  prompt,
   onCancel,
   onSave,
 }: {
   edit: { name: string; content: string; isNew: boolean };
+  prompt?: string;
   onCancel: () => void;
   onSave: (name: string, content: string) => void;
 }) {
@@ -314,6 +319,7 @@ export function SkillEditor({
   return (
     <div className="min-w-0 space-y-3">
       <div className="text-[13px] font-medium">{edit.isNew ? t("extSettings.newSkill") : t("extSettings.editTitle", { name: edit.name })}</div>
+      {prompt && <SettingsPrompt text={prompt} editing={!edit.isNew} />}
       <div className="space-y-3 rounded-md border p-3">
         <div className="space-y-1.5">
           <Label className={LABEL}>{t("extSettings.name")}</Label>

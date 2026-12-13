@@ -2,6 +2,7 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SettingsPrompt } from "./SettingsPrompt";
 import { SkillEditor } from "./ExtSettings";
 import { api } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
@@ -70,10 +71,16 @@ export function ProjectSkills({ project, bot, open }: { project: string; bot?: s
     }
   };
 
+  const prompt = bot
+    ? undefined
+    : edit && !edit.isNew
+      ? t("projectSkills.editPrompt", { project, name: edit.name })
+      : t("projectSkills.createPrompt", { project });
   if (edit)
     return (
       <SkillEditor
         edit={edit}
+        prompt={prompt}
         onCancel={() => setEdit(null)}
         onSave={async (name, content) => {
           if (edit.isNew && skills?.some((s) => dirName(s) === name)) {
@@ -98,6 +105,7 @@ export function ProjectSkills({ project, bot, open }: { project: string; bot?: s
           <Plus className="size-3.5" /> {t("extSettings.new")}
         </Button>
       </div>
+      {prompt && <SettingsPrompt text={prompt} />}
       {!skills ? (
         <div className="py-4 text-[12px] text-muted-foreground">{t("common.loading")}</div>
       ) : skills.length === 0 ? (
