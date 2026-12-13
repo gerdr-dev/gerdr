@@ -88,16 +88,23 @@ func (s *Service) peerCert() (*tls.Certificate, error) {
 	return &c, err
 }
 
-// startPeerIfPaired: at start-up, open the peer port only if a console already uses it.
+// startPeerIfPaired: at start-up, open the peer port only if a console or a phone already uses it.
+//
+// A phone paired without remote access (the App's pinned link, docs/dev/ANDROID.md "Pinned servers") is an
+// ordinary device, not Peer, and the peer port is its only way in. Checking only Peer left such phones locked out
+// after every restart until someone minted another pairing code. Without remote access any live device can only be
+// one of those, so that is the test; no new device state, and phones paired before this keep working.
 func (s *Service) startPeerIfPaired() {
-	if s.Config().PeerRelayURL != "" {
+	cfg := s.Config()
+	if cfg.PeerRelayURL != "" {
 		if err := s.EnsurePeerPort(); err != nil {
 			s.log.Warn("remote: peer port", "err", err)
 		}
 		return
 	}
+	now := time.Now()
 	for _, d := range s.Auth.Devices() {
-		if d.Peer {
+		if d.Peer || (!cfg.Enabled() && !d.Expired(now)) {
 			if err := s.EnsurePeerPort(); err != nil {
 				s.log.Warn("remote: peer port", "err", err)
 			}

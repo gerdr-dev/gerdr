@@ -90,7 +90,9 @@ on a port of its own (`internal/remote/peerport.go`, `config.Remote.PeerPort`, d
   is refused; local-only routes stay local. Redeeming a peer code is the one thing open without a credential.
 - **Open to any network** like direct access (no `lanOnly`): the device credential is the gate, TLS to the pinned
   certificate keeps it from being read. Off until needed: it starts when a peer invite is minted, and at start-up
-  while any peer device exists.
+  while any peer device exists, or, with remote access off, any device at all: a phone paired through the App's
+  pinned link is an ordinary device, and the peer port is its only way in (before 2026-12-13 it stayed locked out
+  after a restart until another pairing code was minted).
 - **Moving a host to it**: pairing again replaces the entry with the same address, pin, or computer name (the remote
   name's first label counts), keeping its id, so `<id>:<session>` ids and open tabs stay valid. The old device stays
   in the host's list until removed there.
