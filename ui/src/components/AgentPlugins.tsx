@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Blocks, ChevronDown, ChevronRight, FolderInput, Pin, Plus, Trash2 } from "lucide-react";
+import { Blocks, ChevronDown, ChevronRight, FolderInput, Link2, Pin, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, type AgentPlugin } from "@/lib/api";
 import { currentSpace } from "@/lib/layout";
@@ -367,9 +367,10 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
   const project = useStore((s) => currentSpace(s.layout));
   const global = useStore((s) => s.config.agentPluginDefaults?.global);
   const { list, error, reload } = usePlugins("", open);
-  const [mode, setMode] = useState<"new" | "install" | null>(null);
+  const [mode, setMode] = useState<"new" | "install" | "link" | null>(null);
   const [value, change] = useState(""),
     [desc, describe] = useState("");
+  const [importId, setImportId] = useState("");
   const [expanded, expand] = useState("");
   const [edit, write] = useState<Edit | null>(null);
   const [busy, working] = useState(false);
@@ -399,20 +400,23 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
         await api.agentPluginFile(edit.id, edit.project, edit.part, name, body);
         write(null);
       } else {
-        const p = await api.installAgentPlugin(mode === "install" ? { path: value.trim() } : { name: value.trim(), description: desc.trim() });
+        const p =
+          mode === "link"
+            ? await api.importSkillPlugin(value.trim(), importId.trim())
+            : await api.installAgentPlugin(mode === "install" ? { path: value.trim() } : { name: value.trim(), description: desc.trim() });
         expand(p.name);
-        setMode(null);
-        change("");
-        describe("");
+        if (mode === "link") toast.success(t("agentPlugins.imported", { name: p.name }));
+        cancel();
       }
       reload();
-      toast.success(t("common.saved"));
+      if (mode !== "link") toast.success(t("common.saved"));
     });
   const cancel = () => {
     write(null);
     setMode(null);
     change("");
     describe("");
+    setImportId("");
   };
   if (edit || mode)
     return (
@@ -420,7 +424,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
         <h3 className="font-medium">
           {edit
             ? edit.id + " / " + (edit.part === "memory" ? t("agentPlugins.memory") : edit.part === "mcp" ? "mcp.json" : edit.skill || t("agentPlugins.method"))
-            : t(mode === "new" ? "agentPlugins.new" : "agentPlugins.install")}
+            : t(mode === "link" ? "agentPlugins.importSkill" : mode === "new" ? "agentPlugins.new" : "agentPlugins.install")}
         </h3>
         {edit ? (
           <>
@@ -436,6 +440,31 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
               onChange={(e) => write({ ...edit, content: e.target.value })}
               className="h-[40dvh] w-full rounded-md border bg-background p-3 font-mono text-[13px]"
             />
+          </>
+        ) : mode === "link" ? (
+          <>
+            <p className="text-xs text-muted-foreground">{t("agentPlugins.linkHelp")}</p>
+            <Input
+              type="url"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              disabled={busy}
+              placeholder={t("agentPlugins.link")}
+              aria-label={t("agentPlugins.link")}
+              value={value}
+              onChange={(e) => change(e.target.value)}
+            />
+            <Input
+              autoCapitalize="none"
+              spellCheck={false}
+              disabled={busy}
+              placeholder={t("agentPlugins.linkName")}
+              aria-label={t("agentPlugins.linkName")}
+              value={importId}
+              onChange={(e) => setImportId(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">{t("agentPlugins.linkScope")}</p>
           </>
         ) : (
           <>
@@ -454,7 +483,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
             }
             onClick={save}
           >
-            {t("common.save")}
+            {mode === "link" ? t(busy ? "agentPlugins.importing" : "agentPlugins.importSkill") : t("common.save")}
           </Button>
         </div>
       </div>
@@ -467,13 +496,17 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
         <p className="text-muted-foreground">{error}</p>
       ) : (
         <>
-          <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => setMode("new")}>
-              <Plus />
+          <div className="flex flex-wrap gap-2 max-md:gap-1.5 max-md:[&>button]:gap-1 max-md:[&>button]:px-2 max-md:[&>button]:text-xs">
+            <Button size="sm" onClick={() => setMode("link")}>
+              <Link2 />
+              {t("agentPlugins.importSkill")}
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setMode("new")}>
+              <Plus className="max-md:hidden" />
               {t("agentPlugins.new")}
             </Button>
             <Button variant="outline" size="sm" onClick={() => setMode("install")}>
-              <FolderInput />
+              <FolderInput className="max-md:hidden" />
               {t("agentPlugins.install")}
             </Button>
           </div>

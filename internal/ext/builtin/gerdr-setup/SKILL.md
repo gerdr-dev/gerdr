@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Configure Gerdr from the CLI. Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills, MCP and project-specific memory. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), project, panel, bot and repository memory (`gerdr memory`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
+description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills, MCP and project-specific memory. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), project, panel, bot and repository memory (`gerdr memory`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr settings, agents, plugins, add-ons, panels and layout
@@ -20,7 +20,7 @@ Choose by what the user wants to change. If they share a package, check its mani
 
 - **Agent Plugin (Agent 插件)** — give selected conversations reusable skills and MCP servers, e.g. Three.js
   scene development across folders. Gerdr keeps personal memory per plugin and project. Look for an Agent
-  Plugins v1 `plugin.json` at the package root. Use `gerdr plugin list` and `gerdr plugin install DIR`.
+  Plugins v1 `plugin.json` at the package root. Use `gerdr plugin list` and `gerdr plugin install DIR`. For a single skill link use `gerdr plugin import-skill URL`.
 - **Add-on (扩展)** — change Gerdr itself, e.g. show a quota meter, register a shortcut or run a background
   service. Look for `addon.json` or a Gerdr add-on store entry. Use `gerdr addon store` and `gerdr addon install ID`.
 
@@ -247,7 +247,13 @@ preserve the others and replace the whole selection with `gerdr session tag <id>
 `agentPlugins=` clears the selection. The pane's … → Agent Plugins edits this list. An active turn keeps its
 plugins until it ends. The next message uses the saved selection. The menu count shows how many are selected.
 
-For a repository URL, download and review the package first. Pass the local directory containing the v1
+For a trusted skill link use `gerdr plugin import-skill URL` (optional `--name ID`). It creates one disabled
+plugin and leaves the global skill pool untouched. Public GitHub directory and SKILL.md links include the
+skill's companion files. A skills.sh link resolves to its GitHub folder. Other direct public HTTPS SKILL.md
+links import just that file. Review the imported files before enabling the plugin. If the user wants to try
+it only in one chat, use that chat's plugin selection above and leave all defaults unchanged.
+
+For a complete Agent Plugin repository URL, download and review the package first. Pass the local directory containing the v1
 `plugin.json` to `gerdr plugin install`. It copies the directory and rejects symlinks. Check the installed
 name with `gerdr plugin list`.
 To create one use `gerdr plugin new video-production --description "Video production"`.

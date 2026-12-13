@@ -341,6 +341,7 @@ export const api = {
   agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", host ? "/h/" + encodeURIComponent(host) + "/api/agent-plugins?defaults=1" : "/api/agent-plugins"),
   setSessionPlugins: (id: string, ids: string[]) => req<SessionSummary>("POST", `/api/sessions/${id}/meta`, { tags: { agentPlugins: ids.join(",") } }),
   installAgentPlugin: (o: { path?: string; name?: string; description?: string }) => req<AgentPlugin>("POST", "/api/agent-plugins", o),
+  importSkillPlugin: (url: string, name?: string) => req<AgentPlugin>("POST", "/api/agent-plugins/import-skill", { url, name }),
   removeAgentPlugin: (id: string) => req("DELETE", "/api/agent-plugins/" + encodeURIComponent(id)),
   agentPluginFile: (id: string, project: string, part: string, skill: string, content?: string) =>
     req<{ content: string }>(

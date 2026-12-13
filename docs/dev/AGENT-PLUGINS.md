@@ -15,6 +15,29 @@ for one-tap access on that device. At most two shortcuts show. Changing the agen
 selection. Changing computers clears it and lists plugins installed on that computer. Starting a session records
 the selection. Resuming a prior session uses that session's plugins.
 
+## Import a single skill link
+
+In Settings → Agent Plugins → Import Skill, paste a trusted link and optionally choose a plugin ID.
+The same import works from the CLI.
+
+```sh
+gerdr plugin import-skill https://github.com/OWNER/REPO/tree/main/skills/music
+gerdr plugin import-skill https://example.org/music/SKILL.md --name music-test
+```
+
+The importer builds a local snapshot with one skill. It reads the skill name and description from
+SKILL.md, copies no files into the global skill pool and runs no scripts. Review companion files before
+enabling the plugin. To try it in one chat, use the chat's Agent Plugins menu. No defaults change.
+An existing package or an ID already enabled by saved defaults blocks import. Pick a different ID.
+
+- Public GitHub folder, blob and raw SKILL.md links include regular files under the selected skill folder,
+  including templates and scripts. A repository link expects SKILL.md at its root. Use a commit SHA for
+  refs containing slashes. A skills.sh/owner/repo/skill link looks up that folder on the default branch.
+- A direct public HTTPS URL ending in SKILL.md on another host imports only that file. Use port 443
+  and the final URL without a redirect.
+- Limits are 1 MiB for SKILL.md, 16 MiB and 512 files per skill, 32 MiB for the GitHub ZIP.
+  Links, special files and nested skills in the selected folder are rejected.
+
 ## Change plugins in a conversation
 
 Use the pane menu (… → Agent Plugins). Desktop panes also have a clickable plugin badge.

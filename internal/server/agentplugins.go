@@ -20,6 +20,19 @@ func (s *Server) agentPluginRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, list)
 	})
+	mux.HandleFunc("POST /api/agent-plugins/import-skill", func(w http.ResponseWriter, r *http.Request) {
+		var b struct{ URL, Name string }
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		p, err := m.ImportSkillPlugin(r.Context(), b.URL, b.Name)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, p)
+	})
 	mux.HandleFunc("POST /api/agent-plugins", func(w http.ResponseWriter, r *http.Request) {
 		var b struct{ Name, Description, Path string }
 		if err := decode(r, &b); err != nil {

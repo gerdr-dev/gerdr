@@ -152,6 +152,10 @@ func (m *Manager) InstallPlugin(src string) (Plugin, error) {
 }
 
 func (m *Manager) CreatePlugin(id, description string) (Plugin, error) {
+	return m.createPlugin(id, description, "", "")
+}
+
+func (m *Manager) createPlugin(id, description, skillDir, skillName string) (Plugin, error) {
 	if !validPlugin(id) {
 		return Plugin{}, errors.New(i18n.S("插件 ID 需用小写字母、数字、点或短横线，首尾为字母或数字，最多 64 个字符", "Use up to 64 lowercase letters, digits, dots or hyphens, starting and ending with a letter or digit"))
 	}
@@ -163,6 +167,15 @@ func (m *Manager) CreatePlugin(id, description string) (Plugin, error) {
 	b, _ := json.MarshalIndent(map[string]string{"$schema": pluginSchema, "name": id, "description": description}, "", "  ")
 	if err = os.WriteFile(filepath.Join(tmp, "plugin.json"), b, 0600); err != nil {
 		return Plugin{}, err
+	}
+	if skillDir != "" {
+		root := filepath.Join(tmp, "skills")
+		if err = os.Mkdir(root, 0700); err != nil {
+			return Plugin{}, err
+		}
+		if err = os.Rename(skillDir, filepath.Join(root, skillName)); err != nil {
+			return Plugin{}, err
+		}
 	}
 	return m.InstallPlugin(tmp)
 }

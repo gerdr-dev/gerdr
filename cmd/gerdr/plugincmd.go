@@ -34,7 +34,22 @@ func pluginCmd() *cobra.Command {
 		return e
 	}}
 	create.Flags().StringVar(&description, "description", "", "What it does")
-	cmd.AddCommand(create, &cobra.Command{Use: "install DIR", Short: "Install a trusted local Agent Plugins v1 directory", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, a []string) error {
+	var importID string
+	importSkill := &cobra.Command{
+		Use:     "import-skill URL",
+		Short:   "Import a trusted GitHub, skills.sh or HTTPS SKILL.md link as a disabled Agent Plugin",
+		Example: "  gerdr plugin import-skill https://github.com/OWNER/REPO/tree/main/skills/music",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			p, err := manager().ImportSkillPlugin(cmd.Context(), args[0], importID)
+			if err == nil {
+				printJSON(p)
+			}
+			return err
+		},
+	}
+	importSkill.Flags().StringVar(&importID, "name", "", "Plugin ID (defaults to the skill name)")
+	cmd.AddCommand(create, importSkill, &cobra.Command{Use: "install DIR", Short: "Install a trusted local Agent Plugins v1 directory", Args: cobra.ExactArgs(1), RunE: func(_ *cobra.Command, a []string) error {
 		p, e := manager().InstallPlugin(a[0])
 		if e == nil {
 			printJSON(p)
