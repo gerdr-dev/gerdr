@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Configure Gerdr from the CLI. Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills, MCP and project-specific memory. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), project, panel, bot and repository memory (`gerdr memory`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
+description: "Configure Gerdr from the CLI. Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills, MCP and project-specific memory. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), project, panel, bot and repository memory (`gerdr memory`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr settings, agents, plugins, add-ons, panels and layout
@@ -292,6 +292,7 @@ Use `gerdr addon`, not file edits: it checks values, keeps install records, and 
 ```bash
 gerdr addon store                       # what the stores offer, marked installed / update
 gerdr addon info cache-clock            # details, settings, README
+gerdr addon command ID NAME             # resolve a declared CLI, fetch if needed, show path/version/source
 gerdr addon install cache-clock         # also updates an installed one
 gerdr addon list                        # installed: on / off, store, update, service status, errors
 gerdr addon update                      # refresh the stores, update everything with a newer copy

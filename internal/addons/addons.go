@@ -45,13 +45,14 @@ const ManifestFile = "addon.json"
 
 // Manifest is addon.json.
 type Manifest struct {
-	Panels      []PanelSpec `json:"panels,omitempty"`
-	Requires    []string    `json:"requires,omitempty"`
-	Platforms   []string    `json:"platforms,omitempty"`
-	Name        string      `json:"name,omitempty"` // shown in Settings; the folder name when empty
-	Version     string      `json:"version,omitempty"`
-	Description string      `json:"description,omitempty"`
-	Icon        string      `json:"icon,omitempty"` // a file of the add-on (png / svg …), relative to its folder
+	CommandDependencies map[string]CommandSpec `json:"commandDependencies,omitempty"`
+	Panels              []PanelSpec            `json:"panels,omitempty"`
+	Requires            []string               `json:"requires,omitempty"`
+	Platforms           []string               `json:"platforms,omitempty"`
+	Name                string                 `json:"name,omitempty"` // shown in Settings; the folder name when empty
+	Version             string                 `json:"version,omitempty"`
+	Description         string                 `json:"description,omitempty"`
+	Icon                string                 `json:"icon,omitempty"` // a file of the add-on (png / svg …), relative to its folder
 	// Screenshots: files of the add-on, shown in the store before installing (a picture says what it does)
 	Screenshots []string `json:"screenshots,omitempty"`
 	// Settings: what the person can set in Settings → Add-ons, read with g.settings.get(key)

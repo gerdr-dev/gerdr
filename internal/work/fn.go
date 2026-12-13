@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/addons"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 
 	"github.com/MoeForge/moejs"
@@ -381,6 +382,17 @@ func (r *runner) ctxObject() jsValue {
 		// error rejects. ctx.mcp.servers(): [{ name, status, source }] — what's configured, so a page can hide what isn't there
 		"mcp": mcp,
 		// await ctx.exec(cmd, [args…], { cwd, input, timeout, env }) → { code, stdout, stderr, truncated } (exec.go)
+		"commandPath": func(name string) string {
+			binding := addons.Binding(r.dir)
+			if binding.Addon == "" {
+				r.throw(errors.New(i18n.S("此面板不属于扩展", "This panel has no supplying add-on")))
+			}
+			c, err := addons.New(r.r.Root, r.r.Log).ResolveCommand(r.ctx, binding.Addon, name)
+			if err != nil {
+				r.throw(err)
+			}
+			return c.Path
+		},
 		"exec": r.exec,
 		"fs":   r.fsObject(),
 		// Handing work to agents (host.go). ctx.workspace (singular, below) is this Work project; ctx.workspaces are Code's.
@@ -392,7 +404,7 @@ func (r *runner) ctxObject() jsValue {
 		// This panel's own memory (docs/dev/MEMORY.md): its folder, which Gerdr puts into every conversation the panel
 		// starts and their helpers. Its presence tells a panel this Gerdr does that, so it can stop injecting its own.
 		"panelMemory": r.panelMemoryObject(),
-		"dirs":       r.dirsObject(),
+		"dirs":        r.dirsObject(),
 		// Events (trigger.go, docs/dev/EVENTS.md): what a poll found goes out as events; triggers/ subscribe to them
 		"events": r.eventsObject(),
 		// ctx.states.get(source, key) → { state, detail, url, at } | null: what a source last said one thing is like

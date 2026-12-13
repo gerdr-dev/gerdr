@@ -515,6 +515,13 @@ func (m *Manager) installFromStore(source, id string, force bool, expected strin
 	if err = mf.validatePanels(tmp); err != nil {
 		return err
 	}
+	// Resolve dependencies before swapping out a working install.
+	if err = mf.validateCommands(); err != nil {
+		return err
+	}
+	if err = m.prepareCommands(mf); err != nil {
+		return err
+	}
 	changes, err := m.panelChanges(id, tmp, mf)
 	if err != nil {
 		return err

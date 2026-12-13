@@ -34,6 +34,8 @@ interface PendingRequest {
 }
 
 interface Ctx {
+  /** Resolve a commandDependencies entry of this panel's add-on to an absolute path for ctx.exec. */
+  commandPath(name: string): string;
   /**
    * Runs a command-line tool. A non-zero exit isn't an error: look at `code`. Only a missing command, a timeout or a bad
    * `cwd` reject. The command and its arguments go apart, with no shell in between: put URLs and user input straight

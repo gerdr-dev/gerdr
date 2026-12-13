@@ -26,6 +26,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/addons"
 	"github.com/gerdr-dev/gerdr/internal/config"
+	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
 func openAddons() *addons.Manager { return addons.New(config.FromEnv().Dir, nil) }
@@ -335,6 +336,7 @@ An add-on is a folder in <GERDR_DIR>/addons (UI code and / or a background servi
 a sidebar panel, a line under each turn, commands and keys. Stores are GitHub repositories (owner/repo), other git
 repositories (a URL, cloned with this computer's git and its credentials) or local folders; the default store is ` + addons.DefaultStore + `.
 
+  gerdr addon command ID NAME          # resolve a declared CLI (downloads a verified fallback if needed)
   gerdr addon store                    # what the stores offer (never-downloaded stores are fetched first)
   gerdr addon store refresh            # download the stores again
   gerdr addon store add owner/repo     # or a git URL (https://git.example.com/me/addons), or a folder
@@ -617,6 +619,18 @@ Running add-ons read the new values right away.
 	conf.Flags().StringVar(&addonProject, "project", "", "for settings an add-on keeps per project (\"scope\": \"project\"): which project (default: the one this agent / terminal is in)")
 	cmd.AddCommand(conf)
 
+	cmd.AddCommand(&cobra.Command{
+		Use: "command <id> <name>", Short: i18n.S("查找扩展声明的命令，必要时下载并校验，输出路径、版本和来源", "Resolve a declared CLI, downloading a verified fallback if needed. Print path, version and source"),
+		Args: cobra.ExactArgs(2),
+		RunE: func(c *cobra.Command, args []string) error {
+			result, err := openAddons().ResolveCommand(c.Context(), args[0], args[1])
+			if err != nil {
+				return err
+			}
+			printJSON(result)
+			return nil
+		},
+	})
 	cmd.AddCommand(checkCmd())
 	cmd.AddCommand(storeCmd())
 	return cmd

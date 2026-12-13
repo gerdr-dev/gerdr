@@ -2,11 +2,13 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gerdr-dev/gerdr/internal/addons"
@@ -155,5 +157,44 @@ func TestInvalidAddonPanel(t *testing.T) {
 		if err := m.InstallFromStore(store, id, false); err == nil {
 			t.Fatal("installed", id)
 		}
+	}
+}
+
+func TestAddonPanelCommandPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	root, store, bin := t.TempDir(), t.TempDir(), t.TempDir()
+	r := New(root, nil)
+	m := addons.New(root, nil)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	name := "gerdr-test-tool"
+	path := filepath.Join(bin, name)
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho 1.2.0\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	spec := addons.CommandSpec{Min: "1.2.0", Before: "1.3.0", Assets: map[string]addons.CommandAsset{
+		"darwin-arm64": {URL: "https://example.invalid/tool.zip", Member: name, SHA256: strings.Repeat("a", 64), BinarySHA256: strings.Repeat("b", 64)},
+	}}
+	manifest, err := json.Marshal(addons.Manifest{Name: "Demo", Panels: []addons.PanelSpec{{ID: "one", Title: "One"}}, CommandDependencies: map[string]addons.CommandSpec{name: spec}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeBundleFile(t, store, "demo/addon.json", string(manifest))
+	writeBundleFile(t, store, "demo/panels/one/ui/package.json", "{}")
+	writeBundleFile(t, store, "demo/panels/one/local/cli.ts", `export function path(name,ctx){return ctx.commandPath(name)}`)
+	if _, err := m.AddStore(t.Context(), store); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := r.InstallAddon(m, "default", "demo", store, "", []string{"one"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := r.Start(keys[0], "cli.path", name).Wait(t.Context())
+	if err != nil || got != path {
+		t.Fatalf("%v: %v", got, err)
+	}
+	if _, err := r.Start(keys[0], "cli.path", "other").Wait(t.Context()); err == nil {
+		t.Fatal("accepted unknown name")
 	}
 }

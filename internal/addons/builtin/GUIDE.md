@@ -54,6 +54,7 @@ All fields optional; a store only lists folders that have one.
 | `main` | The UI half's entry, when it isn't `index.*`. |
 | `panels` | Project panels included in this package. See [Project panels](#project-panels). |
 | `platforms` | Optional allowed host targets such as `["darwin-arm64", "darwin-amd64"]` (Go OS and architecture). |
+| `commandDependencies` | CLI tools to resolve from PATH or a verified download. See [Command dependencies](#command-dependencies). |
 | `requires` | Relative paths of packaged files that must exist before installation. |
 | `settings` | A form in Settings → Add-ons; see [Settings](#settings). |
 | `service` | A process the backend keeps running; see [Services](#services). |
@@ -698,6 +699,46 @@ not verdicts: counts for the common cases (`reviews`), and the lists behind them
 cut long texts, keep the newest of long lists. Keep the fields' meaning stable. Put what you
 need to find the thing in the key itself (the GitLab add-on's keys start with the host), not in a setting: then one
 add-on serves every GitLab and never needs to know who waits.
+
+## Command dependencies
+
+A panel can use an existing command-line tool without shipping a copy. Declare a stable version range
+and an HTTPS fallback for each supported host. Replace the example digests with the actual lower-case
+SHA-256 of the exact archive and its executable. Omit that executable from `requires` and the store folder.
+
+```json
+{
+  "commandDependencies": {
+    "example": {
+      "min": "1.2.0",
+      "before": "2.0.0",
+      "versionEnv": {"EXAMPLE_NO_AUTO_UPDATE": "1"},
+      "assets": {
+        "darwin-arm64": {
+          "url": "https://example.org/releases/1.2.0/mac-arm64.tar.gz",
+          "sha256": "<archive digest>",
+          "member": "bin/example",
+          "binarySha256": "<executable digest>"
+        }
+      }
+    }
+  }
+}
+```
+
+On install or update Gerdr checks the first command on the login PATH with `--version` (four-second
+timeout). It accepts stable versions at or above min and strictly below before. The optional versionEnv
+is for the probe alone. Set any environment needed by real calls in the options to ctx.exec too.
+If missing or incompatible, Gerdr uses a matching cached executable or downloads the archive. Only
+the named regular file is extracted, without expanding any other paths. ZIP and tar.gz are supported,
+with a 128 MiB limit on both the download and the executable. Both hashes and the version must pass
+before replacing an installation. Use only trusted stores: publishers control the expected digests.
+
+Call `await ctx.exec(ctx.commandPath("example"), ["list"])` in a panel function. Resolution is repeated
+so changes in PATH or the tool are picked up. The digest cache is shared across add-ons and projects
+on this computer, survives uninstall, and does not alter the user's PATH or global installations.
+`gerdr addon command <id> example` resolves it and prints the path, version and source
+(`system`, `download`, or `cache`). Browsing and checking the manifest do not run or download tools.
 
 ## Project panels
 
