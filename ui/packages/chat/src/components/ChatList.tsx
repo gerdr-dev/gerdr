@@ -37,7 +37,6 @@ const EST = 60; // a row never measured
 const BATCH = 6; // rows never measured mounted per idle step to be measured (scheduleBatch)
 const OVERSCAN = 800; // px mounted above and below the screen
 const HEAD = 32; // the "load older" line
-const READ_GAP = 40; // readFromTop: where a long text's start stays, from the screen's top (clear of the pinned prompt)
 // A chat has been shown in this page: Tailwind has written the CSS its rows use (see the open effect below)
 let stylesWarm = false;
 // Row sizes measured by earlier mounts of a list (memKey), at the scroller width w. A tab not kept mounted remounts its
@@ -66,6 +65,8 @@ export const ChatList = forwardRef<
     all: boolean;
     /** Following the bottom stops at the start of a text being written that grows taller than the screen (readCap). */
     readFromTop?: boolean;
+    /** How much of the screen's top is covered (the pinned prompt): where readFromTop's held text starts. */
+    coverTop?: () => number;
     /** Keeps measured row sizes across remounts under this key (lists mounted at once under one key each keep their own). */
     memKey?: string;
     /** Where to open: a remembered scrollTop, else the bottom. */
@@ -78,7 +79,7 @@ export const ChatList = forwardRef<
     /** Rows changed height or the list changed size (the pinned prompt follows). */
     onLayout: () => void;
   }
->(function ChatList({ rows, env, older, firstIdx, all, readFromTop, memKey, startTop, holding, scrollerRef, onScroll, onAtBottom, onLayout }, ref) {
+>(function ChatList({ rows, env, older, firstIdx, all, readFromTop, coverTop, memKey, startTop, holding, scrollerRef, onScroll, onAtBottom, onLayout }, ref) {
   const el = useRef<HTMLDivElement | null>(null);
   const box = useRef<HTMLDivElement | null>(null);
   const phone = typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
@@ -365,17 +366,19 @@ export const ChatList = forwardRef<
   const endOf = (s: HTMLElement) => s.scrollHeight - viewH(s);
   const readRef = useRef(readFromTop);
   readRef.current = readFromTop;
+  const coverRef = useRef(coverTop);
+  coverRef.current = coverTop;
 
   /**
    * readFromTop (Labs): following the bottom while a long text is written runs its start off the screen, and the reader
    * has to scroll up after it every few lines (which is what stops following today). Instead, where following would
-   * take the start of the text being written above READ_GAP, stop there and leave the bottom: from then on the anchor
+   * take the start of the text being written under the pinned prompt (coverTop), stop there and leave the bottom: from then on the anchor
    * in sync keeps the screen still while that text grows and whatever comes after it is added below.
    * - Only the last row, only text being streamed: its start is what the reader is reading from. Short rows coming one
    *   after another still scroll by as before; only one row taller than the screen holds.
    * - Never moves on to the next text by itself: the reader may be halfway down this one, and following on would push
    *   the rest of it away (the case with several stretches of text in one turn). New output shows on the ↓ button.
-   * - Only while that start is still on screen (at or below READ_GAP): back at the bottom by the reader's choice (↓,
+   * - Only while that start is still on screen (at or below coverTop): back at the bottom by the reader's choice (↓,
    *   scrolling down) the same text is past that point and following carries on; the next long text holds again.
    * Not during a touch, an animated scroll or the opening measure pass: those own scrollTop then.
    */
@@ -386,7 +389,9 @@ export const ChatList = forwardRef<
     while (i >= 0 && rs[i].kind === "working") i--;
     const r = rs[i];
     if (!r || r.kind !== "part" || !r.streaming || r.part.type !== "text") return;
-    const cap = lay.tops[i] - READ_GAP;
+    // The row's top right at the pinned prompt's bottom edge: the row before goes behind the bar whole. A fixed gap
+    // taller than the bar left a strip of that row showing between them (user report 2026-12-13, phone).
+    const cap = lay.tops[i] - (coverRef.current?.() ?? 0);
     if (cap < s.scrollTop - 0.5 || endOf(s) <= cap + 0.5) return;
     return cap;
   };

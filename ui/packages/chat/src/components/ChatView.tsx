@@ -28,7 +28,7 @@ function PinnedPrompt({ msg, onClick }: { msg: GMessage; onClick: () => void }) 
     .replace(/\s+/g, " ")
     .trim();
   return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-10 px-4">
+    <div data-chat-pin className="pointer-events-none absolute inset-x-0 top-0 z-10 px-4">
       <button
         className="pointer-events-auto mx-auto flex w-full max-w-[800px] items-center gap-2 rounded-b-md border border-t-0 bg-background/95 px-3 py-1 text-left text-[13px] text-muted-foreground shadow-sm backdrop-blur hover:text-foreground"
         onClick={onClick}
@@ -524,6 +524,13 @@ export function ChatView({
                 memKey={scrollKey}
                 all={!virtualList}
                 readFromTop={!!settings.readFromTop}
+                coverTop={() => {
+                  // The bar's bottom edge below the scroller's top; it is up whenever a reply is being followed
+                  const s = scrollerEl.current;
+                  const pin = s?.parentElement?.querySelector<HTMLElement>("[data-chat-pin] > button");
+                  if (!s || !pin) return PIN_ROOM;
+                  return Math.max(0, pin.getBoundingClientRect().bottom - s.getBoundingClientRect().top);
+                }}
                 startTop={saved && !saved.bottom ? saved.top : undefined}
                 holding={holding}
                 scrollerRef={(el) => (scrollerEl.current = el)}
