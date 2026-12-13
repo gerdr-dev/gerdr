@@ -32,4 +32,11 @@
     <string name="connect_code_where">On “%1$s”: Settings → Remote access → Gerdr Connect → Show a pairing code.</string>
     <string name="connect_pairing">Pairing…</string>
     <string name="connect_no_browser">No browser on this phone to sign in with.</string>
+    <string name="download_channel">Downloads</string>
+    <string name="download_title">Downloading</string>
+    <string name="download_cancel">Cancel</string>
+    <string name="download_done">Downloaded · tap to open</string>
+    <string name="download_failed">Download failed: %1$s</string>
+    <string name="download_http">the server answered %1$d</string>
+    <string name="download_started">Downloading %1$s</string>
 </resources>

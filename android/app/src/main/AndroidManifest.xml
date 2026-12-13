@@ -27,6 +27,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Downloads of the server's files (DownloadService): a dataSync foreground service so they go on in the background -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Self-update (AppUpdate.kt): hand a downloaded APK to the system installer. The person still allows
          "install unknown apps" once and confirms -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -121,5 +123,10 @@
             android:name=".CallService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback" />
+        <!-- Downloads of the server's files through LanRoute (DownloadService), so they take the page's direct route -->
+        <service
+            android:name=".DownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

@@ -132,8 +132,8 @@ is the protocol). Added 2026-12-04; `Pinned.kt` holds the parts.
   LanRoute's proxy too (`Pinned.open` / `Pinned.okhttp`, an HTTP proxy at 127.0.0.1, started on demand so NoticeService
   works in a process no window started), trusting only the pinned leaf.
 - **Passkeys don't work there** (no real domain, no assetlinks), so the WebView's passkey support stays off for a
-  pinned server (hello says `webauthn: false`); the App key is the factor. Downloads aren't supported yet:
-  DownloadManager resolves the name and checks CAs itself, so the App says so instead of failing in a notification.
+  pinned server (hello says `webauthn: false`); the App key is the factor. Downloads work like on any server
+  (DownloadService goes through LanRoute's proxy and `Pinned.open`, "Downloads" below).
 - Not covered: a WebView without `PROXY_OVERRIDE` (nothing would route the name), and a project window
   (WindowActivity) on a pinned server that isn't the selected one (the proxy override follows the selected server).
 
@@ -217,10 +217,20 @@ keeps the App's process alive and the setting does little.
 
 Files (`/api/fs/raw`, `/api/blobs`) sit behind the same device cookie, which only the WebView has. So a download
 (`setDownloadListener`) must not go to the browser: it gets a 401 ("not authorized"). `MainActivity.download` hands
-it to `DownloadManager` with that cookie copied into a `Cookie:` header, for our own origin only, into the shared
-Downloads folder (an App-private folder on Android 9, which would need a storage permission). DownloadManager names the
-file from `Content-Disposition` and ignores `<a download>`, so the UI always asks with `?download=1` (an attachment
-header). It doesn't go through LanRoute, so it always takes the public address.
+it to `DownloadService` with that cookie, for our own origin only; the file goes to the shared Downloads folder
+(MediaStore, pending until complete; an App-private folder on Android 9, which would need a storage permission, opened
+through the FileProvider). The name comes from `Content-Disposition` (`<a download>` never reaches the listener), so
+the UI always asks with `?download=1` (an attachment header).
+
+**Not DownloadManager** (used until 2026-12-13): it dials the server's name itself, so every download went over the
+relay even with the page on a direct route (LAN, tailnet, IPv6, Connect), a large file crawling next to a fast page,
+and a pinned server couldn't download at all (the name doesn't resolve, the certificate is self-signed).
+DownloadService is a dataSync foreground service that requests through LanRoute's local proxy (`Pinned.open` for a
+pinned server), so it takes whatever route the page has. It resumes with `Range` (the server answers with
+`http.ServeContent`) after a dropped connection, up to 8 tries in a row: LanRoute cuts relayed connections the moment
+the direct route comes up, so a download started on the relay moves to the direct route by itself. One download at a
+time, a progress notification with Cancel, then one that opens the file. Tested on the emulator against a pinned
+server: 200 MB in ~10 s, and a server restart halfway resumed to the same sha256.
 
 The WebView has no PDF viewer: an `<iframe>` of a PDF becomes a download the moment it loads. FileViewer checks
 `navigator.pdfViewerEnabled` and shows a download button instead.

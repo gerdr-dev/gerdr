@@ -30,4 +30,11 @@
     <string name="connect_code_where">在「%1$s」上：设置 → 远程访问 → Gerdr Connect → 显示配对码。</string>
     <string name="connect_pairing">正在配对…</string>
     <string name="connect_no_browser">这台手机上没有浏览器，没法登录。</string>
+    <string name="download_channel">下载</string>
+    <string name="download_title">正在下载</string>
+    <string name="download_cancel">取消</string>
+    <string name="download_done">下载完成，点一下打开</string>
+    <string name="download_failed">下载失败：%1$s</string>
+    <string name="download_http">服务器回了 %1$d</string>
+    <string name="download_started">开始下载 %1$s</string>
 </resources>

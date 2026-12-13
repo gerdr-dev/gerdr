@@ -2,7 +2,6 @@ package io.github.zbysir.gerdr
 
 import android.annotation.SuppressLint
 import android.app.Dialog
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,7 +14,6 @@ import android.util.Log
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
 import android.os.Message
 import android.text.InputType
 import android.text.style.ForegroundColorSpan
@@ -1458,10 +1456,11 @@ open class MainActivity : ComponentActivity() {
 
     /**
      * A download the page started (the file viewer's / lightbox's download button, or a PDF the WebView can't show).
-     * Done here with DownloadManager rather than handed to the browser: files live behind the device cookie, which
+     * Done in the App (DownloadService) rather than handed to the browser: files live behind the device cookie, which
      * only this WebView has, so the browser just gets 401. The cookie is copied onto the request, and only for our
-     * own server; anything else still goes to the browser. DownloadManager doesn't go through LanRoute, so it takes
-     * the public (relay) address even when the page is on a LAN direct connection.
+     * own server; anything else still goes to the browser. Not DownloadManager either: it dials the name itself, so
+     * it always took the relay even with the page on a direct route, and couldn't reach a pinned server at all;
+     * DownloadService goes through LanRoute like the page.
      */
     private fun download(url: String, ua: String?, disposition: String?, mime: String?) {
         val u = Uri.parse(url)
@@ -1470,28 +1469,14 @@ open class MainActivity : ComponentActivity() {
             return
         }
         if (Server.origin(u) != origin) return openExternal(url)
-        // DownloadManager resolves the name itself and checks the certificate against the system's CAs: neither
-        // works for a pinned server (Pinned.kt). Not done yet; say so rather than fail in a notification
-        if (Pinned.forOrigin(origin) != null) {
-            Toast.makeText(this, "这台电脑没有域名，App 里暂时下载不了文件", Toast.LENGTH_LONG).show()
-            return
-        }
         val name = fileName(url, disposition, mime)
-        val req = DownloadManager.Request(u)
-            .setTitle(name)
-            .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-            .addRequestHeader("User-Agent", ua?.takeIf { it.isNotEmpty() } ?: webUA)
-        CookieManager.getInstance().getCookie(url)?.let { req.addRequestHeader("Cookie", it) }
-        if (!mime.isNullOrEmpty()) req.setMimeType(mime)
-        // Android 10+ writes to the shared Downloads without a permission; 9 would need WRITE_EXTERNAL_STORAGE,
-        // so there it goes to the App's own folder (still opened from the download notification)
-        if (Build.VERSION.SDK_INT >= 29) req.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name)
-        else req.setDestinationInExternalFilesDir(this, Environment.DIRECTORY_DOWNLOADS, name)
         try {
-            (getSystemService(DOWNLOAD_SERVICE) as DownloadManager).enqueue(req)
-            Toast.makeText(this, "开始下载 $name", Toast.LENGTH_SHORT).show()
+            DownloadService.start(
+                this, url, name, mime, ua?.takeIf { it.isNotEmpty() } ?: webUA, CookieManager.getInstance().getCookie(url),
+            )
+            Toast.makeText(this, getString(R.string.download_started, name), Toast.LENGTH_SHORT).show()
         } catch (e: Exception) {
-            Toast.makeText(this, "下载失败：${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.download_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
         }
     }
 
