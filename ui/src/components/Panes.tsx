@@ -1692,7 +1692,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
               {t("agentPlugins.title")}
               {pluginCount > 0 && (
                 <span
-                  className="ml-auto rounded-full bg-brand/15 px-1.5 text-center text-[11px] leading-5 font-medium text-brand tabular-nums min-w-5"
+                  className="ml-auto min-w-4 rounded-full bg-brand/15 px-1 text-center text-[10px] leading-4 font-medium text-brand tabular-nums"
                   aria-label={t("agentPlugins.picked", { count: pluginCount })}
                 >
                   {pluginCount}
