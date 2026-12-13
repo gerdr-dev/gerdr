@@ -264,14 +264,19 @@ func (h *Hub) mcpFor(rec Record) []acp.McpServer {
 
 // extMeta adds what decides a session's skills / MCP / extra instructions to the _meta of a new / resume / load:
 // its extra skill folders, its project, its system file, its artifacts folder and where its agent works now.
-// panelOf is the panel a conversation works for: its own panel tag, or, for a helper a panel's conversation started,
-// the panel of the one it reports to (worker → helper → helper's helper; server.panelOf does the same for triggers).
+// panelOf is the panel a conversation works for: its own panel tag, the panel its bot lives in, or, for a helper a panel's conversation started,
+// the panel of the one it reports to (worker → helper → helper's helper; server.panelOf does the same for triggers, bots aside).
 // Never called with h.mu held.
 func (h *Hub) panelOf(rec Record) string {
 	tags, up := rec.Tags, rec.ReportTo
 	for range 4 {
 		if p := tags["panel"]; p != "" {
 			return p
+		}
+		// A bot's conversation works for the panel the bot lives in (its key is <panel>:<id>); bots have no memory of
+		// their own, so this is where theirs comes from
+		if b, _, ok := strings.Cut(tags["bot"], ":"); ok && b != "" {
+			return b
 		}
 		if up == "" {
 			return ""

@@ -2,7 +2,7 @@
 export const zh = {
   "bots.tab": "Bot",
   "bots.intro":
-    "Bot 是一类活的固定入口：秘书收到消息时，按每个 bot「接什么活」判断交给谁，交过来的每件事开一段它自己的对话。它自己的 Skill、MCP 和记忆在每个 bot 的「Skill、MCP 与记忆」里，只给它的对话用。",
+    "Bot 是一类活的固定入口：秘书收到消息时，按每个 bot「接什么活」判断交给谁，交过来的每件事开一段它自己的对话。它自己的 Skill 和 MCP 在每个 bot 的「Skill 与 MCP」里，只给它的对话用。",
   "bots.rolesLink": "去设置 Agent",
   "bots.new": "新建 Bot",
   "bots.editTitle": "编辑 Bot「{name}」",
@@ -33,7 +33,7 @@ export const zh = {
   "bots.gearNone": "不显示",
   "bots.gearBot": "这个 bot 的设置",
   "bots.gearPanel": "它所在面板的设置",
-  "bots.ext": "Skill、MCP 与记忆",
+  "bots.ext": "Skill 与 MCP",
   "botExt.title": "Bot「{name}」",
   "botExt.intro": "只给这个 bot 的对话用，不管用的是哪个 agent。存在它所在面板的 user/bots/ 里，面板更新不会动。",
   "botExt.skillsIntro": "这个 bot 自己的 Skill：只有它的对话拿得到，同名时盖过项目和全局的。",
@@ -74,7 +74,7 @@ export const zh = {
 export const en: Record<keyof typeof zh, string> = {
   "bots.tab": "Bots",
   "bots.intro":
-    "A bot is a fixed entry for one kind of work: the secretary hands it what matches “what it takes”, and it opens a conversation of its own for each thing. Its own skills, MCP servers and memory are under each bot's “Skills, MCP & memory”, given to its conversations only.",
+    "A bot is a fixed entry for one kind of work: the secretary hands it what matches “what it takes”, and it opens a conversation of its own for each thing. Its own skills and MCP servers are under each bot's “Skills & MCP”, given to its conversations only.",
   "bots.rolesLink": "Set up agents",
   "bots.new": "New bot",
   "bots.editTitle": "Edit bot “{name}”",
@@ -105,7 +105,7 @@ export const en: Record<keyof typeof zh, string> = {
   "bots.gearNone": "None",
   "bots.gearBot": "This bot's settings",
   "bots.gearPanel": "Its panel's settings",
-  "bots.ext": "Skills, MCP & memory",
+  "bots.ext": "Skills & MCP",
   "botExt.title": "Bot “{name}”",
   "botExt.intro": "Given only to this bot's conversations, whatever agent runs them. Kept in its panel's user/bots/, untouched by panel updates.",
   "botExt.skillsIntro": "This bot's own skills: only its conversations get them, over a project's or global one of the same name.",

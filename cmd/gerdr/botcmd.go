@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -16,11 +15,12 @@ import (
 func botCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bot",
-		Short: "Bots: a fixed entry for one kind of work, managed from the CLI: list, new, edit, memory, rm, on / off, send, open, close, switch",
+		Short: "Bots: a fixed entry for one kind of work, managed from the CLI: list, new, edit, rm, on / off, send, open, close, switch",
 		Long: `A bot takes one kind of work: the secretary (or anyone) hands it a thing, and it opens a conversation of its
 own for it, with the bot's prompt as instructions, run by the agent chosen for it (--agent: who runs), working in its
 folder (~/Gerdr/<project>/Bot/<name> unless --cwd). Its own skills / MCP servers and what it switches off are its
-layer: gerdr skill / mcp … --bot <key>; its own memory: gerdr bot memory <key>.
+layer: gerdr skill / mcp … --bot <key>. It has no memory of its own: its conversations get the project's and
+its panel's (gerdr panel memory).
 Its conversations are tagged bot=<key>. A bot lives in a panel, the one its work belongs to, as that panel's
 user/intakes/<id>.json; the key is <panel>:<id>. Panels' own intakes (with a function) are listed too and can
 only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs/dev/INTAKES.md.`,
@@ -99,32 +99,6 @@ only be switched off. Same files as gerdr panel intakes; the why in Gerdr's docs
 	}
 	flags(editCmd)
 	cmd.AddCommand(editCmd)
-	cmd.AddCommand(&cobra.Command{
-		Use:   "memory <panel>:<id>",
-		Short: "Where the bot's own memory is (one fact per .md, MEMORY.md the index) and its index now",
-		Long: `A bot's own memory, shared by all its conversations whatever agent runs them: its panel's
-user/bots/<id>/memory, the same format as a project's (one fact per .md with frontmatter name / description / type,
-MEMORY.md the index, one line per file). The index is put into each of its conversations; edit the files directly
-to add, change or remove entries. A bot whose panel keeps its memory (ownMemory in its intake, the Superagent's
-secretary) has none from Gerdr.`,
-		Args: cobra.ExactArgs(1),
-		RunE: func(_ *cobra.Command, args []string) error {
-			r := runner()
-			in, err := findIntake(r, args[0])
-			if err != nil {
-				return err
-			}
-			dir, _, ok := r.BotMemory(in.Key)
-			if !ok {
-				return fmt.Errorf("%s: its panel keeps its memory itself", in.Key)
-			}
-			fmt.Println(dir)
-			if b, err := os.ReadFile(filepath.Join(dir, "MEMORY.md")); err == nil {
-				fmt.Print("\n" + string(b))
-			}
-			return nil
-		},
-	})
 	cmd.AddCommand(&cobra.Command{
 		Use:   "rm <panel>:<id>",
 		Short: "Remove one of your bots (its conversations stay)",

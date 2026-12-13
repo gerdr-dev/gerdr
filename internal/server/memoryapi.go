@@ -2,15 +2,13 @@ package server
 
 import (
 	"net/http"
-	"path/filepath"
-	"strings"
 
 	"github.com/gerdr-dev/gerdr/agents/native"
 	"github.com/gerdr-dev/gerdr/internal/memstore"
 	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
-// disambiguate adds the project's name to the panels' / bots' names that more than one project uses: every project can
+// disambiguate adds the project's name to the panels' names that more than one project uses: every project can
 // install the same Superagent board, and Settings → Memory listed two 面板「Superagent」 with no way to tell them apart.
 // A name used once stays as it is.
 func disambiguate(roots []memstore.LayerRoot, projectNames map[string]string) {
@@ -22,8 +20,7 @@ func disambiguate(roots []memstore.LayerRoot, projectNames map[string]string) {
 		if count[r.Name] < 2 {
 			continue
 		}
-		panel, _, _ := strings.Cut(r.Key, ":") // a bot's key is "<panel>:<id>"
-		p, _ := work.SplitKey(panel)
+		p, _ := work.SplitKey(r.Key)
 		name := projectNames[p]
 		if name == "" {
 			name = p
@@ -37,14 +34,8 @@ func disambiguate(roots []memstore.LayerRoot, projectNames map[string]string) {
 func (s *Server) memoryRoutes(mux *http.ServeMux) {
 	roots := func() memstore.Roots {
 		r := memstore.DefaultRoots(s.Dir)
-		// Each panel's and bot's own memory (work.Runner.PanelMemory / BotMemory): listed and editable like a project's
+		// Each panel's own memory (work.Runner.PanelMemory): listed and editable like a project's
 		if s.Work != nil {
-			list, _ := s.Work.AllIntakes()
-			for _, in := range list {
-				if d, err := s.Work.BotDir(in.Key); err == nil && !in.OwnMemory {
-					r.Bots = append(r.Bots, memstore.LayerRoot{Key: in.Key, Name: in.Name, Dir: filepath.Join(d, "memory")})
-				}
-			}
 			for _, key := range s.Work.Projects() {
 				if d, err := s.Work.PanelMemoryDir(key); err == nil {
 					r.Panels = append(r.Panels, memstore.LayerRoot{Key: key, Name: s.Work.PanelTitle(key), Dir: d})
@@ -52,7 +43,6 @@ func (s *Server) memoryRoutes(mux *http.ServeMux) {
 			}
 			names := SpaceNames(s.Layout.Get())
 			disambiguate(r.Panels, names)
-			disambiguate(r.Bots, names)
 		}
 		return r
 	}
@@ -65,7 +55,6 @@ func (s *Server) memoryRoutes(mux *http.ServeMux) {
 		rt := roots()
 		stores := memstore.ListProjects(rt, SpaceNames(s.Layout.Get()))
 		stores = append(stores, memstore.ListPanels(rt, r.URL.Query().Get("panel"))...)
-		stores = append(stores, memstore.ListBots(rt, r.URL.Query().Get("bot"))...)
 		stores = append(stores, memstore.List(rt, cwds, native.ProjectMemorySlug)...)
 		writeJSON(w, map[string]any{"stores": stores})
 	})

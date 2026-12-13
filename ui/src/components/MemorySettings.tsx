@@ -1,4 +1,4 @@
-import { ArrowLeft, Bot, Check, LayoutGrid, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeft, Check, LayoutGrid, Copy, FileText, FolderKanban, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AgentIcon } from "@/components/AgentIcon";
@@ -45,7 +45,6 @@ function ago(ms: number) {
 
 function storeLabel(s: MemoryStore) {
   if (s.agent === "project") return t("memorySettings.projectLabel", { name: s.label });
-  if (s.agent === "bot") return t("memorySettings.botLabel", { name: s.label });
   if (s.agent === "panel") return t("memorySettings.panelLabel", { name: s.label });
   return s.scope === "global" ? s.label : shortPath(s.label);
 }
@@ -53,10 +52,9 @@ function storeLabel(s: MemoryStore) {
 // 编辑中的那一个：一条记忆，或者某个目录的 MEMORY.md
 type Editing = { path: string; title: string; content: string; saved: string; isNew?: boolean; index?: boolean };
 
-/** project / bot: show only that Gerdr project's shared memory or that bot's own (the Memory tab of their skill
- * and MCP dialog), no picker. */
-export function MemorySettings({ open, project, bot }: { open: boolean; project?: string; bot?: string }) {
-  const single = !!(project || bot);
+/** project: show only that Gerdr project's shared memory (the Memory tab of its skill and MCP dialog), no picker. */
+export function MemorySettings({ open, project }: { open: boolean; project?: string }) {
+  const single = !!project;
   const [pathCopied, copyPath] = useCopied();
   const [stores, setStores] = useState<MemoryStore[] | null>(null);
   const [agent, setAgent] = useState<(typeof AGENTS)[number]["id"]>("all");
@@ -67,22 +65,20 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
 
   const load = () =>
     api
-      .memory(bot)
-      .then((r) => setStores(bot ? r.stores : r.stores.filter((s) => s.agent !== "bot")))
+      .memory()
+      .then((r) => setStores(r.stores))
       .catch((e) => toast.error(t("memorySettings.loadFailed", { error: e.message })));
   useEffect(() => {
     if (open) load();
-  }, [open, bot]);
+  }, [open]);
 
   const shown = useMemo(() => {
     const k = q.trim().toLowerCase();
     return (stores ?? [])
-      .filter((s) =>
-        bot ? s.agent === "bot" && s.bot === bot : project ? s.agent === "project" && s.project === project : agent === "all" || s.agent === agent,
-      )
+      .filter((s) => (project ? s.agent === "project" && s.project === project : agent === "all" || s.agent === agent))
       .map((s) => (k ? { ...s, entries: s.entries.filter((e) => [e.name, e.description, e.file].some((x) => x?.toLowerCase().includes(k))) } : s))
       .filter((s) => !k || s.entries.length > 0 || s.label.toLowerCase().includes(k));
-  }, [stores, agent, q, project, bot]);
+  }, [stores, agent, q, project]);
   const cur = shown.find((s) => s.id === sel) ?? shown[0];
 
   const openFile = async (path: string, title: string, index?: boolean) => {
@@ -215,9 +211,7 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
 
   return (
     <div className="space-y-3 text-[13px]">
-      <div className="text-[12px] text-muted-foreground">
-        {t(bot ? "memorySettings.botIntro" : project ? "memorySettings.projectIntro" : "memorySettings.intro")}
-      </div>
+      <div className="text-[12px] text-muted-foreground">{t(project ? "memorySettings.projectIntro" : "memorySettings.intro")}</div>
       <div className={cn("flex flex-wrap items-center gap-2", single && "hidden")}>
         {/* One line, never wrapping inside a button: on a phone the row squeezed them until "全部" stood one character a
           line; a row wider than the screen scrolls sideways instead (no scrollbar drawn) */}
@@ -240,9 +234,7 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
                   ? t("memorySettings.projects")
                   : a.id === "panel"
                     ? t("memorySettings.panels")
-                    : a.id === "bot"
-                      ? t("memorySettings.bots")
-                      : a.name}
+                    : a.name}
             </button>
           ))}
         </div>
@@ -263,10 +255,12 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
       ) : (
         <div className={cn("grid gap-3", !single && "md:grid-cols-[220px_1fr]")}>
           {/* Left: the memory folders (a sideways row on a phone, its scrollbar hidden: Android's WebView drew it as a
-            stub under the first chip) */}
+            stub under the first chip). On a phone the row is a segmented control like the agent picker above: bare
+            chips put the first icon a padding's width inside the column's left edge, out of line with the rows
+            around it */}
           <div
             className={cn(
-              "flex gap-1 overflow-x-auto max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:max-h-[52vh] md:flex-col md:overflow-x-hidden md:overflow-y-auto",
+              "flex gap-1 overflow-x-auto max-md:gap-0.5 max-md:rounded-md max-md:bg-muted max-md:p-0.5 max-md:[scrollbar-width:none] max-md:[&::-webkit-scrollbar]:hidden md:max-h-[52vh] md:flex-col md:overflow-x-hidden md:overflow-y-auto",
               single && "hidden",
             )}
           >
@@ -274,8 +268,8 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
               <button
                 key={s.id}
                 className={cn(
-                  "flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted max-md:max-w-56",
-                  cur?.id === s.id && "bg-muted",
+                  "flex min-w-0 shrink-0 items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-muted max-md:max-w-56 max-md:rounded-sm max-md:py-1 max-md:text-[12px] max-md:hover:bg-background/60",
+                  cur?.id === s.id && "bg-muted max-md:bg-background max-md:shadow-sm",
                 )}
                 title={s.dir}
                 onClick={() => setSel(s.id)}
@@ -284,8 +278,6 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
                   <FolderKanban className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : s.agent === "panel" ? (
                   <LayoutGrid className="size-3.5 shrink-0 text-muted-foreground" />
-                ) : s.agent === "bot" ? (
-                  <Bot className="size-3.5 shrink-0 text-muted-foreground" />
                 ) : (
                   <AgentIcon agent={s.agent} className="size-3.5 shrink-0" />
                 )}
@@ -329,9 +321,7 @@ export function MemorySettings({ open, project, bot }: { open: boolean; project?
                       ? t("memorySettings.projectEmpty")
                       : cur.agent === "panel"
                         ? t("memorySettings.panelEmpty")
-                        : cur.agent === "bot"
-                          ? t("memorySettings.botEmpty")
-                          : t("memorySettings.emptyHint")}
+                        : t("memorySettings.emptyHint")}
                 </div>
               ) : (
                 <div className="divide-y rounded-md border">

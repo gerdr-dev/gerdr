@@ -12,10 +12,9 @@ func TestDisambiguate(t *testing.T) {
 		{Key: "default/superagent", Name: "Superagent"},
 		{Key: "lb/superagent", Name: "Superagent"},
 		{Key: "lb/content", Name: "Content"},
-		{Key: "lb/superagent:video", Name: "视频"},
 	}
 	disambiguate(roots, map[string]string{"default": "default", "lb": "Longbridge"})
-	want := []string{"Superagent · default", "Superagent · Longbridge", "Content", "视频"}
+	want := []string{"Superagent · default", "Superagent · Longbridge", "Content"}
 	for i, w := range want {
 		if roots[i].Name != w {
 			t.Errorf("%s: got %q, want %q", roots[i].Key, roots[i].Name, w)

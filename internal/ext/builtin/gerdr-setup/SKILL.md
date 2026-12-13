@@ -200,16 +200,15 @@ gerdr project resume lb   # reports, event watches, waits): held, sent on resume
   Code's auto memory. Every session of the project starts with the index. Edit the files directly; keep the index in
   step.
 
-### A panel's and a bot's memory
+### A panel's memory
 
-Between the project and the bot sits the panel: the project's memory goes to every conversation in it, a panel's to
-the conversations that panel starts and the helpers they start (two panels of one project may work differently), a
-bot's to that bot's conversations. Same format as the project's; your system prompt has each one you get ("Panel
-memory", "Bot memory") with its folder. Save a fact in the narrowest layer it holds for.
+Below the project sits the panel: the project's memory goes to every conversation in it, a panel's to the
+conversations that panel starts (its bots' included) and the helpers they start (two panels of one project may work
+differently). Same format as the project's; your system prompt has it ("Panel memory") with its folder. Save a fact in
+the narrowest layer it holds for. Bots have no memory of their own.
 
 ```bash
 gerdr panel memory default/superagent   # the panel's folder (user/panel-memory) and index
-gerdr bot memory default/content:<id>   # the bot's
 ```
 
 ### A repository's memory
@@ -270,9 +269,8 @@ package. Do not put secrets or project-specific preferences in the shared packag
 A bot is a fixed entry for one kind of work ("analyse the videos I send", "translate this into English"): the
 secretary hands it what matches its description, and it opens a conversation of its own for each thing, in its
 folder (~/Gerdr/<project>/Bot/<name>), run by the agent chosen for it (`--agent`, who runs). Its own skills / MCP
-servers and what it switches off are its layer (above: `gerdr skill/mcp … --bot <key>`). It has its own memory too,
-like a project's (one fact per .md, MEMORY.md the index, put into each of its conversations): `gerdr bot memory <key>`
-prints where; edit the files there. It lives in the panel its work belongs to.
+servers and what it switches off are its layer (above: `gerdr skill/mcp … --bot <key>`). It has no memory of its own:
+its conversations get its project's and its panel's. It lives in the panel its work belongs to.
 
 ```bash
 gerdr bot new --panel default/content --name 英文翻译 \
@@ -284,7 +282,6 @@ gerdr bot open default/content:<id>                # an empty conversation with 
 gerdr bot main default/content:<id>                # its main conversation (its row in the list; bots made with --main)
 gerdr bot close <session>                          # close one of its conversations: out of the bot's list, kept
 gerdr bot switch <session> codex                   # carry one on with another agent (the old one closed)
-gerdr bot memory default/content:<id>              # its memory folder and index (none when its panel keeps it: ownMemory)
 gerdr bot rm default/content:<id>
 ```
 

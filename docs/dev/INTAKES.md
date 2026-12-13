@@ -90,15 +90,9 @@ skill can't be, like a panel's skills: replace it). Memory isn't shipped: it is 
 the bot; what every install should start with is a skill. `work.Runner.ShippedBotDir`, `sessionSkills`, the `shipped`
 lists of `/api/bots/skills` / `/api/bots/layer` and `gerdr skill / mcp list --bot`.
 
-A bot also has its own memory (the person, 2026-12-12, "BOT 有自己的记忆吗？"; all the layers: docs/dev/MEMORY.md): its panel's `user/bots/<id>/memory`, the
-project memory's format, its index put into every conversation tagged with the bot whatever agent runs it, after the
-project's (`ext.Manager.BotMemory`, `agentwire.botMemoryText`). It holds how this kind of work should be done, which
-the project's memory, shared by all its conversations, shouldn't. Edited in Settings → Memory (agent "bot") and the
-bot dialog's Memory tab (`memstore.Roots.Bots`, filled by the server from the intakes); `gerdr bot memory <key>`. An
-intake with `"ownMemory": true` gets none: its panel keeps that bot's memory itself. The Superagent's secretary does,
-with the panel's long- and mid-term memory; the person chose to leave it there for now rather than give it two.
-(Superseded the same day: the Superagent's rules for all its work became its panel memory, and the secretary a bot
-memory like any other.)
+A bot has no memory of its own: its conversations get its project's and its panel's (docs/dev/MEMORY.md). It had one
+from 2026-12-12 (`user/bots/<id>/memory`); none was ever written, and the person dropped the layer on 2026-12-14 to make
+memory simpler. How a bot should do its kind of work is its prompt or its skills.
 
 Managed via `gerdr bot new` and `server/botsapi.go`; saved as the chosen panel's
 `user/intakes/<id>.json`, so it is the person's (`own`) and survives panel updates. Only own bots are edited or

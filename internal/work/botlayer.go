@@ -30,7 +30,7 @@ import (
 //	bots/<id>/skills/<name>/SKILL.md        given to the bot's conversations after the person's own (same name: theirs)
 //	bots/<id>/mcp.json                      { mcp: [...] }, under the person's own by name, switched off by disabledMcp
 //
-// Memory isn't shipped: it is what each person teaches the bot (user/bots/<id>/memory); what the panel's author wants
+// A bot has no memory of its own (its conversations get the project's and the panel's); what the panel's author wants
 // every install to start with is a skill.
 
 // BotLayer is a bot's layer.json.
@@ -197,23 +197,8 @@ func cleanNames(in []string) []string {
 	return out
 }
 
-// BotMemory is the bot's own memory: user/bots/<id>/memory, the project memory's format (one fact per .md, MEMORY.md
-// the index), its index put into every conversation of the bot (agentwire.botMemoryText). ok false when there is no
-// such bot or its panel keeps its memory itself (Intake.OwnMemory). The person, 2026-12-12: every bot gets one.
-func (r *Runner) BotMemory(key string) (dir, name string, ok bool) {
-	in, err := r.intake(key)
-	if err != nil || in.OwnMemory {
-		return "", "", false
-	}
-	d, err := r.BotDir(key)
-	if err != nil {
-		return "", "", false
-	}
-	return filepath.Join(d, "memory"), in.Name, true
-}
-
-// PanelMemoryDir is where a panel's own memory is (user/panel-memory): the middle of the three memory layers by whose
-// conversations (project → panel → bot; the person, 2026-12-12). Not user/memory: a panel may keep files of its own
+// PanelMemoryDir is where a panel's own memory is (user/panel-memory): below the project's in the memory layers by whose
+// conversations (project → panel; the person, 2026-12-12; bots' own memory dropped 2026-12-14). Not user/memory: a panel may keep files of its own
 // there (the Superagent's mid-term memory), which aren't entries.
 func (r *Runner) PanelMemoryDir(key string) (string, error) {
 	dir, err := r.Dir(r.Canon(key))

@@ -19,7 +19,7 @@ import { LayerMCP } from "./LayerMCP";
 /**
  * One layer's skills and MCP: a project's or a bot's, the same dialog (the person, 2026-12-11: global → project → bot,
  * each the same two things). Its own skills and MCP servers, given only to its sessions whatever agent runs them, and
- * what it switches off of the layers above. Its memory too (a bot's unless its panel keeps it: BotIntake.ownMemory). Skills save on their own, like
+ * what it switches off of the layers above; a project's memory too (bots have none of their own). Skills save on their own, like
  * Settings → Skills; the own MCP list saves on each change; the switched-off lists with the footer's button.
  *
  * Where it is kept: a project's in config.json projects.<id> (disabledSkills / disabledMcp / mcp) and
@@ -108,7 +108,7 @@ export function ProjectExtDialog() {
             <TabsTrigger value="skills">{t("projectExt.tabSkills")}</TabsTrigger>
             <TabsTrigger value="mcp">MCP</TabsTrigger>
             {!bot && <TabsTrigger value="plugins">{t("agentPlugins.tab")}</TabsTrigger>}
-            {!(ask?.kind === "botExt" && ask.ownMemory) && <TabsTrigger value="memory">{t("projectExt.tabMemory")}</TabsTrigger>}
+            {!bot && <TabsTrigger value="memory">{t("projectExt.tabMemory")}</TabsTrigger>}
             <TabsTrigger value="off">{t("projectExt.tabOff")}</TabsTrigger>
           </TabsList>
           {ask && !bot && (
@@ -138,9 +138,11 @@ export function ProjectExtDialog() {
               />
             )}
           </TabsContent>
-          <TabsContent value="memory" className="pt-2">
-            {ask && <MemorySettings project={ask.project} bot={bot} open={tab === "memory"} />}
-          </TabsContent>
+          {ask && !bot && (
+            <TabsContent value="memory" className="pt-2">
+              <MemorySettings project={ask.project} open={tab === "memory"} />
+            </TabsContent>
+          )}
           <TabsContent value="off" className="space-y-3 pt-2">
             <div className="text-[12px] text-muted-foreground">{t(bot ? "botExt.offDesc" : "projectExt.desc")}</div>
             {!c ? (

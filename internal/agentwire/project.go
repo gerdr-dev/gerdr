@@ -72,13 +72,6 @@ func SessionPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]
 				}
 			}
 		}
-		if b, _ := acpx.GetMeta(meta, BotKey); b != nil {
-			if key, _ := b.(string); key != "" {
-				if dir, name, ok := em.BotMemory(key); ok {
-					parts = append(parts, botMemoryText(key, name, dir))
-				}
-			}
-		}
 		if ids, _ := acpx.GetMeta(meta, ext.PluginTag); em != nil && ids != nil {
 			value, _ := ids.(string)
 			key, _ := acpx.GetMeta(meta, ProjectKey)
@@ -141,27 +134,13 @@ func memoryIndex(dir string) string {
 // panelMemoryText is a panel's own memory (work.Runner.PanelMemory), for every conversation the panel started and
 // the helpers they started: how this panel's work is done, which another panel in the same project may do otherwise
 // (the person, 2026-12-12: two boards in one project each have their own way of working, so this can't be the
-// project's memory). The middle of the three layers by whose conversations: project → panel → bot.
+// project's memory). Below the project's in the layers by whose conversations: project → panel.
 func panelMemoryText(key, name, dir string) string {
 	return fmt.Sprintf(`# Panel memory (panel %q)
 
 This conversation works for the panel %q (%s), directly or as a helper of one of its conversations. The panel has its own memory, shared by all the conversations it starts and their helpers, kept in %s:
 - Same format as the project memory: one fact per .md file with frontmatter (name, description, type), MEMORY.md the index, one line per file: "- [Title](file.md) — hook". Update the index whenever you add, rename or delete a file. Its current content is below; read an entry's file when its line looks relevant, and follow what it says like the person's rules.
-- Save here what holds for the work done through this panel, whatever the repository: how the person wants it done here. What holds for the whole project goes in the project memory; what holds for one bot of the panel, in that bot's; what holds for one repository, in the repository memory (gerdr memory add). Another panel of the same project may work differently, so don't put this panel's ways in the project memory.
-- Before saving, check for an entry that already covers it and update that one instead. Delete entries that turn out to be wrong. The person also edits these files in Gerdr, so read a file again before changing it.
-
-Current MEMORY.md:
-%s`, name, name, key, dir, memoryIndex(dir))
-}
-
-// botMemoryText is a bot's own memory (work.Runner.BotMemory), for every conversation of the bot whatever agent runs
-// it: what the bot learned about doing its one kind of work, which the project's memory shouldn't hold.
-func botMemoryText(key, name, dir string) string {
-	return fmt.Sprintf(`# Bot memory (bot %q)
-
-This conversation is one of the bot %q (%s), a fixed entry for one kind of work. The bot has its own memory, shared by all its conversations, kept in %s:
-- Same format as the project memory: one fact per .md file with frontmatter (name, description, type), MEMORY.md the index, one line per file: "- [Title](file.md) — hook". Update the index whenever you add, rename or delete a file. Its current content is below; read an entry's file when its line looks relevant.
-- Save here what holds for this bot's work in later conversations: how the person wants it done, their corrections, what worked. What holds for the whole project goes in the project memory instead.
+- Save here what holds for the work done through this panel, whatever the repository: how the person wants it done here. What holds for the whole project goes in the project memory; what holds for one repository, in the repository memory (gerdr memory add). Another panel of the same project may work differently, so don't put this panel's ways in the project memory.
 - Before saving, check for an entry that already covers it and update that one instead. Delete entries that turn out to be wrong. The person also edits these files in Gerdr, so read a file again before changing it.
 
 Current MEMORY.md:

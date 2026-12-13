@@ -158,19 +158,11 @@ func TestBotLayer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, name, ok := r.BotMemory(b.Key); !ok || name != "jokes" || filepath.Base(d) != "memory" {
-		t.Fatalf("BotMemory = %q %q %v", d, name, ok)
-	}
 	if d, _, ok := r.PanelMemory(key); !ok || filepath.Base(d) != "panel-memory" {
 		t.Fatalf("PanelMemory = %q %v", d, ok)
 	}
 	if _, _, ok := r.PanelMemory("default/nope"); ok {
 		t.Fatal("a memory for no panel")
-	}
-	// A panel keeping its bot's memory itself: none from Gerdr
-	_ = os.WriteFile(filepath.Join(dir, IntakesDir, "sec.json"), []byte(`{"description":"d","fn":"f.intake","ownMemory":true}`), 0o644)
-	if _, _, ok := r.BotMemory(key + ":sec"); ok {
-		t.Fatal("ownMemory bot got a memory")
 	}
 	l := r.BotExtLayer(b.Key)
 	if len(l.MCP) != 1 || !l.MCP[0].Enabled || len(l.Off.Skills) != 1 || l.Off.Skills[0] != "lark-im" {

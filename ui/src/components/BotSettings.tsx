@@ -188,7 +188,6 @@ function BotRow({ bot, onEdit, onChanged }: { bot: BotIntake; onEdit: () => void
                   bot: bot.key,
                   project: bot.panel.split("/")[0],
                   name: bot.name,
-                  ownMemory: bot.ownMemory,
                   back: "settings",
                 },
               })

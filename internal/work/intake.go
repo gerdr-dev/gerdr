@@ -58,11 +58,7 @@ type Intake struct {
 	// which says how to open them: the secretary's agent, model and the like are there); "bot": Settings → Bots with it
 	// in front; empty: no gear (the person, 2026-12-11: chosen per bot, the secretary set to panel, others none).
 	Settings string `json:"settings,omitempty"`
-	// OwnMemory: the panel keeps this bot's memory itself, so Gerdr gives its conversations none (botmemory.go). The
-	// Superagent's secretary: it has the panel's long- and mid-term memory, and the person chose (2026-12-12) to leave
-	// it there for now rather than have two.
-	OwnMemory bool `json:"ownMemory,omitempty"`
-	Off       bool `json:"off,omitempty"`
+	Off      bool   `json:"off,omitempty"`
 	// Own: only in the person's user/intakes/ (made in Settings → Bots or `gerdr bot new`), so theirs to edit and
 	// remove; a panel's shipped intake is only switched off.
 	Own bool `json:"own,omitempty"`

@@ -119,8 +119,8 @@ func panelMemoryCmd(which func() string) *cobra.Command {
 		Short: "Where the panel's own memory is (one fact per .md, MEMORY.md the index) and its index now",
 		Long: `A panel's own memory: user/panel-memory in the panel, the same format as a project's (one fact per .md with
 frontmatter name / description / type, MEMORY.md the index, one line per file). Its index is put into every
-conversation the panel starts and the helpers they start: the middle of three layers by whose conversations —
-project (all of the project's), panel, bot (gerdr bot memory). How the work through this panel is done goes here;
+conversation the panel starts and the helpers they start: below the project's (all of the project's
+conversations) in the layers by whose conversations. How the work through this panel is done goes here;
 another panel of the same project may work differently. Edit the files directly. Default panel: --project, else the
 one this command runs for.`,
 		Args: cobra.MaximumNArgs(1),

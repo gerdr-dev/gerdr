@@ -346,8 +346,8 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 		_ = json.Unmarshal(cfg.Get(), &c)
 		return ext.Layer{MCP: c.Projects[project].MCP}
 	}, botRunner.BotExtLayer)
-	// A panel's and a bot's own memory (user/panel-memory, user/bots/<id>/memory), their index in their conversations' prompt
-	em.SetLayerMemory(botRunner.PanelMemory, botRunner.BotMemory)
+	// A panel's own memory (user/panel-memory), its index in its conversations' prompt
+	em.SetPanelMemory(botRunner.PanelMemory)
 	// Artifacts folders (docs/dev/ARTIFACTS.md): under config.json artifactsRoot, ~/Gerdr by default
 	arts := artifacts.New(func() string {
 		var c struct {

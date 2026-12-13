@@ -118,8 +118,6 @@ export type BotIntake = {
   main?: boolean;
   /** What the gear on its row opens: the panel's settings, the bot's in Settings → Bots, or no gear. */
   settings?: "panel" | "bot";
-  /** Its panel keeps its memory itself (the Superagent's secretary): Gerdr gives its conversations no bot memory. */
-  ownMemory?: boolean;
   prompt?: string;
   agent?: string;
   cwd?: string;
@@ -471,8 +469,7 @@ export const api = {
     ),
   llmModels: (p: LLMProvider) => req<{ models: string[] }>("POST", "/api/llm/models", p),
   // 设置 →「记忆」：三家 agent 的长期记忆，只能读写它们记忆目录里的 .md
-  // bot: also list that bot's memory when it has nothing yet (its settings start one there)
-  memory: (bot?: string) => req<{ stores: MemoryStore[] }>("GET", "/api/memory" + (bot ? "?bot=" + encodeURIComponent(bot) : "")),
+  memory: () => req<{ stores: MemoryStore[] }>("GET", "/api/memory"),
   // Settings → Bots: every panel's intakes and the person's own prompt bots (server/botsapi.go, docs/dev/INTAKES.md)
   bots: () => req<{ list: BotIntake[]; panels: { key: string; title: string }[]; errors?: Record<string, string> }>("GET", "/api/bots"),
   saveBot: (b: BotSpec) => req<{ bot: BotIntake }>("POST", "/api/bots", b),

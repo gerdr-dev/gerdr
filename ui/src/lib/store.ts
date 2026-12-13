@@ -43,9 +43,7 @@ type Dialog =
       bot: string;
       project: string;
       name: string;
-      // its panel keeps its memory (BotIntake.ownMemory): no Memory tab
-      ownMemory?: boolean;
-      tab?: "skills" | "mcp" | "memory" | "off";
+      tab?: "skills" | "mcp" | "off";
       back?: "settings";
     }
   | { kind: "importHerdr" }

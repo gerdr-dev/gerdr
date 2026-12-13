@@ -28,7 +28,7 @@ const ProjectKey = "project"
 const BotKey = "bot"
 
 // PanelKey is the _meta key of the panel a session works for (its panel tag, or that of the conversation it reports
-// to): the panel's own memory (botMemoryText's sibling, panelMemoryText).
+// to): the panel's own memory (panelMemoryText).
 const PanelKey = "panel"
 
 // forSession is m narrowed to the session's project and bot.

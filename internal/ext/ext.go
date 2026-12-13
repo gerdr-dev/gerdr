@@ -109,9 +109,7 @@ type core struct {
 	// projectLayer / botLayer: what a project / a bot adds and switches off (Layer), looked up on every use. nil = nothing.
 	projectLayer func(project string) Layer
 	botLayer     func(bot string) Layer
-	// botMemory / panelMemory: where a bot's / a panel's own memory is and what it is called (SetLayerMemory).
-	// nil = none.
-	botMemory   func(bot string) (dir, name string, ok bool)
+	// panelMemory: where a panel's own memory is and what it is called (SetPanelMemory). nil = none.
 	panelMemory func(panel string) (dir, name string, ok bool)
 	// addonSkills: the skills the enabled add-ons bring (their skills/ folders; main wires it to internal/addons).
 	// nil = none, as in the CLI, which lists what is installed without the backend's add-ons. See SetAddonSkills.
@@ -156,10 +154,10 @@ func (m *Manager) SetLayers(project func(string) Layer, bot func(string) Layer) 
 	m.core.projectLayer, m.core.botLayer = project, bot
 }
 
-// SetLayerMemory installs where a panel's and a bot's own memory are (main: work.Runner.PanelMemory / BotMemory): ok
-// false = none from Gerdr (no such panel / bot, or the panel keeps its bot's). Set once at start-up.
-func (m *Manager) SetLayerMemory(panel, bot func(string) (dir, name string, ok bool)) {
-	m.core.panelMemory, m.core.botMemory = panel, bot
+// SetPanelMemory installs where a panel's own memory is (main: work.Runner.PanelMemory): ok false = none (no such
+// panel). Set once at start-up.
+func (m *Manager) SetPanelMemory(panel func(string) (dir, name string, ok bool)) {
+	m.core.panelMemory = panel
 }
 
 // PanelMemory is a panel's own memory folder and its title, for agentwire's prompt.
@@ -168,14 +166,6 @@ func (m *Manager) PanelMemory(panel string) (dir, name string, ok bool) {
 		return "", "", false
 	}
 	return m.core.panelMemory(panel)
-}
-
-// BotMemory is a bot's own memory folder and its name, for agentwire's prompt.
-func (m *Manager) BotMemory(bot string) (dir, name string, ok bool) {
-	if m == nil || bot == "" || m.core.botMemory == nil {
-		return "", "", false
-	}
-	return m.core.botMemory(bot)
 }
 
 // SetAddonSkills installs where the add-ons' skills come from (main: every enabled add-on's skills/ folder). They are

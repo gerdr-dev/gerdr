@@ -39,9 +39,8 @@ type Store struct {
 	Agent string `json:"agent"` // native | claude | codex | project (a Gerdr project's shared memory)
 	// Project: the Gerdr project's id, for agent "project".
 	Project string `json:"project,omitempty"`
-	// Panel / Bot: the panel's key (<project>/<panel>) for agent "panel", the bot's (<project>/<panel>:<id>) for "bot".
+	// Panel: the panel's key (<project>/<panel>) for agent "panel".
 	Panel string `json:"panel,omitempty"`
-	Bot   string `json:"bot,omitempty"`
 	Scope string `json:"scope"` // global | project
 	// Label：给人看的。项目的是项目路径（从目录名认不回来时就是目录名）
 	Label   string  `json:"label"`
@@ -58,13 +57,11 @@ type Roots struct {
 	Codex  string // ~/.codex/memories
 	// Projects: <GERDR_DIR>/projects, each Gerdr project's shared memory in <id>/memory (agentwire.ProjectPrompt).
 	Projects string
-	// Panels / Bots: the panels' and bots' own memories (work.Runner.PanelMemory / BotMemory), filled by the caller
-	// that knows them.
+	// Panels: the panels' own memories (work.Runner.PanelMemory), filled by the caller that knows them.
 	Panels []LayerRoot
-	Bots   []LayerRoot
 }
 
-// LayerRoot is one panel's or bot's memory folder.
+// LayerRoot is one panel's memory folder.
 type LayerRoot struct{ Key, Name, Dir string }
 
 func DefaultRoots(gerdrDir string) Roots {
@@ -192,27 +189,17 @@ func ListProjects(r Roots, names map[string]string) []Store {
 	return out
 }
 
-// ListPanels / ListBots list the panels' and bots' own memories (agent "panel" / "bot"): those that have one, plus the
-// one with key include even when it has nothing yet (its settings open there to start one). By name.
-func ListPanels(r Roots, include string) []Store { return listLayer(r.Panels, "panel", include) }
-
-func ListBots(r Roots, include string) []Store { return listLayer(r.Bots, "bot", include) }
-
-func listLayer(roots []LayerRoot, agent, include string) []Store {
+// ListPanels lists the panels' own memories (agent "panel"): those that have one, plus the one with key include even
+// when it has nothing yet (its settings open there to start one). By name.
+func ListPanels(r Roots, include string) []Store {
 	var out []Store
-	for _, b := range roots {
+	for _, b := range r.Panels {
 		if b.Key != include {
 			if st, err := os.Stat(b.Dir); err != nil || !st.IsDir() {
 				continue
 			}
 		}
-		st := Store{ID: b.Dir, Agent: agent, Scope: agent, Label: b.Name, Dir: b.Dir}
-		if agent == "panel" {
-			st.Panel = b.Key
-		} else {
-			st.Bot = b.Key
-		}
-		out = append(out, scan(st))
+		out = append(out, scan(Store{ID: b.Dir, Agent: "panel", Scope: "panel", Panel: b.Key, Label: b.Name, Dir: b.Dir}))
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
 	return out
@@ -357,7 +344,7 @@ func inRoots(r Roots, p string, resolve bool) bool {
 	if _, ok := rel(r.Codex); ok {
 		return true
 	}
-	for _, b := range append(r.Panels, r.Bots...) {
+	for _, b := range r.Panels {
 		if _, ok := rel(b.Dir); ok {
 			return true
 		}

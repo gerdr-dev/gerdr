@@ -512,8 +512,8 @@ func (r *runner) repoMemoryObject() map[string]any {
 	}
 }
 
-// panelMemoryObject is ctx.panelMemory: { dir } — this panel's memory folder (user/panel-memory, absolute), the
-// middle of the memory layers (project → panel → bot). The panel writes the files (one fact per .md, MEMORY.md the
+// panelMemoryObject is ctx.panelMemory: { dir } — this panel's memory folder (user/panel-memory, absolute), below
+// the project's in the memory layers (project → panel). The panel writes the files (one fact per .md, MEMORY.md the
 // index); Gerdr puts the index into the panel's conversations and their helpers.
 func (r *runner) panelMemoryObject() map[string]any {
 	d, err := r.r.PanelMemoryDir(r.project)
