@@ -58,6 +58,10 @@ export type Config = {
    *  current the moment it comes back (lib/android.ts syncKeepConnected → the shell's keepConnected). Off by default:
    *  it costs data and battery, and a connected remote page keeps the computer awake. */
   keepConnected?: boolean;
+  /** Labs, phone Apps: back (Android's key / gesture; the iOS App's swipe in from the left edge) opens the side menu
+   *  when there's nothing left to close, instead of sending the App to the background (lib/android.ts closeTop,
+   *  watchEdgeSwipe). On by default (asked for): sending the App away was rarely what back meant. */
+  backOpensMenu?: boolean;
   /** 实验室：有远程设备连着时不让电脑睡（后端起 caffeinate），断开 15 分钟后放手；开着时合上盖子也不睡
    *  （pmset disablesleep，要授权一次，手动时段也算）。后端读这个字段（cmd/gerdr 的 applyAwake）。 */
   keepAwakeRemote?: boolean;
@@ -179,6 +183,7 @@ export const DEFAULT_CONFIG: Config = {
   virtualList: false,
   readFromTop: false,
   keepConnected: false,
+  backOpensMenu: true,
   keepAwakeRemote: false,
   copyOnSelect: false,
 };

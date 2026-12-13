@@ -248,6 +248,10 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
   sets the window's light / dark style, so the status bar and native sheets match the page, not the phone.
 - **Navigation lock**: main-frame navigations stay on the server's origin (and local hosts, for debugging); anything
   else, `target=_blank` and `window.open` go to Safari / the system. iframes load freely (the bridge ignores them).
+- **Back**: iOS has no back key. The edge swipe WebKit offers is off (`allowsBackForwardNavigationGestures`: it
+  would walk the SPA's history), so a swipe in from the left edge reaches the page, which takes it as Android's back
+  while the Labs switch `backOpensMenu` is on (ui `lib/android.ts` watchEdgeSwipe). Page-side on purpose: it works
+  with the App as installed, no shell release.
 - **TLS**: default handling, except a pinned server's certificate checked against its fingerprint ("Pinned
   servers"). Never accept a certificate unconditionally: this page drives agents with full access to the computer.
 - **Downloads**: files sit behind the device cookie only this WebView has, so they download here (`WKDownload`, on

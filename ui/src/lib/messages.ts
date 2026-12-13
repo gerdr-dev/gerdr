@@ -102,6 +102,10 @@ const settingsZh = {
   "settings.labs.keepConnected": "后台保持连接",
   "settings.labs.keepConnected.hint":
     "App 切到后台时继续连着、继续收对话内容，切回来就是最新的，不用等。代价：更费流量和电；手机连着时电脑不会睡眠。要开着后台通知（它让 App 在后台活着）",
+  "settings.labs.backOpensMenu": "返回键打开侧边菜单",
+  "settings.labs.backOpensMenu.hint":
+    "没有弹窗、键盘这些可关的时候，按返回键（或返回手势）打开侧边菜单，不再把 App 退到后台；再按一下收起菜单。要离开 App 用回到桌面的手势",
+  "settings.labs.backOpensMenu.hintIOS": "从屏幕左边缘往右滑当作返回：先关掉弹窗、键盘这些，没有可关的就打开侧边菜单",
   "settings.labs.prodReact": "生产版 React（更流畅）",
   "settings.labs.prodReact.hint":
     "默认打开，切 tab、滚动都快好几倍。代价：改界面后整页重新渲染（滚动位置、打开的菜单会丢）；界面报错看不到出错的文件。调试或让 agent 修界面时可以先关掉",
@@ -229,6 +233,11 @@ const settingsEn: Record<keyof typeof settingsZh, string> = {
   "settings.labs.keepConnected": "Stay connected in the background",
   "settings.labs.keepConnected.hint":
     "The App stays connected and keeps receiving chats while it's in the background, so it's current the moment you come back. Costs more data and battery, and the computer won't sleep while the phone is connected. Needs background notifications on (they keep the App alive)",
+  "settings.labs.backOpensMenu": "Back opens the side menu",
+  "settings.labs.backOpensMenu.hint":
+    "With no dialog, keyboard or the like left to close, back (the key or gesture) opens the side menu instead of sending the App to the background; back again closes it. Leave the App with the home gesture",
+  "settings.labs.backOpensMenu.hintIOS":
+    "A swipe in from the left edge works as back: it closes a dialog, the keyboard and the like first, and with nothing to close opens the side menu",
   "settings.labs.prodReact": "Production React (smoother)",
   "settings.labs.prodReact.hint":
     "On by default: switching tabs and scrolling are several times faster. The cost: a UI edit re-renders the whole page (scroll positions and open menus are lost), and UI errors don't say which file. Turn it off while debugging the UI or having an agent fix it",

@@ -247,8 +247,10 @@ export function initAndroid() {
     sendLan();
     const onVis = () => document.visibilityState === "visible" && sendLan();
     document.addEventListener("visibilitychange", onVis);
+    const edgeOff = watchEdgeSwipe();
     g.__gerdrAndroidOff = () => {
       document.removeEventListener("visibilitychange", onVis);
+      edgeOff();
       focusOff();
     };
     return;
@@ -263,7 +265,7 @@ export function initAndroid() {
   const onVisible = () => document.visibilityState === "visible" && sendLan();
   document.addEventListener("visibilitychange", onVisible);
   const offs = [
-    onAndroid("back", () => postAndroid({ t: "back", handled: closeTop() }), false),
+    onAndroid("back", () => postAndroid({ t: "back", handled: closeTop() || openMenu() }), false),
     focusOff,
     onAndroid("key", (m) => (volumeKey(m.k === "up" ? "ArrowUp" : "ArrowDown"), syncMedia()), false),
     onAndroid("update", updateReady),
@@ -394,6 +396,68 @@ function closeTop(): boolean {
   // overview out of sight (reported: switched to the Superagent panel, back left 进行中 in Code)
   if (s.overview.on && codeShown(s)) return (toggleOverview(false), true);
   return false;
+}
+
+/**
+ * Labs "back opens the side menu" (config backOpensMenu, per device): with nothing left to close, back opens the
+ * phone's drawer instead of sending the App to the background. Back again closes it (closeTop), so back never leaves
+ * the App while this is on; the home gesture still does. Only where the drawer is the menu (a phone-sized window).
+ */
+function openMenu(): boolean {
+  if (!prefOf(get(), "backOpensMenu") || !isPhone()) return false;
+  set({ drawer: true });
+  return true;
+}
+
+const EDGE = 20; // px from the left edge a touch must start within, about iOS's own back-swipe zone
+const EDGE_GO = 40; // px rightwards that make it a back
+
+/**
+ * The iOS App's back: a swipe in from the left edge, as in iOS apps, does what Android's back key does (closeTop,
+ * then the side menu) while the Labs switch is on. Done in the page, not the shell, so it works with the App as
+ * installed: the shell turns WebKit's own edge swipe off (allowsBackForwardNavigationGestures), so the touch reaches us.
+ * Caught on window in the capture phase and its moves kept from everything below, so the main view's pager
+ * (swipePager) doesn't also drag the previous conversation in. A touch that turns out vertical is let go (a scroll).
+ * An open drawer is left alone: swiping right towards it shouldn't close it.
+ */
+function watchEdgeSwipe(): () => void {
+  let x0 = 0;
+  let y0 = 0;
+  let id: number | undefined;
+  let done = false;
+  const start = (e: TouchEvent) => {
+    id = undefined;
+    const p = e.touches[0];
+    if (e.touches.length !== 1 || p.clientX > EDGE || !prefOf(get(), "backOpensMenu") || get().drawer) return;
+    ({ clientX: x0, clientY: y0 } = p);
+    id = p.identifier;
+    done = false;
+  };
+  const move = (e: TouchEvent) => {
+    if (id === undefined) return;
+    const p = [...e.touches].find((t) => t.identifier === id);
+    if (!p || e.touches.length !== 1) return void (id = undefined);
+    const dx = p.clientX - x0;
+    const dy = Math.abs(p.clientY - y0);
+    if (dy > 12 && dy > dx) return void (id = undefined); // a scroll that happened to start at the edge
+    e.stopPropagation();
+    if (e.cancelable) e.preventDefault();
+    if (!done && dx > EDGE_GO) {
+      done = true;
+      if (!closeTop()) openMenu();
+    }
+  };
+  const end = () => void (id = undefined);
+  window.addEventListener("touchstart", start, { capture: true, passive: true });
+  window.addEventListener("touchmove", move, { capture: true, passive: false });
+  window.addEventListener("touchend", end, { capture: true, passive: true });
+  window.addEventListener("touchcancel", end, { capture: true, passive: true });
+  return () => {
+    window.removeEventListener("touchstart", start, true);
+    window.removeEventListener("touchmove", move, true);
+    window.removeEventListener("touchend", end, true);
+    window.removeEventListener("touchcancel", end, true);
+  };
 }
 
 const MEDIA_EVENTS = ["play", "playing", "pause", "ended", "emptied"];

@@ -29,7 +29,7 @@ import { lightboxOpen } from "@/components/Lightbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { androidCan, isApp } from "@/lib/android";
+import { androidCan, isApp, isIOSApp } from "@/lib/android";
 import { api } from "@/lib/api";
 import { usePhone } from "@/lib/phone";
 import { GAP, pageX, useSwipePager } from "@/lib/swipePager";
@@ -585,6 +585,15 @@ export function SettingsDialog({ open }: { open: boolean }) {
             {androidCan("keepConnected") && (
               <Row label={t("settings.labs.keepConnected")} hint={t("settings.labs.keepConnected.hint")} local>
                 <Switch checked={!!dev.keepConnected} onCheckedChange={(v) => setPref({ keepConnected: v })} />
+              </Row>
+            )}
+            {isApp() && (
+              <Row
+                label={t("settings.labs.backOpensMenu")}
+                hint={t(isIOSApp() ? "settings.labs.backOpensMenu.hintIOS" : "settings.labs.backOpensMenu.hint")}
+                local
+              >
+                <Switch checked={!!dev.backOpensMenu} onCheckedChange={(v) => setPref({ backOpensMenu: v })} />
               </Row>
             )}
             <ProdReactRow />
