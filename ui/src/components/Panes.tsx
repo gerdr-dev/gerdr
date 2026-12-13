@@ -1954,7 +1954,9 @@ function PaneTag({ pane, session }: { pane: string; session?: string }) {
   // The panel showing or not, and which one, decides whether there is a tag at all
   useStore((s) => `${s.mode}/${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
   const plugins = useStore((s) => (session ? s.sessions[session]?.tags?.agentPlugins : undefined));
-  const activePlugins = useStore((s) => (session ? s.sessions[session]?.activePlugins : undefined));
+  // The adapter can remain on its old selection while idle. Only a live
+  // turn can be using different plugins than the ones the person chose.
+  const activePlugins = useStore((s) => (session && s.sessions[session]?.turn ? s.sessions[session].activePlugins : undefined));
   const pending = activePlugins !== undefined && activePlugins !== (plugins ?? "");
   const ids = plugins?.split(",") ?? [];
   return (
@@ -1967,7 +1969,7 @@ function PaneTag({ pane, session }: { pane: string; session?: string }) {
           type="button"
           onClick={() => set({ dialog: { kind: "sessionPlugins", sessionId: session } })}
           className={cn(
-            "flex h-6 max-w-28 items-center rounded-full px-1.5 text-[11px]",
+            "hidden h-6 max-w-28 items-center rounded-full px-1.5 text-[11px] md:flex",
             pending ? "bg-warn/10 text-warn hover:bg-warn/20" : "bg-brand/10 text-brand hover:bg-brand/20",
           )}
           title={pending ? t("agentPlugins.pending") : t("agentPlugins.title") + " · " + ids.join(", ")}

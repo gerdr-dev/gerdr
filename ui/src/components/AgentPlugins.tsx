@@ -517,8 +517,8 @@ export function SessionPluginDialog({ id }: { id: string }) {
   const [query, search] = useState("");
   const [saving, save] = useState(false);
   const ids = current.split(",").filter(Boolean);
-  const actual = (session?.activePlugins ?? current).split(",").filter(Boolean);
-  const names = [...new Set([...ids, ...actual, ...list.map((p) => p.name)])];
+  const actual = session?.turn ? (session.activePlugins ?? current).split(",").filter(Boolean) : undefined;
+  const names = [...new Set([...ids, ...(actual ?? []), ...list.map((p) => p.name)])];
   const selected = names.filter((name) => (Object.hasOwn(delta, name) ? delta[name] : ids.includes(name)));
   const byName = new Map(list.map((p) => [p.name, p]));
   const apply = async () => {
@@ -567,7 +567,7 @@ export function SessionPluginDialog({ id }: { id: string }) {
                   disabled={saving}
                   checked={active}
                   onChange={() => change((prev) => ({ ...prev, [name]: !active }))}
-                  status={actual.includes(name) !== active ? t(active ? "agentPlugins.next" : "agentPlugins.actual") : undefined}
+                  status={actual && actual.includes(name) !== active ? t(active ? "agentPlugins.next" : "agentPlugins.actual") : undefined}
                 />
               );
             })

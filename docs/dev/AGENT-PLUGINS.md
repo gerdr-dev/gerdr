@@ -17,10 +17,10 @@ the selection. Resuming a prior session uses that session's plugins.
 
 ## Change plugins in a conversation
 
-Use the pane menu (… → Agent Plugins), or click its plugin badge. Save changes to the existing selection.
-This preserves the conversation and never changes defaults. A yellow asterisk means the agent still has
-the previous selection. Click it to compare the current and next selections. Removing the last plugin keeps
-a temporary badge until the change takes effect.
+Use the pane menu (… → Agent Plugins). Desktop panes also have a clickable plugin badge.
+Saving preserves the conversation and its defaults. While a turn is running, the picker shows which
+plugins will change and the desktop badge adds an asterisk. Both indicators disappear as soon as the
+turn ends or is stopped, even if the adapter will refresh on the next message.
 
 ```sh
 gerdr session list --all
