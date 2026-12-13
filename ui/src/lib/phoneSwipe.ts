@@ -4,14 +4,14 @@
 // (followSwipe): a React render per frame would cost the drag its smoothness.
 import { useSyncExternalStore } from "react";
 
-export type SwipePages = { shown?: string; prev?: string; next?: string };
+export type SwipePages = { shown?: string; prev?: string; next?: string; commitPick?: () => void };
 
 let pages: SwipePages = {};
 const subs = new Set<() => void>();
 
 /** The pager says which page is drawn and which are either side (page keys: a tab id, or "s:<session id>"). */
 export function setSwipePages(p: SwipePages) {
-  if (p.shown === pages.shown && p.prev === pages.prev && p.next === pages.next) return;
+  if (p.shown === pages.shown && p.prev === pages.prev && p.next === pages.next && p.commitPick === pages.commitPick) return;
   pages = p;
   for (const f of subs) f();
 }

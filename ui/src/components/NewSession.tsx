@@ -276,13 +276,6 @@ function onlyPage(id: string) {
 }
 
 /**
- * What a new-conversation page left unused had picked (it goes once left: layout.dropIdleBlanks), offered again by the
- * next one opened in the same workspace, so stepping away by mistake costs nothing. Only in this page's memory: not
- * synced, not saved, not a state anyone else sees.
- */
-let leftPick: { plugins: string[]; ws: string; agent: string; cwd: string; host: string } | undefined;
-
-/**
  * Panes whose Start (or hand-off) is on its way, kept outside the page: starting writes the pane's draft (createIn),
  * and the page is keyed by the draft's folder (Panes.tsx), so it remounts mid-start. Held in the page's own state the
  * spinner then went away and the page sat there as if nothing had been pressed until the session came back, a second
@@ -313,15 +306,9 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   const phone = usePhone();
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
-  const [picked] = useState(() => {
-    const ws = allLeaves(get().layout).find((x) => x.pane.id === pane.id)?.ws.id;
-    const p = leftPick && leftPick.ws === ws ? leftPick : undefined;
-    leftPick = undefined;
-    return p;
-  });
   // Which computer it starts on: "" = this one (docs/dev/MULTIHOST.md)
-  const [host, setHost] = useState(picked?.host ?? pane.draft?.host ?? "");
-  const [plugins, setPlugins] = useState<string[]>(picked?.plugins ?? pane.draft?.plugins ?? []);
+  const [host, setHost] = useState(pane.draft?.host ?? "");
+  const [plugins, setPlugins] = useState<string[]>(pane.draft?.plugins ?? []);
   const [hostHomes, setHostHomes] = useState<Record<string, string>>({});
   const localHome = useStore((s) => s.home);
   const home = host ? (hostHomes[host] ?? "") : localHome;
@@ -339,7 +326,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   const defAgent = useStore((s) => s.config.defaultAgent);
   const defs = useStore((s) => s.config.agents) ?? NO_DEFS;
   const [agent, setAgent] = useState(
-    picked?.agent ?? pane.draft?.agent ?? (agents.find((a) => a.id === defAgent && a.available)?.id || agents.find((a) => a.available)?.id || "claude"),
+    pane.draft?.agent ?? (agents.find((a) => a.id === defAgent && a.available)?.id || agents.find((a) => a.available)?.id || "claude"),
   );
   // The hosting panel's usual place, when it marks one (core useCodeDirs, default), before the home folder; also in place
   // of the focused one's folder when that is inside it: each folder there is one task's own (an article's), not a place
@@ -347,23 +334,9 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   const [cwd, setCwd] = useState(() => {
     const usual = host ? undefined : hostDirs()?.find((d) => d.default)?.path;
     const inUsual = (d: string) => !!usual && within(d.startsWith("~") ? home + d.slice(1) : d, usual);
-    if (picked?.cwd && !inUsual(picked.cwd)) return picked.cwd;
     const draft = pane.draft?.cwd;
     return tilde((draft && !inUsual(draft) ? draft : usual) ?? home, home);
   });
-  // Gone from the layout when it unmounts = left unused (one that became a conversation, a terminal… is still there)
-  const chosen = useRef({ agent, cwd, host, plugins });
-  chosen.current = { agent, cwd, host, plugins };
-  useEffect(
-    () => () => {
-      const l = get().layout;
-      if (allLeaves(l).some((x) => x.pane.id === pane.id)) return;
-      const ws = l.workspaces.find((w) => w.id === wsOf.current);
-      if (ws) leftPick = { ws: ws.id, ...chosen.current };
-    },
-    [pane.id],
-  );
-  const wsOf = useRef(allLeaves(get().layout).find((x) => x.pane.id === pane.id)?.ws.id);
   const busy = useStarting(pane.id);
   const setBusy = (on: boolean) => setStarting(pane.id, on);
   const layout = useStore((s) => s.layout);

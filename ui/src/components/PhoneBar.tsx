@@ -38,13 +38,13 @@ export function PhoneBar() {
   const side = ([-1, 1] as const).map((at) => ({ at, p: pageTitle(layout, sessions, unread, at < 0 ? swipe.prev : swipe.next) }));
   // The phone shows the focused pane only. When that is already an empty one (the new-session screen), + would only
   // stack another identical tab on top of it, so it's off.
-  const shown = findLeaf(tab.root, tab.zoom ?? tab.focus);
+  const drawn = layout.workspaces.flatMap((w) => w.tabs).find((x) => x.id === (swipe.shown ?? tab.id));
+  const shown = drawn && findLeaf(drawn.root, drawn.zoom ?? drawn.focus);
   const starting = useStore((s) => !!shown && !!s.starting[shown.id]);
   const onNewPage = !!shown && !shown.sessionId && !shown.sub && !shown.term && !shown.file && !shown.browser && !shown.panel && !starting;
   // A panel's page alone on the screen (its tab's only pane, or the side of a split a phone draws): its pane draws no
   // title bar on a phone (Panes.tsx PanelPaneView, one title a screen), so its × is here, and with other panes in its
   // tab the n/m that steps to them
-  const drawn = layout.workspaces.flatMap((w) => w.tabs).find((x) => x.id === (swipe.shown ?? tab.id));
   const lone = drawn ? phoneRoot(drawn) : undefined;
   const lonePanel = lone?.type === "pane" && lone.panel ? lone.id : undefined;
   const all = lonePanel && drawn ? leaves(drawn.root) : [];
@@ -112,7 +112,17 @@ export function PhoneBar() {
             <X className="size-[18px]" />
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="size-9" aria-label={t("phoneBar.newTab")} disabled={onNewPage} onClick={() => addTab()}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="size-9"
+          aria-label={t("phoneBar.newTab")}
+          disabled={onNewPage}
+          onClick={() => {
+            swipe.commitPick?.();
+            addTab();
+          }}
+        >
           <Plus className="size-[18px]" />
         </Button>
       </div>

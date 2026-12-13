@@ -118,7 +118,11 @@ export function PhonePager({
   const pager = useSwipePager(body, track, phone ? front : undefined, cur, (step) => keys[cur + step], progress, go);
   const prevKey = keys[cur - 1];
   const nextKey = keys[cur + 1];
-  useLayoutEffect(() => setSwipePages(phone ? { shown: front, prev: prevKey, next: nextKey } : {}), [phone, front, prevKey, nextKey]);
+  useLayoutEffect(() => {
+    // A tap on + can arrive before the idle timer commits the visible page to the layout.
+    const commitPick = pick && pick === front ? () => commitRef.current(pick) : undefined;
+    setSwipePages(phone ? { shown: front, prev: prevKey, next: nextKey, commitPick } : {});
+  }, [phone, front, prevKey, nextKey, pick]);
   useEffect(() => () => setSwipePages({}), []);
 
   // Neighbours not already mounted wait until the track rests on the page in front; then, once no finger has been down
