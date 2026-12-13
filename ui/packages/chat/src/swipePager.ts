@@ -59,6 +59,7 @@ export function useSwipePager(
   report.current = progress;
   const goTo = useRef(go);
   goTo.current = go;
+  const enabled = tile !== undefined;
   const shown = useRef(tile);
   shown.current = tile;
   const idx = useRef(index);
@@ -168,6 +169,9 @@ export function useSwipePager(
   };
   useEffect(() => () => clearTimeout(switchT.current), []);
   useLayoutEffect(() => {
+    // Going wide mid-slide disables the pager but keeps its track mounted. Drop the
+    // pending turn so the track resets and its delayed switch cannot fire later.
+    if (tile === undefined) goal.current = null;
     const gl = goal.current;
     if (!gl) {
       // Switched some other way (a chip, the list), or the pages moved under it: there, no slide
@@ -184,12 +188,13 @@ export function useSwipePager(
 
   // A resize at rest (rotation, the keyboard's width on a tablet): the shown page's place moves with the width
   useEffect(() => {
+    if (!enabled) return;
     const el = body.current;
     if (!el || typeof ResizeObserver === "undefined") return;
     const ro = new ResizeObserver(() => !raf.current && !goal.current && place(home()));
     ro.observe(el);
     return () => ro.disconnect();
-  }, [body]);
+  }, [body, enabled]);
 
   // Let go with the track at `pos`, moving at `v`
   const release = (pos: number, v: number) => {
@@ -219,6 +224,7 @@ export function useSwipePager(
     scheduleSwitch(ms);
   };
   useEffect(() => {
+    if (!enabled) return;
     const el = body.current;
     if (!el) return;
     let g: { x: number; y: number; base: number; caught: boolean; mode: "wait" | "swipe" | "off"; off: number; trail: { x: number; t: number }[] } | null =
@@ -300,7 +306,7 @@ export function useSwipePager(
       cancelAnimationFrame(raf.current);
       raf.current = 0;
     };
-  }, [body]);
+  }, [body, enabled]);
 
   return {
     /** Turn `step` pages with a slide, as a swipe would (keys, buttons). Turns in a row go on from where the last heads. */

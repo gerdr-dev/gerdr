@@ -425,36 +425,17 @@ export default function App() {
             )}
             {/* The unified sidebar lists the tabs itself; with it hidden the tab bar comes back (and its show-sidebar button) */}
             {phone ? <PhoneBar /> : !(unified && sidebar) && <TabBar />}
-            <div className="relative min-h-0 flex-1">
-              {/* 按 id 排个固定顺序再画，不能直接用 kept（最近用的排最前）：那样每切一次 tab 顺序就变，React 会在 DOM 里
-              挪这些节点，而**挪动 DOM 节点会把里面的滚动位置清零** —— 切走的 tab 一藏起来就回到最顶上（踩过）。
-              顺序固定的话切 tab 只改 invisible，节点不动。 */}
-              {/* A phone swipes between conversations (PhonePager), drawing the same kept tabs as pages */}
-              {phone ? (
-                <PhonePager
-                  kept={kept}
-                  all={all}
-                  shown={shownTab ?? tab.id}
-                  render={(t, active) => (
-                    <TabActive.Provider value={active}>
-                      <TabView tab={t} />
-                    </TabActive.Provider>
-                  )}
-                />
-              ) : (
-                [...kept].sort().map((id) => {
-                  const t = all.get(id)!;
-                  const active = id === shownTab;
-                  return (
-                    <div key={id} className={cn("absolute inset-0", !active && "pointer-events-none invisible")} aria-hidden={!active}>
-                      <TabActive.Provider value={active}>
-                        <TabView tab={t} />
-                      </TabActive.Provider>
-                    </div>
-                  );
-                })
+            <PhonePager
+              phone={phone}
+              kept={kept}
+              all={all}
+              shown={shownTab ?? tab.id}
+              render={(t, active) => (
+                <TabActive.Provider value={active}>
+                  <TabView tab={t} />
+                </TabActive.Provider>
               )}
-            </div>
+            />
           </div>
           {/* The right column a panel's code puts beside the panes (core RightColumn) */}
           {!phone && codeOn && <RightColumnArea />}

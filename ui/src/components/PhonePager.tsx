@@ -30,13 +30,18 @@ import { Tile } from "./OverviewTile";
  * drawn in a fixed order and only their transform changes: moving DOM nodes resets their scroll (App's kept tabs).
  * A neighbour not already mounted mounts once the track is at rest: mounting a chat mid-slide stuttered (measured on
  * the overview). A turn moves only the pager's own idea of the page in front; the layout follows when the phone is idle.
+ *
+ * Keep the same parent chain and keyed tabs at every width. A phone can cross the desktop
+ * breakpoint on rotation; swapping out the pager then remounted every kept chat.
  */
 export function PhonePager({
+  phone,
   kept,
   all,
   shown,
   render,
 }: {
+  phone: boolean;
   /** The tabs App keeps mounted (its keptTabs), the one in front among them. */
   kept: string[];
   all: Map<string, Tab>;
@@ -46,11 +51,17 @@ export function PhonePager({
 }) {
   const body = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const drawer = useStore((s) => s.drawer);
-  const frozen = useStore((s) => !!s.overview.phone);
+  // The page a swipe turned to, until the layout follows (commit below). Turning a page used to switch the layout's tab
+  // at once: a layout change re-renders everything that follows it and saves the layout, ~50ms on the phone (perf probe,
+  // every turn), landing as the slide settled or the next swipe began. The overview never paid it, a turn there only
+  // moved its own focus; this is the same: the pager draws `front`, the layout catches up once the phone is idle.
+  const [pick, setPick] = useState<string | undefined>(undefined);
+  const drawer = useStore((s) => phone && s.drawer);
+  const frozen = useStore((s) => phone && !!s.overview.phone);
   // The held order, as page keys: a session's tab id, or "s:<id>" for one with no pane. Followed as a string: the
   // sessions map changes with every streamed event, and the pages only care when the order or the tabs move.
   const pairs = useStore((s) => {
+    if (!phone && !pick) return "";
     const out: string[] = [];
     const seen = new Set<string>();
     for (const id of swipeOrder(s)) {
@@ -65,11 +76,6 @@ export function PhonePager({
   const pages = pairs ? pairs.split(",").map((p) => p.split("|") as [string, string]) : [];
   const keys = pages.map(([k]) => k);
   const sid = new Map(pages);
-  // The page a swipe turned to, until the layout follows (commit below). Turning a page used to switch the layout's tab
-  // at once: a layout change re-renders everything that follows it and saves the layout, ~50ms on the phone (perf probe,
-  // every turn), landing as the slide settled or the next swipe began. The overview never paid it, a turn there only
-  // moved its own focus; this is the same: the pager draws `front`, the layout catches up once the phone is idle.
-  const [pick, setPick] = useState<string | undefined>(undefined);
   // The tab in front by the layout stays a page while a pick is on its way, so the page sliding out doesn't vanish
   if (!keys.includes(shown)) keys.unshift(shown);
   const front = pick && keys.includes(pick) ? pick : shown;
@@ -77,19 +83,11 @@ export function PhonePager({
 
   // Take the order once; drop it while the drawer is open (its list sorts live), so closing it takes the order it showed
   useLayoutEffect(() => {
+    if (!phone) return;
     if (drawer) {
       if (frozen) setOverview((o) => ({ ...o, phone: undefined }));
     } else if (!frozen) setOverview((o) => ({ ...o, phone: swipeOrder({ ...get(), overview: { ...o, phone: undefined } }) }));
-  }, [drawer, frozen]);
-
-  // The layout moved to another tab: the commit of the pick landed, or something else (the drawer, a notification)
-  // switched, which wins over a pick not committed yet
-  const lastShown = useRef(shown);
-  useLayoutEffect(() => {
-    if (lastShown.current === shown) return;
-    lastShown.current = shown;
-    setPick(undefined);
-  }, [shown]);
+  }, [phone, drawer, frozen]);
 
   // Give the layout the page turned to: its tab focused (or one opened for a conversation with no pane)
   const commit = (key: string) => {
@@ -102,13 +100,25 @@ export function PhonePager({
   commitRef.current = commit;
   const go = (key: string) => setPick(key === shown ? undefined : key);
 
+  // The layout moved to another tab: the commit of the pick landed, or something else (the drawer, a notification)
+  // switched, which wins over a pick not committed yet
+  const lastShown = useRef(shown);
+  useLayoutEffect(() => {
+    // Rotation can beat the delayed commit after a swipe. Finish the pick before
+    // dropping the phone pages, unless the layout already switched elsewhere.
+    if (!phone && pick && pick === front && lastShown.current === shown) commitRef.current(pick);
+    if (phone && lastShown.current === shown) return;
+    lastShown.current = shown;
+    setPick(undefined);
+  }, [shown, phone, pick, front]);
+
   // The top bar's title follows the drag (PhoneBar, followSwipe): fed every frame from the track's real position, so the
   // release slide and a spring back are followed too
   const progress = (x: number | null) => followSwipe(x === null ? null : -x / ((body.current?.clientWidth ?? 1) + GAP));
-  const pager = useSwipePager(body, track, front, cur, (step) => keys[cur + step], progress, go);
+  const pager = useSwipePager(body, track, phone ? front : undefined, cur, (step) => keys[cur + step], progress, go);
   const prevKey = keys[cur - 1];
   const nextKey = keys[cur + 1];
-  useLayoutEffect(() => setSwipePages({ shown: front, prev: prevKey, next: nextKey }), [front, prevKey, nextKey]);
+  useLayoutEffect(() => setSwipePages(phone ? { shown: front, prev: prevKey, next: nextKey } : {}), [phone, front, prevKey, nextKey]);
   useEffect(() => () => setSwipePages({}), []);
 
   // Neighbours not already mounted wait until the track rests on the page in front; then, once no finger has been down
@@ -116,10 +126,12 @@ export function PhonePager({
   // brings a neighbour that is already there and nothing mounts as the slide comes to rest, when the finger lands for
   // the next swipe (the overview's measurements: a mount is ~115ms at CPU x4)
   const [awake, setAwake] = useState(front);
-  useEffect(() => pager.onRest(() => setAwake(front)), [front]);
+  useEffect(() => {
+    if (phone) return pager.onRest(() => setAwake(front));
+  }, [phone, front]);
   const [far, setFar] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if ((far === front && !pick) || awake !== front) return;
+    if (!phone || (far === front && !pick) || awake !== front) return;
     let idle = 0;
     let timer = 0;
     let lastTouch = 0;
@@ -141,9 +153,9 @@ export function PhonePager({
       clearTimeout(timer);
       if (idle) cancelIdle(idle);
     };
-  }, [front, awake, far, pick]);
+  }, [phone, front, awake, far, pick]);
   const mounted = useRef(new Set<string>());
-  const side = [-2, -1, 1, 2].map((at) => ({ at, key: keys[cur + at] })).filter((p): p is { at: number; key: string } => !!p.key);
+  const side = (phone ? [-2, -1, 1, 2] : []).map((at) => ({ at, key: keys[cur + at] })).filter((p): p is { at: number; key: string } => !!p.key);
   const live = side.filter((p) => (Math.abs(p.at) === 1 ? awake === front : far === front) || mounted.current.has(p.key));
   useEffect(() => {
     mounted.current = new Set([front, ...live.map((p) => p.key)]);
@@ -153,22 +165,22 @@ export function PhonePager({
 
   return (
     // data-phone-overview: found by measuring tools (the perf probe tells swipes here from scrolls in a chat)
-    <div ref={body} data-phone-overview className="absolute inset-0 overflow-hidden bg-sidebar">
+    <div ref={body} data-phone-overview={phone || undefined} className={cn("relative min-h-0 flex-1", phone && "overflow-hidden bg-sidebar")}>
       {/* Its own compositor layer: without one every frame of a drag repainted and re-rastered the pages it moves
           (measured on the overview: paint 35 → 12ms, raster 30 → 13ms per frame) */}
-      <div ref={track} className="absolute inset-0 will-change-transform">
+      <div ref={track} className={cn("absolute inset-0", phone && "will-change-transform")}>
         {tabs.map((id) => {
           const tab = all.get(id)!;
           const active = id === front;
           const at = keys.indexOf(id);
-          const page = at >= 0 && Math.abs(at - cur) <= 2;
+          const page = phone && at >= 0 && Math.abs(at - cur) <= 2;
           return (
             <div
               key={id}
-              className={cn("absolute inset-0 bg-background", !active && "pointer-events-none", !active && !page && "invisible")}
-              style={{ transform: pageX(page ? at : cur) }}
+              className={cn("absolute inset-0", phone && "bg-background", !active && "pointer-events-none", !active && !page && "invisible")}
+              style={phone ? { transform: pageX(page ? at : cur) } : undefined}
               aria-hidden={!active}
-              inert={!active}
+              inert={phone && !active}
             >
               {page && !active && sid.get(id) && <Watch id={sid.get(id)!} />}
               {render(tab, active)}
