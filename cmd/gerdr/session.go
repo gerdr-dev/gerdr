@@ -1727,7 +1727,7 @@ func panelCmd() *cobra.Command {
 		return work.PanelKey(project(), arg)
 	}
 	client := func() (*apiClient, error) { return newAPIClient() }
-	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, install from git, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status); pass work to another panel (intakes, intake); its own memory (memory)"}
+	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, catalog, install from git or an add-on, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status); pass work to another panel (intakes, intake); its own memory (memory)"}
 	cmd.PersistentFlags().StringVar(&projectArg, "project", "", "project id, or a panel's key (<project>/<name>) for run / functions / logs …  (default: the one the current directory belongs to, else the panel whose ctx.exec started this command)")
 	cmd.AddCommand(panelFnCmds(which)...)
 	cmd.AddCommand(intakeCmds()...)
@@ -1749,10 +1749,26 @@ func panelCmd() *cobra.Command {
 			return nil
 		},
 	})
+	cmd.AddCommand(&cobra.Command{
+		Use: "catalog", Short: i18n.S("列出商店及已装扩展提供的面板和当前项目的启用状态", "List available add-on panels and this project's active bindings"), Args: cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			c, err := client()
+			if err != nil {
+				return err
+			}
+			var out map[string]any
+			if err := c.do("GET", "/api/work/catalog?project="+url.QueryEscape(project()), nil, &out); err != nil {
+				return err
+			}
+			printJSON(out)
+			return nil
+		},
+	})
+	var store string
 	var name string
 	install := &cobra.Command{
-		Use:   "install <git url>",
-		Short: "Add a panel cloned from a git repository (owner/repo, a GitHub URL, file://…). Its code runs here: functions run commands, schedules start by themselves",
+		Use:   "install <git-url | addon:ID/PANEL[,PANEL...]>",
+		Short: "Install trusted code from git or an add-on (panel catalog). For a new add-on specify --store SOURCE. Services and schedules can start immediately",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
@@ -1760,13 +1776,24 @@ func panelCmd() *cobra.Command {
 				return err
 			}
 			var out map[string]any
-			if err := c.do("POST", "/api/work/install", map[string]any{"project": project(), "url": args[0], "name": name}, &out); err != nil {
+			body := map[string]any{"project": project(), "url": args[0], "name": name}
+			if spec, ok := strings.CutPrefix(args[0], "addon:"); ok {
+				id, panels, _ := strings.Cut(spec, "/")
+				if id == "" || panels == "" || name != "" {
+					return fmt.Errorf("gerdr panel install addon:ID/PANEL[,PANEL...] [--store SOURCE]")
+				}
+				body = map[string]any{"project": project(), "addon": id, "store": store, "panels": strings.Split(panels, ",")}
+			} else if store != "" {
+				return fmt.Errorf("--store requires addon:ID/PANEL")
+			}
+			if err := c.do("POST", "/api/work/install", body, &out); err != nil {
 				return err
 			}
 			printJSON(out)
 			return nil
 		},
 	}
+	install.Flags().StringVar(&store, "store", "", "trusted store source from panel catalog")
 	install.Flags().StringVar(&name, "name", "", "the panel's name (default: the repository's)")
 	cmd.AddCommand(install)
 	var baseOf, newTitle string

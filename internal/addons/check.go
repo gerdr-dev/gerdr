@@ -77,6 +77,9 @@ func CheckManifest(b []byte, dir string) []Problem {
 			add(path, "no file %q in the add-on's folder", rel)
 		}
 	}
+	if err := m.validatePanels(dir); err != nil {
+		add("panels", "%v", err)
+	}
 	file("icon", m.Icon)
 	for i, s := range m.Screenshots {
 		file(fmt.Sprintf("screenshots[%d]", i), s)

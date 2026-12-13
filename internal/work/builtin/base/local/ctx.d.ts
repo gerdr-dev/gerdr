@@ -82,6 +82,8 @@ interface Ctx {
   fs: {
     /** This panel directory's absolute path. */
     root: string;
+    /** Absolute directory of the supplying add-on, empty for standalone panels. */
+    addonRoot: string;
     /** All levels down, skipping `.` entries and node_modules, 5000 at most; a missing dir is []. */
     list(dir?: string): FileInfo[];
     stat(path: string): FileInfo | null;

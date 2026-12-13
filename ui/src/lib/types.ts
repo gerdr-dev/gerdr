@@ -213,6 +213,7 @@ export type AddonSetting = {
 };
 /** One add-on a store offers (internal/addons StoreAddon). */
 export type StoreAddon = {
+  panels?: { id: string; title: string; default?: boolean }[];
   id: string;
   path: string;
   name: string;

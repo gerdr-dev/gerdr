@@ -34,6 +34,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
 // ErrConflict: installing would overwrite an add-on that didn't come from this store, or one changed locally.
@@ -41,16 +43,17 @@ var ErrConflict = errors.New("conflict")
 
 // StoreAddon is one add-on a store offers.
 type StoreAddon struct {
-	ID          string   `json:"id"`
-	Path        string   `json:"path"` // its folder in the store, slash-separated
-	Name        string   `json:"name"`
-	Version     string   `json:"version,omitempty"`
-	Description string   `json:"description,omitempty"`
-	Icon        string   `json:"icon,omitempty"`
-	Readme      string   `json:"readme,omitempty"` // README.md of its folder
-	Screenshots []string `json:"screenshots,omitempty"`
-	HasService  bool     `json:"hasService,omitempty"`
-	Hash        string   `json:"hash"`
+	Panels      []PanelSpec `json:"panels,omitempty"`
+	ID          string      `json:"id"`
+	Path        string      `json:"path"` // its folder in the store, slash-separated
+	Name        string      `json:"name"`
+	Version     string      `json:"version,omitempty"`
+	Description string      `json:"description,omitempty"`
+	Icon        string      `json:"icon,omitempty"`
+	Readme      string      `json:"readme,omitempty"` // README.md of its folder
+	Screenshots []string    `json:"screenshots,omitempty"`
+	HasService  bool        `json:"hasService,omitempty"`
+	Hash        string      `json:"hash"`
 	// I18n: addon.json's texts in other languages; Readmes: README.<locale>.md files by locale (README.en.md → "en"),
 	// shown instead of README.md in that language
 	I18n    map[string]ManifestText `json:"i18n,omitempty"`
@@ -206,6 +209,9 @@ func scanStore(root string) []StoreAddon {
 			seen[name] = true
 			a := StoreAddon{ID: name, Path: r, Name: name, Version: mf.Version, Description: mf.Description, Icon: mf.Icon,
 				Screenshots: mf.Screenshots, HasService: mf.Service != nil, Hash: hashDir(full), I18n: mf.I18n}
+			if mf.supported() {
+				a.Panels = mf.Panels
+			}
 			if mf.Name != "" {
 				a.Name = mf.Name
 			}
@@ -463,6 +469,12 @@ func (m *Manager) StoreFile(source, id, rel string) (string, error) {
 // when it came from a store and wasn't changed since. Otherwise (a folder of that name someone made, or one edited
 // after installing) it returns ErrConflict unless force.
 func (m *Manager) InstallFromStore(source, id string, force bool) error {
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+	return m.installFromStore(source, id, force, "")
+}
+
+func (m *Manager) installFromStore(source, id string, force bool, expected string) error {
 	a, err := m.storeAddon(source, id)
 	if err != nil {
 		return err
@@ -490,6 +502,23 @@ func (m *Manager) InstallFromStore(source, id string, force bool) error {
 		return err
 	}
 	hash := hashDir(tmp)
+	if expected != "" && hash != expected {
+		return fmt.Errorf("%w: %s", ErrConflict, id)
+	}
+	mf, err := readManifest(tmp)
+	if err != nil {
+		return err
+	}
+	if mf == nil || !mf.supported() {
+		return fmt.Errorf("%s: %s", id, i18n.S("不支持当前平台", "Unsupported platform"))
+	}
+	if err = mf.validatePanels(tmp); err != nil {
+		return err
+	}
+	changes, err := m.panelChanges(id, tmp, mf)
+	if err != nil {
+		return err
+	}
 	old := filepath.Join(m.dir, ".old-"+id)
 	_ = os.RemoveAll(old)
 	if _, err := os.Stat(dst); err == nil {
@@ -501,12 +530,24 @@ func (m *Manager) InstallFromStore(source, id string, force bool) error {
 		_ = os.Rename(old, dst)
 		return err
 	}
-	_ = os.RemoveAll(old)
-	return m.recordInstall(id, Installed{Store: source, Version: a.Version, Hash: hash})
+	if err := applyChanges(changes, func() error { return m.recordInstall(id, Installed{Store: source, Version: a.Version, Hash: hash}) }); err != nil {
+		_ = os.Rename(dst, tmp)
+		_ = os.Rename(old, dst)
+		return err
+	}
+	return os.RemoveAll(old)
 }
 
 // Uninstall deletes an add-on's folder (its data in addon-data stays: installing it again picks it up).
 func (m *Manager) Uninstall(id string) error {
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+	return m.uninstall(id)
+}
+func (m *Manager) uninstall(id string) error {
+	if err := m.checkUnused(id); err != nil {
+		return err
+	}
 	if !validID(id) {
 		return errors.New("bad add-on id")
 	}

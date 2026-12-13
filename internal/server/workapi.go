@@ -113,14 +113,44 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 	})
 	// A project's panels beyond its Work (work/source.go): install one from a git repository, add a blank one, remove
 	// one (to the trash). Adding never replaces anything.
+	mux.HandleFunc("GET /api/work/catalog", func(w http.ResponseWriter, r *http.Request) {
+		if s.Addons == nil {
+			httpError(w, 404, "add-ons unavailable")
+			return
+		}
+		writeJSON(w, map[string]any{"offers": s.Addons.PanelOffers(), "active": s.Work.AddonPanels(r.URL.Query().Get("project"))})
+	})
 	mux.HandleFunc("POST /api/work/install", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Project string `json:"project"`
-			URL     string `json:"url"`
-			Name    string `json:"name"`
+			Project string   `json:"project"`
+			URL     string   `json:"url"`
+			Addon   string   `json:"addon"`
+			Store   string   `json:"store"`
+			Hash    string   `json:"hash"`
+			Panels  []string `json:"panels"`
+			Name    string   `json:"name"`
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
+			return
+		}
+		if b.Addon != "" {
+			if b.URL != "" || b.Name != "" {
+				httpError(w, 400, i18n.S("扩展面板不能同时指定仓库或名称", "Do not combine an add-on with a git URL or name"))
+				return
+			}
+			keys, err := s.Work.InstallAddon(s.Addons, b.Project, b.Addon, b.Store, b.Hash, b.Panels)
+			if err != nil {
+				httpError(w, 400, err.Error())
+				return
+			}
+			for _, key := range keys {
+				_, _ = s.mountWork(key)
+			}
+			if s.Hub != nil {
+				s.addonsChanged()
+			}
+			writeJSON(w, map[string]any{"key": keys[0], "keys": keys})
 			return
 		}
 		key, err := s.Work.Install(r.Context(), b.Project, b.URL, b.Name)

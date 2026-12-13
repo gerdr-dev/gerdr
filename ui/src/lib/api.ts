@@ -323,6 +323,20 @@ export type AgentPlugin = {
   servers: string[];
   warnings?: string[];
 };
+export type PanelOffer = {
+  addon: string;
+  name: string;
+  version?: string;
+  id: string;
+  title: string;
+  default?: boolean;
+  installed: boolean;
+  source?: string;
+  hash?: string;
+  hasService?: boolean;
+};
+export type PanelCatalog = { offers: PanelOffer[]; active: Record<string, string> };
+
 export const api = {
   agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", host ? "/h/" + encodeURIComponent(host) + "/api/agent-plugins?defaults=1" : "/api/agent-plugins"),
   setSessionPlugins: (id: string, ids: string[]) => req<SessionSummary>("POST", `/api/sessions/${id}/meta`, { tags: { agentPlugins: ids.join(",") } }),
@@ -368,6 +382,9 @@ export const api = {
   workSource: (project: string) =>
     req<{ git: boolean; remote?: string; branch?: string; dirty?: boolean }>("GET", `/api/work/source?project=${encodeURIComponent(project)}`),
   /** A project's panels beyond its Work: install one from a repository, add a blank one, remove one (keys "<project>/<name>"). */
+  panelCatalog: (project: string) => req<PanelCatalog>("GET", "/api/work/catalog?project=" + encodeURIComponent(project)),
+  installAddonPanels: (project: string, offer: PanelOffer, panels: string[]) =>
+    req<{ key: string; keys: string[] }>("POST", "/api/work/install", { project, addon: offer.addon, store: offer.source, hash: offer.hash, panels }),
   installPanel: (project: string, url: string, name?: string) => req<{ key: string }>("POST", "/api/work/install", { project, url, name }),
   newPanel: (project: string, name: string) => req<{ key: string }>("POST", "/api/work/panels", { project, name }),
   /** A panel on another's screen (lib/compose.ts): its ui.json "base", and code drawing what it adds (server work/compose.go). */

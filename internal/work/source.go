@@ -243,6 +243,9 @@ func (r *Runner) UnremovePanel(key, trash string) error {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return err
 	}
+	if err := r.checkRestore(trash); err != nil {
+		return err
+	}
 	if err := os.Rename(trash, dir); err != nil {
 		return err
 	}

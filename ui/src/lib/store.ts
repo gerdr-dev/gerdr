@@ -30,7 +30,7 @@ type Dialog =
   | { kind: "rename"; target: "tab" | "session" | "space" | "newSpace" | "panel"; id: string; value: string }
   | { kind: "newWorkspace" }
   | { kind: "editWorkspace"; id: string }
-  | { kind: "workSource"; project: string; action: "install" | "new" | "compose" }
+  | { kind: "workSource"; project: string; bundle?: { id: string; source: string }; action: "install" | "new" | "compose" }
   /** back: opened from Settings → Projects & panels, which it reopens when it closes (one dialog shows at a time) */
   | { kind: "panelIcon"; key: string; title: string; icon?: string; color?: string; back?: "settings" }
   /** a project's icon on the rail (layout.ts Space icon / color); project = its space id */

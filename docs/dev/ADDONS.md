@@ -362,3 +362,17 @@ folders (one or two levels down) holding an `addon.json` are its add-ons; no ind
   Gerdr itself ships none. Old versions seeded them into `~/.gerdr/plugins` on first start; the migration drops any
   file still byte-identical to a seeded version (`seeded` in migrate.go), so they don't reappear as installed add-ons
   after an upgrade. Edited copies are migrated; anyone who wants the originals installs them from the store.
+
+## Project panel packages
+
+`GET /api/work/catalog?project=…` lists installed offers, cached offers not already installed,
+and bindings. `POST /api/work/install` accepts either the old git URL or an add-on ID, panel IDs,
+store source and catalog hash. The expected hash detects changes after selection, not publisher identity.
+The store must be trusted. A bare store install has no project side effects.
+
+The binding in each project's panel directory identifies the publisher package, template ID and
+template digest. Store operations discover bindings from disk so moving a panel to trash, renaming it
+or deleting a project needs no second registry. Code and per-project settings remain separate.
+The updater compares the old and new template and applies only publisher changes, rolling back the
+files it touched if a later edit conflicts. See internal/addons/panels.go, panelupdate.go and
+internal/work/addon_test.go. For the public contract and CLI usage see the built-in add-on guide.

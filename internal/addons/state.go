@@ -91,6 +91,13 @@ func (m *Manager) Enabled(id string) bool {
 
 // SetEnabled switches an add-on on or off: off unloads its UI half in every window and stops its service.
 func (m *Manager) SetEnabled(id string, on bool) error {
+	m.installMu.Lock()
+	defer m.installMu.Unlock()
+	if !on {
+		if err := m.checkUnused(id); err != nil {
+			return err
+		}
+	}
 	return m.updateState(func(st *state) error {
 		st.Disabled = slices.DeleteFunc(st.Disabled, func(x string) bool { return x == id })
 		if !on {

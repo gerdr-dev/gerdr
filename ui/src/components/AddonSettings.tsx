@@ -18,7 +18,7 @@ import { unlockAudio, watchSignal } from "@/lib/audio";
 import { api, ApiError } from "@/lib/api";
 import { askConfirm } from "@/lib/confirm";
 import { isNative, nativeOpenPath } from "@/lib/native";
-import { codeLayout, useStore } from "@/lib/store";
+import { codeLayout, set, useStore } from "@/lib/store";
 import { spaceList } from "@/lib/layout";
 import type { AddonService, AddonSetting, AddonStore, StoreAddon } from "@/lib/types";
 import { t } from "@/lib/i18n";
@@ -753,6 +753,19 @@ function StoreRow({ source, a }: { source: string; a: StoreAddon }) {
       </div>
       <div className={rowBody}>
         {a.description && <div className="mt-1 text-[12px] text-muted-foreground">{a.description}</div>}
+        {!!a.panels?.length && (!mine || fromHere) && (
+          <div className="mt-2 flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => set({ dialog: { kind: "workSource", action: "install", project: hereProject(), bundle: { id: a.id, source } } })}
+            >
+              {t("workSource.add")}
+            </Button>
+            <span className="min-w-0 truncate text-xs text-muted-foreground">{a.panels.map((p) => p.title).join(" · ")}</span>
+          </div>
+        )}
         {!!a.screenshots?.length && (
           <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
             {a.screenshots.map((p, i) => (

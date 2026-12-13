@@ -4,9 +4,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { switchSpace } from "@/lib/actions";
-import { api } from "@/lib/api";
+import { api, type PanelCatalog, type PanelOffer } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { loadPanels, panelsChanged, usePanels } from "@/lib/panels";
+import { loadPanels, usePanels } from "@/lib/panels";
 import { showComposed } from "@/lib/compose";
 import { set, setMode, setWorkPanel, useStore } from "@/lib/store";
 import { PanelIcon } from "./PanelIcon";
@@ -36,6 +36,30 @@ export function WorkSourceDialog() {
   const onScreen = useStore((s) => (ask && s.mode === "work" ? (s.workPanels[ask.project] ?? "") : ""));
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
+  const [catalog, setCatalog] = useState<PanelCatalog>();
+  const [choice, setChoice] = useState<{ offer: PanelOffer; ids: string[] }>();
+  useEffect(() => {
+    setCatalog(undefined);
+    setChoice(undefined);
+    if (!ask || !install) return;
+    let live = true;
+    // Older hosts still have the Git form.
+    void api.panelCatalog(ask.project).then(
+      (c) => {
+        if (!live || !c?.offers?.length) return;
+        setCatalog(c);
+        if (ask.bundle) {
+          const available = c.offers.filter((o) => o.addon === ask.bundle?.id && o.source === ask.bundle?.source && !c.active[o.addon + "/" + o.id]);
+          const defaults = available.filter((o) => o.default);
+          if (available.length) setChoice({ offer: available[0], ids: (defaults.length ? defaults : available.slice(0, 1)).map((o) => o.id) });
+        }
+      },
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [ask?.project, ask?.bundle, install]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -46,26 +70,30 @@ export function WorkSourceDialog() {
     if (ask) setAction(ask.action);
     setBase(onScreen);
   }, [ask?.project, ask?.action]);
-  const ready = install ? !!url.trim() : !!name.trim();
+  const ready = install ? !!choice || !!url.trim() : !!name.trim();
   const close = () => !busy && set({ dialog: null });
   const go = async () => {
     if (!ask || busy || !ready) return;
     setBusy(true);
     setErr("");
     try {
-      const r = install
-        ? await api.installPanel(ask.project, url.trim(), name.trim() || undefined)
-        : compose
-          ? await api.newBasedPanel(ask.project, name.trim(), name.trim(), base || "code")
-          : await api.newPanel(ask.project, name.trim());
+      const r =
+        install && choice
+          ? await api.installAddonPanels(ask.project, choice.offer, choice.ids)
+          : install
+            ? await api.installPanel(ask.project, url.trim(), name.trim() || undefined)
+            : compose
+              ? await api.newBasedPanel(ask.project, name.trim(), name.trim(), base || "code")
+              : await api.newPanel(ask.project, name.trim());
+      // Refresh before switching: the rail treats a selection missing from its cache as a removed panel.
+      const { panels } = await loadPanels(ask.project);
       set({ dialog: null });
       switchSpace(ask.project);
       if (compose) {
         // Shown as its base, once the list knows it has one: before that it would be taken for a page of its own
-        const made = (await loadPanels(ask.project)).panels.find((p) => p.key === r.key);
+        const made = panels.find((p) => p.key === r.key);
         if (made) showComposed(ask.project, made);
       } else {
-        panelsChanged();
         setWorkPanel(ask.project, r.key.split("/")[1] ?? "");
         setMode("work");
       }
@@ -78,7 +106,7 @@ export function WorkSourceDialog() {
   };
   return (
     <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("workSource.add")}</DialogTitle>
           <DialogDescription>{install ? t("workSource.installDesc") : compose ? t("composeBlocks.newHint") : t("workSource.newDesc")}</DialogDescription>
@@ -89,41 +117,89 @@ export function WorkSourceDialog() {
               key={a}
               disabled={busy}
               className={cn("h-7 rounded-md px-3 text-[12px]", action === a ? "bg-background shadow-sm" : "text-muted-foreground hover:text-foreground")}
-              onClick={() => (setAction(a), setErr(""))}
+              onClick={() => (setChoice(undefined), setAction(a), setErr(""))}
             >
               {a === "install" ? t("workSource.installTitle") : a === "new" ? t("workSource.newTitle") : t("composeBlocks.newTitle")}
             </button>
           ))}
         </div>
-        <form
-          className="space-y-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void go();
-          }}
-        >
-          {install && (
+        {install && catalog && (
+          <div className="space-y-2">
+            <div className="text-xs font-medium text-muted-foreground">{t("workSource.fromAddons")}</div>
+            <div className="max-h-52 space-y-1.5 overflow-y-auto">
+              {catalog.offers.map((o) => {
+                const key = o.addon + "/" + o.id;
+                const active = !!catalog.active[key];
+                const ids = choice?.offer.addon === o.addon && choice.offer.source === o.source ? choice.ids : [];
+                const picked = ids.includes(o.id);
+                return (
+                  <label
+                    key={JSON.stringify([o.source, key])}
+                    className={cn(
+                      "flex items-center gap-3 rounded-lg border px-3 py-2",
+                      active ? "opacity-60" : "cursor-pointer hover:bg-muted/60",
+                      picked && "border-brand bg-brand/5",
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-brand"
+                      checked={active || picked}
+                      disabled={busy || active}
+                      onChange={() => {
+                        const next = picked ? ids.filter((id) => id !== o.id) : [...ids, o.id];
+                        setChoice(next.length ? { offer: o, ids: next } : undefined);
+                        setUrl("");
+                        setName("");
+                        setErr("");
+                      }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-medium">{o.title}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground" title={o.source}>
+                        {o.name || o.addon} {o.version} · {o.source || t("workSource.local")}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {active ? t("workSource.inProject") : o.installed ? t("workSource.enablePanel") : t("workSource.withAddon")}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+        {!choice && (
+          <form
+            className="space-y-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void go();
+            }}
+          >
+            {install && (
+              <Input
+                autoFocus
+                className="text-[13px]"
+                placeholder="https://github.com/owner/repo"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                disabled={busy}
+              />
+            )}
             <Input
-              autoFocus
+              autoFocus={!install}
               className="text-[13px]"
-              placeholder="https://github.com/owner/repo"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
+              placeholder={install ? t("workSource.nameOptional") : t("workSource.namePlaceholder")}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
               disabled={busy}
             />
-          )}
-          <Input
-            autoFocus={!install}
-            className="text-[13px]"
-            placeholder={install ? t("workSource.nameOptional") : t("workSource.namePlaceholder")}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            disabled={busy}
-          />
-        </form>
+          </form>
+        )}
         {compose && ask && <BasePicker project={ask.project} base={base} onPick={setBase} disabled={busy} />}
         {/* Picking one only fills the form: installing still goes through the button, under the trust note */}
-        {install && (
+        {install && !choice && (
           <div className="space-y-1.5">
             <div className="text-[12px] text-muted-foreground">{t("workSource.recommended")}</div>
             {RECOMMENDED.map((r) => (
@@ -145,7 +221,7 @@ export function WorkSourceDialog() {
           </div>
         )}
         {/* Where to find one: published panels carry the GitHub topic gerdr-panel */}
-        {install && (
+        {install && !choice && (
           <p className="text-[12px] text-muted-foreground">
             {t("workSource.findBefore")}
             <a href={PANEL_TOPIC} target="_blank" rel="noreferrer" className="text-brand underline-offset-2 hover:underline">
@@ -154,14 +230,24 @@ export function WorkSourceDialog() {
             {t("workSource.findAfter")}
           </p>
         )}
-        {install && <div className="rounded-md border-l-2 border-l-warn bg-warn/5 px-3 py-2 text-[12px] text-muted-foreground">{t("workSource.trust")}</div>}
+        {install && (
+          <div className="rounded-md border-l-2 border-l-warn bg-warn/5 px-3 py-2 text-[12px] text-muted-foreground">
+            {choice ? t("workSource.addonTrust", { name: choice.offer.name || choice.offer.addon }) : t("workSource.trust")}
+          </div>
+        )}
         {err && <div className="text-[12px] whitespace-pre-wrap text-bad">{err}</div>}
         <DialogFooter>
           <Button variant="outline" onClick={close} disabled={busy}>
             {t("common.cancel")}
           </Button>
           <Button onClick={() => void go()} disabled={busy || !ready}>
-            {busy ? t("workSource.working") : install ? t("workSource.install") : t("workSource.create")}
+            {busy
+              ? t("workSource.working")
+              : choice?.offer.installed
+                ? t("workSource.enablePanel")
+                : install
+                  ? t("workSource.install")
+                  : t("workSource.create")}
           </Button>
         </DialogFooter>
       </DialogContent>

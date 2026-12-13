@@ -123,9 +123,10 @@ func (r *runner) fsObject() map[string]any {
 		return full, rel
 	}
 	return map[string]any{
-		"root":    r.dir,
-		"kind":    "disk",
-		"canOpen": runtime.GOOS == "darwin" || runtime.GOOS == "linux" || runtime.GOOS == "windows",
+		"root":      r.dir,
+		"addonRoot": r.r.addonRoot(r.dir),
+		"kind":      "disk",
+		"canOpen":   runtime.GOOS == "darwin" || runtime.GOOS == "linux" || runtime.GOOS == "windows",
 		"list": func(rel string) []map[string]any {
 			full, base, err := r.abs(rel, true)
 			out := []map[string]any{}

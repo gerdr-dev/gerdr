@@ -52,6 +52,9 @@ All fields optional; a store only lists folders that have one.
 | `icon` | A file of the folder (svg / png), shown square at 36px. |
 | `screenshots` | Files of the folder, shown as thumbnails in the store (click opens a lightbox). Ship at least one. |
 | `main` | The UI half's entry, when it isn't `index.*`. |
+| `panels` | Project panels included in this package. See [Project panels](#project-panels). |
+| `platforms` | Optional allowed host targets such as `["darwin-arm64", "darwin-amd64"]` (Go OS and architecture). |
+| `requires` | Relative paths of packaged files that must exist before installation. |
 | `settings` | A form in Settings → Add-ons; see [Settings](#settings). |
 | `service` | A process the backend keeps running; see [Services](#services). |
 | `pending` | `true`: the UI half may read and answer what agents wait on the person for (`g.sessions.pending` / `answer`); see [Answering for the person](#answering-for-the-person). |
@@ -695,6 +698,44 @@ not verdicts: counts for the common cases (`reviews`), and the lists behind them
 cut long texts, keep the newest of long lists. Keep the fields' meaning stable. Put what you
 need to find the thing in the key itself (the GitLab add-on's keys start with the host), not in a setting: then one
 add-on serves every GitLab and never needs to know who waits.
+
+## Project panels
+
+A store add-on can offer several project panels. Each entry names a real panel template under
+`panels/<id>/` with its own `ui/package.json`, local functions and optional skills. Use a short
+unique ID with letters, digits, hyphens or underscores. Keep the ID across versions.
+
+```json
+{
+  "name": "Studio",
+  "panels": [
+    {"id":"build","title":"Site builder","default":true},
+    {"id":"reports","title":"Reports"}
+  ],
+  "platforms": ["darwin-arm64"],
+  "requires": ["bin/helper","assets/index.html"]
+}
+```
+
+The rail's Add panel picker and the store's Add panel button use the same catalog. The store button
+preselects the available defaults (or the first available panel). The standalone add-on install
+command installs just the package. Bind one or more panels with
+`gerdr panel install addon:studio/build,reports --store <source> --project <project>`.
+After the first install, other projects can bind the installed version offline, without --store.
+An existing binding is reused even after renaming it. A conflicting standalone panel keeps its name and files.
+
+Use `ctx.fs.addonRoot` in local functions to address shared files, for example
+`await ctx.exec(ctx.fs.addonRoot + "/bin/helper", ["status"])`. It is empty for standalone panels.
+Never store credentials in the package. Use panel-specific `user/` for data and `skills/` and
+`local/*.ts` tool exports inside the template for skills and MCP tools scoped to its sessions.
+Files at the add-on root can be shared without adding them to PATH. No install script is run.
+Use a service only for continuous work. A command can start an on-demand process instead.
+
+Do not ship user/, ui/src/screen.tsx or .gerdr-addon.json in templates. Store updates apply changed
+template files across active projects, refuse conflicts and leave personal files in place.
+Remove the relevant panels before disabling or uninstalling an add-on. A removed panel goes to
+the project's usual trash. Restoring it requires a compatible installed template.
+For large private packages use a local or Git store. GitHub archive stores have size limits.
 
 ## Skills for agents
 

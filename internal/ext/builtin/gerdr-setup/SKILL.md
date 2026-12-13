@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); Agent Plugins (`gerdr plugin`), legacy bots (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`); memory by project, panel, bot and repository (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: install, new, one on another panel's screen adding other panels' parts, assistants and browsers, the same added to any panel's own screen, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); Agent Plugins (`gerdr plugin`), legacy bots (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`); memory by project, panel, bot and repository (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: catalog, install from add-ons or git, new, compose panels, assistants and browsers, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: settings, agents, add-ons, panels, layout
@@ -307,6 +307,9 @@ project is the current directory's (or `--project`). A panel is named by its nam
 
 ```bash
 gerdr panel list                                   # key, name, config (title, icon, color), where it came from
+gerdr panel catalog --project default              # installed + store add-on panels and current bindings
+gerdr panel install addon:studio/build,reports --store SOURCE --project default  # one trusted package, two panels
+gerdr panel install addon:studio/build --project other  # reuse installed files offline
 gerdr panel install owner/repo [--name board]      # clone a published panel (its code runs here: confirm with the user)
 gerdr panel new <name>                             # a blank one, for its agent to build
 gerdr panel new <name> --base superagent [--title 运营]   # one on another panel's (or code's) screen, adding to it (below)
