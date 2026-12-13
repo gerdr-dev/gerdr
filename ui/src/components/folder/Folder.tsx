@@ -384,6 +384,19 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   );
   const mdLead = fileOpenNarrow && selEntry && isMd(selEntry.name);
 
+  const records = info && !fileOpenNarrow && (
+    <Records
+      items={info.items}
+      by={by}
+      host={host}
+      onChanged={() => void reload()}
+      onOpenFile={openRel}
+      onBrowse={(p) =>
+        root && p.startsWith(root + "/") ? openRel(p.slice(root.length + 1)) : import("@/lib/actions").then((a) => a.openFolderPane({ dir: p }, host))
+      }
+    />
+  );
+
   let right: ReactNode = null;
   if (root && selPath) {
     if (!selIsDir && selEntry) right = <FileView key={selPath} path={selPath} entry={selEntry} host={host} lead={mdLead ? back : undefined} />;
@@ -404,17 +417,10 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       onDrop={onDrop}
     >
       {!fileOpenNarrow && toolbar}
-      {info && !fileOpenNarrow && (
-        <Records
-          items={info.items}
-          by={by}
-          host={host}
-          onChanged={() => void reload()}
-          onOpenFile={openRel}
-          onBrowse={(p) =>
-            root && p.startsWith(root + "/") ? openRel(p.slice(root.length + 1)) : import("@/lib/actions").then((a) => a.openFolderPane({ dir: p }, host))
-          }
-        />
+      {records && !(narrow && root) && (
+        // Wide: the records stay above the tree but never take more than part of the height, scrolling on their own
+        // (a task with many records otherwise pushed the tree out of the box with no way to scroll).
+        <div className="max-h-[40%] shrink-0 overflow-y-auto">{records}</div>
       )}
       {err && <div className="px-3 py-2 text-[12px] text-bad">{err}</div>}
       {!info && !err && <div className="py-16 text-center text-[13px] text-muted-foreground">…</div>}
@@ -438,7 +444,11 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
                 <div className="min-h-0 flex-1 overflow-auto">{right}</div>
               </>
             ) : (
-              tree
+              // Narrow: records and tree scroll together as one page, so a long record list scrolls away.
+              <div className="min-h-0 flex-1 overflow-y-auto">
+                {records}
+                {tree}
+              </div>
             )}
           </div>
         ) : (
