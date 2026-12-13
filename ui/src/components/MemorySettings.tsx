@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
 import type { MemoryEntry, MemoryStore } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { SettingsPrompt } from "./SettingsPrompt";
 import { useCopied } from "@/lib/useCopied";
 
 // Settings → Memory: the person's memory in Gerdr's three layers — global, each project's, each repository's notes
@@ -191,6 +192,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
         </div>
         {edit.index && <div className="text-[12px] text-muted-foreground">{t("memorySettings.indexHint")}</div>}
         {cur?.file === edit.path && <div className="text-[12px] text-muted-foreground">{t("memorySettings.repoHint")}</div>}
+        {!edit.isNew && <SettingsPrompt editing text={t("memorySettings.editPrompt", { path: edit.path })} />}
         <textarea
           className="h-[52vh] w-full resize-none rounded-md border bg-card p-3 font-mono text-[12px] leading-relaxed"
           value={edit.content}
@@ -212,6 +214,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
   return (
     <div className="space-y-3 text-[13px]">
       <div className="text-[12px] text-muted-foreground">{t(project ? "memorySettings.projectIntro" : "memorySettings.intro")}</div>
+      <SettingsPrompt text={project ? t("memorySettings.addProjectPrompt", { project }) : t("memorySettings.addPrompt")} />
       <div className={cn("flex flex-wrap items-center gap-2", single && "hidden")}>
         {/* One line, never wrapping inside a button: on a phone the row squeezed them until "全部" stood one character a
           line; a row wider than the screen scrolls sideways instead (no scrollbar drawn) */}
@@ -320,7 +323,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
                 <div className="divide-y rounded-md border">
                   {cur.entries.map((e) => (
                     <button
-                      key={e.path}
+                      key={e.path + "\n" + (e.name ?? "")}
                       className="group/mem block w-full px-3 py-2 text-left hover:bg-muted/50"
                       onClick={() => openFile(e.path, cur.file ? storeLabel(cur) : e.name || e.file)}
                     >
