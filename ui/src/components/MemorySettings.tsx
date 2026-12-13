@@ -73,6 +73,15 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
       .filter((s) => !k || s.entries.length > 0 || s.label.toLowerCase().includes(k));
   }, [stores, agent, q, project]);
   const cur = shown.find((s) => s.id === sel) ?? shown[0];
+  // Names the layer that is open, so a chat writes there: the project's / the repository's, else wherever it holds
+  const addPrompt =
+    cur?.agent === "project"
+      ? t("memorySettings.addProjectPrompt", { project: cur.label })
+      : cur?.agent === "repo"
+        ? t("memorySettings.addRepoPrompt", { repo: cur.label })
+        : cur?.agent === "global" && agent === "global"
+          ? t("memorySettings.addGlobalPrompt")
+          : t("memorySettings.addPrompt");
 
   const openFile = async (path: string, title: string, index?: boolean) => {
     setBusy(true);
@@ -184,7 +193,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
         </div>
         {edit.index && <div className="text-[12px] text-muted-foreground">{t("memorySettings.indexHint")}</div>}
         {cur?.file === edit.path && <div className="text-[12px] text-muted-foreground">{t("memorySettings.repoHint")}</div>}
-        {!edit.isNew && <SettingsPrompt editing text={t("memorySettings.addPrompt")} />}
+        {!edit.isNew && <SettingsPrompt editing text={addPrompt} />}
         <textarea
           className="h-[52vh] w-full resize-none rounded-md border bg-card p-3 font-mono text-[12px] leading-relaxed"
           value={edit.content}
@@ -206,7 +215,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
   return (
     <div className="space-y-3 text-[13px]">
       <div className="text-[12px] text-muted-foreground">{t(project ? "memorySettings.projectIntro" : "memorySettings.intro")}</div>
-      <SettingsPrompt text={project ? t("memorySettings.addProjectPrompt", { project }) : t("memorySettings.addPrompt")} />
+      <SettingsPrompt text={addPrompt} />
       <div className={cn("flex flex-wrap items-center gap-2", single && "hidden")}>
         {/* One line, never wrapping inside a button: on a phone the row squeezed them until "全部" stood one character a
           line; a row wider than the screen scrolls sideways instead (no scrollbar drawn) */}
