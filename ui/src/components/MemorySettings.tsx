@@ -184,7 +184,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
         </div>
         {edit.index && <div className="text-[12px] text-muted-foreground">{t("memorySettings.indexHint")}</div>}
         {cur?.file === edit.path && <div className="text-[12px] text-muted-foreground">{t("memorySettings.repoHint")}</div>}
-        {!edit.isNew && <SettingsPrompt editing text={t("memorySettings.editPrompt", { path: edit.path })} />}
+        {!edit.isNew && <SettingsPrompt editing text={t("memorySettings.addPrompt")} />}
         <textarea
           className="h-[52vh] w-full resize-none rounded-md border bg-card p-3 font-mono text-[12px] leading-relaxed"
           value={edit.content}
