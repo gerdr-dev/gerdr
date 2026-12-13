@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Blocks, Check, ChevronDown, ChevronRight, FolderInput, Pin, Plus, Trash2 } from "lucide-react";
+import { Blocks, ChevronDown, ChevronRight, FolderInput, Pin, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, type AgentPlugin } from "@/lib/api";
 import { currentSpace } from "@/lib/layout";
@@ -47,6 +47,52 @@ function details(p: AgentPlugin) {
 function pluginSummary(p: AgentPlugin) {
   const parts = [p.skills.length > 0 && `${p.skills.length} Skill`, p.servers.length > 0 && `${p.servers.length} MCP`].filter(Boolean);
   return [...parts, p.description].filter(Boolean).join(" · ");
+}
+
+// The status may appear or disappear while the person is comparing plugins.
+// Put it with the name and allow wrapping. The description always has the full row.
+function PluginToggle({
+  name,
+  plugin,
+  checked,
+  onChange,
+  disabled,
+  status,
+  compact = false,
+}: {
+  name: string;
+  plugin?: AgentPlugin;
+  checked: boolean;
+  onChange: () => void;
+  disabled?: boolean;
+  status?: string;
+  compact?: boolean;
+}) {
+  return (
+    <label
+      className={cn(
+        "grid min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-md border border-transparent text-left hover:bg-accent",
+        compact ? "p-2" : "min-h-11 p-2.5 text-sm",
+        checked && "bg-brand/10 text-brand",
+        checked && !compact && "border-brand/50",
+        disabled && "cursor-default",
+      )}
+    >
+      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+        <span className="min-w-0 break-words font-medium">{name}</span>
+        {status && <span className={cn("text-[11px] whitespace-nowrap", compact ? "text-muted-foreground" : "text-warn")}>{status}</span>}
+      </span>
+      <Switch aria-label={name} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+      <span className="col-span-2 line-clamp-2 min-w-0 break-words text-xs text-muted-foreground" title={plugin ? details(plugin) : undefined}>
+        {plugin ? pluginSummary(plugin) : t("agentPlugins.missing")}
+      </span>
+      {plugin?.warnings?.map((w) => (
+        <span key={w} className="col-span-2 break-words text-xs text-warn">
+          {w}
+        </span>
+      ))}
+    </label>
+  );
 }
 // Match ext.PluginDefaults.For. A local change that agrees with the parent
 // drops the override, so future changes to the parent flow through.
@@ -203,24 +249,14 @@ export function AgentPluginPicker({
                   pinned = pins.includes(p.name);
                 return (
                   <div className="flex items-center gap-1" key={p.name}>
-                    <button
-                      aria-pressed={active}
-                      onClick={() => toggle(p.name)}
-                      className={cn("flex min-w-0 flex-1 items-center gap-2 rounded-md p-2 text-left hover:bg-accent", active && "bg-brand/10 text-brand")}
-                    >
-                      <span className="size-4 shrink-0">{active && <Check className="size-4" />}</span>
-                      <div className="min-w-0 break-words">
-                        {p.name}
-                        <div className="line-clamp-2 text-xs text-muted-foreground" title={details(p)}>
-                          {[
-                            choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : "",
-                            pluginSummary(p),
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </div>
-                      </div>
-                    </button>
+                    <PluginToggle
+                      compact
+                      name={p.name}
+                      plugin={p}
+                      checked={active}
+                      onChange={() => toggle(p.name)}
+                      status={choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : undefined}
+                    />
                     <Button
                       variant="ghost"
                       size="icon"
@@ -257,15 +293,17 @@ export function AgentPluginPicker({
         </PopoverContent>
       </Popover>
       {quick.map((n) => (
-        <button
+        <label
           key={n}
           title={n}
-          onClick={() => toggle(n)}
-          aria-pressed={selected.includes(n)}
-          className={cn("h-8 min-w-0 truncate rounded-lg border px-2", selected.includes(n) ? "border-brand bg-brand/10 text-brand" : "hover:bg-accent")}
+          className={cn(
+            "flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2",
+            selected.includes(n) ? "border-brand bg-brand/10 text-brand" : "hover:bg-accent",
+          )}
         >
-          {n}
-        </button>
+          <span className="truncate">{n}</span>
+          <Switch size="sm" aria-label={n} checked={selected.includes(n)} onCheckedChange={() => toggle(n)} />
+        </label>
       ))}
     </div>
   );
@@ -522,34 +560,15 @@ export function SessionPluginDialog({ id }: { id: string }) {
               const active = selected.includes(name);
               if (!(name + " " + (p ? details(p) : "")).toLowerCase().includes(query.trim().toLowerCase())) return null;
               return (
-                <button
+                <PluginToggle
                   key={name}
-                  type="button"
+                  name={name}
+                  plugin={p}
                   disabled={saving}
-                  aria-pressed={active}
-                  className={cn(
-                    "flex min-h-11 w-full items-center gap-3 rounded-md border border-transparent p-2.5 text-left text-sm hover:bg-accent",
-                    active && "border-brand/50 bg-brand/10 text-brand",
-                  )}
-                  onClick={() => change((prev) => ({ ...prev, [name]: !active }))}
-                >
-                  <Blocks className="size-4 shrink-0" />
-                  <span className="min-w-0 flex-1 break-words">
-                    {name}
-                    <span className="line-clamp-2 text-xs text-muted-foreground" title={p ? details(p) : undefined}>
-                      {p ? pluginSummary(p) : t("agentPlugins.missing")}
-                    </span>
-                    {p?.warnings?.map((w) => (
-                      <span key={w} className="block text-xs text-warn">
-                        {w}
-                      </span>
-                    ))}
-                  </span>
-                  {actual.includes(name) !== active && (
-                    <span className="shrink-0 text-[11px] text-warn">{t(active ? "agentPlugins.next" : "agentPlugins.actual")}</span>
-                  )}
-                  {active && <Check className="size-4 shrink-0" />}
-                </button>
+                  checked={active}
+                  onChange={() => change((prev) => ({ ...prev, [name]: !active }))}
+                  status={actual.includes(name) !== active ? t(active ? "agentPlugins.next" : "agentPlugins.actual") : undefined}
+                />
               );
             })
           )}

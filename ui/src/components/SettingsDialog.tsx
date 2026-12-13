@@ -890,9 +890,20 @@ function PhonePage({ value, children }: { value: Page; children: React.ReactNode
   // Two either side, not one: quick swipes in a row run ahead of the page shown (it switches where they stop), and a
   // page two steps on was blank until then
   if (Math.abs(at) > 2) return null;
+  // A large plugin changes a short page into a scrollable one. On Android, the scrollbar
+  // took 4px from every row, and Chrome moved the page from the pager's layer to a new
+  // scrolling layer, losing the top tile for one frame. Keep its width and content layer.
+  const plugins = value === "agentPlugins";
   return (
-    <div role="tabpanel" className="absolute inset-0 overflow-auto bg-background px-4 pt-1 pb-6" style={{ transform: pageX(i) }} inert={at !== 0}>
-      <div data-settings-page={value}>{children}</div>
+    <div
+      role="tabpanel"
+      className="absolute inset-0 overflow-auto bg-background px-4 pt-1 pb-6"
+      style={{ transform: pageX(i), scrollbarGutter: plugins ? "stable" : undefined }}
+      inert={at !== 0}
+    >
+      <div data-settings-page={value} style={plugins ? { willChange: "opacity" } : undefined}>
+        {children}
+      </div>
     </div>
   );
 }
