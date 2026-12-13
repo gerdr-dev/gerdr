@@ -1,9 +1,9 @@
 ---
 name: gerdr-setup
-description: "Changing how Gerdr (the GUI you run in) is set up, from the command line: its settings (theme, default agent / mode / model, shortcuts, model providers: `gerdr config`); skills and MCP servers by layer, global → project → bot (`gerdr skill / mcp`, `--project`, `--bot`); agents, who runs a conversation, and restarting one's process (`gerdr agent`); Agent Plugins (`gerdr plugin`), legacy bots (`gerdr bot`); Gerdr projects (`gerdr project list / new / icon / pause / resume`); memory by project, panel, bot and repository (`gerdr memory`); add-ons (`gerdr addon`: stores, install, settings); a project's panels (`gerdr panel`: catalog, install from add-ons or git, new, compose panels, assistants and browsers, update, icon, order, badge, remove); the layout (workspaces, tabs, splits, a moved project folder: `gerdr workspace / tab / pane`); remote access from a phone (`gerdr remote`). Changing Gerdr's UI code is gerdr-ui. Requires GERDR_ENV=1."
+description: "Configure Gerdr from the CLI. Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills, MCP and project-specific memory. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), project, panel, bot and repository memory (`gerdr memory`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
 ---
 
-# Gerdr: settings, agents, add-ons, panels, layout
+# Gerdr settings, agents, plugins, add-ons, panels and layout
 
 Only inside Gerdr (the GUI you run in). Check first; if not, say so and stop:
 
@@ -13,6 +13,16 @@ test "${GERDR_ENV:-}" = 1
 
 Commands print JSON; an error is one `{"error": "..."}` line on stderr and exit code 1. `--help` on any command has the
 installed version's exact flags.
+
+## Agent Plugins and Add-ons
+
+Choose by what the user wants to change. If they share a package, check its manifest before installing.
+
+- **Agent Plugin (Agent 插件)** — give selected conversations reusable skills and MCP servers, e.g. Three.js
+  scene development across folders. Gerdr keeps personal memory per plugin and project. Look for an Agent
+  Plugins v1 `plugin.json` at the package root. Use `gerdr plugin list` and `gerdr plugin install DIR`.
+- **Add-on (扩展)** — change Gerdr itself, e.g. show a quota meter, register a shortcut or run a background
+  service. Look for `addon.json` or a Gerdr add-on store entry. Use `gerdr addon store` and `gerdr addon install ID`.
 
 ## Arranging the layout (workspaces / tabs / panes)
 
@@ -107,11 +117,11 @@ API keys read back as `<hidden>`; the real ones are in secrets.json. Don't open 
 environment variables named in `apiKeyEnv`: whatever you read ends up in this transcript. To set a key the
 user gives you, `gerdr config set llm.providers.<id>.apiKey <key>`.
 
-## Skills and MCP: global → project → bot
+## Standalone skills and MCP servers
 
-Who gets which skills and MCP servers is three layers, each doing the same two things: having its own (given only to
-its sessions, whatever agent runs them, winning over a same-named one from above) and switching off what the layers
-above give (by name; Claude Code's own skills, plugins' and claude.ai connectors included).
+Use `gerdr skill` and `gerdr mcp` for individual entries. Each layer can override or disable inherited entries
+by name, including Claude Code skills, Claude Code plugins' tools and claude.ai connectors. For a bundle the
+user can switch on per conversation, see Agent Plugins below.
 
 - **Global**: Gerdr's pool (`gerdr skill add` / `gerdr mcp add`, no flag), Claude Code's / Codex's own, and the source
   setting (`gerdr skill source`, `gerdr mcp source`) deciding which of those the engines get.
@@ -136,16 +146,16 @@ to hide from everyone else. Running sessions pick a change up before their next 
 
 An agent (Settings → Agent) says who runs a conversation: an engine (claude / codex / native, or an external ACP
 command), its account or environment (a second Claude login, an API key), Gerdr Agent's model providers, new-session
-defaults, and a short prompt that corrects the engine's habits ("say what you're doing as you go"). It does not decide
-skills or MCP servers: those are the layers above. Work of one kind with its own instructions and tools is a bot
-(below), not an agent.
+defaults, and a short prompt that corrects the engine's habits ("say what you're doing as you go").
+Use an Agent Plugin for a reusable workflow with its own instructions and tools. A panel intake (legacy bot)
+is for receiving work through a dedicated entry point, such as the secretary.
 
 1. Read what exists: `gerdr config keys agents` (every field), `gerdr session agents`.
 2. Create it with a spec (`gerdr agent create --help` has the shape), or change one field with
    `gerdr config set agents.<id>.<field> …`; `gerdr agent rm <id>` removes it.
 
-An agent made before this may still have `skills` / `mcp` lists ("only these"); they still apply. Don't add new ones:
-put the skill / server in the project or the bot, and `gerdr config unset agents.<id>.skills` to clear an old list.
+Existing agent `skills` / `mcp` allowlists still apply. Put new skills and servers in a project or Agent Plugin.
+Use `gerdr config unset agents.<id>.skills` to clear an old skill list when requested.
 
 The built-in agents (`claude`, `codex`, `native`) are edited the same way: an entry in `agents` with that id changes
 its name, icon, prompt, `showThinking` (`expanded` | `latest` | `collapsed`), launch settings (its
@@ -225,17 +235,21 @@ time. Switched-off names are `projects.<id>.disabledSkills` / `.disabledMcp` in 
 
 ## Agent Plugins (Settings → Agent Plugins)
 
-An Agent Plugin bundles skills and MCP for any agent. Defaults apply to new sessions, in order: global, project,
-panel, conversation. Read `gerdr config get agentPluginDefaults` before editing. For example:
+Installing a plugin makes it available on this computer. Enable it separately. New sessions resolve defaults
+from global to project to panel, then apply the conversation's choices.
+Read `gerdr config get agentPluginDefaults` before editing. For example:
 `gerdr config set agentPluginDefaults.panel:default/superagent '["video-production","-game-dev"]'`.
 Each scope list replaces its previous list. Use `global`, `project:default`, or the full `panel:default/superagent`
 key. Omit a name to inherit, prefix with a minus to disable. For just one conversation use
 `gerdr session new --plugin=-game-dev --plugin video-production`. Never change defaults for a one-off request.
 For an existing conversation, read its tags first with `gerdr session list --all`. To enable or disable a plugin,
 preserve the others and replace the whole selection with `gerdr session tag <id> agentPlugins=one,two`.
-`agentPlugins=` clears the selection. The pane's … → Agent Plugins edits this list. An asterisk means the
-change is pending until the adapter reloads between turns.
-Run `gerdr plugin list` first. To install a trusted Agent Plugins v1 folder use `gerdr plugin install DIR`.
+`agentPlugins=` clears the selection. The pane's … → Agent Plugins edits this list. An active turn keeps its
+plugins until it ends. The next message uses the saved selection. The menu count shows how many are selected.
+
+For a repository URL, download and review the package first. Pass the local directory containing the v1
+`plugin.json` to `gerdr plugin install`. It copies the directory and rejects symlinks. Check the installed
+name with `gerdr plugin list`.
 To create one use `gerdr plugin new video-production --description "Video production"`.
 Read a file with `gerdr plugin skill video-production storyboard`, `gerdr plugin mcp video-production` or
 `gerdr plugin memory video-production --project PROJECT` (use this Gerdr project's id, default is default).

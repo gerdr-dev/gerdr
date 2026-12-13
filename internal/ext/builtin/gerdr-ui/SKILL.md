@@ -16,8 +16,9 @@ test "${GERDR_ENV:-}" = 1
 
 ## 0. Maybe an add-on already does it
 
-Quota meters, per-turn cache clocks, notifications, tab shortcuts and the like exist as add-ons. Run
-`gerdr addon store` first; if one fits, `gerdr addon install <id>` (the gerdr skill has the rest) instead of editing the UI.
+For Gerdr UI features such as quota meters, notifications or tab shortcuts, check Add-ons (扩展) with
+`gerdr addon store` first. If one fits, use `gerdr addon install <id>`. For skills or MCP servers that users
+can enable per conversation, use Agent Plugins (Agent 插件, `gerdr plugin`). **gerdr-setup** covers both.
 
 ## 1. 找到界面目录、读规矩
 

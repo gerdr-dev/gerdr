@@ -1,6 +1,6 @@
 ---
 name: gerdr
-description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one as your child and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, sign a session's agent in again; hand a thing to the panel that owns that kind of work (`gerdr panel intakes / intake`, e.g. save and analyse a link). Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
+description: "Work with other coding-agent sessions inside Gerdr (the GUI you run in; Claude Code / Codex / Gerdr Agent): list sessions, start one as your child and hand it a task, wait for it, read its reply, message an existing one, fork a conversation (same agent or another), import the Claude Desktop App's Code-tab conversations (`gerdr session import claude-desktop`), run several in parallel, select Agent Plugins (`--plugin`), sign a session's agent in again; hand a thing to the panel that owns that kind of work (`gerdr panel intakes / intake`, e.g. save and analyse a link). Use when the user asks you to delegate to / start / ask / check on another agent or session. Also another computer paired with this one (pairing, Gerdr Connect: `gerdr host add`, `gerdr connect`): run commands there (`gerdr host exec`), copy files / folders (`gerdr host cp`), sync a folder, start a session there; and typing into / reading a terminal pane (`gerdr pane send / read`). Requires GERDR_ENV=1."
 ---
 
 # Gerdr：和其他会话协作
@@ -25,8 +25,11 @@ gerdr session new --help
 **从命令的输出里取 id，别自己编**。
 
 Other built-in Gerdr skills, each read on its own: **gerdr-browser** (web pages, the Browser pane), **gerdr-setup**
-(settings, agents / roles, skills, add-ons, panels, layout, remote access), **gerdr-events** (events, `gerdr wait`,
-artifacts).
+(settings, agents, skills, panels, layout, remote access), **gerdr-events** (events, `gerdr wait`, artifacts).
+
+For installation, defaults or changes to an existing chat, read **gerdr-setup**. Agent Plugins (Agent 插件,
+`gerdr plugin`) give selected conversations skills, MCP servers and project-specific memory. Add-ons (扩展,
+`gerdr addon`) extend Gerdr itself with UI, commands or background services.
 
 ## Reply during a live voice call
 
@@ -110,9 +113,11 @@ gerdr session new --agent codex --title reviewer \
   --wait --timeout 20m
 ```
 
-- 不给 `--agent` 就用设置里的默认 agent；`--agent` 是 `claude`、`codex` 或 `native`（Gerdr 自带的 Gerdr Agent，直接用配置里的 GPT / DeepSeek 等模型，配了才有）；
-  用户在设置里建的**角色**（比如只读代码的 `reviewer`，带自己的提示词、只开某几个 skill / MCP）和另一个账号（`claude-2`）也用它的 id。
-  `gerdr session agents` 列出全部能用的、角色带着它的提示词；用户说「让审查那个看看」这种就去那里找对应的角色。用户指定了哪个就用哪个；
+- `--agent` picks who runs the session. Use `gerdr session agents` to find the requested engine (`claude`, `codex`,
+  `native`), account or role (e.g. `reviewer`). Omit the flag to use the default agent.
+- `--plugin NAME` enables an installed Agent Plugin for this session. Check `gerdr plugin list` on the target
+  computer. Repeat the flag to combine plugins or use `--plugin=-NAME` to omit a default. A new child session
+  gets its own defaults. Pass any temporary plugins it needs explicitly.
 - `--model` / `--effort` pick the model and thinking effort: the ids under that agent's `models` / `efforts` in
   `gerdr session agents`. An id is often an alias (claude's `fable`); its `name` says which version it is now
   (`Fable 5.2`), so check there when the user asks for a specific version instead of guessing. Not given = the user's
