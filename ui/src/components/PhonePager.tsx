@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { locateSession, type Tab } from "@/lib/layout";
+import { activeTab, locateSession, type Tab } from "@/lib/layout";
 import { setOverview } from "@/lib/overview";
 import { overviewIds, panelTiles, phoneOrder } from "@/lib/overviewState";
 import { get, set, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { GAP, pageX, useSwipePager } from "@/lib/swipePager";
-import { followSwipe, setSwipePages } from "@/lib/phoneSwipe";
+import { followSwipe, markSwipeCommit, setSwipePages } from "@/lib/phoneSwipe";
 import { show } from "@/lib/actions/hosted";
 import { focusPane } from "@/lib/actions/panes";
 import { cn } from "@/lib/utils";
@@ -91,10 +91,12 @@ export function PhonePager({
 
   // Give the layout the page turned to: its tab focused (or one opened for a conversation with no pane)
   const commit = (key: string) => {
+    const before = here();
     const id = sid.get(key);
-    if (id) return show(id);
     const tab = all.get(key);
-    if (tab) focusPane(tab.focus);
+    if (id) show(id);
+    else if (tab) focusPane(tab.focus);
+    if (here() !== before) markSwipeCommit();
   };
   const commitRef = useRef(commit);
   commitRef.current = commit;
@@ -234,4 +236,10 @@ function Watch({ id }: { id: string }) {
     };
   }, [id]);
   return null;
+}
+
+/** The pane in front by the layout, as App.tsx's drawer check keys it */
+function here() {
+  const tab = activeTab(get().layout);
+  return `${tab.id}/${tab.focus}`;
 }

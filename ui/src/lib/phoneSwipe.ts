@@ -49,3 +49,18 @@ export function followSwipe(k: number | null) {
 }
 
 const SHIFT = 24; // px a title slides as it fades: a hint of the direction, not the whole page's travel
+
+let swipeMoved = false;
+
+/**
+ * The pager's late commit (PhonePager: the layout takes the page swiped to once the phone is idle) moved the pane in
+ * front. App.tsx closes the drawer when the pane in front changes, taking it as a pick made in the drawer; this one
+ * wasn't, and closed a drawer opened right after a swipe as soon as it showed (reported). Set by the pager, taken
+ * (and cleared) by App.tsx's check.
+ */
+export const markSwipeCommit = () => void (swipeMoved = true);
+export function takeSwipeCommit(): boolean {
+  const v = swipeMoved;
+  swipeMoved = false;
+  return v;
+}

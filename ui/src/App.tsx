@@ -32,6 +32,7 @@ import { watchInbox } from "./lib/inbox";
 import { watchBadges } from "./lib/badges";
 import { watchSelectionCopy } from "./lib/copysel";
 import { focusedAfterClose, watchNavButtons } from "./lib/actions/nav";
+import { takeSwipeCommit } from "./lib/phoneSwipe";
 import { reloadAddons, setTabNameFn } from "./lib/addons";
 import { AddonSlot as AddonSlotView } from "./components/AddonSlot";
 import { codeLayout, focusedSession, fontSizeOf, get, hostsCode, keyFor, prefOf, markUnread, set, useStore, visibleSessions } from "./lib/store";
@@ -302,7 +303,9 @@ export default function App() {
   const hereCatching = useStore((s) => !!hereSession && !!s.catchingUp[hereSession]);
   const closeDrawer = useRef(false);
   useEffect(() => {
-    closeDrawer.current = get().drawer && !focusedAfterClose(tab.focus);
+    // Taken every time, so a commit that lands with the drawer shut doesn't linger to the next pick
+    const swiped = takeSwipeCommit();
+    closeDrawer.current = get().drawer && !swiped && !focusedAfterClose(tab.focus);
   }, [here]);
   useEffect(() => {
     if (!closeDrawer.current) return;
