@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Blocks, ChevronDown, ChevronRight, FolderInput, Link2, Pin, Plus, Trash2 } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Blocks, ChevronDown, ChevronRight, FolderInput, Link2, Pin, Plus, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, type AgentPlugin } from "@/lib/api";
 import { currentSpace } from "@/lib/layout";
@@ -46,15 +46,17 @@ function usePlugins(host: string, visible: boolean) {
 function details(p: AgentPlugin) {
   return [p.description, ...p.skills, ...p.servers, ...(p.warnings ?? [])].filter(Boolean).join(" · ");
 }
-// A package may contain dozens of skills. Keep all names searchable without
-// pushing the other choices off a phone screen.
-function pluginSummary(p: AgentPlugin) {
-  const parts = [p.skills.length > 0 && `${p.skills.length} Skill`, p.servers.length > 0 && `${p.servers.length} MCP`].filter(Boolean);
-  return [...parts, p.description].filter(Boolean).join(" · ");
+// A package may contain dozens of skills: show counts, keep the names in the
+// tooltip and the search, so one plugin can't push the others off a phone screen.
+function pluginCounts(p: AgentPlugin) {
+  return [p.skills.length > 0 && `${p.skills.length} Skill`, p.servers.length > 0 && `${p.servers.length} MCP`].filter(Boolean).join(" · ");
 }
 
-// The status may appear or disappear while the person is comparing plugins.
-// Put it with the name and allow wrapping. The description always has the full row.
+// Text on the left, controls on the right spanning the whole row, so the switch
+// stays centred whether the description takes one line or two. The status may
+// appear or disappear while the person is comparing plugins: it sits with the
+// name and wraps. `action` (the picker's pin) goes inside the row, next to the
+// switch, instead of in a separate column that never lined up with it.
 function PluginToggle({
   name,
   plugin,
@@ -62,6 +64,7 @@ function PluginToggle({
   onChange,
   disabled,
   status,
+  action,
   compact = false,
 }: {
   name: string;
@@ -70,34 +73,46 @@ function PluginToggle({
   onChange: () => void;
   disabled?: boolean;
   status?: string;
+  action?: ReactNode;
   compact?: boolean;
 }) {
+  const counts = plugin && pluginCounts(plugin);
   return (
     <label
       className={cn(
-        "grid min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 rounded-md border border-transparent text-left hover:bg-accent",
-        compact ? "p-2" : "min-h-11 p-2.5 text-sm",
-        checked && "bg-brand/10 text-brand",
+        "group/plugin grid min-w-0 flex-1 cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-md border border-transparent text-left hover:bg-accent",
+        compact ? "px-2 py-1.5" : "min-h-11 p-2.5 text-sm",
+        checked && "bg-brand/10",
         checked && !compact && "border-brand/50",
         disabled && "cursor-default",
       )}
     >
-      <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="min-w-0 break-words font-medium">{name}</span>
-        {status && <span className={cn("text-[11px] whitespace-nowrap", compact ? "text-muted-foreground" : "text-warn")}>{status}</span>}
-      </span>
-      <Switch aria-label={name} checked={checked} disabled={disabled} onCheckedChange={onChange} />
-      <span
-        className={cn("col-span-2 line-clamp-2 min-w-0 break-words text-xs text-muted-foreground", compact && "max-md:line-clamp-1")}
-        title={plugin ? details(plugin) : undefined}
-      >
-        {plugin ? pluginSummary(plugin) : t("agentPlugins.missing")}
-      </span>
-      {plugin?.warnings?.map((w) => (
-        <span key={w} className="col-span-2 break-words text-xs text-warn">
-          {w}
+      <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className={cn("min-w-0 break-words font-medium", checked && "text-brand")}>{name}</span>
+          {counts && <span className="text-[11px] whitespace-nowrap text-muted-foreground">{counts}</span>}
+          {status && <span className={cn("text-[11px] whitespace-nowrap", compact ? "text-brand/80" : "text-warn")}>{status}</span>}
         </span>
-      ))}
+        {(plugin?.description || !plugin) && (
+          <span
+            className={cn("min-w-0 break-words text-xs text-muted-foreground", compact ? "line-clamp-1" : "line-clamp-2")}
+            title={plugin ? details(plugin) : undefined}
+          >
+            {plugin ? plugin.description : t("agentPlugins.missing")}
+          </span>
+        )}
+        {plugin?.warnings?.map((w) => (
+          <span key={w} className="break-words text-xs text-warn">
+            {w}
+          </span>
+        ))}
+      </span>
+      {/* The switch comes first in the DOM: a click on the label goes to its first
+          button, which must be the switch, not the pin drawn before it. */}
+      <span className="flex items-center gap-1">
+        <Switch className="order-last" aria-label={name} checked={checked} disabled={disabled} onCheckedChange={onChange} />
+        {action}
+      </span>
     </label>
   );
 }
@@ -230,15 +245,31 @@ export function AgentPluginPicker({
   const choices = (
     <>
       {list.length > 4 && <Input placeholder={t("agentPlugins.search")} value={query} onChange={(e) => search(e.target.value)} />}
-      <div className="flex items-center justify-between gap-1 px-2 text-xs text-muted-foreground">
-        {t("agentPlugins.temporary")}
+      <div className="flex items-center gap-1 px-2 text-xs text-muted-foreground">
+        <span className="min-w-0 flex-1">{t("agentPlugins.temporary")}</span>
         {changes.length > 0 && (
-          <Button variant="ghost" size="sm" className="h-6 px-1 text-xs" onClick={() => onChange([])}>
+          <Button variant="ghost" size="sm" className="h-6 px-1.5 text-xs" onClick={() => onChange([])}>
             {t("agentPlugins.reset")}
           </Button>
         )}
+        {/* Not a footer: the popover closes on Esc or a click outside, so a Close
+            button was the heaviest thing in it while doing the least. */}
+        {!host && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            onClick={() => {
+              show(false);
+              set({ dialog: { kind: "settings", tab: "agentPlugins" } });
+            }}
+          >
+            <Settings2 className="size-3.5" />
+            {t("agentPlugins.manage")}
+          </Button>
+        )}
       </div>
-      <div className="min-h-0 overflow-auto overscroll-contain md:max-h-[40dvh]">
+      <div className="min-h-0 space-y-0.5 overflow-auto overscroll-contain md:max-h-[40dvh]">
         {error || (!list.length && <p className="p-2 text-muted-foreground">{t("agentPlugins.empty")}</p>)}
         {list
           .filter((p) => (p.name + " " + details(p)).toLowerCase().includes(query.trim().toLowerCase()))
@@ -251,56 +282,51 @@ export function AgentPluginPicker({
               pin(next);
             };
             const pinLabel = t(pinned ? "agentPlugins.unpin" : "agentPlugins.pin");
+            // Phones have no hover: the pin lives in the long-press menu there.
+            const pinButton = !phone && (
+              <button
+                type="button"
+                title={pinLabel}
+                aria-label={pinLabel}
+                onClick={(e) => {
+                  e.preventDefault();
+                  togglePin();
+                }}
+                className={cn(
+                  "flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-background/60 hover:text-foreground focus-visible:opacity-100",
+                  pinned ? "text-brand" : "opacity-0 group-hover/plugin:opacity-100",
+                )}
+              >
+                <Pin className={cn("size-3.5", pinned && "fill-brand")} />
+              </button>
+            );
             const control = (
               <PluginToggle
+                key={p.name}
                 compact
                 name={p.name}
                 plugin={p}
                 checked={active}
                 onChange={() => toggle(p.name)}
+                action={pinButton}
                 status={choice(changes, p.name) !== undefined ? t("agentPlugins.once") : defaults(p.name).enabled ? defaults(p.name).label : undefined}
               />
             );
-            if (phone)
-              return (
-                <ContextMenu key={p.name}>
-                  <ContextMenuTrigger asChild>
-                    <div className="flex">{control}</div>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    <ContextMenuItem onSelect={togglePin}>
-                      <Pin className="size-3.5" />
-                      {pinLabel}
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              );
+            if (!phone) return control;
             return (
-              <div className="flex items-center gap-1" key={p.name}>
-                {control}
-                <Button variant="ghost" size="icon" title={pinLabel} onClick={togglePin}>
-                  <Pin className={cn("size-4", pinned && "fill-brand text-brand")} />
-                </Button>
-              </div>
+              <ContextMenu key={p.name}>
+                <ContextMenuTrigger asChild>
+                  <div className="flex">{control}</div>
+                </ContextMenuTrigger>
+                <ContextMenuContent>
+                  <ContextMenuItem onSelect={togglePin}>
+                    <Pin className="size-3.5" />
+                    {pinLabel}
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
             );
           })}
-      </div>
-      <div className="flex items-center justify-between border-t pt-2">
-        {!host && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              show(false);
-              set({ dialog: { kind: "settings", tab: "agentPlugins" } });
-            }}
-          >
-            {t("agentPlugins.manage")}
-          </Button>
-        )}
-        <Button className="ml-auto" size="sm" onClick={() => show(false)}>
-          {t("common.close")}
-        </Button>
       </div>
     </>
   );

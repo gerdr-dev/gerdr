@@ -54,6 +54,7 @@ export function DirPicker({
   host,
   hostHome,
   compact,
+  floatStatus,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -64,6 +65,9 @@ export function DirPicker({
   host?: string;
   hostHome?: string;
   compact?: boolean;
+  /** Draw the status line over the gap below instead of reserving a row for it: the start page already has a
+   * 20px gap there, and an always-empty reserved row made that gap twice the others (user report). */
+  floatStatus?: boolean;
 }) {
   const localHome = useStore((s) => s.home);
   const home = host ? (hostHome ?? "") : localHome;
@@ -167,7 +171,7 @@ export function DirPicker({
   };
   const open = focused && rows.length > 0;
   return (
-    <div className="space-y-1">
+    <div className={floatStatus ? "relative" : "space-y-1"}>
       <Popover open={open}>
         <PopoverAnchor asChild>
           <div className="relative">
@@ -252,7 +256,14 @@ export function DirPicker({
         </PopoverContent>
       </Popover>
       {/* Reserve the status line in dialogs to keep them still while typing. The phone start page can use that space for shortcuts. */}
-      <div className={cn("h-[18px] truncate text-[12px] leading-[18px]", compact && "empty:hidden", status?.kind === "bad" ? "text-bad" : "text-warn")}>
+      <div
+        className={cn(
+          "h-[18px] truncate text-[12px] leading-[18px]",
+          (compact || floatStatus) && "empty:hidden",
+          floatStatus && "absolute inset-x-0 top-full mt-0.5",
+          status?.kind === "bad" ? "text-bad" : "text-warn",
+        )}
+      >
         {status?.kind === "missing" ? t("newSession.dirMissing") : status?.kind === "bad" ? status.msg : null}
       </div>
     </div>
@@ -613,6 +624,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
             ))}
           <DirPicker
             compact={phone}
+            floatStatus={!phone}
             value={cwd}
             onChange={setCwd}
             onEnter={(v) => start(undefined, undefined, agent, v)}
