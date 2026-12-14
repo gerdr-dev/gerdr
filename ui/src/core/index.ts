@@ -58,7 +58,7 @@ export { BuiltinCard as DefaultCard, cardCorner, type Card, type CardDone } from
 export { toast } from "sonner";
 export { usePortalContainer } from "./portal";
 export { usePanelVisible, usePanelPane, usePaneFocused } from "./visible";
-export { useOpenPage, usePageTitle } from "./openPage";
+export { useClosePane, useOpenPage, usePageTitle } from "./openPage";
 export { PanelPart } from "./parts";
 export { BotChats, BotGroup, BotGroups, openBotChat, useBotChats } from "./BotGroups";
 export { Section, Tiles, Tile, Assistant, Browser, Stack, UnderList, RightColumn } from "./sections";

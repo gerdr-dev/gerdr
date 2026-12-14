@@ -286,6 +286,13 @@ declare module "@gerdr/core" {
   export function usePaneFocused(): boolean;
 
   /**
+   * Closes the pane this page is in, as its × does; null anywhere but a pane. For a page whose thing is gone (an item
+   * dropped or deleted from the page's own menu) so it doesn't sit there showing what no longer applies. A Gerdr from
+   * before it has no useClosePane: call it through the namespace and check it's there.
+   */
+  export function useClosePane(): (() => void) | null;
+
+  /**
    * In a list a list's width: another page or a block (usePanelPane place "side") or your own list in your own Code (CodeView's
    * `sidebar`), or anywhere on the screen of a panel hosting Code (CodeView). Opens page `path` of this panel on the right, in a pane, while the list stays (one already showing that
    * page comes forward). Null elsewhere: navigate yourself there.

@@ -1,5 +1,5 @@
 import { useContext, useEffect, useMemo } from "react";
-import { openPanelView, setPanelPaneTitle } from "@/lib/actions";
+import { closeAt, openPanelView, setPanelPaneTitle } from "@/lib/actions";
 import { useStore } from "@/lib/store";
 import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
 
@@ -22,6 +22,17 @@ export function useOpenPage(opts?: { fromPane?: boolean }): ((path: string) => v
   // draws that page (PaneLeaf.from, lib/shownPieces.ts)
   const from = where?.from;
   return useMemo(() => (on ? (path: string) => openPanelView({ key: key!, path, home: path }, undefined, from) : null), [key, on, from]);
+}
+
+/**
+ * Closes the pane this page is in, as its × does (actions/close.ts closeAt: the view's own rule for a close); null
+ * anywhere but a pane. For a page whose thing is gone (a to-do dropped from its own menu: the person, 2026-12-14, 「丢掉
+ * 的就不要停留显示在这里了」), which would otherwise sit there showing what no longer applies.
+ */
+export function useClosePane(): (() => void) | null {
+  const where = useContext(PanelPaneContext);
+  const pane = where?.place === "pane" ? where.id : undefined;
+  return useMemo(() => (pane ? () => closeAt(pane) : null), [pane]);
 }
 
 /**
