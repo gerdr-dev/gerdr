@@ -494,7 +494,6 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
     );
   return (
     <div className="space-y-3 text-sm">
-      <h3 className="font-medium">{t("agentPlugins.title")}</h3>
       <p className="text-[12px] text-muted-foreground">{t("agentPlugins.intro")}</p>
       {error ? (
         <p className="text-muted-foreground">{error}</p>
