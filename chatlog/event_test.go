@@ -51,6 +51,7 @@ func TestRetryable(t *testing.T) {
 		{"stream disconnected before completion", true},
 		{"claude 进程意外退出：exit status 1", true},
 		{"API Error: 529 overloaded_error", true},
+		{"model API error: Streaming response failed: [server_error] unknown error, 722 (1000)", true},
 		{"You've hit your usage limit", false},
 		{"rate limit exceeded", false},
 		{"Invalid model name", false},

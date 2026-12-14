@@ -36,7 +36,10 @@ func Retryable(msg string) bool {
 			return false
 		}
 	}
-	for _, k := range []string{"econnreset", "etimedout", "enotfound", "eai_again", "econnrefused", "socket hang up", "network", "connection",
+	// "server_error": an upstream's internal error reported inside a stream that had already started (MiniMax through a
+	// relay: "Streaming response failed: [server_error] unknown error, 722 (1000)"). The relay can't retry once bytes
+	// went out, and the same request goes through on the next try, so the turn picks up again here.
+	for _, k := range []string{"server_error", "econnreset", "etimedout", "enotfound", "eai_again", "econnrefused", "socket hang up", "network", "connection",
 		"timeout", "timed out", "overloaded", "529", "502", "503", "504", "stream disconnected", "fetch failed", "进程意外退出", "进程退出了",
 		"exited unexpectedly", "process exited"} {
 		if strings.Contains(m, k) {
