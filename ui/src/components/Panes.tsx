@@ -1267,7 +1267,9 @@ function FilePaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
         <FileText className="size-4 shrink-0 text-muted-foreground" />
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{basename(path)}</FadeText>
         <PanePath title={path}>
-          <span className="min-w-0 truncate">{path}</span>
+          <FadeText start className="min-w-0">
+            {path}
+          </FadeText>
         </PanePath>
         <PaneGap className="md:hidden" />
         <Button variant="ghost" size="icon" className="size-6 shrink-0" title={t("panes.reread")} onClick={() => setRev((r) => r + 1)}>
@@ -1586,7 +1588,9 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
         {/* The 60% cap leaves room for the path, which a phone hides: there it only left a gap before the ⋯ */}
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
         <PanePath title={cwd}>
-          <span className="min-w-0 truncate">{cwd}</span>
+          <FadeText start className="min-w-0">
+            {cwd}
+          </FadeText>
         </PanePath>
         <PaneGap className="md:hidden" />
         <AddonSlot name="paneTitle" props={{ pane: paneSnapshot(pane), tab: tabSnapshot(tab) }} />
@@ -1771,9 +1775,9 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
         {session ? (
           <PanePath>
             {/* Where the agent works now (it can move itself, e.g. Claude's EnterWorktree); the branch below is that place's */}
-            <span className="min-w-0 truncate" title={session.workdir ? t("panes.workdir", { cwd: session.cwd }) : session.cwd}>
+            <FadeText start className="min-w-0" title={session.workdir ? t("panes.workdir", { cwd: session.cwd }) : session.cwd}>
               {session.workdir ?? session.cwd}
-            </span>
+            </FadeText>
             {/* 分支不许被截：窄的时候宁可截路径（路径的末段在标题里多半已经看得出来） */}
             {session.branch && (
               <span className="flex shrink-0 items-center gap-1" title={t("panes.branch", { branch: session.branch })}>
