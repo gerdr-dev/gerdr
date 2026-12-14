@@ -321,6 +321,11 @@
 }
 
 /* Streamed text fading in: its ::highlight rules are written by components/streamFade.ts, one set per text colour. */
+/* An element whose underline the fading highlights draw for now (Deco in streamFade.ts): its own would be repainted
+   in the fading text's colour. Doesn't touch layout. */
+[data-gerdr-fading] {
+  text-decoration-line: none !important;
+}
 
 /* The composer's box. Light: one thin flat line and a soft drop. Dark: the card is barely lighter than the page, so
    a flat line made it an outlined field; the border is a gradient instead, bright along the top and fading down the
