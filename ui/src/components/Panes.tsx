@@ -110,7 +110,7 @@ import {
 import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
-import { codeHost, codeShown, get, hostNoun, hostTasks, markRead, set, setLayout, useStore } from "@/lib/store";
+import { codeHost, codeShown, get, hostNoun, hostTasks, markRead, setLayout, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPaneBody } from "./PanelPane";
@@ -1020,6 +1020,7 @@ function PaneBar({
   return (
     <div
       ref={drag.head}
+      data-pane-bar
       onPointerDown={drag.onPointerDown}
       onAuxClick={drag.onAuxClick}
       className={cn(PANE_BAR, f.headH, f.dim && DIM_HEAD, hidden && "hidden", className)}
@@ -1868,32 +1869,11 @@ function PaneTag({ pane, session }: { pane: string; session?: string }) {
   useSyncExternalStore(subscribePaneTags, paneTagVersion);
   // The panel showing or not, and which one, decides whether there is a tag at all
   useStore((s) => `${s.mode}/${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
-  const plugins = useStore((s) => (session ? s.sessions[session]?.tags?.agentPlugins : undefined));
-  // The adapter can remain on its old selection while idle. Only a live
-  // turn can be using different plugins than the ones the person chose.
-  const activePlugins = useStore((s) => (session && s.sessions[session]?.turn ? s.sessions[session].activePlugins : undefined));
-  const pending = activePlugins !== undefined && activePlugins !== (plugins ?? "");
-  const ids = plugins?.split(",") ?? [];
   return (
     <>
       {codePaneTags(pane, session).map((tag, i) => (
         <OnePaneTag key={i} tag={tag} />
       ))}
-      {(plugins || pending) && session && (
-        <button
-          type="button"
-          onClick={() => set({ dialog: { kind: "sessionPlugins", sessionId: session } })}
-          className={cn(
-            "hidden h-6 max-w-28 items-center rounded-full px-1.5 text-[11px] md:flex",
-            pending ? "bg-warn/10 text-warn hover:bg-warn/20" : "bg-brand/10 text-brand hover:bg-brand/20",
-          )}
-          title={pending ? t("agentPlugins.pending") : t("agentPlugins.title") + " · " + ids.join(", ")}
-        >
-          <span className="truncate">{ids[0] ?? t("agentPlugins.tab")}</span>
-          {ids.length > 1 && <span className="shrink-0 pl-1">+{ids.length - 1}</span>}
-          {pending && <span className="shrink-0">*</span>}
-        </button>
-      )}
     </>
   );
 }
