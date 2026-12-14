@@ -59,8 +59,10 @@ export type PathHit = {
  * follows every path), so a rooted path followed by a space is read on to the first `.ext` that ends a word, and that
  * longer path becomes the link only if the server says it exists (Markdown.tsx LongPath). Not across a sentence
  * stop, a quote, a bracket, a new line or a word that starts a path of its own; at most 200 characters.
+ * Full-width `：，；、` are allowed inside the name: agents title files like `Gerdr 顶层结构：四个场景怎么放.md`, and the
+ * link stopped at `/设计/Gerdr` (user report). Prose read on by mistake costs nothing: the long path doesn't exist.
  */
-const LONG_TAIL = /^((?: +(?!~?\.{0,2}\/)[^\s"'`<>|。，；：！？、…]+?)+?\.[A-Za-z0-9]{1,10})(?=\.?(?:$|[\s"'`<>|。，；：！？、）)\]】」』,;:!?]))/;
+const LONG_TAIL = /^((?: +(?!~?\.{0,2}\/)[^\s"'`<>|。！？…]+?)+?\.[A-Za-z0-9]{1,10})(?=\.?(?:$|[\s"'`<>|。，；：！？、）)\]】」』,;:!?]))/;
 
 export function findPaths(line: string): PathHit[] {
   const out: PathHit[] = [];
