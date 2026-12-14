@@ -1,9 +1,10 @@
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { addTab, closeAt, focusPane, tabName } from "@/lib/actions";
+import { hostedClosable } from "@/lib/actions/hosted";
 import { activeWs, allLeaves, currentSpace, findLeaf, leaves, phoneRoot, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
-import { set, useStore } from "@/lib/store";
+import { codeHost, hostTasks, set, useStore } from "@/lib/store";
 import { useSwipePages } from "@/lib/phoneSwipe";
 import { basename } from "@/lib/actions/shared";
 import type { Layout } from "@/lib/layout";
@@ -42,13 +43,18 @@ export function PhoneBar() {
   const shown = drawn && findLeaf(drawn.root, drawn.zoom ?? drawn.focus);
   const starting = useStore((s) => !!shown && !!s.starting[shown.id]);
   const onNewPage = !!shown && !shown.sessionId && !shown.sub && !shown.term && !shown.file && !shown.browser && !shown.panel && !starting;
-  // A panel's page alone on the screen (its tab's only pane, or the side of a split a phone draws): its pane draws no
-  // title bar on a phone (Panes.tsx PanelPaneView, one title a screen), so its × is here, and with other panes in its
-  // tab the n/m that steps to them
+  // A pane alone on the screen (its tab's only pane, or the side of a split a phone draws), of any kind: its × is here,
+  // and with other panes in its tab the n/m that steps to them, in one spot and at one size whatever kind of pane is
+  // shown (Panes.tsx PaneBar leaves them out then). They used to be here for a panel's page only, and in each pane's
+  // own bar otherwise: two spots, two sizes, and a crowded conversation bar pushed its × off the edge (2026-12-14)
   const lone = drawn ? phoneRoot(drawn) : undefined;
-  const lonePanel = lone?.type === "pane" && lone.panel ? lone.id : undefined;
-  const all = lonePanel && drawn ? leaves(drawn.root) : [];
-  const at = all.findIndex((p) => p.id === lonePanel);
+  const lonePane = lone?.type === "pane" ? lone : undefined;
+  const all = lonePane && drawn ? leaves(drawn.root) : [];
+  const at = all.findIndex((p) => p.id === lonePane?.id);
+  // Not on a task alone on screen that its panel's close doesn't close (the same rule as the pane bar's, hostedClosable)
+  const noActive = useStore((s) => codeHost(s)?.list === "replace");
+  useStore((s) => hostTasks(s));
+  const closable = !!lonePane && !(noActive && !!lonePane.sessionId && !hostedClosable(lonePane.id));
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
   const waiting = new Set(
@@ -107,8 +113,8 @@ export function PhoneBar() {
             </span>
           </Button>
         )}
-        {lonePanel && (
-          <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePanel)}>
+        {closable && (
+          <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePane!.id)}>
             <X className="size-[18px]" />
           </Button>
         )}

@@ -1017,7 +1017,11 @@ function PaneBar({
   className?: string;
 }) {
   const f = useContext(PaneFrameContext)!;
-  const { pane, zoomed, count, drag } = f;
+  const { pane, tab, zoomed, count, drag } = f;
+  // Alone on a phone's screen, every kind of pane has its n/m and × in the top bar (PhoneBar), in one spot and at one
+  // size: each pane kind drawing its own put them in two places at two sizes, and a crowded conversation bar pushed its
+  // × off the edge (the person, 2026-12-14). With two panes on screen (a top / bottom split) each keeps its own.
+  const alone = usePhone() && phoneRoot(tab).type === "pane";
   return (
     <div
       ref={drag.head}
@@ -1028,9 +1032,9 @@ function PaneBar({
     >
       {children}
       {zoomed && <ZoomRestore />}
-      <PaneCount count={count} />
+      {!alone && <PaneCount count={count} />}
       {more ?? <PaneMore items={items} />}
-      {!noClose && <PaneClose paneId={pane.id} title={closeTitle} />}
+      {!noClose && !alone && <PaneClose paneId={pane.id} title={closeTitle} />}
       {drag.tail}
     </div>
   );
