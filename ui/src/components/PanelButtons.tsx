@@ -201,7 +201,7 @@ function PanelButton({
           </ContextMenuItem>
         )}
         {p.dir && (
-          <ContextMenuItem onSelect={() => askAgentToEditPanel(p.dir)}>
+          <ContextMenuItem onSelect={() => askAgentToEditPanel(p)}>
             <Bot /> {t("panelSettings.askAgentShort")}
           </ContextMenuItem>
         )}

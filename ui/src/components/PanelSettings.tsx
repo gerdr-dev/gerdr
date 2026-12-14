@@ -170,7 +170,7 @@ function PanelRow({ p, project }: { p: Panel; project: string }) {
     setBusy("");
   };
   const remove = () => removePanel({ key: p.key, title: p.title });
-  const askAgent = () => askAgentToEditPanel(p.dir);
+  const askAgent = () => askAgentToEditPanel(p);
   return (
     <div>
       <div className="flex items-center gap-3 px-3 py-2.5">

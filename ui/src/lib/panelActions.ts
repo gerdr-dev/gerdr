@@ -5,14 +5,40 @@ import { t } from "@/lib/i18n";
 import { panelsChanged, type Panel } from "@/lib/panels";
 import { addTab } from "@/lib/actions/tabs";
 import { showOwner } from "@/lib/hostView";
-import { set } from "@/lib/store";
+import { switchSpace } from "@/lib/actions/spaces";
+import { currentSpace, spaceList } from "@/lib/layout";
+import { layoutWindow, putLayoutWindow } from "@/lib/layoutEdit";
+import { isPhone } from "@/lib/phone";
+import { codeLayout, set, setComposed, setMode, setWorkPanel } from "@/lib/store";
+import { panelOfKey, spaceOfKey, startWorkChat } from "@/lib/work";
 
-/** Open a conversation draft in the panel's folder, on Code's layout. */
-export function askAgentToEditPanel(dir: string | undefined) {
-  if (!dir) return;
+/**
+ * "Ask an agent" on a panel (the rail's menu, Settings → Panels): a conversation with an agent in the panel's folder, to
+ * change the panel. On a computer it is the panel's floating window (the one ⌥ edit mode writes its steps into,
+ * LayoutEdit.tsx), over the panel's own screen, so the change shows beside the conversation and nothing is added to
+ * Code. It used to open a new-conversation page in Code's layout: the conversation then sat in Code mode, apart from the
+ * panel it was about (the person, 2026-12-14: 「我是想对这个面板做事情，出现在 code 模式是不好的」). A phone has no floating
+ * window (App.tsx mounts LayoutWindows off phones), so there it still is a page in Code.
+ */
+export function askAgentToEditPanel(p: Pick<Panel, "key" | "dir">) {
+  if (!p.dir) return;
   set({ dialog: null, drawer: false });
-  showOwner("");
-  addTab({ cwd: dir });
+  if (isPhone()) {
+    showOwner("");
+    addTab({ cwd: p.dir });
+    return;
+  }
+  const space = spaceOfKey(p.key);
+  if (currentSpace(codeLayout()) !== space && spaceList(codeLayout()).some((s) => s.id === space)) switchSpace(space);
+  setComposed(space, "");
+  setWorkPanel(space, panelOfKey(p.key));
+  setMode("work");
+  const w = layoutWindow(p.key);
+  if (w?.id) return putLayoutWindow(p.key, { folded: false });
+  startWorkChat(p.key).then(
+    (id) => putLayoutWindow(p.key, { id, folded: false }),
+    (e) => toast.error(String((e as Error)?.message ?? e)),
+  );
 }
 
 /**
