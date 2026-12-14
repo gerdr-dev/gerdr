@@ -30,16 +30,19 @@ Two things, kept apart on purpose (the person, 2026-12-14):
 
 - **Memory** is what the person asked an agent to remember. "记住…" always goes to memory, even when it is about how a
   panel works; the agent picks the layer by where it holds.
-- **A panel's process** is its skills (the Superagent's 流程 page). It stays the person's to edit by hand: saving a file
-  there keeps a whole copy in the panel's `user/skills/`, which replaces the panel's file of that path. Agents don't
-  edit it.
+- **A panel's process** is its skills (the Superagent's 流程 page): the panel's defaults, installed with it and
+  updated with it.
 
-Where they disagree, memory wins: it is more specific (the Memory section and the Superagent's memory.md say so).
+Installed things and the person's own are kept apart, and layered rather than replaced (the person, 2026-12-14): an
+agent reads the panel's skill and the person's memory together, and where they disagree, memory wins (the Memory
+section and the Superagent's memory.md say so). So a lasting "from now on…" goes to memory, and neither skills nor
+prompts suggest editing a panel's skills (base AGENTS.md, the Superagent's secretary.md).
 
-A whole copy freezes the panel's text at the day it was made, so later panel updates don't reach that file for that
-person. That was considered (2026-12-14: an "additions only" file appended under the panel's current text) and the
-person chose to keep the copies as they are, to keep their right to change anything; stale copies are merged by hand
-when found (lb's human.md / mr.md were, that day).
+Editing a skill stays possible, the person's choice: saving a file on the 流程 page keeps a whole copy in the panel's
+`user/skills/`, which replaces the panel's file of that path (`work.SkillsRoot`). Such a copy freezes the panel's text
+at the day it was made, so later updates don't reach that file for that person (lb's human.md / mr.md stayed in the
+old Chinese after the panel moved to English); that is the price of the choice, and why nothing recommends it. Agents
+don't write there unless asked.
 
 ## Questions the person asked, answered
 

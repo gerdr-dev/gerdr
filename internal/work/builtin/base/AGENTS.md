@@ -25,16 +25,18 @@ and their choices are what they set or wrote down, not what the code says.
     next to "merge: auto" would change nothing, yet looks as if it would), and a value matched by name and
     parsed out of text falls back silently when mistyped.
   - **An agent judges by it** (how to deliver, how to handle a review comment, which repository a task belongs
-    in, when to ask the person): **prose** in a skill in `skills/`, in their own words. The agents read it as they
-    need it; code doesn't decide which part of it an agent reads.
+    in, when to ask the person): the panel's careful default is **prose** in a skill in `skills/`; the person's
+    own way is **memory** (`gerdr memory add`, in the layer where it holds), which every conversation gets and which
+    wins where the two differ. The agents read them as they need; code doesn't decide which part an agent reads.
   - **Both need it** (the repository list the code offers and the router picks from, the default model an agent
     may override): a setting, one copy, and the code writes it into the agent's message (its first message, the
     hand-over). The agent never reads the settings file, and there is no second copy in prose to drift.
   - **When things run**: `schedules/`, `triggers/`, `streams/`. **What work it takes from elsewhere**: `intakes/`.
 - Either way, the code holds a careful default for whoever hasn't chosen (nothing merged, pushed or deleted
   behind their back). It never becomes an `if` on someone's name, a constant, or a value baked into a prompt.
-- When the user says "from now on…", "I'd rather…", "always…": change their setting or their skill (whichever
-  holds it, by the question above), not the code.
+- When the user says "from now on…", "I'd rather…", "always…": change their setting or remember it (whichever
+  holds it, by the question above), not the code. Don't edit the panel's skills for it, nor suggest it: they are
+  the panel's defaults and keep updating with it. The person may still edit a skill by hand (their choice).
 
 ## Work from elsewhere: intakes
 
@@ -255,11 +257,13 @@ panel's own code: ask before changing it.
   produces or decides goes here, so publishing the panel can't carry anyone's tasks, ids or repository list along:
   - `user/data/` — what functions keep (tasks, what a poller already handled, caches). Not `data/`.
   - `user/settings.json` — their settings (the values only code follows, see above); the defaults are in code.
-  - `user/triggers/`, `user/schedules/`, `user/skills/` — the person's own triggers / schedules, and their edits of
-    the skills: a file here replaces the shared one of the same path (`triggers/x.json`, `skills/a/references/b.md`),
-    others are added. So code that turns something on for the user, or saves their edit of a skill, writes under
-    `user/`; reading a skill's file, look in `user/skills/…` first. The shared folders hold the panel's own
-    definitions and careful defaults. Sessions get the merged skills.
+  - `user/triggers/`, `user/schedules/`, `user/skills/` — the person's own triggers / schedules, and skills they
+    edited or added by hand: a file here replaces the shared one of the same path (`triggers/x.json`,
+    `skills/a/references/b.md`), others are added. So code that turns something on for the user, or saves an edit
+    the person makes on a page, writes under `user/`; reading a skill's file, look in `user/skills/…` first. An
+    edited skill is a whole copy that no longer follows the panel's updates, so agents don't write there unless the
+    person asks (their lasting preferences go to memory). The shared folders hold the panel's own definitions and
+    careful defaults. Sessions get the merged skills.
 - `gerdr panel run …` acts on the panel of the current directory, so run it from here (a command this panel's
   `ctx.exec` runs reaches this panel from any directory; anywhere else, name it with `--project <project>/<panel>`).
 - Other projects have their own panels, and this project can have other panels besides this one (each in its own
