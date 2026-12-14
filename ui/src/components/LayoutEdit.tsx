@@ -533,9 +533,61 @@ export function LayoutWindows() {
   );
 }
 
-// Where the window is, from the window's bottom-right corner: kept while the page lives, so it comes back where the
-// person dragged it (one shows at a time: its panel's)
-const windowAt = { right: 16, bottom: 16 };
+// Where the window is: its top-left corner, kept while the page lives, so it comes back where the person dragged it (one
+// shows at a time: its panel's). Unset: the bottom-right corner. Folded, the pill sits where the window's title bar is,
+// its icon and title where the bar's were (the person, 2026-12-14: 缩小之后的位置应该就是放大的标题栏的位置), and both
+// drag the same place, as the Browser pane's floating window does.
+const windowAt: { left?: number; top?: number } = {};
+const WINDOW_W = 420;
+const WINDOW_H = 560;
+const MARGIN = 16;
+// The pill is shorter than the bar (h-10): this puts its middle on the bar's
+const PILL_DROP = 3;
+
+/** The window's top-left corner now, kept on screen (the screen may have shrunk since). */
+function windowSpot() {
+  const w = Math.min(WINDOW_W, window.innerWidth - 2 * MARGIN);
+  const h = Math.min(WINDOW_H, window.innerHeight - 2 * MARGIN);
+  const left = windowAt.left ?? window.innerWidth - MARGIN - w;
+  const top = windowAt.top ?? window.innerHeight - MARGIN - h;
+  return { left: Math.min(Math.max(left, 0), window.innerWidth - 80), top: Math.min(Math.max(top, 0), window.innerHeight - 40) };
+}
+
+/**
+ * Drag the window (or its pill) by `e`'s press: `el` moves in place while the pointer moves (the chat isn't drawn
+ * again), the spot is kept once let go. `drop`: how far below the window's top `el` sits. Calls `tap` when the press
+ * didn't move (the pill unfolds then: with the pointer captured for the drag, its button never gets a click).
+ */
+function dragWindow(e: React.PointerEvent, el: HTMLElement, drop: number, tap?: () => void) {
+  e.preventDefault();
+  const r = el.getBoundingClientRect();
+  // From where it is drawn: the window may sit higher than the kept spot (moved up to fit)
+  const from = { left: r.left, top: r.top - drop };
+  const start = { x: e.clientX, y: e.clientY };
+  let moved = false;
+  const grip = e.currentTarget as HTMLElement;
+  grip.setPointerCapture(e.pointerId);
+  const move = (m: PointerEvent) => {
+    const dx = m.clientX - start.x;
+    const dy = m.clientY - start.y;
+    if (!moved && Math.hypot(dx, dy) < 4) return;
+    moved = true;
+    // Its grip stays reachable: never past the window's edges
+    windowAt.left = Math.min(Math.max(from.left + dx, 0), window.innerWidth - r.width);
+    windowAt.top = Math.min(Math.max(from.top + drop + dy, 0), window.innerHeight - r.height) - drop;
+    el.style.left = `${windowAt.left}px`;
+    el.style.top = `${windowAt.top + drop}px`;
+  };
+  const up = () => {
+    grip.removeEventListener("pointermove", move);
+    grip.removeEventListener("pointerup", up);
+    grip.removeEventListener("pointercancel", up);
+    if (!moved) tap?.();
+  };
+  grip.addEventListener("pointermove", move);
+  grip.addEventListener("pointerup", up);
+  grip.addEventListener("pointercancel", up);
+}
 
 /**
  * Panel `w.host`'s window: the conversation with the agent changing it, the whole chat with its input box, floating
@@ -566,38 +618,24 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
   const ran = !!session?.lastSeq;
   const title = t("layoutEdit.agentTitle", { name: info?.title ?? w.host });
   const state = running ? <PixelLoader className="size-3.5" /> : ran && !w.drafted ? <Check className="size-3.5 text-ok" /> : null;
-  const place = { right: windowAt.right, bottom: windowAt.bottom };
-  // Dragged by its header: moved in place while the pointer moves (the chat isn't drawn again), kept once let go
+  const at = windowSpot();
+  // Dragged by its header. Only presses on the header itself: its ⋯ menu is portalled out but still its child in React,
+  // whose events bubble here, and capturing the pointer for a drag kept the menu's items from ever getting their click
   const drag = (e: React.PointerEvent) => {
-    // Only presses on the header itself: its ⋯ menu is portalled out but still its child in React, whose events bubble
-    // here, and capturing the pointer for a drag kept the menu's items from ever getting their click
     if (e.button !== 0 || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest("button") || !box.current) return;
-    e.preventDefault();
-    const el = box.current;
-    const r = el.getBoundingClientRect();
-    const start = { x: e.clientX, y: e.clientY, right: windowAt.right, bottom: windowAt.bottom };
-    const head = e.currentTarget as HTMLElement;
-    head.setPointerCapture(e.pointerId);
-    const move = (m: PointerEvent) => {
-      // Its header stays reachable: never past the window's edges
-      windowAt.right = Math.min(Math.max(start.right - (m.clientX - start.x), 0), window.innerWidth - r.width);
-      windowAt.bottom = Math.min(Math.max(start.bottom - (m.clientY - start.y), 0), window.innerHeight - r.height);
-      el.style.right = `${windowAt.right}px`;
-      el.style.bottom = `${windowAt.bottom}px`;
-    };
-    const up = () => {
-      head.removeEventListener("pointermove", move);
-      head.removeEventListener("pointerup", up);
-      head.removeEventListener("pointercancel", up);
-    };
-    head.addEventListener("pointermove", move);
-    head.addEventListener("pointerup", up);
-    head.addEventListener("pointercancel", up);
+    dragWindow(e, box.current, 0);
+  };
+  const unfold = () => putLayoutWindow(w.host, { folded: false });
+  // The pill drags too; a press that doesn't move unfolds it
+  const dragPill = (e: React.PointerEvent) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("[data-pill-close]")) return;
+    dragWindow(e, e.currentTarget as HTMLElement, PILL_DROP, unfold);
   };
   const tool = "flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";
   const close = (
     <button
       type="button"
+      data-pill-close
       className={w.folded ? "flex size-6 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground" : tool}
       title={t("layoutEdit.agentClose")}
       onClick={() => closeLayoutWindow(w.host)}
@@ -610,10 +648,12 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
       {w.folded && !hidden && (
         <div
           data-over-page
-          className="fixed z-40 flex items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 shadow-[0_8px_32px_rgba(0,0,0,0.35)]"
-          style={place}
+          className="fixed z-40 flex cursor-grab touch-none items-center gap-1 rounded-full border bg-popover py-1 pr-1 pl-3 shadow-[0_8px_32px_rgba(0,0,0,0.35)] select-none active:cursor-grabbing"
+          style={{ left: at.left, top: at.top + PILL_DROP }}
+          onPointerDown={dragPill}
         >
-          <button type="button" className="flex items-center gap-2 text-[13px]" onClick={() => putLayoutWindow(w.host, { folded: false })}>
+          {/* A pointer's press is the pill's (dragPill); the button is for the keyboard (detail 0: Enter / Space) */}
+          <button type="button" className="flex items-center gap-2 text-[13px]" onClick={(e) => e.detail === 0 && unfold()}>
             <PanelIcon icon={info?.icon} color={info?.color} className="size-3.5" />
             <span>{title}</span>
             {state}
@@ -633,7 +673,8 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
           "fixed z-40 flex h-[min(560px,calc(100vh-2rem))] w-[min(420px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border bg-background shadow-[0_8px_32px_rgba(0,0,0,0.35)]",
           (hidden || w.folded) && "hidden",
         )}
-        style={place}
+        // Unfolded near the bottom (the pill dragged down there), it moves up as far as it needs to fit
+        style={{ left: at.left, top: Math.max(0, Math.min(at.top, window.innerHeight - MARGIN - Math.min(WINDOW_H, window.innerHeight - 2 * MARGIN))) }}
       >
         <div
           className="flex h-10 shrink-0 cursor-grab touch-none items-center gap-2 border-b pr-1.5 pl-3 select-none active:cursor-grabbing"
