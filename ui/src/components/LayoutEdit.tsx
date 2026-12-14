@@ -616,10 +616,16 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
     clearSteps(w.host);
     putLayoutWindow(w.host, { drafted: false });
   }, [w.drafted, draft, w.host, seq, w.seq]);
+  const isRunning = session?.status === "running";
+  useEffect(() => {
+    if (isRunning && !w.worked) putLayoutWindow(w.host, { worked: true });
+  }, [isRunning, w.worked, w.host]);
   if (!w.id) return null;
   const hidden = on || screen !== w.host;
   const running = session?.status === "running";
-  const ran = !!session?.lastSeq;
+  // Done = it ran and stopped while the window showed it. Not "has anything in its log": switching agents leaves a
+  // note there, and the ✔ lit up before the agent had done anything (the person, 2026-12-14)
+  const ran = !!w.worked;
   const title = t("layoutEdit.agentTitle", { name: info?.title ?? w.host });
   const state = running ? <PixelLoader className="size-3.5" /> : ran && !w.drafted ? <Check className="size-3.5 text-ok" /> : null;
   const at = windowSpot();
@@ -661,9 +667,11 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
             <PanelIcon icon={info?.icon} color={info?.color} className="size-3.5" />
             <span>{title}</span>
             {state}
-            <span className="text-muted-foreground">
-              {t(w.drafted ? "layoutEdit.agentDraft" : running ? "layoutEdit.agentWorking" : "layoutEdit.agentDone")}
-            </span>
+            {(w.drafted || running || ran) && (
+              <span className="text-muted-foreground">
+                {t(w.drafted ? "layoutEdit.agentDraft" : running ? "layoutEdit.agentWorking" : "layoutEdit.agentDone")}
+              </span>
+            )}
           </button>
           {close}
         </div>
@@ -710,7 +718,7 @@ function WindowMenu({ w, className }: { w: LayoutWindow; className: string }) {
   const run = (p: Promise<string | undefined>) => {
     setBusy(true);
     p.then(
-      (id) => id && putLayoutWindow(w.host, { id, drafted: false, seq: 0 }),
+      (id) => id && putLayoutWindow(w.host, { id, drafted: false, seq: 0, worked: false }),
       (e) => toast.error(String((e as Error)?.message ?? e)),
     ).finally(() => setBusy(false));
   };
