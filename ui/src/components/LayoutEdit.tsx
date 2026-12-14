@@ -567,24 +567,31 @@ function focusBox(id: string, tries = 60) {
     const put = () => (box.focus(), box.setSelectionRange(box.value.length, box.value.length));
     put();
     // The menu it was called up from (the rail's right-click menu, Settings) gives the focus back to what opened it as it
-    // closes, after its animation: for a moment, focus taken away by the page (not by the person pressing or typing)
-    // comes back here
+    // closes, after its animation, and a screen just switched to focuses its pane: for a moment, focus taken away by the
+    // page (not by the person pressing or typing) comes back here
     let person = false;
     const mark = () => (person = true);
+    // Wherever it went: a pane's own composer taking it back as the screen settles was let through at first (the person,
+    // 2026-12-14: 依然没有自动激活)
     const back = (e: FocusEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (person || !box.isConnected || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return done();
-      put();
+      if (person || !box.isConnected) return done();
+      if (e.target !== box) put();
+    };
+    // Dropped to nothing (focus left for the page itself, the box drawn again): no focusin for that
+    const lost = (e: FocusEvent) => {
+      if (!e.relatedTarget) requestAnimationFrame(() => !person && document.activeElement === document.body && box.isConnected && put());
     };
     const done = () => {
       window.removeEventListener("pointerdown", mark, true);
       window.removeEventListener("keydown", mark, true);
       document.removeEventListener("focusin", back);
+      box.removeEventListener("focusout", lost);
     };
     window.addEventListener("pointerdown", mark, true);
     window.addEventListener("keydown", mark, true);
     document.addEventListener("focusin", back);
-    setTimeout(done, 600);
+    box.addEventListener("focusout", lost);
+    setTimeout(done, 1000);
   } else if (tries > 0) requestAnimationFrame(() => focusBox(id, tries - 1));
 }
 
