@@ -34,7 +34,7 @@ export function askAgentToEditPanel(p: Pick<Panel, "key" | "dir">) {
   setWorkPanel(space, panelOfKey(p.key));
   setMode("work");
   const w = layoutWindow(p.key);
-  if (w?.id) return putLayoutWindow(p.key, { folded: false });
+  if (w?.id) return putLayoutWindow(p.key, { folded: false, called: (w.called ?? 0) + 1 });
   startWorkChat(p.key).then(
     (id) => putLayoutWindow(p.key, { id, folded: false }),
     (e) => toast.error(String((e as Error)?.message ?? e)),

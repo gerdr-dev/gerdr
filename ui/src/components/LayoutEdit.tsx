@@ -559,6 +559,35 @@ function windowSpot() {
   return { left: Math.min(Math.max(left, 0), window.innerWidth - 80), top: Math.min(Math.max(top, topEdge()), window.innerHeight - 40) };
 }
 
+/** The window's message box (SessionChat's composer, `mount:<id>`), once it is drawn: a window just opened mounts a
+ * frame or a few later, a fresh conversation's chat later still */
+function focusBox(id: string, tries = 60) {
+  const box = document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(`mount:${id}`)}"]`);
+  if (box && box.offsetParent) {
+    const put = () => (box.focus(), box.setSelectionRange(box.value.length, box.value.length));
+    put();
+    // The menu it was called up from (the rail's right-click menu, Settings) gives the focus back to what opened it as it
+    // closes, after its animation: for a moment, focus taken away by the page (not by the person pressing or typing)
+    // comes back here
+    let person = false;
+    const mark = () => (person = true);
+    const back = (e: FocusEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (person || !box.isConnected || (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)))) return done();
+      put();
+    };
+    const done = () => {
+      window.removeEventListener("pointerdown", mark, true);
+      window.removeEventListener("keydown", mark, true);
+      document.removeEventListener("focusin", back);
+    };
+    window.addEventListener("pointerdown", mark, true);
+    window.addEventListener("keydown", mark, true);
+    document.addEventListener("focusin", back);
+    setTimeout(done, 600);
+  } else if (tries > 0) requestAnimationFrame(() => focusBox(id, tries - 1));
+}
+
 /**
  * Drag the window (or its pill) by `e`'s press: `el` moves in place while the pointer moves (the chat isn't drawn
  * again), the spot is kept once let go. `drop`: how far below the window's top `el` sits. Calls `tap` when the press
@@ -625,6 +654,11 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
   useEffect(() => {
     if (front && shown && unread) markRead(w.id);
   }, [front, shown, unread, w.id]);
+  // Called up, unfolded or switched to another conversation: the cursor goes in its box, to type at once (the person,
+  // 2026-12-14: 呼出来弹出就应该自动激活 agent 的输入框). Not for steps written into it: those focus it themselves
+  useEffect(() => {
+    if (shown) focusBox(w.id);
+  }, [shown, w.id, w.called]);
   if (!w.id) return null;
   const hidden = on || screen !== w.host;
   const running = session?.status === "running";
