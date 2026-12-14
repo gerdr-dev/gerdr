@@ -290,7 +290,7 @@ export function SpaceSwitcher() {
         {plus(false)}
       </div>
       {fits ? (
-        <div data-space-list="header" className="relative -ml-1 flex min-w-0 items-center gap-0.5">
+        <div data-space-list="header" className="relative flex min-w-0 items-center gap-0.5">
           {spaces.map((sp) => (
             <ContextMenu key={sp.id}>
               <ContextMenuTrigger asChild>{phone ? <ProjectPicker sp={sp}>{chip(sp, true)}</ProjectPicker> : chip(sp, true)}</ContextMenuTrigger>

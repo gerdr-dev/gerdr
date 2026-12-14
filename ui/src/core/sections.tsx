@@ -1047,7 +1047,7 @@ function Chip({ title, icon, onOpen }: { title: string; icon: ReactNode; onOpen:
   return (
     <button
       type="button"
-      className="flex h-8 max-w-48 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[13px] active:bg-accent"
+      className="flex h-7 max-w-44 shrink-0 items-center gap-1 rounded-full border px-2.5 text-[12px] active:bg-accent"
       onClick={() => {
         onOpen();
         set({ drawer: false });

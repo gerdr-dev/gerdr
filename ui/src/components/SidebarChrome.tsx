@@ -57,13 +57,16 @@ export function ListHeader() {
 
 /** The top row of the phone drawer: project switcher, then the Code / Work switch. */
 export function SidebarHeader({ className, style }: { className?: string; style?: React.CSSProperties }) {
+  // Its ends line up with the list under it (the search box, the rows): the same px-1.5 and the same scrollbar gutter
+  // (lib/gutter.ts). Without the gutter the mode switch stood a scrollbar's width right of the list's edge where the
+  // WebView keeps one (Android), and the first project chip sat 4px left of the search box (the person, 2026-12-14).
   // As tall as the phone's top bar (PhoneBar, h-11): the drawer slides in beside it, and the two bottom borders should line up
   const phone = usePhone();
   return (
     <div
       // data-phone-titlebar: in a narrow App window it starts after the traffic lights, as the bar beside it (index.css)
       data-phone-titlebar={phone || undefined}
-      className={cn("flex shrink-0 items-center gap-1 border-b px-1.5", phone ? "h-11" : "h-10", className)}
+      className={cn("flex shrink-0 items-center gap-1 border-b px-1.5", SCROLL_GUTTER, phone ? "h-11" : "h-10", className)}
       style={{ WebkitAppRegion: "drag", ...style } as any}
     >
       {/* The session switcher takes the title's place (asked for). Only the button is no-drag, so the rest of the bar still moves the window */}

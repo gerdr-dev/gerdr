@@ -90,10 +90,16 @@ function usePendingInto(host: string | null | undefined, region: string) {
   return !on && review && !!host && steps.some((g) => "to" in g && g.to.host === host && g.to.region === region);
 }
 
-/** The phone drawer's row of chips, under the list: what a screen's regions hold, each opening full screen. */
+/**
+ * The phone drawer's row of chips, under the list: what a screen's regions hold, each opening full screen. It scrolls
+ * sideways without a bar: Android's WebView ignores scrollbar-width, so the ::-webkit-scrollbar rule hides it there.
+ */
 export function DrawerSlot() {
   return (
-    <div ref={(el) => setRegionSlot("drawer", el)} className="flex shrink-0 gap-1.5 overflow-x-auto border-t px-3 py-2 [scrollbar-width:none] empty:hidden" />
+    <div
+      ref={(el) => setRegionSlot("drawer", el)}
+      className="flex shrink-0 gap-1.5 overflow-x-auto overflow-y-hidden border-t px-1.5 py-1.5 [scrollbar-width:none] empty:hidden [&::-webkit-scrollbar]:hidden"
+    />
   );
 }
 
