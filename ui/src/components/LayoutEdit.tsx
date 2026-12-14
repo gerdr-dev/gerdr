@@ -12,6 +12,7 @@ import { api, ApiError } from "@/lib/api";
 import { DEFAULT_RIGHT_WIDTH, rightFolded, setRegionSlot, useComposition, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
+import { nativeTitleBar } from "@/lib/native";
 import { currentSpace } from "@/lib/layout";
 import {
   clearSteps,
@@ -543,6 +544,9 @@ const WINDOW_H = 560;
 const MARGIN = 16;
 // The pill is shorter than the bar (h-10): this puts its middle on the bar's
 const PILL_DROP = 3;
+// The App's top row drags the whole window (no system title bar, lib/native.ts): the window and its pill stay below it,
+// or the person couldn't move the App by its top any more there (the person, 2026-12-14). None in a browser
+const topEdge = () => nativeTitleBar()?.height ?? 0;
 
 /** The window's top-left corner now, kept on screen (the screen may have shrunk since). */
 function windowSpot() {
@@ -550,7 +554,7 @@ function windowSpot() {
   const h = Math.min(WINDOW_H, window.innerHeight - 2 * MARGIN);
   const left = windowAt.left ?? window.innerWidth - MARGIN - w;
   const top = windowAt.top ?? window.innerHeight - MARGIN - h;
-  return { left: Math.min(Math.max(left, 0), window.innerWidth - 80), top: Math.min(Math.max(top, 0), window.innerHeight - 40) };
+  return { left: Math.min(Math.max(left, 0), window.innerWidth - 80), top: Math.min(Math.max(top, topEdge()), window.innerHeight - 40) };
 }
 
 /**
@@ -574,7 +578,7 @@ function dragWindow(e: React.PointerEvent, el: HTMLElement, drop: number, tap?: 
     moved = true;
     // Its grip stays reachable: never past the window's edges
     windowAt.left = Math.min(Math.max(from.left + dx, 0), window.innerWidth - r.width);
-    windowAt.top = Math.min(Math.max(from.top + drop + dy, 0), window.innerHeight - r.height) - drop;
+    windowAt.top = Math.min(Math.max(from.top + drop + dy, topEdge() + drop), window.innerHeight - r.height) - drop;
     el.style.left = `${windowAt.left}px`;
     el.style.top = `${windowAt.top + drop}px`;
   };
@@ -674,7 +678,7 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
           (hidden || w.folded) && "hidden",
         )}
         // Unfolded near the bottom (the pill dragged down there), it moves up as far as it needs to fit
-        style={{ left: at.left, top: Math.max(0, Math.min(at.top, window.innerHeight - MARGIN - Math.min(WINDOW_H, window.innerHeight - 2 * MARGIN))) }}
+        style={{ left: at.left, top: Math.max(topEdge(), Math.min(at.top, window.innerHeight - MARGIN - Math.min(WINDOW_H, window.innerHeight - 2 * MARGIN))) }}
       >
         <div
           className="flex h-10 shrink-0 cursor-grab touch-none items-center gap-2 border-b pr-1.5 pl-3 select-none active:cursor-grabbing"
