@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -161,6 +162,10 @@ type Session struct {
 	// memory, every access goes through loadLocked first.
 	loaded        bool
 	lastSeq       int64     // Seq of the log's last event, kept while unloaded (Summary.LastSeq)
+	stopReason    string    // last turn_end's StopReason, kept while unloaded (Summary.StopReason)
+	stopError     string    // last turn_end's Error, kept while unloaded (Summary.StopError)
+	lastText      string    // newest non-empty main-agent text stretch (tail), kept while unloaded (Summary.LastText)
+	lastChunk     string    // current unbroken agent_message_chunk stretch while streaming
 	lastUse       time.Time // last loadLocked: idle sessions get unloaded (Hub.unloadIdle)
 	activePlugins string    // selection loaded by the last successful adapter attachment
 	attached      bool      // agent 那边接上了（gerdr 重启后要先 ResumeSession）
@@ -327,6 +332,13 @@ func (s *Session) recoverAfterRestart(sc logScan) (openSince int64) {
 		add = append(add, &Event{Seq: s.h.nextSeqLocked(), TS: now(), Kind: kind, ReqID: r.ReqID, Response: json.RawMessage(`{"cancelled":true}`)})
 	}
 	s.lastSeq = sc.lastSeq
+	s.stopReason = sc.stopReason
+	s.stopError = sc.stopError
+	s.lastText = sc.lastText
+	if sc.open && len(add) > 0 {
+		s.stopReason = add[0].StopReason
+		s.stopError = add[0].Error
+	}
 	if len(add) > 0 {
 		if err := s.lf.Append(add); err != nil {
 			s.h.log.Warn("write session log", "id", s.rec.ID, "err", err)
@@ -390,6 +402,11 @@ type Summary struct {
 	// Watchers don't announce it as done — a "Done" notification for a /clear the person just typed, or for a turn
 	// they cancelled, is noise (user report: a cancelled task said 完成).
 	Quiet bool `json:"quiet,omitempty"`
+	// StopReason / StopError / LastText: cached from the log so list callers don't have to load every session's
+	// full .jsonl from disk (which blew past loadedBudget when a panel listed dozens of active tasks).
+	StopReason string `json:"stopReason,omitempty"`
+	StopError  string `json:"stopError,omitempty"`
+	LastText   string `json:"lastText,omitempty"`
 }
 
 type PersonSaid struct {
@@ -503,7 +520,7 @@ func (s *Session) Summary() Summary {
 	if loaded := s.activePlugins; loaded != s.rec.Tags[ext.PluginTag] {
 		actual = &loaded
 	}
-	return Summary{Record: s.rec, ActivePlugins: actual, Status: s.status, Error: s.lastErr, Login: s.loginLocked(), OptsKey: s.h.optSets.key(modes, config), ModeID: modeID, OptValues: values, Commands: cmds, CommandsKey: s.h.cmdSets.key(cmds), CommandsCached: cached && len(cmds) > 0, Pending: len(s.pending), LastSeq: last, Tasks: s.tasks, Turn: s.turnInfoLocked(), Context: s.contextLocked(), Base: s.h.Base(s.rec.Agent), Branch: gitBranch(s.rec.WorkDir()), Waiting: s.waitingLocked(), WaitingSince: s.waitingSinceLocked(), WaitingKind: s.waitingKindLocked(), ByPerson: s.byPerson, PersonSaid: s.personSaid, Quiet: s.quiet}
+	return Summary{Record: s.rec, ActivePlugins: actual, Status: s.status, Error: s.lastErr, Login: s.loginLocked(), OptsKey: s.h.optSets.key(modes, config), ModeID: modeID, OptValues: values, Commands: cmds, CommandsKey: s.h.cmdSets.key(cmds), CommandsCached: cached && len(cmds) > 0, Pending: len(s.pending), LastSeq: last, Tasks: s.tasks, Turn: s.turnInfoLocked(), Context: s.contextLocked(), Base: s.h.Base(s.rec.Agent), Branch: gitBranch(s.rec.WorkDir()), Waiting: s.waitingLocked(), WaitingSince: s.waitingSinceLocked(), WaitingKind: s.waitingKindLocked(), ByPerson: s.byPerson, PersonSaid: s.personSaid, Quiet: s.quiet, StopReason: s.stopReason, StopError: s.stopError, LastText: s.lastText}
 }
 
 func (s *Session) waitingSinceLocked() int64 {
@@ -570,6 +587,7 @@ func (s *Session) record(e *Event) {
 	s.mu.Lock()
 	s.loadLocked()
 	s.events, _ = chatlog.Add(s.events, s.lf.Flushed, e)
+	s.noteEventLocked(e)
 	s.rec.UpdatedAt = e.TS
 	s.mu.Unlock()
 	s.h.broadcastEvents(s.rec.ID, []*Event{e}, false)
@@ -579,6 +597,34 @@ func (s *Session) record(e *Event) {
 			DurationMs: e.DurationMs, OutputTokens: e.OutputTokens, CostUSD: e.CostUSD, Tokens: use}
 		s.mu.Unlock()
 		s.h.recordTurn(r)
+	}
+}
+
+// noteEventLocked keeps the lightweight summary fields (StopReason, StopError, LastText) current as events arrive,
+// so listing sessions never has to load their full logs back from disk.
+func (s *Session) noteEventLocked(e *Event) {
+	switch e.Kind {
+	case EvTurnStart:
+		s.stopReason, s.stopError, s.lastChunk = "", "", ""
+	case EvTurnEnd:
+		s.stopReason, s.stopError, s.lastChunk = e.StopReason, e.Error, ""
+	case EvUser, EvAsk, EvPermission:
+		s.lastChunk = ""
+	case EvUpdate:
+		if bytes.Contains(e.Update, []byte(`"agent_message_chunk"`)) || bytes.Contains(e.Update, []byte(`"tool_call"`)) {
+			switch kind, text := extractAgentChunk(e.Update); kind {
+			case "agent_message_chunk":
+				s.lastChunk += text
+				if len(s.lastChunk) > 4096 {
+					s.lastChunk = tailText(s.lastChunk, 1000)
+				}
+				if t := tailText(s.lastChunk, 500); t != "" {
+					s.lastText = t
+				}
+			case "tool_call":
+				s.lastChunk = ""
+			}
+		}
 	}
 }
 

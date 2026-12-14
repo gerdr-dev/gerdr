@@ -107,10 +107,11 @@ type Manager struct {
 }
 
 type hostState struct {
-	online   bool
-	err      string
-	sessions []json.RawMessage // last list, already rewritten
-	at       time.Time         // when sessions was fetched
+	online     bool
+	err        string
+	sessions   []json.RawMessage // last list, already rewritten
+	at         time.Time         // when sessions was fetched
+	refreshing bool              // a background refresh is in flight (SessionsCached)
 }
 
 func Open(dir string) (*Manager, error) {
@@ -578,6 +579,40 @@ func (m *Manager) Sessions(ctx context.Context, maxAge time.Duration) []json.Raw
 		if st := m.state[h.ID]; st != nil {
 			out = append(out, st.sessions...)
 		}
+	}
+	return out
+}
+
+// SessionsCached returns every host's last known session list immediately without blocking on network IO.
+// Hosts whose list is older than maxAge (or not yet fetched) are refreshed in the background.
+func (m *Manager) SessionsCached(maxAge time.Duration) []json.RawMessage {
+	hosts := m.Hosts()
+	var stale []Host
+	var out []json.RawMessage
+	m.mu.Lock()
+	for _, h := range hosts {
+		st := m.state[h.ID]
+		if st != nil {
+			out = append(out, st.sessions...)
+		}
+		fresh := st != nil && st.online && time.Since(st.at) < maxAge
+		if !fresh && (st == nil || !st.refreshing) {
+			if st == nil {
+				st = &hostState{}
+				m.state[h.ID] = st
+			}
+			st.refreshing = true
+			stale = append(stale, h)
+		}
+	}
+	m.mu.Unlock()
+	for _, h := range stale {
+		go func(h Host) {
+			defer m.setState(h.ID, func(st *hostState) { st.refreshing = false })
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			m.refresh(ctx, h)
+		}(h)
 	}
 	return out
 }

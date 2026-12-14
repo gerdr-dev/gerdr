@@ -154,6 +154,49 @@ type logScan struct {
 	open            bool     // a turn_start without its turn_end
 	shells          []string // `!command`s with no shell_done
 	unanswered      []*Event // permission / ask with no _done (Kind and ReqID only)
+	stopReason      string
+	stopError       string
+	lastText        string
+}
+
+// extractAgentChunk returns the update kind ("agent_message_chunk", "tool_call", …) and text for a main-agent
+// update. Subagent updates are ignored so Summary.LastText matches the main conversation.
+func extractAgentChunk(raw json.RawMessage) (string, string) {
+	if len(raw) == 0 {
+		return "", ""
+	}
+	var u struct {
+		Kind    string `json:"sessionUpdate"`
+		Content struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		Meta map[string]any `json:"_meta"`
+	}
+	if json.Unmarshal(raw, &u) != nil {
+		return "", ""
+	}
+	if g, ok := u.Meta["gerdr"].(map[string]any); ok {
+		if _, sub := g["subagent"]; sub {
+			return "", ""
+		}
+		if _, child := g["parentToolCallId"]; child {
+			return "", ""
+		}
+	}
+	return u.Kind, u.Content.Text
+}
+
+// tailText trims s and keeps at most maxRunes from its end, so Summary.LastText stays small in memory and on the wire.
+func tailText(s string, maxRunes int) string {
+	s = strings.TrimSpace(s)
+	if len(s) <= maxRunes {
+		return s
+	}
+	r := []rune(s)
+	if len(r) <= maxRunes {
+		return s
+	}
+	return string(r[len(r)-maxRunes:])
 }
 
 func scanLog(path string) (logScan, error) {
@@ -172,15 +215,19 @@ func scanLog(path string) (logScan, error) {
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 0, 1<<20), 128<<20)
 	for sc.Scan() {
+		line := sc.Bytes()
 		// Only the small fields: Unmarshal skips the big ones without copying them.
 		var e struct {
-			Seq       int64  `json:"seq"`
-			TS        int64  `json:"ts"`
-			Kind      string `json:"kind"`
-			MessageID string `json:"messageId"`
-			ReqID     string `json:"reqId"`
+			Seq        int64           `json:"seq"`
+			TS         int64           `json:"ts"`
+			Kind       string          `json:"kind"`
+			MessageID  string          `json:"messageId"`
+			ReqID      string          `json:"reqId"`
+			StopReason string          `json:"stopReason"`
+			Error      string          `json:"error"`
+			Update     json.RawMessage `json:"update"`
 		}
-		if json.Unmarshal(sc.Bytes(), &e) != nil {
+		if json.Unmarshal(line, &e) != nil {
 			continue
 		}
 		out.lastSeq = max(out.lastSeq, e.Seq)
@@ -188,8 +235,18 @@ func scanLog(path string) (logScan, error) {
 		switch e.Kind {
 		case EvTurnStart:
 			out.open = true
+			out.stopReason, out.stopError = "", ""
 		case EvTurnEnd:
 			out.open = false
+			out.stopReason, out.stopError = e.StopReason, e.Error
+		case EvUpdate:
+			if bytes.Contains(e.Update, []byte(`"agent_message_chunk"`)) {
+				if kind, text := extractAgentChunk(e.Update); kind == "agent_message_chunk" {
+					if t := tailText(text, 500); t != "" {
+						out.lastText = t
+					}
+				}
+			}
 		case EvShell:
 			shells = append(shells, e.MessageID)
 		case EvShellDone:

@@ -287,11 +287,9 @@ func (h workHost) Sessions(cwd string, tags map[string]string) []map[string]any 
 		}
 	}
 	// Other computers' sessions after this one's ("<host>:<id>", as `gerdr session list` shows them): a worker here
-	// hands work to a session there that reports back to it, and a panel must see that it is waiting on it. A
-	// host's list may be a few seconds old; one that doesn't answer in time is left out rather than holding the call.
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	for _, raw := range h.s.hostSessions(ctx, 5*time.Second) {
+	// hands work to a session there that reports back to it, and a panel must see that it is waiting on it. Return the
+	// cached list immediately and refresh stale hosts in the background so panel views never block on a slow relay.
+	for _, raw := range h.s.hostSessionsCached(5 * time.Second) {
 		var x hub.Summary
 		if json.Unmarshal(raw, &x) != nil || x.ID == "" {
 			continue
@@ -634,6 +632,15 @@ func (h workHost) view(x hub.Summary, evs []*hub.Event) map[string]any {
 			ts = append(ts, m)
 		}
 		v["tasks"] = ts
+	}
+	if x.StopReason != "" {
+		v["stopReason"] = x.StopReason
+	}
+	if x.StopError != "" {
+		v["stopError"] = x.StopError
+	}
+	if x.LastText != "" {
+		v["lastText"] = x.LastText
 	}
 	if evs != nil {
 		// finalReply: its last stretch, what it said once the work was done — a reader passing a turn's result on (a

@@ -623,11 +623,18 @@ interface Session {
    */
   personSaid?: { text: string; at: number };
   /**
-   * How its last turn ended (sessions.get only, like reply): "end_turn" (normally), "cancelled" (someone pressed stop
-   * or closed it; Gerdr restarting mid-turn too, with an error in reply), "error", "max_tokens"… Unset while a turn
-   * runs or before the first one. A user's stop is theirs: e.g. don't remind a worker that was stopped to report.
+   * How its last turn ended: "end_turn" (normally), "cancelled" (someone pressed stop or closed it; Gerdr restarting
+   * mid-turn too, with the reason in `stopError`), "error", "max_tokens"… Unset while a turn runs or before the first
+   * one. Available on both sessions.list and sessions.get without loading the full log.
    */
   stopReason?: string;
+  /** Error recorded on the last turn_end (e.g. "Gerdr restarted and this turn was interrupted"), when any. */
+  stopError?: string;
+  /**
+   * Tail of the newest non-empty main-agent text paragraph (up to ~500 characters), kept in memory so list views
+   * can show a one-line preview without calling sessions.get / sessions.read on every session.
+   */
+  lastText?: string;
   error?: string;
   /** See `sessions.start`; `{}` when it has none. */
   tags: Record<string, string>;

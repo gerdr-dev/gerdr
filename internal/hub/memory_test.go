@@ -172,3 +172,36 @@ func isLoaded(s *Session) bool {
 	defer s.mu.Unlock()
 	return s.loaded
 }
+
+// Startup populates StopReason, StopError and LastText on Summary from scanLog without loading the log, and live
+// record() updates them while streaming.
+func TestSummaryLightweightFieldsWithoutLoading(t *testing.T) {
+	dir := hubDir(t)
+	writeLog(t, dir, "s1",
+		&Event{Seq: 1, Kind: EvUser, MessageID: "m1"},
+		&Event{Seq: 2, Kind: EvTurnStart, MessageID: "m1"},
+		&Event{Seq: 3, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"hello from main"}}`)},
+		&Event{Seq: 4, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"subagent noise"},"_meta":{"gerdr":{"subagent":"x"}}}`)},
+		&Event{Seq: 5, Kind: EvTurnEnd, StopReason: "cancelled", Error: "interrupted"},
+	)
+	h := newHubWith(t, dir, "s1")
+	s := h.sessions["s1"]
+	if isLoaded(s) {
+		t.Fatal("s1 loaded at startup")
+	}
+	sum := s.Summary()
+	if sum.StopReason != "cancelled" || sum.StopError != "interrupted" || sum.LastText != "hello from main" {
+		t.Fatalf("unexpected startup summary: stopReason=%q stopError=%q lastText=%q", sum.StopReason, sum.StopError, sum.LastText)
+	}
+	if isLoaded(s) {
+		t.Fatal("Summary() loaded s1")
+	}
+	// Live turn clears stopReason/stopError and updates lastText.
+	s.record(&Event{Kind: EvTurnStart, MessageID: "m2"})
+	s.record(&Event{Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"new reply"}}`)})
+	s.record(&Event{Kind: EvTurnEnd, StopReason: "end_turn"})
+	sum = s.Summary()
+	if sum.StopReason != "end_turn" || sum.StopError != "" || sum.LastText != "new reply" {
+		t.Fatalf("unexpected live summary: stopReason=%q stopError=%q lastText=%q", sum.StopReason, sum.StopError, sum.LastText)
+	}
+}

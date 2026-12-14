@@ -124,6 +124,14 @@ func (s *Server) hostSessions(ctx context.Context, maxAge time.Duration) []json.
 	return s.Peers.Sessions(ctx, maxAge)
 }
 
+// hostSessionsCached returns the cached remote session lists immediately and refreshes stale hosts in the background.
+func (s *Server) hostSessionsCached(maxAge time.Duration) []json.RawMessage {
+	if s.Peers == nil || len(s.Peers.Hosts()) == 0 {
+		return nil
+	}
+	return s.Peers.SessionsCached(maxAge)
+}
+
 // hostRoute: which host a request is for, and the path / query it has there. "" = this computer.
 func (s *Server) hostRoute(r *http.Request) (host, path string, query url.Values) {
 	if s.Peers == nil {

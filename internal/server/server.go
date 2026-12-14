@@ -438,7 +438,7 @@ func (s *Server) allSessions(ctx context.Context, maxAge time.Duration) []any {
 	for _, x := range local {
 		out = append(out, x)
 	}
-	for _, x := range s.hostSessions(ctx, maxAge) {
+	for _, x := range s.hostSessionsCached(maxAge) {
 		out = append(out, x)
 	}
 	return out
