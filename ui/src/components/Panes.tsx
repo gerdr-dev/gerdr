@@ -29,6 +29,7 @@ import {
   CircleX,
   X,
 } from "lucide-react";
+import { flushSync } from "react-dom";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { nativeTitleBar } from "@/lib/native";
 import { Button } from "@/components/ui/button";
@@ -1041,17 +1042,58 @@ function PaneGap({ className }: { className?: string }) {
   return <div className={cn("flex-1 self-stretch", className)} style={f?.drag.win} />;
 }
 
+/** Below this much room for the path beside what never shrinks (the branch), the bar shows neither. */
+const PATH_MIN = 48;
+
 /**
  * Where the pane's thing is (a path, a branch): the stretch on a desktop, hidden on a phone; drags the window too.
- * On a crowded bar this box shrinks to nothing while the branch (shrink-0) sticks out past its right edge, unseen
- * (overflow-hidden) but still a drag region (descendants take app-region, clipping doesn't cut it), over the button
- * after it: the artifacts folder was dead that way. So the bar's buttons are no-drag in index.css ([data-pane-bar]).
+ * Its width is only what the bar leaves (flex-1, min-w-0), never its content's, so it can measure itself: on a crowded
+ * bar, with too little room for the branch and a few letters of the path, its content goes and the stretch stays (it
+ * still drags). Shown anyway, the path faded to nothing and the branch's own icon stood alone, read as a button
+ * (the person, 2026-12-14); the composer's options row hides its parts on a narrow box the same way.
+ * The content goes with display: none, not just out of sight: the branch (shrink-0) stuck out past this box's right
+ * edge, unseen (overflow-hidden) but still a drag region (descendants take app-region, clipping doesn't cut it), over
+ * the button after it, and the artifacts folder was dead that way. The bar's buttons are no-drag too (index.css
+ * [data-pane-bar]).
  */
 function PanePath({ title, children }: { title?: string; children: React.ReactNode }) {
   const f = useContext(PaneFrameContext);
+  const box = useRef<HTMLSpanElement>(null);
+  const [fit, setFit] = useState(true);
+  const [, redo] = useState(0);
+  // What it needs, measured while the content shows; for the text it was measured with (a new branch: shown again,
+  // measured before paint, so a content that doesn't fit never draws)
+  const need = useRef({ w: 0, text: "" });
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    // flushSync: decided before paint, so the content that doesn't fit isn't drawn for a frame
+    const ro = new ResizeObserver(() => flushSync(() => redo((n) => n + 1)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useLayoutEffect(() => {
+    const el = box.current;
+    // Not drawn (a phone hides it): nothing to measure. Squeezed to 0 wide is drawn, and is the case to catch
+    if (!el || !el.getClientRects().length) return;
+    const text = el.textContent ?? "";
+    if (!fit) {
+      if (text !== need.current.text || el.clientWidth >= need.current.w) setFit(true);
+      return;
+    }
+    const kids = [...el.children] as HTMLElement[];
+    const fixed = kids.reduce((w, k) => w + (getComputedStyle(k).flexShrink === "0" ? k.offsetWidth : 0), 0);
+    const gaps = Math.max(kids.length - 1, 0) * parseFloat(getComputedStyle(el).columnGap || "0");
+    need.current = { w: fixed + gaps + PATH_MIN, text };
+    if (el.clientWidth < need.current.w) setFit(false);
+  });
   return (
     <span
-      className="hidden min-w-0 flex-1 items-center gap-2 self-stretch overflow-hidden font-mono text-[11px] text-muted-foreground md:flex"
+      ref={box}
+      className={cn(
+        "hidden min-w-0 flex-1 items-center gap-2 self-stretch overflow-hidden font-mono text-[11px] text-muted-foreground md:flex",
+        !fit && "[&>*]:hidden",
+      )}
       title={title}
       style={f?.drag.win}
     >
