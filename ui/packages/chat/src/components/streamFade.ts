@@ -14,27 +14,45 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
  *
  * Batches are kept by offsets among the visible characters. Whitespace doesn't count: the newlines between blocks
  * and list items come and go as half-written Markdown is re-parsed, and counting them shifted later text onto other
- * offsets. While fading, text takes the foreground colour (a highlight can't read the element's own colour: a link
- * or inline code shows in the body colour for those 0.6s). Browsers without the API (Chrome < 105, Safari < 17.2)
- * just show the text.
+ * offsets. A highlight can't read the element's own colour (currentColor inside ::highlight is not the text's), so
+ * there is one set of highlights per text colour met, each with rules written from that colour: a fixed foreground
+ * colour turned grey thinking, links and inline code white while fading, then back (user report). Browsers without
+ * the API (Chrome < 105, Safari < 17.2) just show the text.
  */
 const DURATION_MS = 600;
-const LEVELS = 10; // opacity steps: gerdr-fade-0 … gerdr-fade-9 in style.css
+const LEVELS = 10; // opacity steps per colour: gerdr-fade-<colour>-0 … 9, rules written by levels()
 // After streaming stops the last batch is still fading
 const TAIL_MS = DURATION_MS + 100;
 
 const supported = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
 
-let shared: Highlight[] | null = null;
-function levels(): Highlight[] {
-  if (!shared) {
-    shared = Array.from({ length: LEVELS }, (_, i) => {
-      const h = new Highlight();
-      CSS.highlights.set(`gerdr-fade-${i}`, h);
-      return h;
-    });
-  }
-  return shared;
+// One row of LEVELS highlights per text colour, made on first sight, with ::highlight rules in our own <style>.
+// Scoped like style.css's other highlights: global rules make unrelated UI pay for them on every style recalc.
+const byColor = new Map<string, Highlight[]>();
+let sheet: HTMLStyleElement | null = null;
+
+function levels(color: string): Highlight[] {
+  let hs = byColor.get(color);
+  if (hs) return hs;
+  const n = byColor.size;
+  sheet ??= document.head.appendChild(document.createElement("style"));
+  let css = "";
+  hs = Array.from({ length: LEVELS }, (_, i) => {
+    const h = new Highlight();
+    const name = `gerdr-fade-${n}-${i}`;
+    CSS.highlights.set(name, h);
+    const pct = Math.round(((i + 0.5) / LEVELS) * 100);
+    css += `:where([data-gerdr-fade], [data-gerdr-fade] *)::highlight(${name}) { color: color-mix(in srgb, ${color} ${pct}%, transparent); }\n`;
+    return h;
+  });
+  sheet.textContent += css;
+  byColor.set(color, hs);
+  return hs;
+}
+
+/** The colour a text node is drawn in. Read every frame, only for the few nodes still fading: a cache outlived theme switches. */
+function textColor(n: Node): string {
+  return n.parentElement ? getComputedStyle(n.parentElement).color : "currentColor";
 }
 
 const isSpace = (c: string) => c <= " " || /\s/.test(c);
@@ -79,11 +97,10 @@ function remember(prev: string | null, key: string, total: number) {
 }
 
 type Batch = { from: number; to: number; start: number };
-type State = { root: Element | null; key: string | null; total: number; batches: Batch[]; ranges: [Range, number][]; raf: number };
+type State = { root: Element | null; key: string | null; total: number; batches: Batch[]; ranges: [Range, Highlight][]; raf: number };
 
 function clear(st: State) {
-  const hs = levels();
-  for (const [r, l] of st.ranges) hs[l].delete(r);
+  for (const [r, h] of st.ranges) h.delete(r);
   st.ranges = [];
 }
 
@@ -94,7 +111,6 @@ function paint(st: State) {
   const now = performance.now();
   st.batches = st.batches.filter((b) => now - b.start < DURATION_MS);
   if (!st.root || !st.batches.length) return;
-  const hs = levels();
   const first = st.batches[0].from;
   const walk = document.createTreeWalker(st.root, NodeFilter.SHOW_TEXT);
   let pos = 0;
@@ -103,6 +119,7 @@ function paint(st: State) {
     const c = countVisible(text);
     const end = pos + c;
     if (c && end > first) {
+      let hs: Highlight[] | null = null;
       for (const b of st.batches) {
         if (b.to <= pos || b.from >= end) continue;
         const r = new Range();
@@ -110,8 +127,9 @@ function paint(st: State) {
         r.setEnd(n, visibleIndex(text, Math.min(c, b.to - pos)));
         const p = (now - b.start) / DURATION_MS;
         const level = Math.min(LEVELS - 1, Math.floor((1 - (1 - p) * (1 - p)) * LEVELS)); // ease-out
+        hs ??= levels(textColor(n));
         hs[level].add(r);
-        st.ranges.push([r, level]);
+        st.ranges.push([r, hs[level]]);
       }
     }
     pos = end;
