@@ -1,7 +1,20 @@
 // Helpers the action files share. lib/actions.ts does not re-export them (apart from basename).
 import { api } from "../api";
-import { activeTab, activeWs, DEFAULT_SPACE, findLeaf, locateSession, newTab, updateWs, type Layout, type PaneLeaf, type Workspace } from "../layout";
-import { get } from "../store";
+import {
+  activeTab,
+  activeWs,
+  currentSpace,
+  DEFAULT_SPACE,
+  findLeaf,
+  locateSession,
+  newTab,
+  updateWs,
+  type Layout,
+  type PaneLeaf,
+  type Workspace,
+} from "../layout";
+import { pluginLayers, pluginOverrides } from "../pluginDefaults";
+import { get, hostStart, type State } from "../store";
 
 export const basename = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 
@@ -10,11 +23,24 @@ export function focusedLeaf(l: Layout): PaneLeaf | undefined {
   return findLeaf(t.root, t.focus);
 }
 
-/** 新 pane 默认继承：焦点那个会话的目录和 agent。 */
+export function startPanel(s: State) {
+  if (!hostStart(s)) return undefined;
+  const project = currentSpace(s.layout);
+  const name = s.workPanels[project];
+  return name ? project + "/" + name : project;
+}
+
+/** Inherit the focused conversation's agent, directory and plugin switches. */
 export function inheritDraft(l: Layout): PaneLeaf["draft"] {
   const p = focusedLeaf(l);
-  const s = p?.sessionId ? get().sessions[p.sessionId] : undefined;
-  if (s) return { agent: s.agent, cwd: s.cwd };
+  const state = get();
+  const s = p?.sessionId ? state.sessions[p.sessionId] : undefined;
+  if (s) {
+    // New tabs start locally. Plugin names are scoped to a computer.
+    const layers = pluginLayers(state.config.agentPluginDefaults, currentSpace(l), startPanel(state));
+    const plugins = s.host ? undefined : pluginOverrides(s.tags?.agentPlugins ?? "", layers);
+    return { agent: s.agent, cwd: s.cwd, plugins };
+  }
   if (p?.term?.cwd) return { cwd: p.term.cwd };
   if (p?.draft) return { ...p.draft };
   const ws = activeWs(l);

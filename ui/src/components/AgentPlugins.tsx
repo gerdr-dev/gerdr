@@ -3,7 +3,9 @@ import { Blocks, ChevronDown, ChevronRight, FolderInput, Link2, Pin, Plus, Setti
 import { toast } from "sonner";
 import { api, type AgentPlugin } from "@/lib/api";
 import { currentSpace } from "@/lib/layout";
-import { closeDialog, hostStart, get, set, setConfig, useStore } from "@/lib/store";
+import { closeDialog, get, set, setConfig, useStore } from "@/lib/store";
+import { choice, inherited, pluginLayers } from "@/lib/pluginDefaults";
+import { startPanel } from "@/lib/actions/shared";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { askConfirm } from "@/lib/confirm";
@@ -116,16 +118,6 @@ function PluginToggle({
     </label>
   );
 }
-// Match ext.PluginDefaults.For. A local change that agrees with the parent
-// drops the override, so future changes to the parent flow through.
-function choice(ids: string[] | undefined, id: string) {
-  if (!Array.isArray(ids)) return undefined;
-  for (let i = ids.length - 1; i >= 0; i--) {
-    if (ids[i] === id) return true;
-    if (ids[i] === "-" + id) return false;
-  }
-  return undefined;
-}
 function changeChoice(ids: string[] | undefined, id: string, want: boolean, parent: boolean) {
   const rest = (ids ?? []).filter((n) => n !== id && n !== "-" + id);
   if (want !== parent) rest.push(want ? id : "-" + id);
@@ -140,20 +132,7 @@ function setDefault(scope: string, id: string, want: boolean, parent = false) {
 }
 function useDefaultLayers(project: string, panel?: string) {
   const rules = useStore((s) => s.config.agentPluginDefaults);
-  return [
-    { key: "global", label: t("agentPlugins.global") },
-    { key: "project:" + project, label: t("agentPlugins.project") },
-    ...(panel ? [{ key: "panel:" + panel, label: t("agentPlugins.panel") }] : []),
-  ].map((s) => ({ ...s, ids: rules?.[s.key] }));
-}
-
-function inherited(layers: ReturnType<typeof useDefaultLayers>, id: string) {
-  for (let i = layers.length - 1; i >= 0; i--) {
-    const layer = layers[i],
-      enabled = choice(layer.ids, id);
-    if (enabled !== undefined) return { enabled, label: layer.label };
-  }
-  return { enabled: false, label: "" };
+  return pluginLayers(rules, project, panel);
 }
 
 export function PluginDefaults({ project, panel }: { project: string; panel?: string }) {
@@ -213,17 +192,19 @@ export function AgentPluginPicker({
   selected: string[];
   onChange: (ids: string[]) => void;
 }) {
-  const panel = useStore((s) => {
-    if (host || !hostStart(s)) return undefined;
-    const space = currentSpace(s.layout);
-    const name = s.workPanels[space];
-    return name ? space + "/" + name : space;
-  });
+  const panel = useStore(startPanel);
   const layers = useDefaultLayers(project, panel);
   const [open, show] = useState(false);
   const [query, search] = useState("");
   const settings = useStore((s) => s.dialog?.kind === "settings");
-  const { list, error } = usePlugins(host, !settings);
+  const { list, error, loaded } = usePlugins(host, !settings);
+  useEffect(() => {
+    // An old chat can still name an uninstalled plugin. Don't submit an
+    // invisible selection that would prevent the new session from starting.
+    if (!loaded || !changes.length) return;
+    const available = changes.filter((id) => list.some((p) => p.name === id.replace(/^-/, "")));
+    if (available.length !== changes.length) onChange(available);
+  }, [loaded, changes, list, onChange]);
   const key = "gerdr.agentPlugins.pinned." + host;
   const [pins, pin] = useState(() => localStorage.getItem(key)?.split(",").filter(Boolean) ?? []);
   const defaults = (id: string) =>

@@ -10,6 +10,10 @@ In Settings → Agent Plugins create a package or install a trusted local folder
 projects on that computer. Open the package to edit its skills, MCP configuration or the current project's
 personal memory. A plugin can run commands, so review a package before installing it.
 
+Opening a new tab or blank split from a local conversation copies its saved plugin switches, including
+any changes pending for the next turn. Reset in the picker restores the new session's defaults.
+With no source conversation, the picker starts from those defaults.
+
 On the new session page, choose one or more plugins below the working directory. Pin a favorite in the picker
 for one-tap access on that device. At most two shortcuts show. Changing the agent or directory keeps the
 selection. Changing computers clears it and lists plugins installed on that computer. Starting a session records
