@@ -311,6 +311,8 @@ declare module "@gerdr/core" {
     actions?: ReactNode;
     top?: ReactNode;
     sendLabel?: string;
+    /** The send button works with the box empty too (submit gets []): the page has what to send without it. */
+    emptyOk?: boolean;
     initialText?: string;
     handle?: (h: { focus(): void; setText(t: string): void; addFiles(files: FileList | File[]): void } | null) => void;
   }): ReactNode;

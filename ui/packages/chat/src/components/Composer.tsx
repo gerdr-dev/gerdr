@@ -66,6 +66,11 @@ export type ComposerDraft = {
   top?: ReactNode;
   /** The send button's tooltip (else "Send"). */
   sendLabel?: string;
+  /**
+   * An empty box can be sent too (`submit` gets []): the page has what to send already and the box only adds to it, as
+   * a to-do assigned without a note of the person's. Without it the send button stays disabled until something is typed.
+   */
+  emptyOk?: boolean;
 };
 
 /** The option group id of the mode (not a config option) in the option menus and the defaults. */
@@ -632,7 +637,7 @@ const ComposerImpl = forwardRef<
     const to = alias && ALIASES[alias[1]];
     if (to && !(session.commands ?? []).some((c) => c.name === alias[1]) && (session.commands ?? []).some((c) => c.name === to)) t = `/${to}${alias[2]}`;
     // Empty box after a finished `!` command: send nothing of our own, the hub puts the output in front (hub/shell.go)
-    if (!t && !imgs.length && !shellReady && !extras?.ready) return;
+    if (!t && !imgs.length && !shellReady && !extras?.ready && !draft?.emptyOk) return;
     if (imgs.some((im) => (isVideo(im) || isFile(im)) && !im.path)) {
       toast(tr(isVideo(imgs.find((im) => !im.path)!) ? "composer.videoUploading" : "composer.fileUploading"));
       return;
@@ -1245,7 +1250,7 @@ const ComposerImpl = forwardRef<
   };
   const enterSend = (mod = false) => {
     // Nothing to send: Enter jumps the chat to the bottom instead, so you don't have to reach for the ↓ button
-    if (!text.trim() && !imgs.length && !shellReady && !extras?.ready) return onEmptyEnter?.(mod);
+    if (!text.trim() && !imgs.length && !shellReady && !extras?.ready && !draft?.emptyOk) return onEmptyEnter?.(mod);
     // 在跑时 Ctrl/⌘+回车 = 立即插话（照 Claude Code CLI）。发送键设成 ⌘+回车时这个组合就是普通发送，立即只能点按钮
     if (!busy) send(running && sendKey === "enter" && mod);
   };
@@ -1299,7 +1304,7 @@ const ComposerImpl = forwardRef<
   // 新会话的默认值（宿主有才有「设为默认」）：设完下拉里马上显示「已是默认」
   const defaults = hooks.useDefaults?.(session.agent);
   const defs = defaults?.values ?? {};
-  const hasText = text.trim().length > 0 || imgs.length > 0 || shellReady || !!extras?.ready;
+  const hasText = text.trim().length > 0 || imgs.length > 0 || shellReady || !!extras?.ready || !!draft?.emptyOk;
   const optsKey = [modes?.currentModeId, ...opts.map((o) => o.currentValue)].join("|");
   const modeGroup: OptGroup | undefined =
     modes?.availableModes.length && host.setMode

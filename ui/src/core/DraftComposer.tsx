@@ -24,6 +24,7 @@ export function DraftComposer({
   actions,
   top,
   sendLabel,
+  emptyOk,
   initialText,
   handle,
 }: {
@@ -36,6 +37,8 @@ export function DraftComposer({
   actions?: ReactNode;
   top?: ReactNode;
   sendLabel?: string;
+  /** The send button works with the box empty too (`submit` gets []): the page has what to send without it. */
+  emptyOk?: boolean;
   /** Put in the box when its draft is empty as it first shows (words saved elsewhere, e.g. a to-do's notes). */
   initialText?: string;
   handle?: (h: ComposerHandle | null) => void;
@@ -52,8 +55,8 @@ export function DraftComposer({
   const sub = useRef(submit);
   sub.current = submit;
   const draft = useMemo(
-    () => ({ submit: (c: ContentBlock[]) => sub.current(c), placeholder, bar, actions, top, sendLabel }),
-    [placeholder, bar, actions, top, sendLabel],
+    () => ({ submit: (c: ContentBlock[]) => sub.current(c), placeholder, bar, actions, top, sendLabel, emptyOk }),
+    [placeholder, bar, actions, top, sendLabel, emptyOk],
   );
   const history = useMemo(() => () => [], []);
   return (
