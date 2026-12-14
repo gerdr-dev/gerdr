@@ -1,4 +1,4 @@
-import { Bot, Check, Globe, LayoutGrid, MessageSquarePlus, Minus, MoreHorizontal, Undo2, X } from "lucide-react";
+import { Bot, Globe, LayoutGrid, MessageSquarePlus, Minus, MoreHorizontal, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -34,13 +34,15 @@ import {
 } from "@/lib/layoutEdit";
 import { usePanels, usePanelInfo } from "@/lib/panels";
 import { applySteps, slug } from "@/lib/screenEdit";
-import { get, useStore } from "@/lib/store";
+import { useWindowInFront } from "@/lib/front";
+import { get, markRead, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { setComposerText } from "@/lib/composerText";
 import { startWorkChat } from "@/lib/work";
 import { PixelLoader } from "./chat/PixelLoader";
 import { MountRoot } from "./WorkView";
 import { PanelIcon } from "./PanelIcon";
+import { StatusDot, dotStatus } from "./AgentIcon";
 import { PanelPage } from "./PanelPane";
 import { AgentSwitchItems, SessionMenuItems } from "./SessionMenuItems";
 
@@ -616,18 +618,21 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
     clearSteps(w.host);
     putLayoutWindow(w.host, { drafted: false });
   }, [w.drafted, draft, w.host, seq, w.seq]);
-  const isRunning = session?.status === "running";
+  const unread = useStore((s) => !!s.unread[w.id]);
+  const front = useWindowInFront();
+  const shown = !!w.id && !on && screen === w.host && !w.folded;
+  // Read once it is open in front of the person, as a focused pane is (lib/front.ts: unread is shared by every device)
   useEffect(() => {
-    if (isRunning && !w.worked) putLayoutWindow(w.host, { worked: true });
-  }, [isRunning, w.worked, w.host]);
+    if (front && shown && unread) markRead(w.id);
+  }, [front, shown, unread, w.id]);
   if (!w.id) return null;
   const hidden = on || screen !== w.host;
   const running = session?.status === "running";
-  // Done = it ran and stopped while the window showed it. Not "has anything in its log": switching agents leaves a
-  // note there, and the ✔ lit up before the agent had done anything (the person, 2026-12-14)
-  const ran = !!w.worked;
   const title = t("layoutEdit.agentTitle", { name: info?.title ?? w.host });
-  const state = running ? <PixelLoader className="size-3.5" /> : ran && !w.drafted ? <Check className="size-3.5 text-ok" /> : null;
+  // Where the agent is, the dot Code's rows and a task's have (the person, 2026-12-14: 不要勾，就做成和 code、task 一样的黄点、绿点):
+  // yellow while it runs, green when it ended and the person hasn't looked yet. A ✔ lit on anything in the log, a
+  // switch of agents' note included
+  const state = <StatusDot status={dotStatus(session)} unread={unread} />;
   const at = windowSpot();
   // Dragged by its header. Only presses on the header itself: its ⋯ menu is portalled out but still its child in React,
   // whose events bubble here, and capturing the pointer for a drag kept the menu's items from ever getting their click
@@ -667,7 +672,7 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
             <PanelIcon icon={info?.icon} color={info?.color} className="size-3.5" />
             <span>{title}</span>
             {state}
-            {(w.drafted || running || ran) && (
+            {(w.drafted || running || unread) && (
               <span className="text-muted-foreground">
                 {t(w.drafted ? "layoutEdit.agentDraft" : running ? "layoutEdit.agentWorking" : "layoutEdit.agentDone")}
               </span>
@@ -693,8 +698,9 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
           onPointerDown={drag}
         >
           <PanelIcon icon={info?.icon} color={info?.color} className="size-4" />
-          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{title}</span>
+          <span className="min-w-0 truncate text-[13px] font-medium">{title}</span>
           {state}
+          <span className="flex-1" />
           <WindowMenu w={w} className={tool} />
           <button type="button" className={tool} title={t("layoutEdit.agentFold")} onClick={() => putLayoutWindow(w.host, { folded: true })}>
             <Minus className="size-4" />
@@ -718,7 +724,7 @@ function WindowMenu({ w, className }: { w: LayoutWindow; className: string }) {
   const run = (p: Promise<string | undefined>) => {
     setBusy(true);
     p.then(
-      (id) => id && putLayoutWindow(w.host, { id, drafted: false, seq: 0, worked: false }),
+      (id) => id && putLayoutWindow(w.host, { id, drafted: false, seq: 0 }),
       (e) => toast.error(String((e as Error)?.message ?? e)),
     ).finally(() => setBusy(false));
   };

@@ -89,8 +89,7 @@ type State = {
 export type ScreenUndo = { host: string; before: string; after: string; slots: Record<string, SlotState | undefined> };
 
 /** `seq`: the conversation's last event when the steps were written in, to tell they were sent (it moves on). */
-/** worked: the agent has run in this conversation since the window showed it (what its ✔ "done" means) */
-export type LayoutWindow = { host: string; id: string; folded: boolean; drafted: boolean; seq?: number; worked?: boolean };
+export type LayoutWindow = { host: string; id: string; folded: boolean; drafted: boolean; seq?: number };
 
 let state: State = { on: false, sticky: false, dragging: false, drop: null, steps: [], review: false, windows: [], undo: null };
 const subs = new Set<() => void>();
