@@ -1041,7 +1041,12 @@ function PaneGap({ className }: { className?: string }) {
   return <div className={cn("flex-1 self-stretch", className)} style={f?.drag.win} />;
 }
 
-/** Where the pane's thing is (a path, a branch): the stretch on a desktop, hidden on a phone; drags the window too. */
+/**
+ * Where the pane's thing is (a path, a branch): the stretch on a desktop, hidden on a phone; drags the window too.
+ * On a crowded bar this box shrinks to nothing while the branch (shrink-0) sticks out past its right edge, unseen
+ * (overflow-hidden) but still a drag region (descendants take app-region, clipping doesn't cut it), over the button
+ * after it: the artifacts folder was dead that way. So the bar's buttons are no-drag in index.css ([data-pane-bar]).
+ */
 function PanePath({ title, children }: { title?: string; children: React.ReactNode }) {
   const f = useContext(PaneFrameContext);
   return (
