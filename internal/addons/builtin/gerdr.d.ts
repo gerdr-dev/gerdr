@@ -808,6 +808,10 @@ declare global {
   type ThemeVars = Partial<Record<ThemeToken, string | undefined>>;
 
   interface ComposerContext {
+    /**
+     * The conversation it sends to. Empty in a composer that has none yet (a panel page's DraftComposer: a to-do
+     * whose words start one): work on `text` and `send()` there, nothing that needs the conversation.
+     */
     sessionId: string;
     /** What is typed in the composer now. */
     readonly text: string;

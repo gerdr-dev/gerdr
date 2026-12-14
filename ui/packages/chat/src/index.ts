@@ -1,6 +1,6 @@
 // @gerdr/chat: gerdr's conversation UI as a component library. See ../README.md.
 export { ChatView } from "./components/ChatView";
-export { Composer, type ComposerHandle, MODE, flatOptions } from "./components/Composer";
+export { Composer, type ComposerHandle, type ComposerDraft, MODE, flatOptions } from "./components/Composer";
 export { StatusLine, fmtElapsed, fmtTokens } from "./components/StatusLine";
 export { PixelLoader } from "./components/PixelLoader";
 export { Markdown } from "./components/Markdown";

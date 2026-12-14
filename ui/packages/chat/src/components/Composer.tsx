@@ -48,6 +48,26 @@ const baseName = (p: string) =>
     .split(/[\\/]/)
     .pop() || p;
 
+/**
+ * A composer with no conversation behind it yet (Composer's `draft`): a host's page that starts one from what is typed,
+ * as a to-do assigned with your words (the Superagent's to-do page). The box is the chat's own — images, files, paste,
+ * drop, the host's add-ons, drafts kept per pane, ⌘S — but what it sends goes to `submit`, and what only a
+ * conversation has (its / commands, @ files in its folder, `!` commands, its mode and model menus, stop) isn't there.
+ */
+export type ComposerDraft = {
+  /** What the box holds, as it would be sent. Throws: the words and images go back in the box. */
+  submit(content: ContentBlock[]): Promise<void>;
+  placeholder?: string;
+  /** The bottom row, in place of the conversation's option menus (a folder, an agent, a model picker of the host's). */
+  bar?: ReactNode;
+  /** Right of the bottom row, before the send button. */
+  actions?: ReactNode;
+  /** Inside the box, above the text field. */
+  top?: ReactNode;
+  /** The send button's tooltip (else "Send"). */
+  sendLabel?: string;
+};
+
 /** The option group id of the mode (not a config option) in the option menus and the defaults. */
 export const MODE = "__mode";
 
@@ -175,8 +195,10 @@ const ComposerImpl = forwardRef<
     queuedAhead?: () => (() => void) | undefined;
     /** The chat ends on a finished `!` command: sending with an empty box hands its output to the agent. */
     shellDone?: boolean;
+    /** No conversation yet: what is sent goes to the host (ComposerDraft); `session` is then a stand-in (id ""). */
+    draft?: ComposerDraft;
   }
->(function Composer({ session, paneId, active = true, running, history, onSent, onEmptyEnter, queuedAhead, shellDone }, ref) {
+>(function Composer({ session, paneId, active = true, running, history, onSent, onEmptyEnter, queuedAhead, shellDone, draft }, ref) {
   const host = useChatHost();
   const hooks = host.composer ?? {};
   const drafts = hooks.drafts ?? memoryDrafts;
@@ -432,9 +454,9 @@ const ComposerImpl = forwardRef<
   }, [paneId]);
 
   // Commands the host runs itself (gerdr: /resume, /usage): listed first, and they win over the agent's of the same name
-  const localCmds = useMemo(() => hooks.localCommands?.(session) ?? [], [hooks, session]);
-  // 斜杠命令：输入框只有一个 /xxx（还没空格）时弹候选。
-  const slash = /^\/(\S*)$/.exec(text);
+  const localCmds = useMemo(() => (draft ? [] : (hooks.localCommands?.(session) ?? [])), [hooks, session, !!draft]);
+  // 斜杠命令：输入框只有一个 /xxx（还没空格）时弹候选。A draft has no conversation to run them in
+  const slash = draft ? null : /^\/(\S*)$/.exec(text);
   const cmds = useMemo(() => {
     if (!slash) return [];
     const q = slash[1].toLowerCase();
@@ -518,6 +540,7 @@ const ComposerImpl = forwardRef<
   const [caret, setCaret] = useState(0);
   const [atOff, setAtOff] = useState(-1); // Esc 关掉的那一个 @（同一个位置不再弹）
   const at = useMemo(() => {
+    if (draft) return null; // no conversation folder to look in
     const m = /(^|\s)@([^\s@]*)$/.exec(text.slice(0, caret));
     if (!m) return null;
     const start = caret - m[2].length - 1;
@@ -579,7 +602,7 @@ const ComposerImpl = forwardRef<
 
   // `!命令`（照 Claude Code 的 bash 模式）：gerdr 在会话目录里直接跑，不发给 agent、不起一轮；输出进对话，
   // 跟着下一条消息带给 agent（hub/shell.go）。带图时不算（图没法给命令），照常当话发
-  const shellMode = !!host.shell && !imgs.length && text.startsWith("!");
+  const shellMode = !draft && !!host.shell && !imgs.length && text.startsWith("!");
   // With gerdr's autoSendShell off (or a stopped command), `!` output waits for the next message; an empty send right
   // after one sends just that, for when the result is what the agent should look at
   const shellReady = !!shellDone && !text.trim() && !imgs.length;
@@ -655,12 +678,14 @@ const ComposerImpl = forwardRef<
     const flush = now ? queuedAhead?.() : undefined;
     if (flush) now = false;
     try {
-      await host.send(session.id, content, {
-        now,
-        messageId: ctl.id,
-        signal: ctl.abort.signal,
-        onRetry: (n) => toast.loading(tr("composer.resending", { n }), { id: tid }),
-      });
+      if (draft) await draft.submit(content);
+      else
+        await host.send(session.id, content, {
+          now,
+          messageId: ctl.id,
+          signal: ctl.abort.signal,
+          onRetry: (n) => toast.loading(tr("composer.resending", { n }), { id: tid }),
+        });
       if (ctl.abort.signal.aborted) return; // called off (cancelSend), everything is already back
       toast.dismiss(tid);
       sentAt.current = Date.now();
@@ -678,7 +703,8 @@ const ComposerImpl = forwardRef<
       // 没发出去：原样放回输入框（字和图都在），人可以再按一次。
       if (!drafts.getText(paneId)) setText(prev);
       setImgs((cur) => (cur.length ? cur : prevImgs));
-      if (!hooks.onSendError?.(session, e, () => sendRef.current())) toast.error(isNetworkError(e) ? tr("composer.sendOffline") : (e.message ?? String(e)));
+      if (draft || !hooks.onSendError?.(session, e, () => sendRef.current()))
+        toast.error(isNetworkError(e) ? tr("composer.sendOffline") : (e.message ?? String(e)));
     } finally {
       if (sendCtl.current === ctl) {
         sendCtl.current = null;
@@ -1354,6 +1380,7 @@ const ComposerImpl = forwardRef<
         }
       }}
       placeholder={
+        draft?.placeholder ??
         host.placeholder?.(session, running) ??
         (shellReady ? tr("composer.sendShell") : running ? tr("composer.busy") : host.shell ? tr("composer.idleShell") : tr("composer.idle"))
       }
@@ -1499,6 +1526,7 @@ const ComposerImpl = forwardRef<
         data-run={running || undefined}
         data-shell={shellMode || undefined}
       >
+        {draft?.top}
         {imgs.length > 0 && (
           <div className="flex flex-wrap gap-2 px-3 pt-3">
             {imgs.map((im, i) => (
@@ -1614,7 +1642,8 @@ const ComposerImpl = forwardRef<
             ref={optsRow}
             className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&>*]:shrink-0"
           >
-            {pinnedCmds.length > 0 && (
+            {draft?.bar}
+            {!draft && pinnedCmds.length > 0 && (
               // With the soft keyboard up, the menu mustn't put it away (asked for: tap / while typing, keep typing):
               // the trigger doesn't take focus, and the focus the menu takes on opening goes straight back to the box.
               // Non-modal, so the box may hold focus while it's open, and focus going there doesn't dismiss it
@@ -1645,7 +1674,7 @@ const ComposerImpl = forwardRef<
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
-            {compact ? (
+            {draft ? null : compact ? (
               // The same model pill as the full row (the agent's icon, the chip, the arrow), the mode folded into it:
               // drawn as plain text it read as another chat's UI in a narrow column (user report)
               <OptionsMenu
@@ -1681,7 +1710,7 @@ const ComposerImpl = forwardRef<
                   ),
               )
             )}
-            {!compact && optGroups.length > 1 && (
+            {!draft && !compact && optGroups.length > 1 && (
               <OptionsMenu
                 agentName={agentName}
                 groups={optGroups}
@@ -1692,8 +1721,9 @@ const ComposerImpl = forwardRef<
             )}
             {host.composerBar?.(session, { paneId })}
           </div>
-          <TasksChip session={session} short={compact && tight > 0} />
-          {session.context && <ContextMeter c={session.context} session={session} active={active} />}
+          {!draft && <TasksChip session={session} short={compact && tight > 0} />}
+          {!draft && session.context && <ContextMeter c={session.context} session={session} active={active} />}
+          {draft?.actions}
           {/* 手机上底栏放不下「打断 / 立即发 / 发送」三个圆钮（再挤下拉就又被截了）：照 ChatGPT 共用一个位置 ——
               在跑、没打字时是打断；打了字是立即发 + 插进去。电脑上地方够，三个都摆着 */}
           {running && (!compact || !hasText) && (
@@ -1730,7 +1760,7 @@ const ComposerImpl = forwardRef<
               <TooltipContent>{sendKey === "enter" ? tr("composer.sendNowKey") : tr("composer.sendNow")}</TooltipContent>
             </Tooltip>
           )}
-          {busy && !running ? (
+          {busy && !running && !draft ? (
             // Not running yet (a new turn on its way): the send button turns into "call it off" (cancelSend)
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1745,10 +1775,10 @@ const ComposerImpl = forwardRef<
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button size="icon" className="size-8 rounded-full" disabled={!hasText || busy} onMouseDown={keepFocus} onClick={() => send()}>
-                    {running ? <CornerDownRight className="size-4" /> : <ArrowUp className="size-4" />}
+                    {busy ? <Loader2 className="size-4 animate-spin" /> : running ? <CornerDownRight className="size-4" /> : <ArrowUp className="size-4" />}
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{running ? tr("composer.sendQueued") : tr("composer.send")}</TooltipContent>
+                <TooltipContent>{running ? tr("composer.sendQueued") : (draft?.sendLabel ?? tr("composer.send"))}</TooltipContent>
               </Tooltip>
             )
           )}

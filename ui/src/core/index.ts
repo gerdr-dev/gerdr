@@ -78,3 +78,4 @@ export { useScreenContext, type ScreenContext } from "./screen";
 export { SessionBrowser, useSessionBrowser } from "./SessionBrowser";
 // The chat's "working" dots, for a page's own row saying something runs (a FeedChat's last line)
 export { PixelLoader } from "@gerdr/chat";
+export { DraftComposer, useDraftText, setDraftText } from "./DraftComposer";

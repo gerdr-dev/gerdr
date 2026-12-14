@@ -285,6 +285,40 @@ declare module "@gerdr/core" {
    */
   export function usePaneFocused(): boolean;
 
+  /** What a DraftComposer sends: the text, each inline image (base64) after its "[Image #n]" label, files by path. */
+  export type DraftContent = (
+    | { type: "text"; text: string }
+    | { type: "image"; data: string; mimeType: string }
+    | { type: "resource_link"; uri: string; name: string }
+  )[];
+  /**
+   * The chat's own composer for a page that has no conversation yet and starts one from what is typed (a to-do assigned
+   * with your words). The same box as a conversation's: images, files, paste / drop, add-ons' buttons and overlays
+   * (voice input), the draft kept per `id` across devices, ⌘S, copy-on-select. Not there: what needs a conversation (its
+   * / commands, @ files, `!` commands, its mode / model menus, stop). `id`: the draft's key and the composer's pane id;
+   * pass your pane's id (usePanelPane) when in a pane. `submit` gets what would be sent (upload base64 images yourself:
+   * POST the bytes to /api/fs/upload?name=…); throw to put it back in the box. `bar`: your pickers in the bottom row;
+   * `actions`: buttons before send; `top`: inside the box above the text. `initialText`: seeds an empty draft.
+   * `handle`: focus() / setText() / addFiles(). A Gerdr from before it has none: check it's there.
+   */
+  export function DraftComposer(props: {
+    id: string;
+    submit: (content: DraftContent) => Promise<void>;
+    agent?: string;
+    cwd?: string;
+    placeholder?: string;
+    bar?: ReactNode;
+    actions?: ReactNode;
+    top?: ReactNode;
+    sendLabel?: string;
+    initialText?: string;
+    handle?: (h: { focus(): void; setText(t: string): void; addFiles(files: FileList | File[]): void } | null) => void;
+  }): ReactNode;
+  /** What is typed in the composer with this id (a DraftComposer's), kept up to date. */
+  export function useDraftText(id: string): string;
+  /** Replace what the composer with this id holds. */
+  export function setDraftText(id: string, text: string): void;
+
   /**
    * Closes the pane this page is in, as its × does; null anywhere but a pane. For a page whose thing is gone (an item
    * dropped or deleted from the page's own menu) so it doesn't sit there showing what no longer applies. A Gerdr from
