@@ -205,3 +205,58 @@ func TestSummaryLightweightFieldsWithoutLoading(t *testing.T) {
 		t.Fatalf("unexpected live summary: stopReason=%q stopError=%q lastText=%q", sum.StopReason, sum.StopError, sum.LastText)
 	}
 }
+
+// LastReply reads the last turn's reply without loading the full log into memory, updates on live events,
+// and stays cached across unloadLocked so repeated ctx.sessions.get calls don't re-read .jsonl files.
+func TestLastReplyWithoutLoading(t *testing.T) {
+	dir := hubDir(t)
+	writeLog(t, dir, "s1",
+		&Event{Seq: 1, Kind: EvUser, MessageID: "m1"},
+		&Event{Seq: 2, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"old answer"}}`)},
+		&Event{Seq: 3, Kind: EvTurnEnd, StopReason: "end_turn"},
+		&Event{Seq: 4, Kind: EvUser, MessageID: "m2"},
+		&Event{Seq: 5, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Checking..."}}`)},
+		&Event{Seq: 6, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"tool_call","toolCallId":"t1"}`)},
+		&Event{Seq: 7, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"sub noise"},"_meta":{"gerdr":{"subagent":"sub1"}}}`)},
+		&Event{Seq: 8, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}`)},
+		&Event{Seq: 9, Kind: EvTurnEnd, StopReason: "end_turn"},
+	)
+	h := newHubWith(t, dir, "s1")
+	s := h.sessions["s1"]
+	if isLoaded(s) {
+		t.Fatal("s1 loaded at startup")
+	}
+
+	got := s.LastReply()
+	if isLoaded(s) {
+		t.Fatal("LastReply() loaded s1 from disk")
+	}
+	if got.Reply != "Checking...\n\nDone." || got.FinalReply != "Done." || got.LastPart != "Done." || got.StopReason != "end_turn" {
+		t.Fatalf("unexpected startup LastReply: %+v", got)
+	}
+
+	// Live events invalidate the cache and update the reply.
+	s.record(&Event{Kind: EvUser, MessageID: "m3"})
+	s.record(&Event{Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Fresh reply"}}`)})
+	s.record(&Event{Kind: EvTurnEnd, StopReason: "end_turn"})
+	got = s.LastReply()
+	if got.Reply != "Fresh reply" || got.FinalReply != "Fresh reply" || got.StopReason != "end_turn" {
+		t.Fatalf("unexpected live LastReply: %+v", got)
+	}
+
+	// Unloading keeps the cached reply and subsequent LastReply calls don't reload s.events.
+	s.flush(true)
+	s.mu.Lock()
+	s.unloadLocked()
+	s.mu.Unlock()
+	if isLoaded(s) {
+		t.Fatal("s1 still loaded after unloadLocked")
+	}
+	got = s.LastReply()
+	if isLoaded(s) {
+		t.Fatal("LastReply() reloaded s1 after unload")
+	}
+	if got.Reply != "Fresh reply" || got.FinalReply != "Fresh reply" || got.StopReason != "end_turn" {
+		t.Fatalf("unexpected unloaded LastReply: %+v", got)
+	}
+}

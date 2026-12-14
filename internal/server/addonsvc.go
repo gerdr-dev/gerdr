@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"sort"
 	"sync"
 	"time"
 
@@ -50,12 +51,16 @@ type svcSince struct {
 
 func (b *addonBridge) sessions() []svcSession {
 	spaces := SessionSpaces(b.s.LayoutAll())
-	out := []svcSession{}
-	seen := map[string]bool{}
-	for _, sum := range b.s.Hub.List() {
-		if _, open := spaces[sum.ID]; !open {
-			continue // closed (no pane shows it): not listed, like `gerdr session list`
+	sums := make([]hub.Summary, 0, len(spaces))
+	for id := range spaces {
+		if sess, err := b.s.Hub.Session(id); err == nil {
+			sums = append(sums, sess.Summary())
 		}
+	}
+	sort.Slice(sums, func(i, j int) bool { return sums[i].CreatedAt < sums[j].CreatedAt })
+	out := make([]svcSession, 0, len(sums))
+	seen := make(map[string]bool, len(sums))
+	for _, sum := range sums {
 		seen[sum.ID] = true
 		c, ok := b.since[sum.ID]
 		if !ok || c.status != sum.Status {

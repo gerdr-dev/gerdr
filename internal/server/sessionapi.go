@@ -161,13 +161,8 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	// final its last stretch (what it said once the work was done). For readers that don't draw the transcript: an
 	// add-on reading a reply aloud (g.sessions.reply), the same as `gerdr session wait` prints.
 	mux.HandleFunc("GET /api/sessions/{id}/reply", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
-		evs := sess.Events()
-		parts := replyParts(evs)
-		out := map[string]any{"text": strings.Join(parts, "\n\n"), "final": "", "stopReason": lastStop(evs)}
-		if len(parts) > 0 {
-			out["final"] = parts[len(parts)-1]
-		}
-		return out, nil
+		rep := sess.LastReply()
+		return map[string]any{"text": rep.Reply, "final": rep.LastPart, "stopReason": rep.StopReason}, nil
 	}))
 	// What was said, oldest first: the person's messages and the agent's text (no tool calls, no subagents), the last
 	// `last` of them (0 = all), as a panel's ctx.sessions.read gives it. For an add-on that hands a conversation to

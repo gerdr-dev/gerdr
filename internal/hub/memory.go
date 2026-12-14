@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
 // Keeping the backend small no matter how many conversations there are.
@@ -63,6 +65,10 @@ func (s *Session) unloadableLocked() bool {
 }
 
 func (s *Session) unloadLocked() {
+	if !s.replyValid || s.replyLocale != i18n.Current() {
+		s.replyCache = ReplyFromEvents(s.events)
+		s.replyValid, s.replyLocale = true, i18n.Current()
+	}
 	if n := len(s.events); n > 0 {
 		s.lastSeq = s.events[n-1].Seq
 	}

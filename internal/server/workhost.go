@@ -133,7 +133,8 @@ func (h workHost) Session(id string) (map[string]any, error) {
 		return nil, err
 	}
 	summary := sess.Summary()
-	view := h.view(summary, sess.Events())
+	reply := sess.LastReply()
+	view := h.view(summary, &reply)
 	var commands []string
 	for _, c := range summary.Commands {
 		if skill, _ := c.Meta["skill"].(bool); !skill {
@@ -572,8 +573,8 @@ func (h workHost) RecentDirs() []map[string]any {
 	return out
 }
 
-// view is a session as a function sees it. With the log, reply is what the agent said since the last message to it.
-func (h workHost) view(x hub.Summary, evs []*hub.Event) map[string]any {
+// view is a session as a function sees it. With reply, includes what the agent said since the last message to it.
+func (h workHost) view(x hub.Summary, reply *hub.ReplySummary) map[string]any {
 	v := map[string]any{
 		"id": x.ID, "title": x.Title, "agent": x.Agent, "cwd": x.Cwd, "status": x.Status,
 		"createdAt": x.CreatedAt, "updatedAt": x.UpdatedAt,
@@ -642,129 +643,33 @@ func (h workHost) view(x hub.Summary, evs []*hub.Event) map[string]any {
 	if x.LastText != "" {
 		v["lastText"] = x.LastText
 	}
-	if evs != nil {
+	if reply != nil {
 		// finalReply: its last stretch, what it said once the work was done — a reader passing a turn's result on (a
 		// board telling the secretary how a followed task stands) wants that, not the running notes before each tool call
-		v["reply"] = lastReply(evs)
-		v["finalReply"] = finalReply(evs)
-		if r := lastStop(evs); r != "" {
-			v["stopReason"] = r
+		v["reply"] = reply.Reply
+		v["finalReply"] = reply.FinalReply
+		if reply.StopReason != "" {
+			v["stopReason"] = reply.StopReason
 		}
 	}
 	return v
 }
 
-// lastStop: how the last turn ended (end_turn, cancelled, error, max_tokens…). A board tells "the user pressed stop"
-// (cancelled) from "it stopped without saying what's next": the first is no reason to remind the worker — a reminder
-// would start it again against the user's stop.
-func lastStop(evs []*hub.Event) string {
-	for i := len(evs) - 1; i >= 0; i-- {
-		if evs[i].Kind == hub.EvUser {
-			return ""
-		}
-		if evs[i].Kind == hub.EvTurnEnd {
-			return evs[i].StopReason
-		}
-	}
-	return ""
-}
+// lastStop: how the last turn ended (end_turn, cancelled, error, max_tokens…).
+func lastStop(evs []*hub.Event) string { return hub.ReplyFromEvents(evs).StopReason }
 
-// lastReply: the agent's text after the last user message, plus how a turn ended when it didn't end normally — the
-// same as `gerdr session wait` prints (cmd/gerdr/session.go replySince). Subagents' text isn't the agent's answer.
-func lastReply(evs []*hub.Event) string {
-	return strings.Join(replyParts(evs), "\n\n")
-}
+// lastReply: the agent's text after the last user message, plus how a turn ended when it didn't end normally.
+func lastReply(evs []*hub.Event) string { return hub.ReplyFromEvents(evs).Reply }
 
 // finalReply: lastReply's last stretch of text (after its last tool call), with how the turn ended after it when that
 // wasn't normally — the conclusion alone, without the notes the agent wrote before each tool call.
-func finalReply(evs []*hub.Event) string {
-	parts := replyParts(evs)
-	n := len(parts)
-	if n == 0 {
-		return ""
-	}
-	// replyParts ends with a line of its own for an error or an abnormal stop: keep the text it follows too
-	from := len(evs)
-	for i := len(evs) - 1; i >= 0 && evs[i].Kind != hub.EvUser; i-- {
-		from = i
-	}
-	ended := false
-	for _, e := range evs[from:] {
-		if e.Kind == hub.EvTurnEnd {
-			ended = e.Error != "" || (e.StopReason != "" && e.StopReason != "end_turn")
-		}
-	}
-	if ended && n > 1 {
-		return parts[n-2] + "\n\n" + parts[n-1]
-	}
-	return parts[n-1]
-}
+func finalReply(evs []*hub.Event) string { return hub.ReplyFromEvents(evs).FinalReply }
 
-// replyParts: lastReply's paragraphs, one per stretch of text between tool calls. The last is what the agent said
-// once its work was done (or how the turn ended), what a reader that wants only the conclusion takes.
-func replyParts(evs []*hub.Event) []string {
-	return replyPartsAfter(evs, 0)
-}
+// replyParts: lastReply's paragraphs, one per stretch of text between tool calls.
+func replyParts(evs []*hub.Event) []string { return hub.ReplyPartsAfter(evs, 0) }
 
-// replyPartsAfter: replyParts, leaving out events up to seq too (what a reader was already given). A report needs it:
-// turns a background task wakes start with no user message, so "after the last user message" would hand the
-// coordinator the earlier turn's text again each time, and the new turn's lines never (t255).
-func replyPartsAfter(evs []*hub.Event, seq int64) []string {
-	from := 0
-	for i, e := range evs {
-		if e.Kind == hub.EvUser || (seq > 0 && e.Seq <= seq) {
-			from = i + 1
-		}
-	}
-	var parts []string
-	var cur strings.Builder
-	flush := func() {
-		if t := strings.TrimSpace(cur.String()); t != "" {
-			parts = append(parts, t)
-		}
-		cur.Reset()
-	}
-	for _, e := range evs[from:] {
-		switch e.Kind {
-		case hub.EvUpdate:
-			var u struct {
-				Kind    string `json:"sessionUpdate"`
-				Content struct {
-					Text string `json:"text"`
-				} `json:"content"`
-				Meta map[string]any `json:"_meta"`
-			}
-			if json.Unmarshal(e.Update, &u) != nil {
-				continue
-			}
-			if g, ok := u.Meta["gerdr"].(map[string]any); ok {
-				if _, sub := g["subagent"]; sub {
-					continue
-				}
-				if _, child := g["parentToolCallId"]; child {
-					continue
-				}
-			}
-			switch u.Kind {
-			case "agent_message_chunk":
-				cur.WriteString(u.Content.Text)
-			case "tool_call":
-				flush() // text before and after a tool call are separate paragraphs
-			}
-		case hub.EvAsk, hub.EvPermission:
-			flush() // Interactions may come from hidden tools, with no separate tool_call event.
-		case hub.EvTurnEnd:
-			flush()
-			if e.Error != "" {
-				parts = append(parts, i18n.S("出错：", "Error: ")+e.Error)
-			} else if e.StopReason != "" && e.StopReason != "end_turn" {
-				parts = append(parts, i18n.S("这一轮结束：", "Turn ended: ")+e.StopReason)
-			}
-		}
-	}
-	flush()
-	return parts
-}
+// replyPartsAfter: replyParts, leaving out events up to seq too (what a reader was already given).
+func replyPartsAfter(evs []*hub.Event, seq int64) []string { return hub.ReplyPartsAfter(evs, seq) }
 
 // PanelTag is the tag naming the panel (its Work key) a conversation was started by (ctx.sessions.start).
 const PanelTag = "panel"

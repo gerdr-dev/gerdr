@@ -166,6 +166,9 @@ type Session struct {
 	stopError     string    // last turn_end's Error, kept while unloaded (Summary.StopError)
 	lastText      string    // newest non-empty main-agent text stretch (tail), kept while unloaded (Summary.LastText)
 	lastChunk     string    // current unbroken agent_message_chunk stretch while streaming
+	replyCache    ReplySummary
+	replyValid    bool
+	replyLocale   i18n.Locale
 	lastUse       time.Time // last loadLocked: idle sessions get unloaded (Hub.unloadIdle)
 	activePlugins string    // selection loaded by the last successful adapter attachment
 	attached      bool      // agent 那边接上了（gerdr 重启后要先 ResumeSession）
@@ -603,6 +606,7 @@ func (s *Session) record(e *Event) {
 // noteEventLocked keeps the lightweight summary fields (StopReason, StopError, LastText) current as events arrive,
 // so listing sessions never has to load their full logs back from disk.
 func (s *Session) noteEventLocked(e *Event) {
+	s.replyValid = false
 	switch e.Kind {
 	case EvTurnStart:
 		s.stopReason, s.stopError, s.lastChunk = "", "", ""
@@ -677,6 +681,7 @@ func (s *Session) rewriteLog(edit func()) []*Event {
 	s.loadLocked()
 	if edit != nil {
 		edit()
+		s.replyValid = false
 	}
 	all := append([]*Event(nil), s.events...)
 	s.lf.Flushed = len(all)
