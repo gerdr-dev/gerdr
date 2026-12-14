@@ -149,6 +149,14 @@ export function putSessionInPane(paneId: string, sessionId: string): boolean {
   return true;
 }
 
+/** Hand conversation `sessionId` to `agent`: a new conversation carrying it on (the original stays). For a window that
+ * shows one conversation outside the panes (a panel's floating window), which then shows the new one. */
+export async function switchAgentOf(sessionId: string, agent: string): Promise<SessionSummary | undefined> {
+  const from = get().sessions[sessionId];
+  if (!from || from.agent === agent) return undefined;
+  return continueSession(from, agent);
+}
+
 async function continueSession(from: SessionSummary, agent: string) {
   try {
     // Carried on on the computer the conversation is on (handoff across computers isn't done, docs/dev/MULTIHOST.md)

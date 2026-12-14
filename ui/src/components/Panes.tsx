@@ -1,14 +1,11 @@
 import {
   Bot,
-  Blocks,
   ChevronLeft,
   Columns2,
-  Copy,
   CopyPlus,
   ExternalLink,
   FileText,
   FolderOpen,
-  GitFork,
   GitBranch,
   Globe,
   ListPlus,
@@ -24,19 +21,15 @@ import {
   MoreHorizontal,
   PanelRightOpen,
   PanelTopOpen,
-  Pencil,
   PictureInPicture2,
   Plus,
   Rows2,
-  Server,
   SquareTerminal,
   ChevronDown,
   CircleX,
   X,
 } from "lucide-react";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { toast } from "sonner";
-import { copyText } from "@/lib/clipboard";
 import { nativeTitleBar } from "@/lib/native";
 import { Button } from "@/components/ui/button";
 import { api, type FileStat } from "@/lib/api";
@@ -131,6 +124,7 @@ import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
 import { FRAME_MOVE, PAST_LIMIT, useChipPull, type PullMode } from "@/lib/chipPull";
 import { FadeText } from "./FadeText";
 import { ActionKeys, keyText } from "./KeyCaps";
+import { SessionMenuItems } from "./SessionMenuItems";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
 import { HostTag } from "./HostTag";
 import { ChatView } from "./chat/ChatView";
@@ -1578,7 +1572,6 @@ function HeldSessionPane(props: { pane: PaneLeaf; tab: Tab; framed: boolean; zoo
 }
 
 function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
-  const hasHosts = useStore((s) => s.hosts.length > 0);
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
   const unread = useStore((s) => (pane.sessionId ? !!s.unread[pane.sessionId] : false));
   const starting = useStore((s) => !!s.starting[pane.id]);
@@ -1588,13 +1581,11 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   useStore((s) => hostTasks(s));
   // A task alone on screen, which the panel's close doesn't close (hostedClosable: the same rule as ⌘W and the list's ×)
   const taskOnly = noActive && !!session && !hostedClosable(pane.id);
-  const pluginCount = new Set(session?.tags?.agentPlugins?.split(",").filter(Boolean)).size;
   const agents = useStore((s) => s.agents);
   const home = useStore((s) => s.home);
   // The tab's only pane on a phone: the top bar (PhoneBar) already says its title and status, so this bar says where
   // the agent works instead (asked for: one title per screen, the path the desktop bar has had all along)
   const alone = usePhone() && leaves(tab.root).length === 1;
-  const [more, setMore] = useState(false);
   const [switchingAgent, setSwitchingAgent] = useState(false);
   useStore((s) => s.addonVersion);
   const focused = useContext(TabActive) && tab.focus === pane.id;
@@ -1622,7 +1613,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   };
 
   const menu = (
-    <DropdownMenu onOpenChange={(o) => !o && setMore(false)}>
+    <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="size-6" title={switchingAgent ? t("panes.switchingAgent") : undefined}>
           {switchingAgent ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
@@ -1687,84 +1678,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
                 <ListPlus /> {t("panes.addActive")}
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onSelect={() => set({ dialog: { kind: "sessionPlugins", sessionId: session.id } })}>
-              <Blocks />
-              {t("agentPlugins.title")}
-              {pluginCount > 0 && (
-                <span
-                  className="ml-auto min-w-4 rounded-full bg-brand/15 px-1 text-center text-[10px] leading-4 font-medium text-brand tabular-nums"
-                  aria-label={t("agentPlugins.picked", { count: pluginCount })}
-                >
-                  {pluginCount}
-                </span>
-              )}
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => set({ dialog: { kind: "rename", target: "session", id: session.id, value: session.title ?? "" } })}>
-              <Pencil /> {t("panes.renameSession")}
-              <ActionKeys action="renamePane" />
-            </DropdownMenuItem>
-            {/* A new conversation carrying this one so far, the same agent or another; this one stays (ForkSessionDialog) */}
-            <DropdownMenuItem onClick={() => set({ dialog: { kind: "forkSession", sessionId: session.id } })}>
-              <GitFork /> {t("panes.forkSession")}
-            </DropdownMenuItem>
-            {/* Gerdr's own id is the one name for a session, for people and for `gerdr session`. The agent's own
-                    session id changes on /clear and is only good for carrying on in a terminal, so it is only handed out
-                    inside that command. */}
-            <DropdownMenuItem
-              onClick={() => {
-                copyText(session.id).then(
-                  () => toast(t("panes.idCopied")),
-                  () => toast.error(t("common.copyFailed")),
-                );
-              }}
-            >
-              <Copy /> {t("panes.copyId")}
-            </DropdownMenuItem>
-            {/* Rarely needed: folded under 更多 so the menu stays short (asked for), not dropped — this is their only way in.
-                    Unfolded in place rather than a submenu: on a phone a submenu has no room on either side and was cut off */}
-            {(["claude", "codex"].includes(session.base ?? session.agent) || hasHosts) && (
-              <>
-                <DropdownMenuItem onSelect={(e) => (e.preventDefault(), setMore((v) => !v))}>
-                  <MoreHorizontal /> {t("common.more")}
-                  <ChevronDown className={cn("ml-auto transition-transform", more && "rotate-180")} />
-                </DropdownMenuItem>
-                {more && (
-                  <div className="ml-3 border-l pl-1">
-                    {["claude", "codex"].includes(session.base ?? session.agent) && session.agentSessionId && (
-                      <DropdownMenuItem
-                        onClick={() => {
-                          copyText(resumeCommand(session.base ?? session.agent, session.cwd, session.agentSessionId)).then(
-                            () => toast(t("panes.resumeCopied")),
-                            () => toast.error(t("common.copyFailed")),
-                          );
-                        }}
-                      >
-                        <SquareTerminal /> {t("panes.copyResume")}
-                      </DropdownMenuItem>
-                    )}
-                    {["claude", "codex"].includes(session.base ?? session.agent) && (
-                      // 在别处（herdr / 终端）接着聊过的会话，打开时会自动追上；这里是手动的那一下
-                      <DropdownMenuItem
-                        onClick={() =>
-                          api
-                            .reload(session.id)
-                            .then(() => toast.success(t("panes.reloaded")))
-                            .catch((e) => toast.error(e.message))
-                        }
-                      >
-                        <RefreshCw /> {t("panes.reload")}
-                      </DropdownMenuItem>
-                    )}
-                    {hasHosts && (
-                      // Another computer this one drives (docs/dev/MULTIHOST.md): the conversation carries on over there
-                      <DropdownMenuItem onClick={() => set({ dialog: { kind: "moveSession", sessionId: session.id, paneId: pane.id } })}>
-                        <Server /> {t("panes.moveSession")}
-                      </DropdownMenuItem>
-                    )}
-                  </div>
-                )}
-              </>
-            )}
+            <SessionMenuItems session={session} paneId={pane.id} />
             {!taskOnly && (
               <DropdownMenuItem onClick={() => closeSession(session.id)}>
                 <CircleX /> {t("panes.closeSession")}
@@ -1845,14 +1759,6 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
       </PaneBody>
     </PaneFrame>
   );
-}
-
-/** The shell command that carries this conversation on in a terminal, in its own directory (Gerdr catches up on it
- * when the session is opened again). */
-function resumeCommand(agent: string, cwd: string, agentSessionId: string): string {
-  const q = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
-  const resume = agent === "codex" ? `codex resume ${agentSessionId}` : `claude --resume ${agentSessionId}`;
-  return cwd ? `cd ${q(cwd)} && ${resume}` : resume;
 }
 
 /**

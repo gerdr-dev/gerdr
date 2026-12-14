@@ -1,7 +1,9 @@
-import { Bot, Check, Globe, LayoutGrid, Minus, Undo2, X } from "lucide-react";
+import { Bot, Check, Globe, LayoutGrid, MessageSquarePlus, Minus, MoreHorizontal, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { switchAgentOf } from "@/lib/actions/sessions";
 import { EmptyRegion, RightColumnFrame } from "@/core/sections";
 import { SessionChat } from "@/core/SessionChat";
 import { SCREEN_MOUNT } from "@/core/visible";
@@ -39,6 +41,7 @@ import { PixelLoader } from "./chat/PixelLoader";
 import { MountRoot } from "./WorkView";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPage } from "./PanelPane";
+import { AgentSwitchItems, SessionMenuItems } from "./SessionMenuItems";
 
 // Gerdr's side of a screen laid out by a panel's code (core/sections.tsx): where its regions are drawn, the hidden
 // mount of a panel whose screen is another's, and edit mode (lib/layoutEdit.ts): the tray of what can be added, the
@@ -566,7 +569,9 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
   const place = { right: windowAt.right, bottom: windowAt.bottom };
   // Dragged by its header: moved in place while the pointer moves (the chat isn't drawn again), kept once let go
   const drag = (e: React.PointerEvent) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button") || !box.current) return;
+    // Only presses on the header itself: its ⋯ menu is portalled out but still its child in React, whose events bubble
+    // here, and capturing the pointer for a drag kept the menu's items from ever getting their click
+    if (e.button !== 0 || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest("button") || !box.current) return;
     e.preventDefault();
     const el = box.current;
     const r = el.getBoundingClientRect();
@@ -637,6 +642,7 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
           <PanelIcon icon={info?.icon} color={info?.color} className="size-4" />
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{title}</span>
           {state}
+          <WindowMenu w={w} className={tool} />
           <button type="button" className={tool} title={t("layoutEdit.agentFold")} onClick={() => putLayoutWindow(w.host, { folded: true })}>
             <Minus className="size-4" />
           </button>
@@ -645,5 +651,43 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
         <SessionChat id={w.id} focused={!hidden && !w.folded} className="flex-1" />
       </div>
     </>
+  );
+}
+
+/**
+ * The window's ⋯: what a conversation pane's ⋯ has about the conversation (SessionMenuItems), plus switching the
+ * window to a new conversation or to another agent, which the window then shows in place of this one (the original
+ * stays, as in a pane). A panel's window is an agent conversation like any other (the person, 2026-12-14).
+ */
+function WindowMenu({ w, className }: { w: LayoutWindow; className: string }) {
+  const session = useStore((s) => s.sessions[w.id]);
+  const [busy, setBusy] = useState(false);
+  const run = (p: Promise<string | undefined>) => {
+    setBusy(true);
+    p.then(
+      (id) => id && putLayoutWindow(w.host, { id, drafted: false, seq: 0 }),
+      (e) => toast.error(String((e as Error)?.message ?? e)),
+    ).finally(() => setBusy(false));
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className={className} title={t("common.more")} disabled={busy}>
+          {busy ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-4" />}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+        <DropdownMenuItem onClick={() => run(startWorkChat(w.host))}>
+          <MessageSquarePlus /> {t("workView.newChat")}
+        </DropdownMenuItem>
+        {session && (
+          <>
+            <AgentSwitchItems session={session} switching={busy} onPick={(a) => run(switchAgentOf(session.id, a).then((s) => s?.id))} />
+            <DropdownMenuSeparator />
+            <SessionMenuItems session={session} />
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
