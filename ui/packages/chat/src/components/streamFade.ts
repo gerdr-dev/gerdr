@@ -26,13 +26,14 @@ const TAIL_MS = DURATION_MS + 100;
 
 const supported = typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight !== "undefined";
 
-// One row of LEVELS highlights per text colour, made on first sight, with ::highlight rules in our own <style>.
+// One row of LEVELS highlights per text + underline colour, made on first sight, with ::highlight rules in our own <style>.
 // Scoped like style.css's other highlights: global rules make unrelated UI pay for them on every style recalc.
 const byColor = new Map<string, Highlight[]>();
 let sheet: HTMLStyleElement | null = null;
 
-function levels(color: string): Highlight[] {
-  let hs = byColor.get(color);
+function levels(color: string, deco: string): Highlight[] {
+  const key = color + "|" + deco;
+  let hs = byColor.get(key);
   if (hs) return hs;
   const n = byColor.size;
   sheet ??= document.head.appendChild(document.createElement("style"));
@@ -42,17 +43,24 @@ function levels(color: string): Highlight[] {
     const name = `gerdr-fade-${n}-${i}`;
     CSS.highlights.set(name, h);
     const pct = Math.round(((i + 0.5) / LEVELS) * 100);
-    css += `:where([data-gerdr-fade], [data-gerdr-fade] *)::highlight(${name}) { color: color-mix(in srgb, ${color} ${pct}%, transparent); }\n`;
+    css += `:where([data-gerdr-fade], [data-gerdr-fade] *)::highlight(${name}) { color: color-mix(in srgb, ${color} ${pct}%, transparent); text-decoration-color: color-mix(in srgb, ${deco} ${pct}%, transparent); }\n`;
     return h;
   });
   sheet.textContent += css;
-  byColor.set(color, hs);
+  byColor.set(key, hs);
   return hs;
 }
 
-/** The colour a text node is drawn in. Read every frame, only for the few nodes still fading: a cache outlived theme switches. */
-function textColor(n: Node): string {
-  return n.parentElement ? getComputedStyle(n.parentElement).color : "currentColor";
+/**
+ * The colours a text node is drawn in: its text and its underline. Without its own text-decoration-color the
+ * highlight repaints a link's faint underline (decoration-brand/40) in the highlight's text colour, so it shone
+ * brighter while fading (user report). Read every frame, only for the few nodes still fading: a cache outlived
+ * theme switches.
+ */
+function textColors(n: Node): [string, string] {
+  if (!n.parentElement) return ["currentColor", "currentColor"];
+  const cs = getComputedStyle(n.parentElement);
+  return [cs.color, cs.textDecorationColor];
 }
 
 const isSpace = (c: string) => c <= " " || /\s/.test(c);
@@ -127,7 +135,7 @@ function paint(st: State) {
         r.setEnd(n, visibleIndex(text, Math.min(c, b.to - pos)));
         const p = (now - b.start) / DURATION_MS;
         const level = Math.min(LEVELS - 1, Math.floor((1 - (1 - p) * (1 - p)) * LEVELS)); // ease-out
-        hs ??= levels(textColor(n));
+        hs ??= levels(...textColors(n));
         hs[level].add(r);
         st.ranges.push([r, hs[level]]);
       }
