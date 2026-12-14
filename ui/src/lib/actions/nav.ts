@@ -35,7 +35,7 @@ type Place = { mode: Mode; owner: string; pane: string; tab: string; space: stri
 const MAX = 100;
 const back: Place[] = [];
 const forward: Place[] = [];
-let jumping: false | "history" | "close" = false;
+let jumping: false | "history" | "close" | "replace" = false;
 
 // Closing the current pane can change focus twice: first to a neighbour, then backAfterClose restores
 // the previous tab. Neither is a pick from the phone drawer, even if React draws both changes separately.
@@ -166,6 +166,21 @@ function step(from: Place[], to: Place[]) {
       jumping = false;
     }
     return;
+  }
+}
+
+/**
+ * Run `fn`, a move that replaces where we are rather than going on from it (a panel page's navigate(…, { replace: true }):
+ * after deleting a favourite its page goes back to the list), as a browser's history.replaceState: the place is updated,
+ * no step is added and forward is kept.
+ */
+export function replacing(fn: () => void) {
+  const was = jumping;
+  jumping = "replace";
+  try {
+    fn();
+  } finally {
+    jumping = was;
   }
 }
 

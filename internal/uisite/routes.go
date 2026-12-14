@@ -168,7 +168,9 @@ export function createApp(opts) {
   if (MOUNT) {
     opts = opts || {};
     const router = createMemoryRouter(routes, { initialEntries: [opts.path || "/"] });
-    if (opts.onNavigate) router.subscribe(function (s) { opts.onNavigate(s.location.pathname + s.location.search + s.location.hash); });
+    // historyAction: a page's navigate(…, { replace: true }) is "REPLACE", which the host's back / forward replaces
+    // instead of adding a step (ui/src/lib/actions/nav.ts), as a browser's history does
+    if (opts.onNavigate) router.subscribe(function (s) { opts.onNavigate(s.location.pathname + s.location.search + s.location.hash, s.historyAction === "REPLACE"); });
     // The host can send the page somewhere (a pane's back button, its entry clicked again: WorkView MountRoot)
     if (opts.onRouter) opts.onRouter(router);
     return h(RouterProvider, { router: router });

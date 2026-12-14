@@ -193,7 +193,8 @@ export function MountRoot({
   project: string;
   pane?: PanelPlace;
   path?: string;
-  onNavigate?: (path: string) => void;
+  /** replace: the page replaced where it was (navigate(…, { replace: true })), not a step onward */
+  onNavigate?: (path: string, replace?: boolean) => void;
   keep?: boolean;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -243,9 +244,9 @@ export function MountRoot({
     let root: Root | null = back?.root ?? null;
     const nav: KeptPage["nav"] = back?.nav ?? {};
     navOf.current = nav;
-    nav.current = (p) => {
+    nav.current = (p, replace) => {
       nav.path = p;
-      navigate.current?.(p);
+      navigate.current?.(p, replace);
     };
     if (back) restorePage(back, el, host);
     else {
@@ -295,8 +296,8 @@ export function MountRoot({
                   onRouter: (r: KeptPage["nav"]["router"]) => {
                     nav.router = r;
                   },
-                  onNavigate: (p: string) => {
-                    if (pane) return nav.current?.(p);
+                  onNavigate: (p: string, replace?: boolean) => {
+                    if (pane) return nav.current?.(p, replace);
                     try {
                       localStorage.setItem(pathKey(project), p);
                     } catch {}

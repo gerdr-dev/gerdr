@@ -20,6 +20,7 @@ import {
 } from "../layout";
 import { openedFromShown, shownNow } from "../shownPieces";
 import { get, setLayout } from "../store";
+import { replacing } from "./nav";
 import { mergeTab, movePane } from "./tabs";
 import { selectTabIn } from "./shared";
 import { showCode } from "./views";
@@ -185,15 +186,19 @@ export function panelHome(paneId: string) {
   if (v) setPanelViewPath(paneId, v.home ?? "/");
 }
 
-export function setPanelViewPath(paneId: string, path: string) {
-  setLayout((l) => {
-    const at = allLeaves(l).find((x) => x.pane.id === paneId);
-    const p = at?.pane.panel;
-    if (!p || (p.path ?? "/") === path) return l;
-    // The title was the old page's: the new one says its own (core usePageTitle), else the panel's name shows
-    const { title: _, ...rest } = p;
-    return setPane(l, paneId, { panel: { ...rest, path } });
-  });
+/** replace: the page replaced where it was, so back / forward replace their step too instead of adding one (nav.ts) */
+export function setPanelViewPath(paneId: string, path: string, replace?: boolean) {
+  const set = () =>
+    setLayout((l) => {
+      const at = allLeaves(l).find((x) => x.pane.id === paneId);
+      const p = at?.pane.panel;
+      if (!p || (p.path ?? "/") === path) return l;
+      // The title was the old page's: the new one says its own (core usePageTitle), else the panel's name shows
+      const { title: _, ...rest } = p;
+      return setPane(l, paneId, { panel: { ...rest, path } });
+    });
+  if (replace) replacing(set);
+  else set();
 }
 
 /** Pane `paneId`'s page names what it shows (core usePageTitle); undefined goes back to the panel's name. */

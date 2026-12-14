@@ -46,7 +46,7 @@ export type KeptPage = PageBoxes & {
  * the place can send it somewhere (WorkView MountRoot).
  */
 export type PageNav = {
-  current?: (path: string) => void;
+  current?: (path: string, replace?: boolean) => void;
   path?: string;
   router?: { navigate: (to: string) => unknown };
 };

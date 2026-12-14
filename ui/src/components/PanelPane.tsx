@@ -52,7 +52,7 @@ export function PanelPage({
   path?: string;
   onScreen: boolean;
   onChat: (session: string | undefined, how?: "open" | "show") => void;
-  onPath: (path: string) => void;
+  onPath: (path: string, replace?: boolean) => void;
   /** false: not kept when it unmounts (WorkView MountRoot) */
   keep?: boolean;
 }) {
@@ -129,7 +129,7 @@ export function PanelPaneBody({ pane, onScreen }: { pane: PaneLeaf; onScreen: bo
           path={v.path}
           onScreen={onScreen}
           onChat={(s, how) => (beside && s && how === "open" ? openWorkChat(s, v.key) : showChat(id, s))}
-          onPath={(p) => setPanelViewPath(id, p)}
+          onPath={(p, replace) => setPanelViewPath(id, p, replace)}
         />
       </div>
       {v.chat ? (
