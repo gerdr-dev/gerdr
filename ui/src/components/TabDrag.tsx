@@ -213,7 +213,10 @@ function startDrag(
   splitOpen?: SplitOpen,
 ) {
   // 只认鼠标 / 触控笔左键；手指在 tab 栏上划是横向滚动，不抢。点按钮（关闭、⋯ 菜单）不算拖。
-  if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
+  // A button inside what is dragged, not the thing itself: a sidebar tile is a button as a whole, and skipping every
+  // button meant it never dragged (the person, 2026-12-14: 还是拖拽不动，需要可以拖拽到主视图)
+  const btn = (e.target as HTMLElement).closest("button");
+  if (e.button !== 0 || e.pointerType === "touch" || (btn && btn !== e.currentTarget && e.currentTarget.contains(btn))) return;
   const ws = activeWs(get().layout);
   const el = e.currentTarget;
   const r = el.getBoundingClientRect();
@@ -456,7 +459,10 @@ function startDrag(
  * It shares the drag state and TabDragLayer with tab / pane drags, but nothing else: a group can't be merged or split.
  */
 export function startWsDrag(e: React.PointerEvent<HTMLElement>, wsId: string, label: string) {
-  if (e.button !== 0 || e.pointerType === "touch" || (e.target as HTMLElement).closest("button")) return;
+  // A button inside what is dragged, not the thing itself: a sidebar tile is a button as a whole, and skipping every
+  // button meant it never dragged (the person, 2026-12-14: 还是拖拽不动，需要可以拖拽到主视图)
+  const btn = (e.target as HTMLElement).closest("button");
+  if (e.button !== 0 || e.pointerType === "touch" || (btn && btn !== e.currentTarget && e.currentTarget.contains(btn))) return;
   const el = e.currentTarget;
   const r = el.getBoundingClientRect();
   // Only the groups of the sidebar the drag started in (the phone drawer may hold another copy)
