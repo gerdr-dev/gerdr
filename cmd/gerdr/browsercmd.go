@@ -40,7 +40,7 @@ func browserCmd() *cobra.Command {
 
 典型流程：open 开页面 → snapshot 看页面上有什么（每个可操作的东西带一个 ref，如 e12）→ click / type / fill / key / scroll 按 ref 操作
 → 再 snapshot 或 screenshot 看结果 → 用完 close。操作用真实的鼠标键盘事件，富文本输入框也认。
-不加 -t 时操作最后打开的那个页面。同样的操作也有 MCP 版：gerdr browser mcp。
+不加 -t 时操作你最后打开的那个页面（没有就是用户自己开的，不会默认选别的对话的页面）。同样的操作也有 MCP 版：gerdr browser mcp。
 要登录的网站：先 open，如果页面要登录，请用户在浏览器面板里登录（在 Gerdr 里看得到），登完再继续；以后这个项目里就一直是登录的。
 卡顿、慢：trace start → 做那个操作 → trace stop，录性能 trace 并打印摘要（gerdr browser trace --help）。`,
 			`Open web pages and work on them. Two browsers, the same actions on both:
@@ -55,8 +55,8 @@ func browserCmd() *cobra.Command {
 
 The usual loop: open a page → snapshot to see what is on it (everything you can act on gets a ref, like e12)
 → click / type / fill / key / scroll by ref → snapshot or screenshot again to see the result → close when done.
-Actions are real mouse and keyboard events, which rich text editors accept. Without -t they act on the page opened
-last. The same actions as MCP tools: gerdr browser mcp.
+Actions are real mouse and keyboard events, which rich text editors accept. Without -t they act on the page you opened
+last (else one the user opened; never another conversation's). The same actions as MCP tools: gerdr browser mcp.
 Sites that need a sign-in: open the page; if it asks to sign in, ask the user to do it in the Browser pane (they see it
 in Gerdr), then carry on. The project stays signed in from then on.
 Janky or slow: trace start → do it → trace stop records a performance trace and prints a summary (gerdr browser trace --help).`),
@@ -64,7 +64,7 @@ Janky or slow: trace start → do it → trace stop records a performance trace 
 		RunE: func(_ *cobra.Command, _ []string) error { return browserStatus(asJSON) },
 	}
 	cmd.PersistentFlags().BoolVar(&asJSON, "json", false, i18n.S("输出 JSON", "print JSON"))
-	cmd.PersistentFlags().IntVarP(&tab, "tab", "t", 0, i18n.S("哪个窗口（open 打印的 tab；默认你最后打开的那个，没有就是项目里最后打开的）", "which window (the tab open printed; default: the one you opened last, else your project's last)"))
+	cmd.PersistentFlags().IntVarP(&tab, "tab", "t", 0, i18n.S("哪个窗口（open 打印的 tab；默认你最后打开的那个，没有就是用户自己开的；不会默认选别的对话的页面）", "which window (the tab open printed; default: the one you opened last, else one the user opened; never another conversation's)"))
 
 	act := func(action string, a chromeext.ActArgs) (*chromeext.ActResult, error) {
 		return browserAct(tab, action, a)

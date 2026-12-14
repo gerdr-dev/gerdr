@@ -47,9 +47,16 @@ func TestScopedTab(t *testing.T) {
 	if got, _ := s.scopedTab(b, "lb", "s1", 0); got != lb1 {
 		t.Errorf("s1, own last: %d, want %d", got, lb1)
 	}
-	// a conversation with no page of its own: the project's last, as before
+	// a conversation with no page of its own: the last one no conversation opened (the user's), never another's
 	if got, _ := s.scopedTab(b, "lb", "s2", 0); got != lb2 {
-		t.Errorf("s2, project's last: %d, want %d", got, lb2)
+		t.Errorf("s2, the user's last: %d, want %d", got, lb2)
+	}
+	b.SetSession(lb2, "s3")
+	if _, err := s.scopedTab(b, "lb", "s2", 0); !errors.Is(err, errNoPageHere) {
+		t.Errorf("s2 with only other conversations' pages: %v, want refused", err)
+	}
+	if got, err := s.scopedTab(b, "lb", "s2", lb2); err != nil || got != lb2 {
+		t.Errorf("s2 naming s3's page: %d %v, want allowed", got, err)
 	}
 }
 

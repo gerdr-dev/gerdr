@@ -60,7 +60,7 @@ gerdr browser close                        # its Browser pane closes too; --keep
   left 25 copies of its game open; agents left rows of the same back office open in the user's Chrome.
 - The user can also open pages in the Browser pane themselves; `status` lists your project's pages.
 - **Each project's browser is its own**: you see and drive only your project's pages (a panel's workers: the panel's
-  project). Without `-t`, actions take the last page you opened (else your project's last); another project's page number is refused
+  project). Without `-t`, actions take the last page you opened (else one the user opened; never another conversation's: if `open` failed, a later action errors instead of landing on someone else's page); another project's page number is refused
   as unknown. In the user's Chrome, a page another project's agent opened is theirs; pages the user opened are everyone's.
 - Several Chrome profiles can be connected (`status` lists them, each with the name the user gave it in the
   extension's popup, like "Work"). When the user says which one ("the Work Chrome"), pass `open --profile Work`

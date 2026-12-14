@@ -88,9 +88,11 @@ func (s *Server) scopedTabs(b *chromeext.Bridge, scope string) []chromeext.Tab {
 var errNoPageHere = errors.New("no page")
 
 // scopedTab: the page id a caller of scope means: tab, or for 0 the last one session opened that is still open, else
-// the last one it may see. Session first: agents of one project share its browser, and "the project's last page" was
-// another conversation's whenever two worked at once (user report: a screenshot of the other task's game). An id of
-// another project's page is refused as if it didn't exist.
+// the last one no conversation opened (the user's, in the Browser pane). Agents of one project share its browser, and
+// "the project's last page" was another conversation's whenever two worked at once (user report: a screenshot of the
+// other task's game; again when an agent's open failed and its screenshot fell back to another task's page). So a
+// conversation never lands on another's page without naming it with -t. An id of another project's page is refused
+// as if it didn't exist.
 func (s *Server) scopedTab(b *chromeext.Bridge, scope, session string, tab int) (int, error) {
 	if scope == "" {
 		return tab, nil
@@ -103,6 +105,14 @@ func (s *Server) scopedTab(b *chromeext.Bridge, scope, session string, tab int) 
 					return ts[i].ID, nil
 				}
 			}
+			for i := len(ts) - 1; i >= 0; i-- {
+				if ts[i].Session == "" && ts[i].Gone == "" {
+					return ts[i].ID, nil
+				}
+			}
+			return 0, fmt.Errorf("%w: %s", errNoPageHere, i18n.S(
+				"你还没开页面：先 open（项目里别的对话开的页面不会被默认选中，确实要用就 status 查编号后 -t 指定）",
+				"You have no page open: open one first (pages other conversations of the project opened are never taken by default; to use one, find its number with status and pass -t)"))
 		}
 		if len(ts) == 0 {
 			return 0, fmt.Errorf("%w: %s", errNoPageHere, i18n.S("这个项目的浏览器还没开页面：先 open", "This project's browser has no page open: open one first"))

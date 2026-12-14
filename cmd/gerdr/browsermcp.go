@@ -44,7 +44,7 @@ func browserTools() []mcpTool {
 			props = map[string]any{}
 		}
 		if name != "status" && name != "open" {
-			props["tab"] = num("Which window (from open); default: the one opened last")
+			props["tab"] = num("Which window (from open); default: the one you opened last, else one the user opened, never another conversation's")
 		}
 		s := map[string]any{"type": "object", "properties": props}
 		if len(required) > 0 {
@@ -128,7 +128,7 @@ func serveBrowserMCP() error {
 				"capabilities":    map[string]any{"tools": map[string]any{}},
 				"serverInfo":      map[string]any{"name": "gerdr-browser", "version": version.Version},
 				"instructions": "Work on web pages: in the project's own browser (shown in Gerdr's Browser pane, signed in per project) or, with open's chrome, in the user's own Chrome through the Gerdr extension. Loop: open → snapshot (refs like e12) → click / type / fill / key / scroll by ref → snapshot or screenshot to check → close. " +
-					"Without tab, actions use the page opened last. Pages float in a corner while you work; a sign-in: call show, then ask the user to do it in the Browser pane. In the user's Chrome each site needs their Allow the first time (open waits for it).",
+					"Without tab, actions use the page you opened last (else one the user opened; never another conversation's). Pages float in a corner while you work; a sign-in: call show, then ask the user to do it in the Browser pane. In the user's Chrome each site needs their Allow the first time (open waits for it).",
 			})
 		case "ping":
 			reply(m.ID, map[string]any{})
