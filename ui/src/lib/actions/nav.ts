@@ -185,6 +185,21 @@ export function replacing(fn: () => void) {
 }
 
 export const navBack = () => step(back, forward);
+
+/**
+ * One step back inside the pane in front, when the last place was the same pane at another page of its panel (a
+ * parent page → a child page it links to): the phone's back key / edge swipe go there before anything else of theirs,
+ * as an app's back does (the person, 2026-12-14: 从父级页面点到子级页面，按返回应该回到父级页面，现在始终弹出左侧菜单).
+ * Only that: a step to another pane or conversation stays the drawer's job, so back never jumps somewhere unseen.
+ * Returns whether it stepped.
+ */
+export function navBackInPane(): boolean {
+  if (overviewShown()) return false;
+  const p = back[back.length - 1];
+  if (!p || !p.panes || !cur.panes || p.owner !== cur.owner || p.pane !== cur.pane || !p.page || pageOf(p.page) === pageOf(cur.page) || !there(p)) return false;
+  step(back, forward);
+  return true;
+}
 export const navForward = () => step(forward, back);
 
 /**

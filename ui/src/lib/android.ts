@@ -14,6 +14,7 @@ import { t } from "./i18n";
 import { api } from "./api";
 import { hasAsk, watchAsks } from "@gerdr/chat/askkeys";
 import { focusSession } from "./actions";
+import { navBackInPane } from "./actions/nav";
 import { toggleOverview } from "./overview";
 import { codeShown, get, prefOf, set, useStore, visibleSessions } from "./store";
 import { dialogOver, isPhone, keyboardUp } from "./phone";
@@ -264,7 +265,7 @@ export function initAndroid() {
   const onVisible = () => document.visibilityState === "visible" && sendLan();
   document.addEventListener("visibilitychange", onVisible);
   const offs = [
-    onAndroid("back", () => postAndroid({ t: "back", handled: closeTop() || openMenu() }), false),
+    onAndroid("back", () => postAndroid({ t: "back", handled: closeTop() || navBackInPane() || openMenu() }), false),
     focusOff,
     onAndroid("key", (m) => (volumeKey(m.k === "up" ? "ArrowUp" : "ArrowDown"), syncMedia()), false),
     onAndroid("update", updateReady),
@@ -436,7 +437,7 @@ function watchEdgeSwipe(): () => void {
     if (e.cancelable) e.preventDefault();
     if (!done && dx > EDGE_GO) {
       done = true;
-      if (!closeTop()) openMenu();
+      if (!closeTop() && !navBackInPane()) openMenu();
     }
   };
   const end = () => void (id = undefined);
