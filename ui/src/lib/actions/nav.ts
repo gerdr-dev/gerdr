@@ -4,10 +4,10 @@
 // per window, like lastTab: it's "where I just was", not layout, and another device moving its own focus doesn't touch
 // it (that's its view, not ours). Places span panels: Code's panes and a panel's own (HOSTED-CODE.md) are separate
 // layouts, so each place says whose layout its pane is in, and a jump brings that layout back on screen.
-import { activeTab, allLeaves, currentSpace, spaceList, type Layout } from "../layout";
+import { activeTab, allLeaves, currentSpace, setPane, spaceList, type Layout } from "../layout";
 import { settledView } from "../hostView";
 import { isNative } from "../native";
-import { codeLayout, codeShown, get, layoutBeforeCleanup, layoutOf, overviewShown, setMode, setWorkPanel, useStore } from "../store";
+import { codeLayout, codeShown, get, layoutBeforeCleanup, layoutOf, overviewShown, setLayoutOf, setMode, setWorkPanel, useStore } from "../store";
 import { focusPane, focusPaneOf } from "./panes";
 import { switchSpace } from "./spaces";
 
@@ -25,7 +25,12 @@ type Mode = "agents" | "work";
  * pane in the layout on screen only, so back from a Superagent task to a Code conversation (or the other way) found
  * nothing and skipped the place.
  */
-type Place = { mode: Mode; owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean };
+/**
+ * page: the path a panel's page in that pane is at (its router's, PanelView.path), "" for any other pane. A step inside
+ * one pane counts as a place too: from the 收藏夹 list to one favourite in the same pane, back went past the list to the
+ * pane before (the person, 2026-12-14). Its query and hash aren't a step (pageOf), only kept to come back to.
+ */
+type Place = { mode: Mode; owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean; page: string };
 
 const MAX = 100;
 const back: Place[] = [];
@@ -43,6 +48,7 @@ type Shown = Parameters<typeof codeShown>[0] & { mode: Mode; layoutOwner: string
 const here = (s: NonNullable<Shown>): Place => {
   const space = currentSpace(s.layout);
   const t = activeTab(s.layout);
+  const view = allLeaves(s.layout).find((x) => x.pane.id === t.focus)?.pane.panel;
   return {
     mode: s.mode,
     owner: s.layoutOwner,
@@ -51,11 +57,13 @@ const here = (s: NonNullable<Shown>): Place => {
     space,
     panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "",
     panes: codeShown(s),
+    page: view ? (view.path ?? "/") : "",
   };
 };
 // In a Work page that covers the panes, the pane under it isn't seen, so moving it isn't going anywhere; only the
 // project and its panel are
-const key = (p: Place) => (p.panes ? `a:${p.mode}:${p.owner}:${p.panel}:${p.pane}` : `w:${p.space}:${p.panel}`);
+const pageOf = (path: string) => path.replace(/[?#].*$/, "");
+const key = (p: Place) => (p.panes ? `a:${p.mode}:${p.owner}:${p.panel}:${p.pane}:${pageOf(p.page)}` : `w:${p.space}:${p.panel}`);
 let cur = here(get());
 
 useStore.subscribe((s, p) => {
@@ -129,6 +137,14 @@ function there(p: Place): boolean {
  */
 function go(p: Place) {
   if (p.panes) focusPaneOf(p.owner, p.pane);
+  // Its page's router follows the pane's path (WorkView MountRoot), as for the pane's own back button (panelHome)
+  if (p.panes && p.page)
+    setLayoutOf(p.owner, (l) => {
+      const v = allLeaves(l).find((x) => x.pane.id === p.pane)?.pane.panel;
+      if (!v || (v.path ?? "/") === p.page) return l;
+      const { title: _, ...rest } = v;
+      return setPane(l, p.pane, { panel: { ...rest, path: p.page } });
+    });
   if (currentSpace(codeLayout()) !== p.space) switchSpace(p.space);
   if (p.mode === "work" && (get().workPanels[p.space] ?? "") !== p.panel) setWorkPanel(p.space, p.panel);
   if (get().mode !== p.mode) setMode(p.mode);
