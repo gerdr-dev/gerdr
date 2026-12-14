@@ -212,6 +212,15 @@ export function MountRoot({
   // The loader stays until the page has drawn something: the module's import (seconds on a phone through the relay)
   // used to be an empty area under the bar, which looked broken (asked for)
   const [drawn, setDrawn] = useState(false);
+  // ...but only once it has taken a moment: a page whose module is already loaded draws within a few frames, and the
+  // loader flashing in for those made every switch between a panel's pages blink (the person, 2026-12-14: 每次切换页面
+  // 都会出现「加载中」的过场，整体会闪一下)
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (drawn) return setSlow(false);
+    const t = window.setTimeout(() => setSlow(true), 400);
+    return () => window.clearTimeout(t);
+  }, [drawn]);
   // The module didn't download (a phone on a bad network): tried again by itself a couple of times, then by the
   // person's button. Each try asks for the entry under a new address, so a failure the browser kept isn't reused.
   const [tries, setTries] = useState(0);
@@ -389,7 +398,7 @@ export function MountRoot({
       <div ref={ref} className={cn("size-full", error && "hidden")} />
       <div ref={portal} />
       {error && <MountError project={project} error={error} net={netFail && !info?.error} onRetry={retry} />}
-      {!error && !drawn && <LoadingScreen inline text={t("common.loading")} />}
+      {!error && !drawn && slow && <LoadingScreen inline text={t("common.loading")} />}
     </div>
   );
 }
