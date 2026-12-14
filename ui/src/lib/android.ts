@@ -13,11 +13,10 @@ import { toast } from "sonner";
 import { t } from "./i18n";
 import { api } from "./api";
 import { hasAsk, watchAsks } from "@gerdr/chat/askkeys";
-import { lightboxOpen } from "@/components/Lightbox";
 import { focusSession } from "./actions";
 import { toggleOverview } from "./overview";
 import { codeShown, get, prefOf, set, useStore, visibleSessions } from "./store";
-import { dialogOver, dialogsOnScreen, isPhone, keyboardUp } from "./phone";
+import { dialogOver, isPhone, keyboardUp } from "./phone";
 import { watchImeLift } from "./imeLift";
 
 export type AndroidMsg = { t: string; [k: string]: unknown };
@@ -367,24 +366,17 @@ export function syncAndroidTheme() {
  * **不往会话里发 Esc** —— 返回键是「离开」的意思，替人打断 agent 正在干的事不对。
  */
 function closeTop(): boolean {
-  // 图片灯箱：自己画的浮层（不是 Radix，下面那个选择器认不出来），压在所有弹窗上面（文件查看器里也能点开图），先关它。
-  // 发 Esc 而不是直接清状态：它在窗口上（捕获阶段）收 Esc，走自己的关闭动画
-  if (lightboxOpen()) {
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
-    return true;
-  }
-  // 弹窗（设置、命令面板、查看器……都是 Radix 的 Dialog）：发一个 Esc 给它，它自己关
-  // The topmost one on screen: a panel kept mounted out of sight can hold an open drawer of its own
-  const dlg = dialogsOnScreen()
-    .filter((d) => d.dataset.state === "open")
-    .pop();
-  if (dlg) {
-    const esc = new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true });
-    dlg.dispatchEvent(esc);
-    // A dialog that took the Esc as a step back inside itself (Settings: a page back to its list) stays open
-    if (!esc.defaultPrevented && get().dialog) set({ dialog: null });
-    return true;
-  }
+  // Everything that floats over the page closes on Esc, and the framework knows which one is on top: Radix keeps its
+  // layers (dialogs, sheets, dropdown menus, selects, popovers) in one stack and only the topmost takes an Esc that
+  // reaches document; the lightbox and the right-click menu take it on window first, and the phone drawer after
+  // Radix. Each one that closes (or takes the Esc as a step back inside itself, Settings' search) cancels it, which is
+  // how we know back was used. So send the Esc and read that, instead of listing kinds of overlay here (a list missed
+  // the composer's mode / model dropdown: back went past it). Sent on document, not to the focused element: the
+  // composer's own Esc interrupts the agent, which back must never do. No `code`: with one it reads as a key on a
+  // hardware keyboard (@gerdr/chat device.ts physicalKey) and menus would start showing shortcut keys.
+  const esc = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+  document.dispatchEvent(esc);
+  if (esc.defaultPrevented) return true;
   const s = get();
   if (s.dialog) return (set({ dialog: null }), true);
   if (s.drawer) return (set({ drawer: false }), true);

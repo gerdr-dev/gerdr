@@ -319,7 +319,8 @@ export function AppContextMenu() {
       if (e instanceof PointerEvent && box.current?.contains(e.target as Node)) return;
       setMenu(null);
     };
-    const key = (e: KeyboardEvent) => e.key === "Escape" && setMenu(null);
+    // preventDefault: says it was taken, so a phone's back (lib/android.ts closeTop) stops at closing the menu
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.preventDefault(), setMenu(null));
     window.addEventListener("pointerdown", close, true);
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", close);
