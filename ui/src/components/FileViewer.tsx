@@ -1,10 +1,10 @@
-import { AppWindow, Check, Copy, Download, ExternalLink, FolderOpen } from "lucide-react";
+import { AppWindow, Check, Copy, Download, ExternalLink, FolderOpen, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { defaultRehypePlugins, type StreamdownProps } from "streamdown";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { openPath } from "@/lib/actions";
 import { isApp, postAndroid } from "@/lib/android";
@@ -37,7 +37,11 @@ export function FileViewer() {
   const close = () => set({ dialog: null });
   return (
     <Dialog open={!!stat} onOpenChange={(o) => !o && close()}>
-      <DialogContent className="flex max-h-[90vh] w-full max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl max-md:h-full max-md:max-h-none max-md:max-w-full max-md:rounded-none max-md:border-0">
+      {/* Its own close button sits in the header row (Body) so it lines up with the action buttons; the dialog's absolute one didn't. */}
+      <DialogContent
+        showCloseButton={false}
+        className="flex max-h-[90vh] w-full max-w-4xl flex-col gap-0 overflow-hidden p-0 sm:max-w-4xl max-md:h-full max-md:max-h-none max-md:max-w-full max-md:rounded-none max-md:border-0"
+      >
         {stat && <Body stat={stat} />}
       </DialogContent>
     </Dialog>
@@ -87,7 +91,7 @@ export function FilePicker() {
 function Body({ stat }: { stat: FileStat }) {
   return (
     <>
-      <div className="flex shrink-0 items-center gap-2 border-b py-2 pr-12 pl-4">
+      <div className="flex shrink-0 items-center gap-2 border-b py-2 pr-2 pl-4">
         <div className="min-w-0 flex-1">
           <DialogTitle className="truncate text-[14px]">{stat.name}</DialogTitle>
           <DialogDescription className="truncate font-mono text-[11px]" title={stat.path}>
@@ -96,6 +100,11 @@ function Body({ stat }: { stat: FileStat }) {
           </DialogDescription>
         </div>
         <FileActions stat={stat} />
+        <DialogClose asChild>
+          <Button variant="ghost" size="icon" className="size-8" aria-label={t("common.close")} title={t("common.close")}>
+            <X className="size-4" />
+          </Button>
+        </DialogClose>
       </div>
       <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
         <FileContent stat={stat} />
