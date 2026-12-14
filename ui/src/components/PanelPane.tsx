@@ -41,6 +41,7 @@ export function PanelPage({
   keep,
   from,
   inList,
+  focused,
 }: {
   panel: string;
   id: string;
@@ -49,6 +50,8 @@ export function PanelPage({
   from?: string;
   /** drawn in the list's box (PanelPlace.inList) */
   inList?: boolean;
+  /** the pane it is in has the keyboard (PanelPlace.focused) */
+  focused?: boolean;
   path?: string;
   onScreen: boolean;
   onChat: (session: string | undefined, how?: "open" | "show") => void;
@@ -106,12 +109,15 @@ export function PanelPage({
     return () => window.removeEventListener("message", f);
   }, [key, id, onScreen]);
 
-  const where = useMemo(() => ({ id, place, ...(from ? { from } : {}), ...(inList ? { inList } : {}) }), [id, place, from, inList]);
+  const where = useMemo(
+    () => ({ id, place, ...(from ? { from } : {}), ...(inList ? { inList } : {}), ...(focused ? { focused } : {}) }),
+    [id, place, from, inList, focused],
+  );
   return <MountRoot project={key} pane={where} path={path} onNavigate={onPath} keep={keep} />;
 }
 
 /** A pane's content under its title bar (Panes.tsx PanelPaneView): the page, and the conversation it asked for beside it. */
-export function PanelPaneBody({ pane, onScreen }: { pane: PaneLeaf; onScreen: boolean }) {
+export function PanelPaneBody({ pane, onScreen, focused }: { pane: PaneLeaf; onScreen: boolean; focused?: boolean }) {
   const v = pane.panel!;
   const id = pane.id;
   // The screen's right column has this panel's agent: no second copy of it here, its conversations go there
@@ -128,6 +134,7 @@ export function PanelPaneBody({ pane, onScreen }: { pane: PaneLeaf; onScreen: bo
           place="pane"
           path={v.path}
           onScreen={onScreen}
+          focused={focused}
           onChat={(s, how) => (beside && s && how === "open" ? openWorkChat(s, v.key) : showChat(id, s))}
           onPath={(p, replace) => setPanelViewPath(id, p, replace)}
         />

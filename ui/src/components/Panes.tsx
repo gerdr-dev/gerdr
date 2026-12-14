@@ -1461,7 +1461,7 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
         )}
       </PaneBar>
       <PaneBody>
-        <PanelPaneBody pane={pane} onScreen={onScreen} />
+        <PanelPaneBody pane={pane} onScreen={onScreen} focused={onScreen && tab.focus === pane.id} />
       </PaneBody>
     </PaneFrame>
   );

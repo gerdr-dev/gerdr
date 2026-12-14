@@ -57,7 +57,7 @@ export { registerCard, type CardProps } from "@/lib/cards";
 export { BuiltinCard as DefaultCard, cardCorner, type Card, type CardDone } from "@/components/chat/ToolCard";
 export { toast } from "sonner";
 export { usePortalContainer } from "./portal";
-export { usePanelVisible, usePanelPane } from "./visible";
+export { usePanelVisible, usePanelPane, usePaneFocused } from "./visible";
 export { useOpenPage, usePageTitle } from "./openPage";
 export { PanelPart } from "./parts";
 export { BotChats, BotGroup, BotGroups, openBotChat, useBotChats } from "./BotGroups";

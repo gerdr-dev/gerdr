@@ -278,6 +278,14 @@ declare module "@gerdr/core" {
   export function usePanelPane(): { id: string; place: "pane" | "side"; inList?: boolean } | null;
 
   /**
+   * Whether this page is in the pane that has the keyboard (its tab shown, and the pane focused), as a conversation's
+   * pane knows it. For a page with an input box that should act like the chat's composer: focus it when this turns
+   * true, and send a printable key typed with no input focused into it. False on the panel's own screen and in a block.
+   * A Gerdr from before it has no usePaneFocused: call it through the namespace and check it's there.
+   */
+  export function usePaneFocused(): boolean;
+
+  /**
    * In a list a list's width: another page or a block (usePanelPane place "side") or your own list in your own Code (CodeView's
    * `sidebar`), or anywhere on the screen of a panel hosting Code (CodeView). Opens page `path` of this panel on the right, in a pane, while the list stays (one already showing that
    * page comes forward). Null elsewhere: navigate yourself there.

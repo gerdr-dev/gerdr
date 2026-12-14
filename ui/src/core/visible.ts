@@ -23,6 +23,8 @@ export type PanelPlace = {
    * it, 6px each side and the scrollbar's gutter, so the page draws its rows without side margins of its own and they
    * line up with the list's */
   inList?: boolean;
+  /** a pane that has the keyboard (its tab shown and this its focused pane), as a chat pane's `focused`: core usePaneFocused */
+  focused?: boolean;
 };
 export const PanelPaneContext = createContext<PanelPlace | null>(null);
 
@@ -105,3 +107,10 @@ export const isPanelShown = (key: string) => shownAnywhere(key) && document.visi
  * out by its own width (core usePanelPane, the panel guide).
  */
 export const usePanelPane = (): PanelPlace | null => useContext(PanelPaneContext);
+
+/**
+ * Whether this page is in the pane that has the keyboard, the way a conversation's pane knows it (Panes.tsx focused):
+ * for a page with an input box that should behave like the chat's composer (focused when the pane is, typing anywhere
+ * in it lands there). False on a panel's own screen and in a side piece, which have no pane focus.
+ */
+export const usePaneFocused = (): boolean => useContext(PanelPaneContext)?.focused === true;
