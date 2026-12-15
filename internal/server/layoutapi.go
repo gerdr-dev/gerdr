@@ -55,8 +55,8 @@ type LayoutParams struct {
 	Lines        int     `json:"lines,omitempty"`    // pane.read: how many of the last lines
 	Text         string  `json:"text,omitempty"`     // pane.send: what to type
 	NoEnter      bool    `json:"no_enter,omitempty"` // pane.send: don't press Enter after it
-	Icon         string  `json:"icon,omitempty"`  // project.icon: the icon value (internal/server/icon.go); "" = its initials
-	Color        string  `json:"color,omitempty"` // project.icon: a palette name or #rrggbb
+	Icon         string  `json:"icon,omitempty"`     // project.icon: the icon value (internal/server/icon.go); "" = its initials
+	Color        string  `json:"color,omitempty"`    // project.icon: a palette name or #rrggbb
 	Fit          string  `json:"fit,omitempty"`      // pane.float / pane.fit: the page's size, pc / pad / mobile (ui/src/lib/layout.ts FLOAT_FITS); pane.fit also auto
 }
 
@@ -1209,7 +1209,15 @@ func (c *layoutCall) paneViews(w, t node) []node {
 }
 
 func (c *layoutCall) paneView(w, t, p node) node {
-	v := node{"pane_id": p["id"], "tab_id": t["id"], "workspace_id": w["id"]}
+	v := c.paneInfo(p)
+	v["tab_id"], v["workspace_id"] = t["id"], w["id"]
+	return v
+}
+
+// Share the content fields across list, get and layout. A panel's path is the page open now,
+// while home is the entry point and can still point to a list after navigation.
+func (c *layoutCall) paneInfo(p node) node {
+	v := node{"pane_id": p["id"]}
 	switch {
 	case str(p, "sessionId") != "":
 		sid := str(p, "sessionId")
@@ -1232,6 +1240,26 @@ func (c *layoutCall) paneView(w, t, p node) node {
 	case p["file"] != nil:
 		v["kind"] = "file"
 		v["path"] = asNode(p["file"])["path"]
+	case p["panel"] != nil:
+		panel := asNode(p["panel"])
+		page := node{"key": panel["key"], "path": "/"}
+		for _, k := range []string{"path", "title", "home"} {
+			if value := str(panel, k); value != "" {
+				page[k] = value
+			}
+		}
+		v["kind"], v["panel"] = "panel", page
+	case p["browser"] != nil:
+		browser := asNode(p["browser"])
+		// Use the tab id for live details. The URL stored for session restoration can be stale.
+		ref := node{"project": browser["project"]}
+		if tab := browser["tab"]; tab != nil {
+			ref["tab"] = tab
+		}
+		v["kind"], v["browser"] = "browser", ref
+		if fit := str(browser, "fit"); fit != "" {
+			v["fit"] = fit
+		}
 	default:
 		v["kind"] = "empty"
 	}
@@ -1254,7 +1282,9 @@ func (c *layoutCall) layoutView(w, t node) node {
 	var walk func(n node, r rect)
 	walk = func(n node, r rect) {
 		if str(n, "type") != "split" {
-			panes = append(panes, node{"pane_id": n["id"], "rect": node{"x": round(r.x), "y": round(r.y), "width": round(r.w), "height": round(r.h)}})
+			pv := c.paneInfo(n)
+			pv["rect"] = node{"x": round(r.x), "y": round(r.y), "width": round(r.w), "height": round(r.h)}
+			panes = append(panes, pv)
 			return
 		}
 		ratio, _ := n["ratio"].(float64)
@@ -1278,21 +1308,14 @@ func (c *layoutCall) layoutView(w, t node) node {
 		walk(asNode(n["b"]), b)
 	}
 	walk(asNode(t["root"]), rect{0, 0, 1, 1})
-	// a docked Browser pane's page size (pane.fit); unset = auto
-	for _, l := range leaves(asNode(t["root"])) {
-		if fit := str(asNode(l["browser"]), "fit"); fit != "" {
-			for _, pv := range panes {
-				if pv["pane_id"] == l["id"] {
-					pv["fit"] = fit
-				}
-			}
-		}
-	}
 	// A floating pane's rect is where it floats, not its (empty) place in the split
 	if f := asNode(t["float"]); f != nil {
 		for _, pv := range panes {
 			if b := asNode(f[str(pv, "pane_id")]); b != nil {
 				pv["floating"] = true
+				if b["min"] == true {
+					pv["minimized"] = true
+				}
 				if fit := str(b, "fit"); fit != "" {
 					pv["fit"] = fit
 				}

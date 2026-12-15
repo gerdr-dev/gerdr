@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/server"
 )
 
@@ -280,7 +281,7 @@ func paneCmd() *cobra.Command {
 	var lp server.LayoutParams
 	list := &cobra.Command{
 		Use:   "list",
-		Short: "List panes: what each shows (agent conversation / terminal / empty), and where",
+		Short: i18n.S("列出分屏的位置和内容，包括面板的当前页面", "List panes, their locations and what they show, including the current page of each panel"),
 		RunE:  func(_ *cobra.Command, _ []string) error { return layoutCall("pane.list", lp) },
 	}
 	list.Flags().StringVar(&lp.Workspace, "workspace", "", "only this workspace's")
@@ -348,7 +349,7 @@ func paneCmd() *cobra.Command {
 	var yp server.LayoutParams
 	layout := &cobra.Command{
 		Use:   "layout [pane]",
-		Short: "How a tab is split: each pane's rect (fractions of the tab) and the splits (default: your own tab)",
+		Short: i18n.S("查看标签页分屏、各自的位置和内容。self 标记当前会话，panel 给出面板标识、当前路径和可选标题", "Show splits, pane contents and rects (fractions of the tab). self marks your conversation. panel gives the key, current path and optional title"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
 			if len(a) == 1 {

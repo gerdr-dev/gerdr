@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills and MCP. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), memory in three layers — global, project, repository (`gerdr memory add --scope`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
+description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills and MCP. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), memory in three layers — global, project, repository (`gerdr memory add --scope`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout, what is open beside you and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr settings, agents, plugins, add-ons, panels and layout
@@ -33,12 +33,16 @@ the layout is the user's desk.
 ```bash
 gerdr workspace list                     # workspace_id, label, number (sidebar order), tab_count
 gerdr tab list [--workspace <ws>]        # tab_id, label, pane_count, split: row(a, b) = a left of b, col(a, b) = a above b
-gerdr pane list [--workspace <ws>]       # pane_id, kind (agent / terminal / subagent / file / empty), session {id, title, status, cwd}; self: true is you
+gerdr pane list [--workspace <ws>]       # pane_id, kind (agent / panel / browser / terminal / subagent / file / empty), session {id, title, status, cwd}; self: true is you
 gerdr pane current                       # your own pane
-gerdr pane layout [<pane>] [--tab <tab>] # each pane's rect in its tab
+gerdr pane layout [<pane>] [--tab <tab>] # the same pane details plus rect (fractions of this tab)
 gerdr pane read [<pane>] [--lines 100]   # a terminal pane's recent output as plain text; no pane = the terminal in your tab
 gerdr pane send [<pane>] <text>          # type into a terminal pane + Enter (asks for approval: it runs things)
 ```
+
+When the user refers to a page beside you, use `gerdr pane layout`. Locate yourself by `self: true` and the other pane by
+its rect. For `kind: panel`, use `panel.path` (current page), not `panel.home` (entry point). The title is optional.
+Discover the panel's functions with `gerdr panel functions --project <panel.key>`.
 
 A workspace is named by its id, number or label; a tab by its id or label; a pane by its id or by the conversation it shows
 (session id, prefix, or title). When a label matches several things you get an error: use the id.

@@ -81,6 +81,50 @@ func TestLayoutListScopedToCallersSession(t *testing.T) {
 	}
 }
 
+func TestPaneLayoutShowsCurrentPageBesideCaller(t *testing.T) {
+	raw := strings.Replace(opsLayout, `"sessionId":"B"`, `"panel":{"key":"default/demo","home":"/list","path":"/items/42","title":"Example"}`, 1)
+	_, result := apply(t, raw, call("pane.layout", LayoutParams{}))
+	panes := result.(node)["panes"].([]node)
+	me, other := panes[0], panes[1]
+	if me["self"] != true || me["kind"] != "agent" || asNode(me["session"])["id"] != "A" {
+		t.Fatalf("caller missing: %v", me)
+	}
+	if other["self"] != nil || other["pane_id"] != "p2" || asNode(other["rect"])["x"] != 0.5 {
+		t.Fatalf("wrong neighbor: %v", other)
+	}
+	_, got := apply(t, raw, call("pane.get", LayoutParams{ID: "p2"}))
+	for _, pane := range []node{other, asNode(got.(node)["pane"])} {
+		page := asNode(pane["panel"])
+		if pane["kind"] != "panel" || page["key"] != "default/demo" || page["path"] != "/items/42" || page["title"] != "Example" || page["home"] != "/list" {
+			t.Errorf("wrong page: %v", pane)
+		}
+	}
+}
+
+func TestPaneLayoutContentKinds(t *testing.T) {
+	for _, tt := range []struct{ fields, kind string }{
+		{`"panel":{"key":"default/demo"}`, "panel"},
+		{`"browser":{"project":"default","tab":42,"fit":"mobile"}`, "browser"},
+		{`"term":{"id":"term1","cwd":"/tmp"}`, "terminal"},
+		{`"file":{"path":"/tmp/a"}`, "file"},
+		{`"sub":{"sessionId":"A"}`, "subagent"},
+		{`"draft":{}`, "empty"},
+	} {
+		raw := strings.Replace(opsLayout, `"sessionId":"B"`, tt.fields, 1)
+		_, result := apply(t, raw, call("pane.layout", LayoutParams{}))
+		pane := result.(node)["panes"].([]node)[1]
+		if pane["kind"] != tt.kind {
+			t.Errorf("%s: %v", tt.kind, pane)
+		}
+		if tt.kind == "panel" && asNode(pane["panel"])["path"] != "/" {
+			t.Errorf("missing default path: %v", pane)
+		}
+		if tt.kind == "browser" && (pane["fit"] != "mobile" || asNode(pane["browser"])["tab"] != float64(42)) {
+			t.Errorf("missing browser details: %v", pane)
+		}
+	}
+}
+
 func TestPaneMoveIntoWorkspaceDropsPlaceholder(t *testing.T) {
 	// By title, into the empty workspace by label: its placeholder tab goes away; A takes all of t1.
 	raw, _ := apply(t, opsLayout, call("pane.move", LayoutParams{ID: "reviewer", Workspace: "empty", TabLabel: "review"}))
