@@ -228,12 +228,26 @@ export function TabView({ tab }: { tab: Tab }) {
       ratio = row ? (ev.clientX - r.left) / r.width : (ev.clientY - r.top) / r.height;
       raf ||= requestAnimationFrame(apply);
     };
+    // Panes showing a page (a panel's iframe, Creght's editor) swallow the pointer once it crosses into them: window
+    // stopped getting moves and the seam stuck mid-drag (the person, 2026-12-15, two editors side by side). The seam
+    // keeps the pointer, and frames don't take it while dragging.
+    const seam = e.currentTarget as HTMLElement;
+    try {
+      seam.setPointerCapture(e.pointerId);
+    } catch {
+      // Not capturable (the pointer already gone): window's listeners still follow it outside frames
+    }
+    const shield = document.createElement("style");
+    shield.textContent = "iframe, webview { pointer-events: none !important; }";
+    document.head.appendChild(shield);
     const up = () => {
       if (raf) (cancelAnimationFrame(raf), apply());
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("pointercancel", up);
       document.body.style.cursor = "";
+      shield.remove();
+      if (seam.hasPointerCapture?.(e.pointerId)) seam.releasePointerCapture(e.pointerId);
     };
     document.body.style.cursor = row ? "col-resize" : "row-resize";
     window.addEventListener("pointermove", move);
