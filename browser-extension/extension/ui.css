@@ -26,3 +26,5 @@ button.primary { background: var(--brand); border-color: var(--brand); color: #f
 .popup .here { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0 8px; }
 .popup .here span { font-weight: 600; overflow-wrap: anywhere; }
 .popup .here button { padding: 2px 10px; font-size: 12px; flex: none; }
+.popup .here .small { margin: 0; flex: none; font-weight: normal; }
+.popup [hidden] { display: none; }
