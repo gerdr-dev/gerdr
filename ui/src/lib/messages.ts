@@ -15,6 +15,7 @@ import * as system from "./text/system";
 import * as workbench from "./text/workbench";
 import * as workSource from "./text/workSource";
 import * as folder from "./text/folder";
+import * as editor from "./text/editor";
 import * as browser from "./text/browser";
 import * as composeBlocks from "./text/composeBlocks";
 import * as layoutEdit from "./text/layoutEdit";
@@ -138,6 +139,7 @@ export const zh = {
   ...nav.zh,
   ...misc.zh,
   ...folder.zh,
+  ...editor.zh,
   ...browser.zh,
   ...bots.zh,
   ...agentPlugins.zh,
@@ -271,6 +273,7 @@ export const en: Record<MessageKey, string> = {
   ...nav.en,
   ...misc.en,
   ...folder.en,
+  ...editor.en,
   ...browser.en,
   ...bots.en,
   ...agentPlugins.en,

@@ -73,6 +73,8 @@ export { Markdown } from "@gerdr/chat";
 // browser too, where a file:// link opens nothing. For links a panel draws to what agents produced.
 export { openPath } from "@/lib/actions/files";
 export { ArtifactsFolder } from "./ArtifactsFolder";
+// Gerdr's Markdown editor (the artifacts folder's), for a panel's own pages: the same editing everywhere
+export { MarkdownEditor, type MarkdownEditorApi, type MarkdownEditorProps, type MarkdownLink, type EditorMenu, type EditorMenuItem } from "./MarkdownEditor";
 // What the user has on screen, sent along with what they say to the panel's conversations (screen.ts)
 export { useScreenContext, type ScreenContext } from "./screen";
 export { SessionBrowser, useSessionBrowser } from "./SessionBrowser";

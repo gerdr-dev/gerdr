@@ -177,10 +177,10 @@ is in `tasks/work-on-content.md`, not in code.
 - API: `server/artifactsapi.go`; `/api/fs/stat?hash=1` gives the sha256 an editor saves against (`PUT /api/fs/file?ifMatch=`).
 - CLI `gerdr artifacts` (`cmd/gerdr/artifacts.go`); auto-approved for agents (`sysenv.SafeGerdrCLI`) unless it names
   `--dir` / `--session` (Gerdr would write a `.gerdr/` wherever told). The built-in gerdr-events skill documents it.
-- UI: `components/folder/` (`Folder`, `Records`, `MdEditor`); the folder button in a session pane's title bar (only a session with an `artifactsDir`) opens it
+- UI: `components/folder/` (`Folder`, `Records`), its .md files in Gerdr's one Markdown editor `components/editor/MarkdownEditor.tsx` (also `MarkdownEditor` in `@gerdr/core`, what the content panel's notes use); the folder button in a session pane's title bar (only a session with an `artifactsDir`) opens it
   as a pane beside (a `file` pane with `folder: true`, `actions/files.ts` `openArtifacts`). ⌘S saves inside the editor:
   elements can claim keys from the global shortcuts with `data-own-keys` (`lib/commands.ts`). Editor styles:
-  `src/folder.css`. tiptap is loaded only when a .md is opened, and imported only through `@tiptap/react` + extension
+  `src/editor.css`. tiptap is loaded only when a .md is opened, and imported only through `@tiptap/react` + extension
   packages (never `@tiptap/core` directly: a second copy from another esm.sh URL breaks it).
 - Panels: `ctx.artifacts` (`folder({ key, name, under })` → path by owner `{panel, task}`, `rename`, `items`,
   `record`; `work/host.go`, `server/workhost.go`), `ctx.sessions.start({ artifactsDir })`, `ArtifactsFolder` from

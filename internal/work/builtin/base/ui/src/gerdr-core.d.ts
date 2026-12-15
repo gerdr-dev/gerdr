@@ -171,6 +171,49 @@ declare module "@gerdr/core" {
   export function ArtifactsFolder(props: { dir: string }): ReactNode;
 
   /**
+   * Gerdr's Markdown editor, the one the artifacts folder edits .md files with: rich text saved back as Markdown
+   * (tiptap 3.31.3 + @tiptap/markdown), Notion-like — `/` block menu, a ⋮⋮ handle to drag a block or open its menu,
+   * a format bar over selected text (or a fixed one on top: `toolbar`), Markdown shortcuts, Notion's keys. Pasted
+   * images are saved beside the file (.images/<random>.<ext>, linked relatively); a click on an image opens the
+   * lightbox. Leave 56px of room left of it for the handle.
+   * What is the panel's own comes in through props: tiptap extensions (a node of its own), items for the / menu,
+   * menus opened by a char of its own ([[ for a page link), a Markdown link read as its own node, paste / link click /
+   * right click handlers that run first, more keys. Building extensions: import everything tiptap from @tiptap/react
+   * and the extension packages at 3.31.3 (never @tiptap/core directly, a second copy breaks it).
+   * `editor` below is @tiptap/react's Editor; `range` the typed text a menu item replaces.
+   */
+  export type EditorMenuItem = { key: string; label: string; hint?: string; icon?: ReactNode; words?: string; run: (editor: any, range: { from: number; to: number }) => void };
+  export type EditorMenu = { char: string; title: string; empty: string; allowSpaces?: boolean; items: (query: string) => EditorMenuItem[] };
+  export type MarkdownLink = { href: string; title?: string; text?: string; raw?: string };
+  export type MarkdownEditorApi = { editor: any; markdown: () => string; focusStart: () => void };
+  export function MarkdownEditor(props: {
+    /** The file it edits: relative images are read from its folder, pasted ones saved there. */
+    path: string;
+    host?: string;
+    /** The Markdown when mounted (remount with a key to load another version). */
+    value: string;
+    /** The Markdown after an edit (not on load: onReady's markdown() is the loaded, normalized form). */
+    onChange: (md: string) => void;
+    onReady?: (api: MarkdownEditorApi) => void;
+    toolbar?: boolean;
+    placeholder?: string;
+    extensions?: unknown[];
+    blocks?: EditorMenuItem[];
+    menus?: EditorMenu[];
+    /** A Markdown link read as one of your nodes: its JSON, or null to keep it a link. */
+    readLink?: (link: MarkdownLink) => object | null;
+    /** Runs after pasted images (which the editor saves); true = taken. */
+    onPaste?: (editor: any, event: ClipboardEvent) => boolean;
+    /** true = taken; otherwise a web link opens in the browser. */
+    onLinkClick?: (href: string, event: MouseEvent) => boolean;
+    /** A right click in the text: true when you showed your own menu (call preventDefault). */
+    onContextMenu?: (event: MouseEvent) => boolean;
+    /** tiptap key names ("Mod-Alt-9") → handler. */
+    keys?: Record<string, (editor: any) => boolean>;
+    className?: string;
+  }): ReactNode;
+
+  /**
    * Say what the user has open on this page (the item a detail page shows: its name, id, folder, which tab), so the
    * agents they talk to know what "this" means. Gerdr puts it in front of the next message the user sends to this
    * panel's conversations (the agent column and conversations this panel started), together with the file open in an

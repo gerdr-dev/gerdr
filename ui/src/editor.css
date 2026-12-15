@@ -1,11 +1,35 @@
-/* The Markdown editor of the artifacts folder (components/folder/MdEditor.tsx): tiptap writes plain h1 / table / …
-   elements, which the chat's .gerdr-md rules (keyed on streamdown's data attributes) don't reach. A document, not a
-   chat reply: headings are a step larger than the chat's. */
+/* Gerdr's Markdown editor (components/editor/MarkdownEditor.tsx: the artifacts folder's .md files, panels' pages):
+   tiptap writes plain h1 / table / … elements, which the chat's .gerdr-md rules (keyed on streamdown's data
+   attributes) don't reach. A document, not a chat reply: headings are a step larger than the chat's. */
 .gerdr-editor .ProseMirror {
   line-height: 1.7;
   overflow-wrap: break-word;
   outline: none;
-  min-height: 50vh;
+  /* no min-height: the click-to-write space under the text is the editor's own */
+}
+/* The placeholder overlays the empty line. A zero-height float lets wrapped text spill into the next block. */
+.gerdr-editor .ProseMirror :is(p, h1, h2, h3, h4).is-empty {
+  position: relative;
+}
+.gerdr-editor .ProseMirror :is(p, h1, h2, h3, h4).is-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  color: color-mix(in oklch, var(--muted-foreground) 55%, transparent);
+}
+/* A whole block selected (its ⋮⋮ clicked, dragged, a right click on an image) */
+.gerdr-editor .ProseMirror > .ProseMirror-selectednode {
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--brand) 12%, transparent);
+  outline: none;
+}
+.gerdr-editor .ProseMirror ::selection {
+  background: color-mix(in oklch, var(--brand) 25%, transparent);
 }
 .gerdr-editor .ProseMirror > * + * {
   margin-top: 0.85em;
@@ -56,6 +80,12 @@
 .gerdr-editor .ProseMirror ul[data-type="taskList"] li > label {
   margin-top: 0.15em;
 }
+.gerdr-editor .ProseMirror ul[data-type="taskList"] input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
 .gerdr-editor .ProseMirror ul[data-type="taskList"] li[data-checked="true"] > div {
   color: var(--muted-foreground);
   text-decoration: line-through;
@@ -64,6 +94,7 @@
   color: var(--brand);
   text-decoration: underline;
   text-underline-offset: 2px;
+  cursor: pointer;
 }
 .gerdr-editor .ProseMirror code {
   font-size: 0.86em;
@@ -113,6 +144,7 @@
 }
 .gerdr-editor .ProseMirror img {
   max-width: 100%;
+  cursor: zoom-in; /* a click opens the lightbox */
   border-radius: var(--radius);
 }
 .gerdr-editor .ProseMirror img.ProseMirror-selectednode {

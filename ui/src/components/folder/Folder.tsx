@@ -49,7 +49,7 @@ import { Records } from "./Records";
 import { PanelKeyContext } from "@/core/visible";
 import { setScreenFile } from "@/core/screen";
 
-const MdEditor = lazy(() => import("./MdEditor"));
+const MdEditor = lazy(() => import("@/components/editor/MarkdownEditor"));
 
 /** Re-listed this often while shown: an agent writes into the folder while the person looks at it. */
 const POLL_MS = 3000;
@@ -855,13 +855,17 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
             <MdErrorBoundary>
               <MdEditor
                 key={`rich-${loaded.ver}`}
+                path={path}
+                host={host}
                 value={body}
-                resolveSrc={(src) =>
-                  /^[a-z][a-z0-9+.-]*:|^\/\//i.test(src) ? src : fileRawURL(src.startsWith("/") ? src : join(parentOf(path), decodeURI(src)), false, host)
-                }
+                toolbar
+                // The editor's normalized form of what was read: that is "unchanged"
+                onReady={(ed) => {
+                  lastMd.current = ed.markdown();
+                  setBaseline(ed.markdown().trimEnd());
+                }}
                 onChange={(md) => {
                   lastMd.current = md;
-                  // The first call is the editor's normalized form of what was read: that is "unchanged"
                   if (baseline === null) return setBaseline(md.trimEnd());
                   const text = (front ? front.replace(/\n*$/, "\n\n") : "") + (md.trim() ? md.replace(/\n*$/, "\n") : "");
                   setDraft(md.trimEnd() === baseline ? null : text);

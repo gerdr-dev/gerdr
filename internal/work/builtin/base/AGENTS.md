@@ -138,6 +138,8 @@ panel's own code: ask before changing it.
     wants them in its own layout; not needed to show them: Gerdr opens a browser column at the panel's right by itself
     when this panel's agent or a worker it started opens a page),
     `<FeedChat>` (the page's own list of what happened — several agents' feed — drawn and answered as a chat),
+    `<MarkdownEditor path value onChange>` (Gerdr's own Markdown editor, the one the artifacts folder uses: for a page
+    that edits Markdown, instead of writing your own; your own blocks, menus and nodes go in through its props),
     `useSession` / `useSessions`, `usePanelChange`, `usePanelVisible`, `onShowSession` (the conversations this panel started are its own: brought up from a notification or
     the inbox they come back here, and the page shows them), `onShowInboxItem` (an inbox item of this panel's without a conversation, clicked: the page opens it by its id), `inboxItemShown` (the page opened such an item itself: its card goes), `askSecret`, `registerCard`, `toast`, `useDark`, `usePhoneMenu` (on a phone, the panel's top-left button
     opens Gerdr's drawer: the rows this gives are the panel's part of it — what its header can't fit there), `<PhoneBar>` (on a phone,
