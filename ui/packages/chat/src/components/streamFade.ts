@@ -56,10 +56,37 @@ function decoCss(d: Deco, pct: number): string {
   return `text-decoration: ${d.line} ${d.style} ${d.thickness} ${c}; text-underline-offset: ${d.offset}; text-underline-position: ${d.position};`;
 }
 
-// Highlights are made on first sight of a colour (+ decoration), with ::highlight rules in our own <style>. Scoped like
-// style.css's other highlights: global rules make unrelated UI pay for them on every style recalc.
+// Highlights are made on first sight of a colour (+ decoration), with ::highlight rules in our own <style>, and dropped
+// again once nothing is fading (IDLE_MS). The :where() scope doesn't spare the rest of the page: Chrome still tries
+// every ::highlight rule on every element at each style recalc, so the rules cost the whole UI as long as they exist.
+// Kept forever they piled up (20 per colour met: 80 after a few turns) and made each recalc ~4.7x slower, 85ms instead
+// of 18ms, measured in the App; a right-click menu, which forces two or three recalcs as it opens, then took 1-2s to
+// show and switching panes stuttered (user report, 2026-12-15).
 const made = new Map<string, Highlight[]>();
 let sheet: HTMLStyleElement | null = null;
+let names: string[] = [];
+// States painting now; when the last stops, the rules go after IDLE_MS (not at once: the next turn usually follows)
+const live = new Set<object>();
+const IDLE_MS = 2000;
+let dropTimer = 0;
+
+function setLive(st: object, on: boolean) {
+  if (on) {
+    live.add(st);
+    clearTimeout(dropTimer);
+    dropTimer = 0;
+    return;
+  }
+  if (!live.delete(st) || live.size || dropTimer) return;
+  dropTimer = window.setTimeout(() => {
+    dropTimer = 0;
+    if (live.size) return;
+    for (const n of names) CSS.highlights.delete(n);
+    names = [];
+    made.clear();
+    if (sheet) sheet.textContent = "";
+  }, IDLE_MS);
+}
 
 function make(key: string, count: number, priority: number, css: (i: number) => string): Highlight[] {
   let hs = made.get(key);
@@ -72,6 +99,7 @@ function make(key: string, count: number, priority: number, css: (i: number) => 
     h.priority = priority;
     const name = `gerdr-fade-${n}-${i}`;
     CSS.highlights.set(name, h);
+    names.push(name);
     rules += `:where([data-gerdr-fade], [data-gerdr-fade] *)::highlight(${name}) { ${css(i)} }\n`;
     return h;
   });
@@ -176,7 +204,11 @@ function paint(st: State) {
   const now = performance.now();
   st.batches = st.batches.filter((b) => now - b.start < DURATION_MS);
   const next = new Map<Element, Deco>();
-  if (!st.root || !st.batches.length) return restore(st, next);
+  if (!st.root || !st.batches.length) {
+    setLive(st, false);
+    return restore(st, next);
+  }
+  setLive(st, true);
   const first = st.batches[0].from;
   const walk = document.createTreeWalker(st.root, NodeFilter.SHOW_TEXT);
   let pos = 0;
@@ -255,6 +287,7 @@ export function useStreamFade(streaming: boolean) {
       s.batches = [];
       if (s.ranges.length) clear(s);
       restore(s, new Map());
+      setLive(s, false);
       return;
     }
     s.root = document.querySelector(`[data-gerdr-fade="${id}"]`);
@@ -276,6 +309,7 @@ export function useStreamFade(streaming: boolean) {
       if (s.raf) cancelAnimationFrame(s.raf);
       if (s.ranges.length) clear(s);
       restore(s, new Map());
+      setLive(s, false);
     },
     [],
   );
