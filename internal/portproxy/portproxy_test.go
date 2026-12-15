@@ -155,6 +155,8 @@ func TestPortAndSafePath(t *testing.T) {
 	}
 	for in, want := range map[string]string{
 		"/x?y=1": "/x?y=1", "//evil.com/x": "/", "https://evil.com": "/", "/\\evil.com": "/", "": "/",
+		// browsers drop tab / CR / LF in a URL: these would be //evil.com
+		"/\t/evil.com": "/", "/\n/evil.com": "/", "/\r/evil.com": "/", "/\x7f/evil.com": "/",
 	} {
 		if got := SafePath(in); got != want {
 			t.Errorf("SafePath(%q) = %q, want %q", in, got, want)

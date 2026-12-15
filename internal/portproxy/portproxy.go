@@ -206,8 +206,13 @@ func (p *Proxy) authed(r *http.Request, port int) bool {
 	return p.Reauth == nil || !p.Reauth(id)
 }
 
-// SafePath lets through only a path on this site: starting with /, not // or /\ (protocol-relative, another site).
+// SafePath lets through only a path on this site: starting with /, not // or /\ (protocol-relative, another site),
+// and no control characters: browsers drop tab / CR / LF from a URL, so "/\t/evil.com" would become "//evil.com",
+// and http.Redirect writes the tab into Location as it is.
 func SafePath(to string) string {
+	if strings.ContainsFunc(to, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "/"
+	}
 	if !strings.HasPrefix(to, "/") || strings.HasPrefix(to, "//") || strings.HasPrefix(to, "/\\") {
 		return "/"
 	}

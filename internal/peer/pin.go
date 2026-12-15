@@ -293,12 +293,7 @@ func (m *Manager) Recheck(ctx context.Context) {
 func (m *Manager) directAgain(ctx context.Context) {
 	for _, h := range m.Hosts() {
 		hn := strings.TrimPrefix(h.URL, "https://")
-		var direct []string
-		for _, a := range h.Addrs {
-			if !strings.Contains(a, "@") {
-				direct = append(direct, a)
-			}
-		}
+		direct := directAddrs(h.Addrs)
 		if h.Pin == "" || len(direct) == 0 {
 			continue
 		}
@@ -325,6 +320,19 @@ func (m *Manager) directAgain(ctx context.Context) {
 }
 
 const probeEvery = 30 * time.Second
+
+// directAddrs: a host's addresses that are not a relay ("<name>@<relay>") or a Connect device ("connect:<device>").
+// directAgain probes only these: a Connect entry would "answer" through Connect itself, and directAgain would then
+// close the Connect connections in use as if the host were reachable directly, every probeEvery.
+func directAddrs(addrs []string) []string {
+	var out []string
+	for _, a := range addrs {
+		if !strings.HasPrefix(a, connectPrefix) && !strings.Contains(a, "@") {
+			out = append(out, a)
+		}
+	}
+	return out
+}
 
 // dialPinned tries the addresses, the one that last worked first, and accepts only the pinned certificate (who issued
 // it and for what name don't matter: the fingerprint came from a person at that computer, in the invite).

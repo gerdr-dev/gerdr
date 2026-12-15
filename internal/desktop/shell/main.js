@@ -624,7 +624,24 @@ function boot() {
   send({ ev: "ready", browserOnly, port });
 }
 
+// The loader writes to the core's stdin with no "error" listener on the pipe (desktop/main.js send). When the core
+// exits first (quitting, an update, a crash) a write still in flight fails with EPIPE, which Node raises as an
+// uncaught exception, and Electron then shows "A JavaScript error occurred in the main process". The loader is frozen
+// (fixing it there costs everyone a whole App download), so the script swallows that one error here; the core's exit
+// is reported by the loader's own exit handler. Any other uncaught error is shown as Electron would.
+function onUncaught(err) {
+  if (err && (err.code === "EPIPE" || err.code === "ERR_STREAM_DESTROYED") && err.syscall !== "read") {
+    log("write to the core failed:", err.code);
+    return;
+  }
+  log("uncaught:", err?.stack || err);
+  try {
+    dialog.showErrorBox("A JavaScript error occurred in the main process", String(err?.stack || err));
+  } catch {}
+}
+
 function setUp() {
+  process.on("uncaughtException", onUncaught);
   ipcMain.removeHandler("gerdr:pick-icon-image");
   ipcMain.handle("gerdr:pick-icon-image", async (event, title) => {
     const w = BrowserWindow.fromWebContents(event.sender);
