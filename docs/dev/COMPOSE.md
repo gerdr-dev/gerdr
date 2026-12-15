@@ -91,7 +91,9 @@ badge, rename, removal and `gerdr panel` work unchanged.
   "side"): inset under the list, the 内容 page's background read as a lighter layer over the sidebar ("有一层灰底").
 - **`Tiles` / `Tile`**: a wrapping row of small icon + name entries; a click opens the page in the main area (the pane
   opened from it before, as it was left: `openFromBlock`, `PaneLeaf.block`), again while in front goes back to its home
-  page, a drag puts it on a split, and it is lit while its page is in front. Why: every page the person wanted to reach
+  page. Each drag opens a new split at the tile's page, even beside a pane from the same tile. They share the
+  tile id but navigate independently. A click prefers the focused copy, then one in the current tab. The tile is lit
+  while its page is in front. Why: every page the person wanted to reach
   was a block, and the sidebar became a squeezed 资料库 page and folded headers under two lists (2026-12-10:
   "当我所有东西都要有一个入口的时候，全部挤在一起了，这让我怎么用呢？"). Only a list is worth a block's height; a page needs a
   way in. A part its panel marks `"page": true` is offered as a tile. Its state is kept apart from a block's

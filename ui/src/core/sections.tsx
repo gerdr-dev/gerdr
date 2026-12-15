@@ -8,7 +8,7 @@ import { PanelAssistant } from "@/components/WorkView";
 import { usePaneHeadHeight, useWindowDragAtTop } from "@/components/Panes";
 import { startColResize, COL_EDGE } from "@/components/SidebarChrome";
 import { startOpenDrag } from "@/components/TabDrag";
-import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
+import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, placeLeaf, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
 import { countBesideAssistant, panelRef, setRegionSlot, setRightCol, toggleRightColumn, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { SCROLL_GUTTER } from "@/lib/gutter";
@@ -928,7 +928,7 @@ function TileSlot() {
 /**
  * A tile: a panel's page (`path`, default its home) as its icon and name. A click opens it in the main area, the pane
  * opened from it before when there is one (as it was left), and again while that is in front goes back to its own page
- * (a tab bar's icon tapped twice); a drag puts it on a split. Lit while its page is in front.
+ * (a tab bar's icon tapped twice); each drag opens a fresh split. Lit while its page is in front.
  */
 export function Tile({ id, panel, path, title }: { id?: string; panel: string; path?: string; title?: string }) {
   const drawer = useContext(DrawerContext);
@@ -957,18 +957,15 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
     if (f.block === sid) return true;
     return f.panel?.key === key && (f.panel.path ?? "/") === (path ?? "/");
   });
-  const openIt = (to?: PaneSpot) =>
-    openFromBlock(
-      sid,
-      {
-        panel: {
-          key,
-          ...((st?.path ?? path) && (st?.path ?? path) !== "/" ? { path: st?.path ?? path } : {}),
-          ...(path && path !== "/" ? { home: path } : {}),
-        },
-      },
-      to,
-    );
+  const where = st?.path ?? path;
+  const panelPage = {
+    key,
+    ...(where && where !== "/" ? { path: where } : {}),
+    ...(path && path !== "/" ? { home: path } : {}),
+  };
+  const openIt = () => openFromBlock(sid, { panel: panelPage });
+  // A tile can split beside its own pane. Passing that pane as "from" would exclude it as a drop target.
+  const openCopy = (to: PaneSpot) => placeLeaf({ block: sid, panel: panelPage }, to);
   const open = () => {
     const f = frontLeaf(get());
     if (f?.block === sid && f.panel && panelAway(f.panel)) return panelHome(f.id);
@@ -999,7 +996,7 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
           title={t("composeBlocks.entryHint", { alt: ALT })}
           onPointerDown={(e) => {
             pressToEdit(e, press);
-            startOpenDrag(e, { open: openIt, from: blockPane(get().layout, sid)?.pane.id }, { label });
+            startOpenDrag(e, { open: openCopy }, { label });
           }}
           onClick={open}
         >

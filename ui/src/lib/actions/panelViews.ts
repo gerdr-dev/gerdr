@@ -5,6 +5,7 @@
 // here acts on the layout on screen.
 
 import {
+  activeTab,
   activeWs,
   allLeaves,
   attach,
@@ -103,8 +104,13 @@ function showLeaf(open: ReturnType<typeof allLeaves>[number], to?: PaneSpot) {
   showCode();
 }
 
-/** The pane opened from composed block `block` (PaneLeaf.block), if one is open. */
-export const blockPane = (l: Layout, block: string) => allLeaves(l).find((x) => x.pane.block === block);
+/** A tile can open several splits. A click stays with its focused pane, then prefers one in the current tab. */
+export function blockPane(l: Layout, block: string) {
+  const panes = allLeaves(l).filter((x) => x.pane.block === block);
+  if (panes.length < 2) return panes[0];
+  const tab = activeTab(l);
+  return panes.find((x) => x.pane.id === (tab?.zoom ?? tab?.focus)) ?? panes.find((x) => x.tab.id === tab?.id) ?? panes[0];
+}
 
 /**
  * Open what composed block `block` shows (`content`: its panel page or browser page) as a pane: the pane opened from
