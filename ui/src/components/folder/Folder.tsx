@@ -44,6 +44,7 @@ import { IS_MAC } from "@/lib/keys";
 import { isNative, nativeOpenPath } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { FileContent } from "../FileViewer";
+import { openLightbox } from "@gerdr/chat";
 import { Records } from "./Records";
 import { PanelKeyContext } from "@/core/visible";
 import { setScreenFile } from "@/core/screen";
@@ -399,7 +400,8 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   let right: ReactNode = null;
   if (root && selPath) {
-    if (!selIsDir && selEntry) right = <FileView key={selPath} path={selPath} entry={selEntry} host={host} lead={mdLead ? back : undefined} />;
+    if (!selIsDir && selEntry)
+      right = <FileView key={selPath} path={selPath} entry={selEntry} siblings={lists[parentOf(selPath)]} host={host} lead={mdLead ? back : undefined} />;
     else if (selIsDir)
       right = <Listing dir={selPath} entries={lists[selPath]} view={narrow ? "list" : view} host={host} onOpen={(p, d) => pick(p, d)} actions={actions} />;
   }
@@ -666,14 +668,41 @@ function Listing({
   );
 }
 
-/** The selected file: Markdown editable, the rest as the file viewer draws it. */
-function FileView({ path, entry, host, lead }: { path: string; entry: FsEntry; host?: string; lead?: ReactNode }) {
+/**
+ * The selected file: Markdown editable, the rest as the file viewer draws it. A click on an image opens the lightbox
+ * (zoom, pan), paging through the images beside it in the same folder: the preview here is only as big as its box.
+ */
+function FileView({ path, entry, siblings, host, lead }: { path: string; entry: FsEntry; siblings?: FsEntry[]; host?: string; lead?: ReactNode }) {
   const stat = useMemo<FileStat>(
     () => ({ path, name: entry.name, dir: false, size: entry.size, mtime: entry.mtime, mime: entry.mime || "application/octet-stream", host }),
     [path, entry.name, entry.size, entry.mtime, entry.mime, host],
   );
   if (isMd(entry.name)) return <MdFile path={path} mtime={entry.mtime} host={host} lead={lead} />;
-  return <FileContent key={`${entry.mtime}-${entry.size}`} stat={stat} fill />;
+  const content = <FileContent key={`${entry.mtime}-${entry.size}`} stat={stat} fill />;
+  if (!entry.mime?.startsWith("image/")) return content;
+  const zoom = (e: { target: EventTarget }) => {
+    if (!(e.target instanceof HTMLImageElement)) return;
+    const dir = parentOf(path);
+    const images = (siblings ?? [entry]).filter((s) => !s.dir && s.mime?.startsWith("image/"));
+    // A file on another computer can't open in this computer's viewer: no path then
+    const items = images.map((s) => {
+      const p = join(dir, s.name);
+      return { url: `${fileRawURL(p, false, host)}&v=${s.mtime}-${s.size}`, alt: s.name, path: host ? undefined : p };
+    });
+    openLightbox(
+      items,
+      Math.max(
+        0,
+        images.findIndex((s) => s.name === entry.name),
+      ),
+      e.target,
+    );
+  };
+  return (
+    <div onClick={zoom} className="h-full [&_img]:cursor-zoom-in">
+      {content}
+    </div>
+  );
 }
 
 const FRONT = /^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
