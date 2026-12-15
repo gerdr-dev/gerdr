@@ -1,3 +1,5 @@
+import { usePanelInfo } from "@/lib/panels";
+import { PanelIcon } from "./PanelIcon";
 import {
   ArrowDown,
   ArrowUp,
@@ -1251,6 +1253,10 @@ const Row = memo(function Row({
                 <AgentIcon agent={s.agent} className={cn("shrink-0", roomy ? "size-4" : "size-3.5")} />
               ) : icon ? (
                 <span className={cn("flex shrink-0 items-center justify-center", roomy ? "size-4" : "size-3.5")}>{icon}</span>
+              ) : pane?.panel ? (
+                // A panel's page: its panel's own icon, as the phone's drawer shows it (PhoneBar PaneGlyph). The kind's
+                // dashed square made an open page look like another kind of thing than the panel's own unopened rows
+                <PanelGlyph panelKey={pane.panel.key} className={cn("shrink-0 text-muted-foreground", roomy ? "size-4" : "size-3.5")} />
               ) : (
                 <Icon className={cn("shrink-0 text-muted-foreground", roomy ? "size-4" : "size-3.5")} />
               )}
@@ -1376,4 +1382,9 @@ function RowPanelItems({ pane, session, menu }: { pane: string; session?: string
       </ContextMenuItem>
     ),
   );
+}
+
+function PanelGlyph({ panelKey, className }: { panelKey: string; className?: string }) {
+  const info = usePanelInfo(panelKey);
+  return <PanelIcon icon={info?.icon} color={info?.color} className={className} />;
 }
