@@ -88,7 +88,7 @@ func buildRoutes(files []string) []route {
 func entrySource(routes []route, layout, screen, base string, url func(file string) string, mount bool) string {
 	var b strings.Builder
 	b.WriteString(`import React from "react";
-import { createBrowserRouter, createMemoryRouter, RouterProvider, Outlet, Navigate, useLocation, useParams, useRouteError } from "react-router";
+import { createBrowserRouter, createMemoryRouter, RouterProvider, Outlet, Navigate, useLocation, useNavigationType, useParams, useRouteError } from "react-router";
 `)
 	for i, r := range routes {
 		fmt.Fprintf(&b, "import P%d from %q;\n", i, url(r.File))
@@ -147,6 +147,90 @@ class ScreenBoundary extends React.Component {
 function WithScreen() {
   return h(React.Fragment, null, h(Layout), h("div", { hidden: true, "data-screen": "" }, h(ScreenBoundary, null, h(Screen))));
 }
+// Scroll kept per page. A panel scrolls inside its own boxes, not the window, and its pages often draw nothing until
+// their data is in, so react-router's ScrollRestoration (window only) never helps: back on a long list the person was
+// at the top again and had to find their place (2026-12-15). Every scrolled element under the page's root is noted by
+// its position in the tree, per path; going back (POP) or being sent somewhere by the host (a pane's back button, the
+// host's back / forward: those carry gerdrBack) puts them back, retrying while the page is still loading.
+function elPath(root, el) {
+  const out = [];
+  for (let n = el; n && n !== root; n = n.parentElement) {
+    const up = n.parentElement;
+    if (!up) return "";
+    out.push(Array.prototype.indexOf.call(up.children, n) + n.tagName);
+  }
+  return out.reverse().join("/");
+}
+function elAt(root, path) {
+  let n = root;
+  for (const step of path.split("/")) {
+    const i = parseInt(step, 10);
+    n = n && n.children[i];
+    if (!n || step !== i + n.tagName) return null;
+  }
+  return n;
+}
+function ScrollKeep(props) {
+  const loc = useLocation();
+  const how = useNavigationType();
+  const mark = React.useRef(null);
+  const where = React.useRef("");
+  const stop = React.useRef(null);
+  where.current = loc.pathname + loc.search;
+  React.useEffect(function () {
+    const root = mark.current && mark.current.parentElement;
+    if (!root) return;
+    function onScroll(e) {
+      const el = e.target;
+      if (!el || el === root || !el.parentElement || !root.contains(el)) return;
+      const p = elPath(root, el);
+      if (!p) return;
+      let m = props.saved.get(where.current);
+      if (!m) props.saved.set(where.current, (m = new Map()));
+      m.set(p, el.scrollTop);
+    }
+    root.addEventListener("scroll", onScroll, true);
+    return function () { root.removeEventListener("scroll", onScroll, true); };
+  }, []);
+  React.useLayoutEffect(function () {
+    if (stop.current) stop.current();
+    const root = mark.current && mark.current.parentElement;
+    const back = how === "POP" || (loc.state && loc.state.gerdrBack);
+    const m = back && root && props.saved.get(where.current);
+    if (!m || !m.size) return;
+    // A copy: the page drawing from empty fires scrolls (at 0) that would overwrite what is being put back
+    let left = Array.from(m.entries());
+    const until = Date.now() + 2000;
+    let frame = 0;
+    function done() {
+      cancelAnimationFrame(frame);
+      root.removeEventListener("wheel", done, true);
+      root.removeEventListener("touchstart", done, true);
+      root.removeEventListener("keydown", done, true);
+      root.removeEventListener("pointerdown", done, true);
+      stop.current = null;
+    }
+    function tick() {
+      left = left.filter(function (it) {
+        const el = elAt(root, it[0]);
+        if (!el) return true;
+        el.scrollTop = it[1];
+        return Math.abs(el.scrollTop - it[1]) > 1;
+      });
+      if (left.length && Date.now() < until) frame = requestAnimationFrame(tick);
+      else done();
+    }
+    // The person scrolling or clicking meanwhile wins
+    root.addEventListener("wheel", done, true);
+    root.addEventListener("touchstart", done, true);
+    root.addEventListener("keydown", done, true);
+    root.addEventListener("pointerdown", done, true);
+    stop.current = done;
+    tick();
+  }, [loc.key]);
+  React.useEffect(function () { return function () { if (stop.current) stop.current(); }; }, []);
+  return h("span", { ref: mark, hidden: true });
+}
 const children = [
 `)
 	notFound := "NotFound"
@@ -164,7 +248,10 @@ const children = [
 	b.WriteString(`];
 
 export function createApp(opts) {
-  const routes = [{ path: "/", Component: Screen ? WithScreen : Layout, ErrorBoundary: RouteError, children: children }];
+  const saved = new Map();
+  const Top = Screen ? WithScreen : Layout;
+  function Root() { return h(React.Fragment, null, h(Top), h(ScrollKeep, { saved: saved })); }
+  const routes = [{ path: "/", Component: Root, ErrorBoundary: RouteError, children: children }];
   if (MOUNT) {
     opts = opts || {};
     const router = createMemoryRouter(routes, { initialEntries: [opts.path || "/"] });
@@ -172,7 +259,12 @@ export function createApp(opts) {
     // instead of adding a step (ui/src/lib/actions/nav.ts), as a browser's history does
     if (opts.onNavigate) router.subscribe(function (s) { opts.onNavigate(s.location.pathname + s.location.search + s.location.hash, s.historyAction === "REPLACE"); });
     // The host can send the page somewhere (a pane's back button, its entry clicked again: WorkView MountRoot)
-    if (opts.onRouter) opts.onRouter(router);
+    // Where the host sends it is a step back or forward (or home), so the page there gets its scroll back (ScrollKeep)
+    if (opts.onRouter) {
+      const host = Object.create(router);
+      host.navigate = function (to, o) { return router.navigate(to, Object.assign({}, o, { state: { gerdrBack: true } })); };
+      opts.onRouter(host);
+    }
     return h(RouterProvider, { router: router });
   }
   const router = createBrowserRouter(routes, BASENAME);

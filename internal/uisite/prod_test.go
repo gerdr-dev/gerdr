@@ -86,7 +86,7 @@ func TestDefaultVendorIsProduction(t *testing.T) {
 		case strings.Contains(r.URL.Path, "react-dom"):
 			body = `export const createRoot = () => ({ render() {} });`
 		case strings.Contains(r.URL.Path, "react-router"):
-			body = `export const createBrowserRouter = () => {}; export const createMemoryRouter = () => {}; export const RouterProvider = () => {}; export const Outlet = () => {}; export const Navigate = () => {}; export const useLocation = () => {}; export const useParams = () => {}; export const useRouteError = () => {};`
+			body = `export const createBrowserRouter = () => {}; export const createMemoryRouter = () => {}; export const RouterProvider = () => {}; export const Outlet = () => {}; export const Navigate = () => {}; export const useLocation = () => {}; export const useNavigationType = () => {}; export const useParams = () => {}; export const useRouteError = () => {};`
 		case strings.Contains(r.URL.Path, "react-refresh"):
 			body = `export default { injectIntoGlobalHook() {}, register() {}, performReactRefresh() {} };`
 		default:
