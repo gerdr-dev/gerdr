@@ -5,10 +5,9 @@ import type { PaneLeaf } from "@/lib/layout";
 import { usePanelInfo } from "@/lib/panels";
 import { Button } from "@/components/ui/button";
 import { addTab, closeAt, focusPane, tabName } from "@/lib/actions";
-import { hostedClosable } from "@/lib/actions/hosted";
 import { activeWs, allLeaves, currentSpace, findLeaf, leaves, phoneRoot, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
-import { codeHost, hostTasks, set, useStore } from "@/lib/store";
+import { set, useStore } from "@/lib/store";
 import { useSwipePages } from "@/lib/phoneSwipe";
 import { basename } from "@/lib/actions/shared";
 import type { Layout } from "@/lib/layout";
@@ -57,10 +56,10 @@ export function PhoneBar() {
   const lonePane = lone?.type === "pane" ? lone : undefined;
   const all = lonePane && drawn ? leaves(drawn.root) : [];
   const at = all.findIndex((p) => p.id === lonePane?.id);
-  // Not on a task alone on screen that its panel's close doesn't close (the same rule as the pane bar's, hostedClosable)
-  const noActive = useStore((s) => codeHost(s)?.list === "replace");
-  useStore((s) => hostTasks(s));
-  const closable = !!lonePane && !(noActive && !!lonePane.sessionId && !hostedClosable(lonePane.id));
+  // Every pane alone on screen has its ×, a task's conversation too: it does what ⌘W does there (closeAt: the panel's
+  // own close, which asks where the task goes). Without it the bar's buttons moved as the × came and went while
+  // stepping through a tab's panes, and an empty slot in its place looked broken (the person, 2026-12-15)
+  const closable = !!lonePane;
   // With several panes in the tab the title is the one on screen's, not the tab's: the tab is named after one of them
   // and the screen showed the browser under a conversation's title (the person, 2026-12-15)
   const paneSession = lonePane?.sessionId ? sessions[lonePane.sessionId] : undefined;
@@ -120,15 +119,10 @@ export function PhoneBar() {
       <div className="flex shrink-0 items-center">
         <InboxButton phone />
         {all.length > 1 && at >= 0 && <PaneStep all={all} at={at} />}
-        {closable ? (
+        {closable && (
           <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePane!.id)}>
             <X className="size-[18px]" />
           </Button>
-        ) : (
-          // Stepping through a tab's panes, a task's conversation (which has no ×) beside a closable pane made the ×
-          // come and go and the step button jump between two spots under the finger tapping it (the person,
-          // 2026-12-15): the × keeps its place, empty, so nothing on the bar moves
-          all.length > 1 && <span aria-hidden className="size-9 shrink-0" />
         )}
         <Button
           variant="ghost"
