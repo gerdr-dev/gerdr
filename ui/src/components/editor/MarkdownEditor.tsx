@@ -39,6 +39,7 @@ import { compactTable, mdTweaks, toMarkdown, type Helpers, type Json, type Parse
 import {
   BlockHandle,
   blockCommands,
+  ImageZoom,
   duplicateBlock,
   match,
   Menu,
@@ -376,16 +377,18 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
           return p.current.onContextMenu?.(event) ?? false;
         },
       },
-      handleClick: (view, _pos, event) => {
+      // A click on an image selects it (to cut, delete, drag), as everywhere else in the text. A double click, or the
+      // ⤢ button on it, opens the lightbox: a click that always opened it left no way to select one (the person,
+      // 2026-12-15: 「有时候点击是要选中图片」)
+      handleDoubleClick: (view, _pos, event) => {
+        const ed = editorRef.current;
+        if (!ed || !(event.target instanceof HTMLImageElement) || !view.dom.contains(event.target)) return false;
+        zoomImage(ed, event.target);
+        return true;
+      },
+      handleClick: (_view, _pos, event) => {
         // Only a plain left click: a right click (or ⌃-click, the Mac's right click) is for the menu
         if (event.button !== 0 || event.ctrlKey) return false;
-        const ed = editorRef.current;
-        // An image opens the lightbox (zoom, pan, ← → through the document's images), as in a chat. Selecting it for
-        // cut / delete is a right click, its ⋮⋮ handle or the arrow keys.
-        if (ed && event.target instanceof HTMLImageElement && view.dom.contains(event.target)) {
-          zoomImage(ed, event.target);
-          return true;
-        }
         const href = (event.target as HTMLElement | null)?.closest?.("a")?.getAttribute("href");
         if (!href) return false;
         if (p.current.onLinkClick?.(href, event)) return true;
@@ -415,6 +418,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
         data-own-keys="meta+s ctrl+s meta+d ctrl+d meta+k ctrl+k meta+e ctrl+e meta+shift+arrowup meta+shift+arrowdown"
       >
         <BlockHandle editor={editor} />
+        <ImageZoom editor={editor} onZoom={(img) => zoomImage(editor, img)} />
         <EditorContent editor={editor} className="gerdr-editor" />
         {/* The space under the text, as in Notion: a click there writes on a new empty line at the end (the last one
             when it is empty already), instead of only reaching the end of the last line */}

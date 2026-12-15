@@ -144,7 +144,6 @@
 }
 .gerdr-editor .ProseMirror img {
   max-width: 100%;
-  cursor: zoom-in; /* a click opens the lightbox */
   border-radius: var(--radius);
 }
 .gerdr-editor .ProseMirror img.ProseMirror-selectednode {

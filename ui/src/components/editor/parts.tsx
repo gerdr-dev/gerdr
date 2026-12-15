@@ -11,6 +11,7 @@ import {
   Image as ImageIcon,
   Italic,
   Link2,
+  Maximize2,
   List,
   ListChecks,
   ListOrdered,
@@ -532,6 +533,66 @@ export function BlockHandle({ editor }: { editor: Editor }) {
       )}
       {line != null && <div className="pointer-events-none absolute right-0 left-0 z-10 h-0.5 rounded-full bg-brand" style={{ top: line }} />}
       {menuAt && <BlockMenu editor={editor} pos={menuAt.pos} top={menuAt.top} onClose={() => (setMenuAt(null), setHover(null))} />}
+    </div>
+  );
+}
+
+/**
+ * The ⤢ button at an image's top-right corner, opening the lightbox: shown on the image under the mouse, and on the
+ * selected one (a phone has no hover: a tap selects the image, then the button is there).
+ */
+export function ImageZoom({ editor, onZoom }: { editor: Editor; onZoom: (img: HTMLImageElement) => void }) {
+  const wrap = useRef<HTMLDivElement>(null);
+  const [hovered, setHovered] = useState<HTMLImageElement | null>(null);
+  useEffect(() => {
+    const host = wrap.current?.parentElement;
+    if (!host) return;
+    const move = (e: MouseEvent) => {
+      const t = e.target as HTMLElement;
+      if (t.closest?.("[data-image-zoom]")) return; // on the button: keep it
+      setHovered(t instanceof HTMLImageElement && editor.view.dom.contains(t) ? t : null);
+    };
+    const leave = () => setHovered(null);
+    host.addEventListener("mousemove", move);
+    host.addEventListener("mouseleave", leave);
+    return () => {
+      host.removeEventListener("mousemove", move);
+      host.removeEventListener("mouseleave", leave);
+    };
+  }, [editor]);
+  const sel = editor.state.selection;
+  let selected: HTMLImageElement | null = null;
+  if (sel instanceof NodeSelection && sel.node.type.name === "image") {
+    try {
+      const dom = editor.view.nodeDOM(sel.from);
+      if (dom instanceof HTMLImageElement) selected = dom;
+    } catch {
+      // the view isn't mounted yet
+    }
+  }
+  const img = hovered?.isConnected ? hovered : selected;
+  const host = wrap.current?.parentElement;
+  let pos: { top: number; left: number } | null = null;
+  if (img && host) {
+    const hr = host.getBoundingClientRect();
+    const r = img.getBoundingClientRect();
+    pos = { top: r.top - hr.top + 8, left: r.right - hr.left - 8 - 28 };
+  }
+  return (
+    <div ref={wrap}>
+      {img && pos && (
+        <button
+          type="button"
+          data-image-zoom
+          title={t("editor.zoom")}
+          onMouseDown={(e) => e.preventDefault()} // keep the selection
+          onClick={() => onZoom(img)}
+          style={pos}
+          className="absolute z-10 flex size-7 items-center justify-center rounded-md bg-background/80 text-foreground shadow-sm backdrop-blur hover:bg-background"
+        >
+          <Maximize2 className="size-4" />
+        </button>
+      )}
     </div>
   );
 }
