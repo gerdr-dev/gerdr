@@ -120,10 +120,15 @@ export function PhoneBar() {
       <div className="flex shrink-0 items-center">
         <InboxButton phone />
         {all.length > 1 && at >= 0 && <PaneStep all={all} at={at} />}
-        {closable && (
+        {closable ? (
           <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePane!.id)}>
             <X className="size-[18px]" />
           </Button>
+        ) : (
+          // Stepping through a tab's panes, a task's conversation (which has no ×) beside a closable pane made the ×
+          // come and go and the step button jump between two spots under the finger tapping it (the person,
+          // 2026-12-15): the × keeps its place, empty, so nothing on the bar moves
+          all.length > 1 && <span aria-hidden className="size-9 shrink-0" />
         )}
         <Button
           variant="ghost"
