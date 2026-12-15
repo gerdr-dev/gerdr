@@ -42,7 +42,9 @@ gerdr pane send [<pane>] <text>          # type into a terminal pane + Enter (as
 
 When the user refers to a page beside you, use `gerdr pane layout`. Locate yourself by `self: true` and the other pane by
 its rect. For `kind: panel`, use `panel.path` (current page), not `panel.home` (entry point). The title is optional.
-Discover the panel's functions with `gerdr panel functions --project <panel.key>`.
+List functions with `gerdr panel functions --project <panel.key>`. Inspect one with
+`gerdr panel functions <file.export> --project <panel.key>` for its description, source signature and tool input schema
+when available. Pass only the input JSON to `gerdr panel run`. Gerdr supplies the second argument, `ctx`.
 
 A workspace is named by its id, number or label; a tab by its id or label; a pane by its id or by the conversation it shows
 (session id, prefix, or title). When a label matches several things you get an error: use the id.

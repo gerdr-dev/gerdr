@@ -87,7 +87,7 @@ export async function abort(id: string) {
 }
 
 /** The callable functions: [{ name: "file.export", file }]. */
-export async function functions(): Promise<{ name: string; file: string }[]> {
+export async function functions(): Promise<{ name: string; file: string; line?: number; description?: string; signature?: string; inputSchema?: Record<string, unknown> }[]> {
   const res = await fetch(`/api/work/functions?project=${encodeURIComponent(project)}`, { credentials: "same-origin", headers: { "X-Gerdr": "1" } });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error || res.statusText);

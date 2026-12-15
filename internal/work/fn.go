@@ -42,8 +42,12 @@ type Event struct {
 
 // Fn is a callable function: "file.export".
 type Fn struct {
-	Name string `json:"name"`
-	File string `json:"file"`
+	Name        string         `json:"name"`
+	File        string         `json:"file"`
+	Line        int            `json:"line,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Signature   string         `json:"signature,omitempty"`
+	InputSchema map[string]any `json:"inputSchema,omitempty"`
 }
 
 // MCPServer is one entry of ctx.mcp.servers().
@@ -89,7 +93,8 @@ func (r *Runner) List(project string) ([]Fn, error) {
 		if e.IsDir() || (ext != ".ts" && ext != ".js") || !fileRE.MatchString(base) || strings.HasSuffix(base, ".d") {
 			continue
 		}
-		prog, err := compile(filepath.Join(dir, "local", e.Name()))
+		path := filepath.Join(dir, "local", e.Name())
+		prog, err := compile(path)
 		if err != nil {
 			continue
 		}
@@ -97,10 +102,21 @@ func (r *Runner) List(project string) ([]Fn, error) {
 		if err != nil {
 			continue
 		}
+		docs := functionDocs(path)
+		tools, _ := toPlain(ex["tools"]).(map[string]any)
 		for k, v := range ex {
-			if isFunc(v) {
-				out = append(out, Fn{Name: base + "." + k, File: "local/" + e.Name()})
+			if !isFunc(v) {
+				continue
 			}
+			fn := docs[k]
+			fn.Name, fn.File = base+"."+k, "local/"+e.Name()
+			if tool, ok := tools[k].(map[string]any); ok {
+				if desc, _ := tool["description"].(string); desc != "" {
+					fn.Description = desc
+				}
+				fn.InputSchema, _ = tool["input"].(map[string]any)
+			}
+			out = append(out, fn)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })

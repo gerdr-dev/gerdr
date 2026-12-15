@@ -8,6 +8,7 @@ and let the page call it.**
 
 ```ts
 // local/mrs.ts → called as "mrs.open"
+/** List open merge requests, optionally for a specific repository. */
 export async function open(input: { repo?: string }, ctx: Ctx) {
   const args = ['mr', 'list', '-F', 'json', '--per-page', '50']
   if (input.repo) args.push('-R', input.repo)
@@ -22,6 +23,9 @@ export async function open(input: { repo?: string }, ctx: Ctx) {
 - `export [async] function name(input, ctx)`; the call name is file + export (`local/mrs.ts`'s `open`
   is `mrs.open`). Files starting with `_` (`local/_glab.ts`) hold shared code: import them by relative
   path; they can't be called. No npm packages, no `require`.
+- Put a short JSDoc comment directly above a function. `gerdr panel functions` shows it along with the
+  source signature when available. For a declared tool the tool description takes precedence and its
+  JSON input schema is included. Pass only the first argument as JSON to `panel run`. Gerdr supplies `ctx`.
 - What you return must be JSON-able; it goes to the page as is.
 - A thrown error's message is shown to the user as is: write it so they can act on it ("glab isn't
   signed in: run `glab auth login`").
@@ -94,7 +98,8 @@ progress for anything that can take more than a second or two, and a way to stop
 ```
 gerdr panel run mrs.open '{"repo":"group/app"}'     # progress and logs on stderr, the result on stdout
 gerdr panel run mrs.open --input-file input.json   # or - for stdin
-gerdr panel functions                              # what can be called
+gerdr panel functions                              # list callable exports
+gerdr panel functions mrs.open                     # inspect one without calling it
 ```
 
 A thrown error prints its stack (file and line, counted in the bundled code: imported helper files

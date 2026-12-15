@@ -1503,20 +1503,31 @@ prints its stack and exits 1. Ctrl-C stops the run. --input-file - reads the inp
 	run.Flags().StringVar(&input, "input-file", "", "read the input JSON from this file (- = stdin)")
 	cmd.AddCommand(run)
 	cmd.AddCommand(&cobra.Command{
-		Use:   "functions",
-		Short: "List the project's callable functions (file.export)",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
+		Use:   "functions [file.export]",
+		Short: i18n.S("列出面板函数，或按名称查看说明、签名和可用的参数定义", "List panel functions or inspect one by name, including available descriptions, signatures and input schemas"),
+		Args:  cobra.MaximumNArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := newAPIClient()
 			if err != nil {
 				return err
 			}
-			var out map[string]any
+			var out struct {
+				List []work.Fn `json:"list"`
+			}
 			if err := c.do("GET", "/api/work/functions?project="+url.QueryEscape(which()), nil, &out); err != nil {
 				return err
 			}
-			printJSON(out["list"])
-			return nil
+			if len(args) == 0 {
+				printJSON(out.List)
+				return nil
+			}
+			for _, fn := range out.List {
+				if fn.Name == args[0] {
+					printJSON(fn)
+					return nil
+				}
+			}
+			return fmt.Errorf(i18n.S("找不到面板函数 %q", "no panel function %q"), args[0])
 		},
 	})
 	var logFn, logID string

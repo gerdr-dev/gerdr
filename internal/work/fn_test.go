@@ -39,6 +39,53 @@ func run(t *testing.T, r *Runner, fn string, input any) (any, []Event, error) {
 	return res, evs, err
 }
 
+func TestFunctionDetails(t *testing.T) {
+	r, _ := newProject(t, map[string]string{
+		"pages.ts": `/** Read one page. */
+export function get(input: { id: string }, ctx: Ctx): Note { throw Error("never run") }
+/**
+ * Find pages.
+ * 查询正文。
+ */
+export async function search(
+  input: { filter?: { tags: string[] }; limit?: number },
+  ctx: Ctx
+): Promise<Note[]> { return [] }
+/** A helper. */
+function local(input: string) { return input }
+export { local as alias }
+export const tools = { ask: { description: "From tool", input: { type: "object", required: ["q"] } } }
+/** From JSDoc */
+export const ask = (input: { q: string }, ctx: Ctx) => ({ answer: input.q })
+`,
+		"other.js": `/** unrelated */
+/* ignore */
+export function plain(input) { return input }`,
+		// esbuild accepts enums even though moejs's syntax parser only handles erasable TypeScript.
+		"extra.ts": `enum State { Ready }; export function status() { return State.Ready }`,
+	})
+	list, err := r.List("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]Fn{}
+	for _, f := range list {
+		byName[f.Name] = f
+	}
+	if f := byName["pages.get"]; f.Description != "Read one page." || f.Line != 2 || f.File != "local/pages.ts" || f.Signature != "function get(input: { id: string }, ctx: Ctx): Note" {
+		t.Errorf("get: %+v", f)
+	}
+	if f := byName["pages.search"]; f.Description != "Find pages.\n查询正文。" || !strings.Contains(f.Signature, "filter?: { tags: string[] }") || !strings.HasSuffix(f.Signature, "Promise<Note[]>") {
+		t.Errorf("search: %+v", f)
+	}
+	if f := byName["pages.ask"]; f.Description != "From tool" || f.InputSchema["type"] != "object" || f.Signature != "const ask = (input: { q: string }, ctx: Ctx)" {
+		t.Errorf("tool: %+v", f)
+	}
+	if byName["pages.alias"].Description != "A helper." || byName["extra.status"].Name == "" || byName["other.plain"].Signature != "function plain(input)" || byName["other.plain"].Description != "" {
+		t.Errorf("unexpected list: %+v", list)
+	}
+}
+
 func TestExec(t *testing.T) {
 	r, dir := newProject(t, map[string]string{"t.ts": `
 export async function echo(input, ctx) {
