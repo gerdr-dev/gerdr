@@ -20,7 +20,7 @@ const HOST = 'com.gerdr.browser'
 // after the files change it can keep running the old worker while the manifest already says the new version: that
 // left untitled tab groups on every window for days (2026-12-10). hello reports both, and Gerdr asks for a reload
 // when they differ.
-const VERSION = '0.3.6'
+const VERSION = '0.3.7'
 
 let port = null
 // Gerdr has spoken on this port (its hello came through the host): the port alone only says Chrome started a host,

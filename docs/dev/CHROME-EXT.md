@@ -58,7 +58,8 @@ can't find the host (a custom user-data-dir looks there, not in Chrome's usual f
 
 ## Limits (in the extension, nothing on our side can widen them)
 
-Only windows it opened; each site needs the user's Allow once per Chrome profile (`open` waits up to 10 minutes);
+Only windows it opened; each site needs the user's Allow once per Chrome profile (`open` waits up to 10 minutes; the popup's "Allow this
+site" button, 0.3.7, grants the current tab's site ahead of time with the same pattern as `sitePattern`);
 a page leaving the allowed sites stops the window; only allow-listed DevTools domains (Page, Runtime, DOM, Input,
 Emulation, Log, Inspector, CSS, Network, Accessibility, Overlay, DOMSnapshot, Performance), and never cookie / storage
 / interception / download commands. A tab the page itself opens (target=_blank) is not taken over.
