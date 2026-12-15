@@ -36,7 +36,11 @@ doesn't move the original. Nothing moves panes between the sides.
   list brings Code's back. Each layout keeps where you were in it (per device, `gerdr.view:<owner>`).
 - **Which side a conversation opens in**: `ownerHost` — a panel's (`tags.panel`) when that panel has panes of its own,
   else Code's. `focusSession`, `addTabForSession`, `openSessionNear` and the panel's `showInCodeView` go to that side
-  first, then act on its layout.
+  first, then act on its layout. One exception: `showInCodeView(id, undefined, { beside: true, from: pane })` from a
+  page whose pane is in the layout on screen opens the conversation right of that pane, there, even when it is another
+  panel's layout (a Creght editor split into the Superagent's panes asking for its site's chat). Going to the owner
+  first took the person away from where they asked. A pane closed there is closed as Code does (the host's close
+  fallback hands back what isn't its own).
 - **The server reads both** (`internal/server/panellayout.go`): `LayoutAll` is Code's layout plus every panel's
   workspaces, marked, for what asks "which panes are there" (a session's project, do-not-disturb, Browser panes still
   shown, `gerdr pane …`, whose result `setLayoutAll` writes back to the file each workspace came from). A conversation a
