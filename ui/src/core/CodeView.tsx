@@ -5,7 +5,7 @@ import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
+import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
 import {
@@ -232,10 +232,13 @@ export function newCodeTab(opts?: { cwd?: string }) {
  * page in a pane handing its item to an agent keeps the item in sight: the 内容 panel's article and its conversation).
  * `inPane`: in that pane, in place of whatever it shows (a page in a pane that becomes the conversation it started:
  * the Superagent's 待办 turning into its worker's chat where the person was reading it); shown as usual when that pane
- * is gone or the conversation already has a pane of its own.
+ * is gone or the conversation already has a pane of its own. `from` with `beside`: the asking page's pane
+ * (usePanelPane().id), so the conversation opens on its right wherever that pane is on screen.
  */
-export function showInCodeView(id: string, replace?: string, opts?: { beside?: boolean; inPane?: string }) {
-  whenKnown(id, () => (opts?.inPane && putSessionInPane(opts.inPane, id) ? markRead(id) : opts?.beside && !replace ? openBeside(id) : showKnown(id, replace)));
+export function showInCodeView(id: string, replace?: string, opts?: { beside?: boolean; inPane?: string; from?: string }) {
+  whenKnown(id, () =>
+    opts?.inPane && putSessionInPane(opts.inPane, id) ? markRead(id) : opts?.beside && !replace ? openBeside(id, opts.from) : showKnown(id, replace),
+  );
 }
 function showKnown(id: string, replace?: string) {
   // Taking the place of a conversation on screen: in that very pane, whichever side's layout it is. A panel's
@@ -340,7 +343,20 @@ export function codeSessionMenu(session: string): CodeMenuItem[] {
  * the source page (keepTabs=1), destroying embedded frames and unsaved edits.
  * Reuse an existing pane rather than mounting a second copy of its chat.
  */
-function openBeside(session: string) {
+function openBeside(session: string, from?: string) {
+  // The asking page is in a pane of the layout on screen: the conversation opens beside it, here. A panel's page split
+  // into another panel's panes (a Creght editor in the Superagent's) went to its owner's layout first, which took the
+  // person away from where they asked, or showed nothing they could see (the person, 2026-12-15).
+  const layout0 = get().layout;
+  const here = from ? allLeaves(layout0).find((x) => x.pane.id === from) : undefined;
+  if (here) {
+    toggleOverview(false);
+    const source = locateSession(layout0, session);
+    if (source && source.tab.id === here.tab.id) focusPane(source.pane.id);
+    else splitWithSession(session, { tabId: here.tab.id, paneId: here.pane.id, side: "right" });
+    markRead(session);
+    return;
+  }
   showOwner(ownerHost(session));
   toggleOverview(false);
   const layout = get().layout;
