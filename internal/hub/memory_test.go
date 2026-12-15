@@ -260,3 +260,45 @@ func TestLastReplyWithoutLoading(t *testing.T) {
 		t.Fatalf("unexpected unloaded LastReply: %+v", got)
 	}
 }
+
+// Conversation streams an unloaded log from disk without populating s.events, matching the in-memory result.
+func TestConversationWithoutLoading(t *testing.T) {
+	dir := hubDir(t)
+	writeLog(t, dir, "s1",
+		&Event{Seq: 1, TS: 10, Kind: EvUser, From: "other", Content: []json.RawMessage{json.RawMessage(`{"type":"text","text":"fix it"}`)}},
+		&Event{Seq: 2, TS: 20, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Looking"}}`)},
+		&Event{Seq: 3, TS: 21, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"tool_call","toolCallId":"t1"}`)},
+		&Event{Seq: 4, TS: 22, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"tool_call_update","toolCallId":"t1","content":[{"type":"text","text":"huge output"}]}`)},
+		&Event{Seq: 5, TS: 23, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"sub"},"_meta":{"gerdr":{"subagent":"x"}}}`)},
+		&Event{Seq: 6, TS: 24, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Fixed."}}`)},
+		&Event{Seq: 7, TS: 25, Kind: EvTurnEnd, StopReason: "end_turn"},
+		&Event{Seq: 8, TS: 30, Kind: EvVoiceTurn, Role: "user", Text: "hi", Turn: "v1"},
+		&Event{Seq: 9, TS: 31, Kind: EvVoiceTurn, Role: "user", Text: "hi there", Turn: "v1"},
+		&Event{Seq: 10, TS: 32, Kind: EvVoiceTurn, Role: "assistant", Text: "hello", Turn: "v2"},
+	)
+	h := newHubWith(t, dir, "s1")
+	s := h.sessions["s1"]
+	if isLoaded(s) {
+		t.Fatal("s1 loaded at startup")
+	}
+
+	gotAll := s.Conversation(0)
+	if isLoaded(s) {
+		t.Fatal("Conversation(0) loaded s1 from disk")
+	}
+	if len(gotAll) != 4 ||
+		gotAll[0]["role"] != "user" || gotAll[0]["text"] != "fix it" || gotAll[0]["from"] != "other" ||
+		gotAll[1]["role"] != "agent" || gotAll[1]["text"] != "Looking\n\nFixed." ||
+		gotAll[2]["role"] != "user" || gotAll[2]["text"] != "hi there" || gotAll[2]["voice"] != true ||
+		gotAll[3]["role"] != "agent" || gotAll[3]["text"] != "hello" || gotAll[3]["voice"] != true {
+		t.Fatalf("unexpected unloaded Conversation(0): %#v", gotAll)
+	}
+
+	gotLast := s.Conversation(2)
+	if isLoaded(s) {
+		t.Fatal("Conversation(2) loaded s1 from disk")
+	}
+	if len(gotLast) != 2 || gotLast[0]["text"] != "hi there" || gotLast[1]["text"] != "hello" {
+		t.Fatalf("unexpected unloaded Conversation(2): %#v", gotLast)
+	}
+}

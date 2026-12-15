@@ -152,130 +152,16 @@ func (h workHost) Conversation(id string, last int) ([]map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return conversation(sess.Events(), last), nil
+	return sess.Conversation(last), nil
 }
 
-// conversation with last > 0 reads only the tail: from the last-th user message back, widened until it holds enough.
-// Parsing every update of a long worker session (2000+ events, 3 MB) took 70–110 ms per read, and a board reads one
-// per active task on each refresh (the Superagent panel's tasks.list spent ~0.4 s here, 2026-11-18). Starting at a
-// user message keeps an agent message whole: text never runs across one.
-
-// conversation: the user's messages and the agent's text, in order (ctx.sessions.read). Text either side of a tool call
-// is one message in separate paragraphs, as the chat shows it; subagents' text isn't the agent's.
+// conversation: the user's messages and the agent's text, in order (ctx.sessions.read).
 func conversation(evs []*hub.Event, last int) []map[string]any {
-	if last <= 0 {
-		return conversationAll(evs, 0)
-	}
-	for users := last; ; users *= 2 {
-		start, n := 0, 0
-		for i := len(evs) - 1; i >= 0; i-- {
-			if evs[i].Kind == hub.EvUser {
-				if n++; n == users {
-					start = i
-					break
-				}
-			}
-		}
-		// Too few user messages to cut at (or none): the whole log, as before
-		if n < users || start == 0 {
-			return conversationAll(evs, last)
-		}
-		// A user message without text (only an image) gives nothing: widen until the tail holds enough
-		if out := conversationAll(evs[start:], last); len(out) >= last {
-			return out
-		}
-	}
+	return hub.ConversationFromEvents(evs, last)
 }
 
 func conversationAll(evs []*hub.Event, last int) []map[string]any {
-	out := []map[string]any{}
-	var cur *strings.Builder
-	var at int64
-	gap := false
-	voiceAt := map[string]int{}
-	flush := func() {
-		if cur != nil {
-			if t := strings.TrimSpace(cur.String()); t != "" {
-				out = append(out, map[string]any{"role": "agent", "text": t, "at": at})
-			}
-		}
-		cur, gap = nil, false
-	}
-	for _, e := range evs {
-		switch e.Kind {
-		case hub.EvUser:
-			flush()
-			var parts []string
-			for _, raw := range e.Content {
-				var b struct {
-					Type string `json:"type"`
-					Text string `json:"text"`
-				}
-				if json.Unmarshal(raw, &b) == nil && b.Type == "text" && strings.TrimSpace(b.Text) != "" && !hub.IsImageLabel(b.Text) && !hub.IsInjected(b.Text) {
-					parts = append(parts, b.Text)
-				}
-			}
-			if len(parts) > 0 {
-				m := map[string]any{"role": "user", "text": strings.Join(parts, "\n"), "at": e.TS}
-				if e.From != "" {
-					m["from"] = e.From
-				}
-				out = append(out, m)
-			}
-		case hub.EvUpdate:
-			var u struct {
-				Kind    string `json:"sessionUpdate"`
-				Content struct {
-					Text string `json:"text"`
-				} `json:"content"`
-				Meta map[string]any `json:"_meta"`
-			}
-			if json.Unmarshal(e.Update, &u) != nil {
-				continue
-			}
-			if g, ok := u.Meta["gerdr"].(map[string]any); ok {
-				if _, sub := g["subagent"]; sub {
-					continue
-				}
-				if _, child := g["parentToolCallId"]; child {
-					continue
-				}
-			}
-			switch u.Kind {
-			case "agent_message_chunk":
-				if cur == nil {
-					cur, at = &strings.Builder{}, e.TS
-				} else if gap {
-					cur.WriteString("\n\n")
-				}
-				gap = false
-				cur.WriteString(u.Content.Text)
-			case "tool_call":
-				gap = cur != nil
-			}
-		case hub.EvVoiceTurn:
-			// A live call's line (hub/voice.go): the person's as user, the voice assistant's as agent, both marked voice.
-			// The same turn again replaces its text in place.
-			flush()
-			role := "user"
-			if e.Role == "assistant" {
-				role = "agent"
-			}
-			if i, ok := voiceAt[e.Turn]; ok {
-				out[i]["text"] = e.Text
-				continue
-			}
-			voiceAt[e.Turn] = len(out)
-			out = append(out, map[string]any{"role": role, "text": e.Text, "at": e.TS, "voice": true})
-		case hub.EvTurnEnd:
-			flush()
-		}
-	}
-	flush()
-	if last > 0 && len(out) > last {
-		out = out[len(out)-last:]
-	}
-	return out
+	return hub.ConversationFromEvents(evs, last)
 }
 
 func (h workHost) Sessions(cwd string, tags map[string]string) []map[string]any {

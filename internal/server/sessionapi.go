@@ -170,7 +170,7 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 	// Only what follows the last /clear: /clear moves what came before into a conversation of its own.
 	mux.HandleFunc("GET /api/sessions/{id}/conversation", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
 		last, _ := strconv.Atoi(r.URL.Query().Get("last"))
-		return conversation(sess.Events(), last), nil
+		return sess.Conversation(last), nil
 	}))
 	mux.HandleFunc("GET /api/sessions/{id}/events", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {
 		return sess.Events(), nil
