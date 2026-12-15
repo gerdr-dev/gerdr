@@ -280,11 +280,12 @@ func (s *Session) Reload(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	s.events, s.loaded = nil, true // starting over: no point reading the old log back in (rewriteLog loads first)
-	s.mu.Unlock()
+	// The old log is kept until the agent has replayed the conversation: clearing it and then failing (the agent
+	// couldn't load it, a timeout) left the session empty, on screen and on disk, until another reload worked
 	var rec Record
+	var old []*Event
 	s.rewriteLog(func() {
+		old = s.events
 		s.events = nil
 		s.lastErr = ""
 		rec = s.rec
@@ -302,6 +303,8 @@ func (s *Session) Reload(ctx context.Context) error {
 	res, err := c.Conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: acp.SessionId(rec.AgentSessionID), Cwd: rec.Cwd, McpServers: s.h.mcpFor(rec), Meta: acpx.Meta(meta)})
 	s.endLoading()
 	if err != nil {
+		evs := s.rewriteLog(func() { s.events = old })
+		s.h.broadcastEvents(rec.ID, evs, true)
 		return err
 	}
 	s.mu.Lock()

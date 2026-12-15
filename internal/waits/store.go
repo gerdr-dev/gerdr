@@ -53,6 +53,10 @@ type Store struct {
 	states map[string]State // by source + "\x00" + key
 	waits  []Wait
 
+	// smu: one states write at a time, each of the states as they are when it starts (saveStates). Written outside mu,
+	// several pollers' writes used to share the one .tmp file and could land in any order, an older list last.
+	smu sync.Mutex
+
 	lmu       sync.Mutex
 	onChange  []func() // waits added / removed: the subscription list changed
 	lastSaved time.Time
@@ -133,16 +137,24 @@ func (s *Store) SetState(st State) error {
 	_, known := s.states[sk(st.Source, st.Key)]
 	s.states[sk(st.Source, st.Key)] = st
 	save := !known || time.Since(s.lastSaved) > 5*time.Second
-	var list []State
 	if save {
 		s.lastSaved = time.Now()
-		list = s.stateListLocked()
 	}
 	s.mu.Unlock()
 	if save {
-		return writeJSON(s.statesPath, list)
+		return s.saveStates()
 	}
 	return nil
+}
+
+// saveStates writes the states file with the states as they are now, one write at a time.
+func (s *Store) saveStates() error {
+	s.smu.Lock()
+	defer s.smu.Unlock()
+	s.mu.Lock()
+	list := s.stateListLocked()
+	s.mu.Unlock()
+	return writeJSON(s.statesPath, list)
 }
 
 func (s *Store) stateListLocked() []State {
@@ -156,10 +168,7 @@ func (s *Store) stateListLocked() []State {
 
 // Flush writes the states now (on exit).
 func (s *Store) Flush() error {
-	s.mu.Lock()
-	list := s.stateListLocked()
-	s.mu.Unlock()
-	return writeJSON(s.statesPath, list)
+	return s.saveStates()
 }
 
 // StateOf: the latest state of one thing.
@@ -180,13 +189,9 @@ func (s *Store) Forget(keep func(source, key string) bool) {
 			changed = true
 		}
 	}
-	var list []State
-	if changed {
-		list = s.stateListLocked()
-	}
 	s.mu.Unlock()
 	if changed {
-		_ = writeJSON(s.statesPath, list)
+		_ = s.saveStates()
 	}
 }
 

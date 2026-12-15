@@ -265,7 +265,10 @@ export function RemoteScreen({ open }: { open: boolean }) {
     let backoff = 500;
     let queue = Promise.resolve();
     const connect = () => {
-      if (!alive || document.visibilityState !== "visible") return;
+      // One socket at a time: coming back into view during a retry's wait connects at once, and the pending retry
+      // then opened a second one (the first leaked, acks went to the wrong one)
+      clearTimeout(retry);
+      if (!alive || document.visibilityState !== "visible" || wsRef.current) return;
       const { w, q } = want();
       const ws = new WebSocket(wsURL(`/api/screen/stream?w=${w}&q=${q}${host ? `&host=${encodeURIComponent(host)}` : ""}`));
       ws.binaryType = "arraybuffer";

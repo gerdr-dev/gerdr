@@ -350,11 +350,17 @@ func (s *Session) Rewind(ctx context.Context, messageID string) (RewindResult, e
 		return RewindResult{}, fmt.Errorf(i18n.S("回退对话失败：%s", "rewinding the conversation failed: %s"), errText(err))
 	}
 	out := RewindResult{Content: s.h.inflate(content)}
+	// Taken here, under the hub's lock: rewriteLog's edit runs under the session's only, and nextSeqLocked there raced
+	// every other session's nextSeq (two events with one seq; the UI drops the later one)
+	var endSeq int64
+	if steer {
+		endSeq = s.h.nextSeq()
+	}
 	evs := s.rewriteLog(func() {
 		s.events = s.events[:idx]
 		if steer {
 			// Cut mid-turn: the turn_end went with the rest. Close the turn so a reload doesn't leave it open.
-			s.events = append(s.events, &Event{Seq: s.h.nextSeqLocked(), TS: now(), Kind: EvTurnEnd, StopReason: string(acp.StopReasonEndTurn)})
+			s.events = append(s.events, &Event{Seq: endSeq, TS: now(), Kind: EvTurnEnd, StopReason: string(acp.StopReasonEndTurn)})
 		}
 		s.lastErr = ""
 	})

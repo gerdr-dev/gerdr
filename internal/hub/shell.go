@@ -161,11 +161,6 @@ func (s *Session) Shell(command, clientID string, send bool) (string, error) {
 	}
 	out := &shellOut{}
 	path := filepath.Join(s.shellDir(), id+".log")
-	if os.MkdirAll(filepath.Dir(path), 0o700) == nil {
-		if f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
-			out.file = f
-		}
-	}
 	// No stdin: a command that asks for input (a password, y/n) hangs until the person stops it; browser logins
 	// (gcloud auth login) still work.
 	cmd, flush := shellCommand(command, out)
@@ -186,6 +181,13 @@ func (s *Session) Shell(command, clientID string, send bool) (string, error) {
 		if e.Kind == EvShell && e.MessageID == id {
 			s.mu.Unlock()
 			return id, nil
+		}
+	}
+	// Opened only once this is known to be a new command: the same clientID sent again (a retry) used to truncate the
+	// log of the command already running under it, and leak this file
+	if os.MkdirAll(filepath.Dir(path), 0o700) == nil {
+		if f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600); err == nil {
+			out.file = f
 		}
 	}
 	cmd.Dir = s.rec.WorkDir()

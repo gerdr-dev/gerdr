@@ -1,6 +1,7 @@
 package selfupdate
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -425,8 +426,21 @@ func (u *Updater) download(url, dest string, a asset) error {
 	return retry(func() error { return u.downloadOnce(url, dest, a) })
 }
 
+// downloadStall: a download that gets no byte for this long is dropped (and retried). Not a timeout on the whole
+// download: the App's package is large and a slow line is fine, a dead one isn't (http.Get has no timeout at all,
+// and a half-open connection left Check() hanging with the phase stuck on checking).
+const downloadStall = 60 * time.Second
+
 func (u *Updater) downloadOnce(url, dest string, a asset) error {
-	resp, err := http.Get(url)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stall := time.AfterFunc(downloadStall, cancel)
+	defer stall.Stop()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -447,7 +461,12 @@ func (u *Updater) downloadOnce(url, dest string, a asset) error {
 	for {
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
-			_, _ = f.Write(buf[:n])
+			stall.Reset(downloadStall)
+			if _, werr := f.Write(buf[:n]); werr != nil {
+				f.Close()
+				os.Remove(dest)
+				return werr
+			}
 			h.Write(buf[:n])
 			got += int64(n)
 			if a.Size > 0 {
@@ -470,7 +489,10 @@ func (u *Updater) downloadOnce(url, dest string, a asset) error {
 			return rerr
 		}
 	}
-	f.Close()
+	if err := f.Close(); err != nil {
+		os.Remove(dest)
+		return err
+	}
 	if (a.Size > 0 && got != a.Size) || (a.Sha256 != "" && hex.EncodeToString(h.Sum(nil)) != a.Sha256) {
 		os.Remove(dest)
 		return fmt.Errorf("%s: download corrupted (%d bytes)", a.File, got)

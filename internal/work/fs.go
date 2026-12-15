@@ -358,5 +358,10 @@ func openFile(full string, reveal bool) error {
 		}
 		cmd = exec.Command("xdg-open", full)
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Reaped, or every open left a zombie in the long-running backend (open / xdg-open exit at once)
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

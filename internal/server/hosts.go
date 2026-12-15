@@ -210,6 +210,9 @@ func (s *Server) hostProxy(w http.ResponseWriter, r *http.Request, host, path st
 			body = bytes.NewReader(peer.RewriteBody(host, b))
 		}
 	}
+	// rewriteHostJSON picks what to rewrite by the path alone: with the query on it, "/events/older?before=…" (which
+	// always has one) never matched and older pages of a host's session kept their senders unprefixed
+	bare := path
 	if len(query) > 0 {
 		path += "?" + query.Encode()
 	}
@@ -242,7 +245,7 @@ func (s *Server) hostProxy(w http.ResponseWriter, r *http.Request, host, path st
 		httpError(w, 502, err.Error())
 		return
 	}
-	b = s.rewriteHostJSON(h, path, b)
+	b = s.rewriteHostJSON(h, bare, b)
 	w.Header().Del("Content-Length")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(b)

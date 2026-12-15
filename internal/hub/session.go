@@ -351,6 +351,8 @@ func (s *Session) recoverAfterRestart(sc logScan) (openSince int64) {
 	return openSince
 }
 
+// nextSeqLocked: nextSeq for a caller holding h.mu, or for startup (load), before anything else runs. Not under a
+// session's lock alone: that races nextSeq.
 func (h *Hub) nextSeqLocked() int64 {
 	h.seq++
 	return h.seq
