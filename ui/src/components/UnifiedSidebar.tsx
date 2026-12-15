@@ -205,7 +205,7 @@ function hostOf(u: string) {
 }
 
 /** What a row shows for a pane: an agent, a terminal, a file, a subagent, a browser, or a new conversation not started yet. */
-function paneLabel(p: PaneLeaf, s: SessionSummary | undefined): { title: string; sub: string } {
+export function paneLabel(p: PaneLeaf, s: SessionSummary | undefined): { title: string; sub: string } {
   if (s) return { title: s.title || basename(s.cwd), sub: basename(s.cwd) };
   if (p.term) return { title: t("unifiedSidebar.terminal"), sub: basename(p.term.cwd) };
   if (p.file?.folder) return { title: p.file.session ? t("folder.open") : basename(p.file.path), sub: basename(p.file.path) };

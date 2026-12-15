@@ -1,4 +1,8 @@
-import { Plus, X } from "lucide-react";
+import { useRef } from "react";
+import { Check, Columns2, FileText, FolderOpen, Globe, Plus, SquareDashed, SquareTerminal, X } from "lucide-react";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import type { PaneLeaf } from "@/lib/layout";
+import { usePanelInfo } from "@/lib/panels";
 import { Button } from "@/components/ui/button";
 import { addTab, closeAt, focusPane, tabName } from "@/lib/actions";
 import { hostedClosable } from "@/lib/actions/hosted";
@@ -10,7 +14,9 @@ import { basename } from "@/lib/actions/shared";
 import type { Layout } from "@/lib/layout";
 import type { SessionSummary } from "@/lib/types";
 import { FadeText } from "./FadeText";
-import { StatusDot } from "./AgentIcon";
+import { AgentIcon, StatusDot } from "./AgentIcon";
+import { PanelIcon } from "./PanelIcon";
+import { paneLabel } from "./UnifiedSidebar";
 import { InboxButton } from "./Inbox";
 import { DrawerButton } from "./DrawerButton";
 import { tabStatus } from "./TabBar";
@@ -35,7 +41,7 @@ export function PhoneBar() {
   // The title is the page drawn (PhonePager: the tab held on screen while a switched-to one catches up), so it changes
   // with the page, and the neighbours' titles wait beside it to fade in as a swipe drags their page in (followSwipe)
   const swipe = useSwipePages();
-  const cur = pageTitle(layout, sessions, unread, swipe.shown ?? tab.id) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
+  const tabTitle = pageTitle(layout, sessions, unread, swipe.shown ?? tab.id) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
   const side = ([-1, 1] as const).map((at) => ({ at, p: pageTitle(layout, sessions, unread, at < 0 ? swipe.prev : swipe.next) }));
   // The phone shows the focused pane only. When that is already an empty one (the new-session screen), + would only
   // stack another identical tab on top of it, so it's off.
@@ -55,6 +61,13 @@ export function PhoneBar() {
   const noActive = useStore((s) => codeHost(s)?.list === "replace");
   useStore((s) => hostTasks(s));
   const closable = !!lonePane && !(noActive && !!lonePane.sessionId && !hostedClosable(lonePane.id));
+  // With several panes in the tab the title is the one on screen's, not the tab's: the tab is named after one of them
+  // and the screen showed the browser under a conversation's title (the person, 2026-12-15)
+  const paneSession = lonePane?.sessionId ? sessions[lonePane.sessionId] : undefined;
+  const cur =
+    lonePane && all.length > 1
+      ? { title: paneLabel(lonePane, paneSession).title, status: paneSession?.status as string | undefined, unread: !!(paneSession && unread[paneSession.id]) }
+      : tabTitle;
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
   const waiting = new Set(
@@ -106,13 +119,7 @@ export function PhoneBar() {
       {/* Square 36px buttons with no gap between them (narrower boxes were tried and felt cramped) */}
       <div className="flex shrink-0 items-center">
         <InboxButton phone />
-        {all.length > 1 && at >= 0 && (
-          <Button variant="ghost" className="h-9 px-1.5" aria-label={t("panes.count")} onClick={() => focusPane(all[(at + 1) % all.length].id)}>
-            <span className="rounded-sm border px-1.5 py-px font-mono text-[11px] text-muted-foreground">
-              {at + 1}/{all.length}
-            </span>
-          </Button>
-        )}
+        {all.length > 1 && at >= 0 && <PaneStep all={all} at={at} />}
         {closable && (
           <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePane!.id)}>
             <X className="size-[18px]" />
@@ -148,4 +155,63 @@ function pageTitle(layout: Layout, sessions: Record<string, SessionSummary>, unr
     if (i >= 0) return { title: applyTabLabel(ws.tabs[i], i, ws, tabName(ws.tabs[i])), ...tabStatus(ws.tabs[i], sessions, unread) };
   }
   return undefined;
+}
+
+/**
+ * The step to the tab's other panes, when one fills the screen: the icon of the one a tap goes to (an agent, the
+ * browser, a panel…) with how many there are on it. A long press (a right click) lists them all to pick from. It
+ * used to read "2/2": that there were others, not what they were (the person, 2026-12-15).
+ */
+function PaneStep({ all, at }: { all: PaneLeaf[]; at: number }) {
+  const next = all[(at + 1) % all.length];
+  // The tap that ends a long press isn't a step too
+  const menuAt = useRef(0);
+  return (
+    <ContextMenu onOpenChange={(o) => o && (menuAt.current = Date.now())}>
+      <ContextMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="relative size-9"
+          aria-label={t("panes.count")}
+          onClick={() => Date.now() - menuAt.current > 800 && focusPane(next.id)}
+        >
+          <PaneGlyph pane={next} className="size-[18px]" />
+          <span className="absolute top-1 right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-muted-foreground px-0.5 text-[9px] leading-none font-semibold text-background tabular-nums">
+            {all.length}
+          </span>
+        </Button>
+      </ContextMenuTrigger>
+      <ContextMenuContent className="min-w-48">
+        {all.map((p, i) => (
+          <PaneItem key={p.id} pane={p} on={i === at} />
+        ))}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
+function PaneItem({ pane, on }: { pane: PaneLeaf; on: boolean }) {
+  const s = useStore((st) => (pane.sessionId ? st.sessions[pane.sessionId] : undefined));
+  return (
+    <ContextMenuItem onSelect={() => focusPane(pane.id)} className="gap-2 py-2 text-[14px]">
+      <PaneGlyph pane={pane} className="size-4" />
+      <span className="min-w-0 flex-1 truncate">{paneLabel(pane, s).title}</span>
+      <Check className={on ? "size-4" : "invisible size-4"} />
+    </ContextMenuItem>
+  );
+}
+
+/** What kind of pane it is, as the drawer's rows show it: its agent, a panel's own icon, or the kind's. */
+function PaneGlyph({ pane, className }: { pane: PaneLeaf; className?: string }) {
+  const agent = useStore((st) => (pane.sessionId ? st.sessions[pane.sessionId]?.agent : undefined));
+  if (agent) return <AgentIcon agent={agent} className={className} />;
+  if (pane.panel) return <PanelGlyph panelKey={pane.panel.key} className={className} />;
+  const Icon = pane.term ? SquareTerminal : pane.file?.folder ? FolderOpen : pane.file ? FileText : pane.sub ? Columns2 : pane.browser ? Globe : SquareDashed;
+  return <Icon className={`${className ?? ""} text-muted-foreground`} />;
+}
+
+function PanelGlyph({ panelKey, className }: { panelKey: string; className?: string }) {
+  const info = usePanelInfo(panelKey);
+  return <PanelIcon icon={info?.icon} color={info?.color} className={className} />;
 }
