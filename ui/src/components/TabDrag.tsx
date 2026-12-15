@@ -177,6 +177,12 @@ export function startOpenDrag(e: React.PointerEvent<HTMLElement>, what: SplitOpe
   startDrag(e, undefined, -1, undefined, ghost, undefined, undefined, what);
 }
 
+/** startOpenDrag for a press another drag began and hands over (SpaceDrag `out`): `x` / `y` is where it was pressed. */
+export function continueOpenDrag(start: { el: HTMLElement; pointerId: number; x: number; y: number }, what: SplitOpen, ghost: TabGhost) {
+  const e = { button: 0, pointerType: "mouse", target: start.el, currentTarget: start.el, clientX: start.x, clientY: start.y, pointerId: start.pointerId };
+  startDrag(e as unknown as React.PointerEvent<HTMLElement>, undefined, -1, undefined, ghost, undefined, undefined, what);
+}
+
 function paneTarget(hit: Element | null, x: number, y: number): Extract<Target, { kind: "pane" }> | null {
   const paneEl = hit?.closest<HTMLElement>("[data-pane-id]");
   if (!paneEl) return null;

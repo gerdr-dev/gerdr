@@ -11,6 +11,8 @@ import { t } from "@/lib/i18n";
 import { askAgentToEditPanel, removePanel, updatePanel } from "@/lib/panelActions";
 import { useBadges } from "@/lib/badges";
 import { SpaceDropLine, startSpaceDrag } from "./SpaceDrag";
+import { continueOpenDrag } from "./TabDrag";
+import { placeLeaf } from "@/lib/actions";
 
 /**
  * One button per panel of the project on screen, under Code: its own Work (the briefcase), then each panel installed
@@ -20,6 +22,8 @@ import { SpaceDropLine, startSpaceDrag } from "./SpaceDrag";
  * touch screen. The parent is the list: `data-space-list={panelList(size)}` and `relative`.
  * Code is one of them in this: drawn at its place in the order (codeAt), dragged and moved the same way (asked for: no
  * special case). Its look and click stay the caller's (`code.button`, handed the props that make it draggable).
+ * A panel's button pulled sideways off the list becomes a drag into the main area: dropped on a pane, the panel's home
+ * opens as a new split beside it, as a tile does (core/sections.tsx Tile; the person asked for the rail to do the same).
  */
 export const panelList = (size: "rail" | "row") => `panels-${size}`;
 
@@ -177,7 +181,15 @@ function PanelButton({
               aria-pressed={on}
               className={cn(className(on), "relative")}
               onClick={go}
-              onPointerDown={(e) => startSpaceDrag(e, p.key, axis, (key, to) => movePanel(space, key, to))}
+              onPointerDown={(e) =>
+                startSpaceDrag(
+                  e,
+                  p.key,
+                  axis,
+                  (key, to) => movePanel(space, key, to),
+                  (start) => continueOpenDrag(start, { open: (to) => placeLeaf({ panel: { key: p.key } }, to) }, { label }),
+                )
+              }
             >
               <PanelIcon icon={p.icon} color={p.color} title={p.title} className={size === "rail" ? "size-4" : "size-3.5"} />
               <PanelBadge panel={p.key} />

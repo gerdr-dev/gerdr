@@ -9,7 +9,8 @@ import { moveSpace } from "@/lib/actions";
  *
  * The list is the closest [data-space-list] (position: relative, the line is drawn in it); its chips are its
  * [data-space-id] elements, in order. The rail's panel buttons are dragged the same way (`onDrop` moves a panel instead
- * of a project).
+ * of a project). Such a button also takes `out`: pulled off the list sideways (past its far edge) the reorder ends and
+ * `out` takes the same press over, for the panel buttons a drag that opens the panel as a split (TabDrag startOpenDrag).
  */
 
 type State = { list: string; id: string; to: number; line: number } | null;
@@ -24,7 +25,13 @@ const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
 /** The drag going on in list `list` (its data-space-list value), null when none. */
 export const useSpaceDrag = (list: string) => useSyncExternalStore(subscribe, () => (cur?.list === list ? cur : null));
 
-export function startSpaceDrag(e: React.PointerEvent<HTMLElement>, id: string, axis: "x" | "y", onDrop: (id: string, to: number) => void = moveSpace) {
+export function startSpaceDrag(
+  e: React.PointerEvent<HTMLElement>,
+  id: string,
+  axis: "x" | "y",
+  onDrop: (id: string, to: number) => void = moveSpace,
+  out?: (start: { el: HTMLElement; pointerId: number; x: number; y: number }) => void,
+) {
   if (e.button !== 0 || e.pointerType === "touch") return;
   const el = e.currentTarget;
   const list = el.closest<HTMLElement>("[data-space-list]");
@@ -43,6 +50,16 @@ export function startSpaceDrag(e: React.PointerEvent<HTMLElement>, id: string, a
       } catch {}
       el.style.zIndex = "10";
       el.style.pointerEvents = "none";
+    }
+    // Off the list across its axis: no longer a reorder, hand the press to `out` (it starts from the press point, so
+    // its own threshold is already passed and its ghost shows on the next move)
+    if (out) {
+      const lr = list.getBoundingClientRect();
+      if (axis === "y" ? ev.clientX > lr.right + 12 : ev.clientY > lr.bottom + 12) {
+        finish(false);
+        out({ el, pointerId: pid, x: sx, y: sy });
+        return;
+      }
     }
     el.style.transform = axis === "y" ? `translateY(${ev.clientY - sy}px)` : `translateX(${ev.clientX - sx}px)`;
     const others = [...list.querySelectorAll<HTMLElement>("[data-space-id]")].filter((x) => x !== el);
