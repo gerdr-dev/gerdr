@@ -320,11 +320,18 @@
   background-color: color-mix(in oklch, var(--warn) 80%, transparent);
 }
 
-/* Streamed text fading in: its ::highlight rules are written by components/streamFade.ts, one set per text colour. */
-/* An element whose underline the fading highlights draw for now (Deco in streamFade.ts): its own would be repainted
-   in the fading text's colour. Doesn't touch layout. */
-[data-gerdr-fading] {
-  text-decoration-line: none !important;
+/* Streamed text fading in, a batch per span (components/streamFade.ts). Ease-out, the curve the earlier highlight steps
+   followed. `both`: a span drawn again with a negative delay starts part way through, never at full first. */
+@keyframes gerdr-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.gerdr-fade-in {
+  animation: gerdr-fade-in 600ms cubic-bezier(0.5, 1, 0.89, 1) both;
 }
 
 /* The composer's box. Light: one thin flat line and a soft drop. Dark: the card is barely lighter than the page, so
