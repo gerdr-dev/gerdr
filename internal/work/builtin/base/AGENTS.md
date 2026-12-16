@@ -121,7 +121,7 @@ export default function Screen() {
 }
 ```
 
-A panel can also be laid out on another's screen: `"base": "superagent"` (or `"code"`) in `ui/ui.json` (`gerdr panel
+A panel can also be laid out on another's screen: `"base": "superagent"` (or `"."`, Code, a panel too) in `ui/ui.json` (`gerdr panel
 new <name> --base superagent`, which starts its `screen.tsx`). Picking it shows the base's screen, its list and panes,
 with what this panel's `screen.tsx` adds.
 

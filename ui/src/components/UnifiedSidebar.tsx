@@ -441,13 +441,12 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
   const gridOn = phone && overviewOn;
   const roomy = !!className;
   // A panel on screen in the phone drawer: its own items (core/phoneMenu.ts) instead of Code's tabs, when it gives any
-  const mode = useStore((s) => s.mode);
   const workKey = useWorkProject();
   const host = useStore((s) => codeHost(s));
   const hosted = !!host;
   // The hosting panel draws the whole list (core CodeView list="replace"): Code's default list isn't put in
   const replaced = host?.list === "replace";
-  const panelMenu = usePanelPhoneMenu(roomy && mode === "work" && !hosted ? workKey : null);
+  const panelMenu = usePanelPhoneMenu(roomy && !hosted ? workKey : null);
   // The drawer's search: not kept, it's "what am I looking for right now"
   const [q, setQ] = useState("");
   const panelSearch = usePanelSearches(roomy && hosted).filter(([key]) => key === workKey);

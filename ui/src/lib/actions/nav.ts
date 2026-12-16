@@ -7,14 +7,13 @@
 import { activeTab, allLeaves, currentSpace, setPane, spaceList, type Layout } from "../layout";
 import { settledView } from "../hostView";
 import { isNative } from "../native";
-import { codeLayout, codeShown, get, layoutBeforeCleanup, layoutOf, overviewShown, setLayoutOf, setMode, setWorkPanel, useStore } from "../store";
+import { codeLayout, codeShown, get, layoutBeforeCleanup, layoutOf, overviewShown, panelOn, setLayoutOf, setWorkPanel, useStore } from "../store";
 import { focusPane, focusPaneOf } from "./panes";
 import { switchSpace } from "./spaces";
 
-type Mode = "agents" | "work";
 /** pane: the focused one, also kept for Work, where it says which project to come back to (the Work view shows the current one). */
 /**
- * panel: which panel of the project the Work view showed. panes: Code's panes were what showed — Code mode, or a panel
+ * panel: which panel of the project showed (Code: "."). panes: Code's panes were what showed — Code, or a panel
  * that hosts Code (core CodeView), where going from one conversation to another is a step like in Code. Such a panel
  * used to count as one place whatever pane was in front (as a page that covers the panes does), so back from
  * conversation B went out of the panel instead of to A.
@@ -30,7 +29,7 @@ type Mode = "agents" | "work";
  * one pane counts as a place too: from the 收藏夹 list to one favourite in the same pane, back went past the list to the
  * pane before (the person, 2026-12-14). Its query and hash aren't a step (pageOf), only kept to come back to.
  */
-type Place = { mode: Mode; owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean; page: string };
+type Place = { owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean; page: string };
 /**
  * In a place's page, before the conversation a panel's list shows in that pane in place of itself (PanelView.session,
  * core CodeView in another panel's split): opening one there and going back to the list are steps, as moving between
@@ -50,18 +49,17 @@ export function focusedAfterClose(pane: string) {
   return fallbackPane === pane;
 }
 
-type Shown = Parameters<typeof codeShown>[0] & { mode: Mode; layoutOwner: string };
+type Shown = Parameters<typeof codeShown>[0] & { layoutOwner: string };
 const here = (s: NonNullable<Shown>): Place => {
   const space = currentSpace(s.layout);
   const t = activeTab(s.layout);
   const view = allLeaves(s.layout).find((x) => x.pane.id === t.focus)?.pane.panel;
   return {
-    mode: s.mode,
     owner: s.layoutOwner,
     pane: t.focus,
     tab: t.id,
     space,
-    panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "",
+    panel: panelOn(s, space),
     panes: codeShown(s),
     page: view ? (view.path ?? "/") + (view.session ? `${CHAT}${view.session}` : "") : "",
   };
@@ -72,16 +70,16 @@ const pageOf = (path: string) => {
   const [p, chat] = path.split(CHAT);
   return p.replace(/[?#].*$/, "") + (chat ? CHAT + chat : "");
 };
-const key = (p: Place) => (p.panes ? `a:${p.mode}:${p.owner}:${p.panel}:${p.pane}:${pageOf(p.page)}` : `w:${p.space}:${p.panel}`);
+const key = (p: Place) => (p.panes ? `a:${p.owner}:${p.panel}:${p.pane}:${pageOf(p.page)}` : `w:${p.space}:${p.panel}`);
 let cur = here(get());
 
 useStore.subscribe((s, p) => {
-  if (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels && s.codeHosts === p.codeHosts) return;
+  if (s.layout === p.layout && s.workPanels === p.workPanels && s.codeHosts === p.codeHosts) return;
   // Halfway through a switch between Code's panes and a panel's own: the next change (hostView's sync) finishes it
   if (!settledView(s)) return;
   const next = here(s);
   // A panel saying it hosts Code (a moment after it is switched to) changes what kind of place this is, not where
-  if (key(next) === key(cur) || (s.layout === p.layout && s.mode === p.mode && s.workPanels === p.workPanels)) return void (cur = next);
+  if (key(next) === key(cur) || (s.layout === p.layout && s.workPanels === p.workPanels)) return void (cur = next);
   // A panel switch puts another layout on screen. The old tab is still in its own layout.
   const closed = !jumping && s.layoutOwner === p.layoutOwner && s.layout !== p.layout && cur.panes ? closedPlace(s.layout, cur) : undefined;
   fallbackPane = jumping === "close" || closed ? next.pane : undefined;
@@ -120,7 +118,7 @@ function backAfterClose() {
   const l = get().layout;
   while (back.length) {
     const p = back.pop()!;
-    if (p.mode !== cur.mode || p.panel !== cur.panel || p.owner !== cur.owner || !p.panes) continue;
+    if (p.panel !== cur.panel || p.owner !== cur.owner || !p.panes) continue;
     if (key(p) === key(cur)) return;
     if (!allLeaves(l).some((x) => x.pane.id === p.pane)) continue;
     jumping = "close";
@@ -141,7 +139,7 @@ function there(p: Place): boolean {
 }
 
 /**
- * Go to `p`: its pane focused in its own layout (on screen or not), then the project, panel and mode that show it.
+ * Go to `p`: its pane focused in its own layout (on screen or not), then the project and panel that show it.
  * hostView's sync puts that layout on screen as the view changes, so a step crosses between Code and a panel's panes.
  */
 function go(p: Place) {
@@ -156,8 +154,7 @@ function go(p: Place) {
       return setPane(l, p.pane, { panel: { ...rest, path, ...(session ? { session } : {}) } });
     });
   if (currentSpace(codeLayout()) !== p.space) switchSpace(p.space);
-  if (p.mode === "work" && (get().workPanels[p.space] ?? "") !== p.panel) setWorkPanel(p.space, p.panel);
-  if (get().mode !== p.mode) setMode(p.mode);
+  if (panelOn(get(), p.space) !== p.panel) setWorkPanel(p.space, p.panel);
 }
 
 // Moves one step along `from`, putting where we are onto `to`. Places that are gone (pane or project closed, here or on

@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { currentSpace, type SlotState } from "./layout";
-import { get } from "./store";
+import { type SlotState } from "./layout";
 
 /**
  * Arranging a screen, like widgets on a phone's home screen: hold Alt (⌥) for two seconds and the pieces a panel's code
@@ -100,16 +99,12 @@ const put = (patch: Partial<State>) => {
 };
 
 /**
- * On any panel's screen: what the person arranges goes into the panel's ui/src/screen.tsx, which is theirs and not
- * the panel author's, so an installed panel takes it too (an update never touches that file; the person, 2026-12-10:
- * "改 ui 是和面板无关的"). Not on Code's own screen (not a panel: no code to write it to) nor on a phone held upright.
+ * On any panel's screen, Code's too (a panel since 2026-12-16): what the person arranges goes into the panel's
+ * ui/src/screen.tsx, which is theirs and not the panel author's, so an installed panel takes it too (an update never
+ * touches that file; the person, 2026-12-10: "改 ui 是和面板无关的"). Not on a phone held upright.
  */
 function canEdit() {
-  const s = get();
-  if (window.innerWidth < 768) return false;
-  const space = currentSpace(s.layout);
-  if (s.composed[space]) return true;
-  return s.mode === "work" && !!s.workPanels[space];
+  return window.innerWidth >= 768;
 }
 
 export function enterEdit(sticky = false) {

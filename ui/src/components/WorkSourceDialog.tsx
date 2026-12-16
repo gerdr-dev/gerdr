@@ -7,7 +7,7 @@ import { switchSpace } from "@/lib/actions";
 import { api, type PanelCatalog, type PanelOffer } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { loadPanels } from "@/lib/panels";
-import { set, setMode, setWorkPanel, useStore } from "@/lib/store";
+import { set, setWorkPanel, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /**
@@ -85,7 +85,6 @@ export function WorkSourceDialog() {
       set({ dialog: null });
       switchSpace(ask.project);
       setWorkPanel(ask.project, r.key.split("/")[1] ?? "");
-      setMode("work");
       toast.success(install ? t("workSource.installed") : t("workSource.created"));
     } catch (e: any) {
       setErr(e.message ?? String(e));

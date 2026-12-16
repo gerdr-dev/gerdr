@@ -29,10 +29,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { currentSpace, spaceList, type Layout } from "@/lib/layout";
-import { leaveComposed } from "@/lib/compose";
+import { spaceList, type Layout } from "@/lib/layout";
 import { usePhone } from "@/lib/phone";
-import { codeLayout, dropGuessedHost, set, setMode, useStore } from "@/lib/store";
+import { CODE, codeLayout, dropGuessedHost, set, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { openInCode } from "@/core/sessions";
@@ -102,39 +101,14 @@ function ChatEdge({ width, onWidth, def = CHAT_W }: { width: number; onWidth: (w
 }
 
 /**
- * Code / Work in the phone drawer's top row (SidebarChrome.tsx SidebarHeader); wider screens switch on the rail. The
+ * The project's panels, Code among them, in the phone drawer's top row (SidebarChrome.tsx SidebarHeader); wider screens switch on the rail. The
  * active grid (the overview) isn't a view of its own here: the sidebar's 进行中 section opens it.
  */
 export function ModeSwitch() {
-  const mode = useStore((s) => s.mode);
-  const cur = mode === "work" ? "work" : "agents";
-  // A panel with Code as its base (lib/compose.ts) is its own button, lit instead of Code's
-  const composedOn = useStore((s) => !!s.composed[currentSpace(s.layout)]);
-  // Back to Code keeps the grid as it was: App.tsx only hides it while a panel shows (asked for)
-  const go = (m: typeof cur) => (leaveComposed(), setMode(m));
-  // Icons, not words: the project name next to it needs the room (the sidebar is 224px by default). Code sits among
-  // the panels at its place in their order, dragged like them (PanelButtons)
-  const code = {
-    tip: "Code",
-    button: (drag: object) => (
-      <button
-        {...drag}
-        aria-label="Code"
-        className={cn(
-          "flex h-6 w-7 items-center justify-center rounded-md",
-          cur === "agents" && !composedOn ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-        )}
-        onClick={() => go("agents")}
-      >
-        <Code2 className="size-3.5" />
-      </button>
-    ),
-  };
   return (
     <div data-space-list={panelList("row")} className="relative flex shrink-0 gap-0.5 rounded-lg bg-muted p-0.5" style={{ WebkitAppRegion: "no-drag" } as any}>
       <PanelButtons
         size="row"
-        code={code}
         className={(on) =>
           cn(
             "flex h-6 w-7 items-center justify-center rounded-md",
@@ -603,12 +577,11 @@ function SecretPrompt() {
 
 /**
  * Every project's Work UI opened in this page, the current one shown: switching projects only hides it, so coming back
- * finds the page as it was. A project's UI is first rendered when it's seen in Work mode (in Code mode this view is only
- * kept mounted, nobody looks at it), and dropped when the project is closed.
+ * finds the page as it was. A panel's UI is first rendered when it's picked (Code is one: its page draws Code's own),
+ * and dropped when the project is closed.
  */
 function WorkFrames({ onShowChat }: { onShowChat?: () => void }) {
   const project = useWorkProject();
-  const shown = useStore((s) => s.mode === "work");
   // The projects from Code's layout, not s.layout: on screen that is the hosting panel's own (lib/hostView.ts), which
   // holds only its project's workspaces, so every other project looked closed and its page was dropped — switching back
   // to it then loaded it again, a blank frame with a loader before its CodeView took over (reported: my → lb)
@@ -617,7 +590,7 @@ function WorkFrames({ onShowChat }: { onShowChat?: () => void }) {
   const [kept, setKept] = useState<string[]>([]);
   const live = new Set(spaceList({ spaces, workspaces } as Layout).map((s) => s.id));
   const list = kept.filter((p) => live.has(spaceOfKey(p)) && (!panelOfKey(p) || mountInfo(p)));
-  if (shown && !list.includes(project)) list.push(project);
+  if (!list.includes(project)) list.push(project);
   const key = list.join("\n");
   useEffect(() => {
     setKept((k) => (k.join("\n") === key ? k : key.split("\n").filter(Boolean)));
@@ -626,7 +599,7 @@ function WorkFrames({ onShowChat }: { onShowChat?: () => void }) {
     <div className="relative size-full">
       {list.map((p) => (
         <div key={p} className={cn("absolute inset-0", p !== project && "pointer-events-none invisible")} aria-hidden={p !== project}>
-          <WorkFrame project={p} active={p === project && shown} onShowChat={onShowChat} />
+          <WorkFrame project={p} active={p === project} onShowChat={onShowChat} />
         </div>
       ))}
       <WorkPeek />
@@ -1133,8 +1106,9 @@ function WorkViewBody() {
   const barFilled = usePhoneBarFilled(phone ? project : null);
   const barSlot = useCallback((el: HTMLDivElement | null) => setPhoneBarSlot(project, el), [project]);
   const pageLoading = usePageLoading(project);
-  // Every panel of the project removed, its own Work too: nothing to show but the way to add one
-  if (loaded && !panels.length) return <NoPanels space={space} ownRemoved={ownRemoved} />;
+  // Every panel of the project removed, its own Work too: nothing to show but the way to add one (Code, a panel too,
+  // shows its panes over this view)
+  if (loaded && !panels.length && panelOfKey(project) !== CODE) return <NoPanels space={space} ownRemoved={ownRemoved} />;
   // The panel owns a separate React root. Keep its slot and the chat's at the same
   // position across rotation: remounting WorkFrames briefly drops CodeView and
   // shows the page loader over an already open conversation.

@@ -1,6 +1,6 @@
 import { allLeaves, currentSpace, setPane } from "./layout";
 import { api } from "./api";
-import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, setLayout, setMode, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
+import { CODE, codeLayout, codeShown, get, hasPanelLayout, panelOn, panelsApart, setLayout, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
 import { panelOfKey, spaceOfKey } from "./work";
 
 // Code mode and each panel drawing its own Code list (core CodeView list="replace") have panes of their own, stored and
@@ -40,24 +40,23 @@ export function whenKnown(session: string, fn: () => void) {
   );
 }
 
-/** The layout the screen shows: "" = Code's (Code mode, or a panel adding to Code's list), a panel key; null = a panel page that isn't Code. */
+/** The layout the screen shows: "" = Code's (Code, or a panel adding to Code's list), a panel key; null = a panel page that isn't Code. */
 function shownOwner(s: State): string | null {
-  if (s.mode !== "work") return "";
   const space = currentSpace(codeLayout(s));
-  const panel = s.workPanels[space];
+  const panel = panelOn(s, space);
+  if (panel === CODE) return "";
   const key = panel ? `${space}/${panel}` : space;
   if (!s.codeHosts[key]) return null;
   return s.codeHosts[key].list === "replace" && panelsApart() ? key : "";
 }
 
-/** Show `owner`'s layout on screen: Code mode, or that panel. For bringing up a conversation of the other side. */
+/** Show `owner`'s layout on screen: Code, or that panel. For bringing up a conversation of the other side. */
 export function showOwner(owner: string) {
   if (!owner) {
-    // Code's: Code mode, unless what's on screen already shows Code's layout (a panel adding to Code's list)
-    if (get().layoutOwner !== "" || !codeShown()) setMode("agents");
+    // Code's: Code, unless what's on screen already shows Code's layout (a panel adding to Code's list)
+    if (get().layoutOwner !== "" || !codeShown()) setWorkPanel(currentSpace(codeLayout()), CODE);
   } else {
     setWorkPanel(spaceOfKey(owner), panelOfKey(owner));
-    if (get().mode !== "work") setMode("work");
   }
   // At once, not on the next change: the caller goes on to act on the layout now on screen
   showLayout(owner);

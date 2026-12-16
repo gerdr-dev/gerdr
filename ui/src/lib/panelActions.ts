@@ -9,7 +9,7 @@ import { switchSpace } from "@/lib/actions/spaces";
 import { currentSpace, spaceList } from "@/lib/layout";
 import { layoutWindow, putLayoutWindow } from "@/lib/layoutEdit";
 import { isPhone } from "@/lib/phone";
-import { codeLayout, set, setComposed, setMode, setWorkPanel } from "@/lib/store";
+import { codeLayout, set, setComposed, setWorkPanel } from "@/lib/store";
 import { panelOfKey, spaceOfKey, startWorkChat } from "@/lib/work";
 
 /**
@@ -32,7 +32,6 @@ export function askAgentToEditPanel(p: Pick<Panel, "key" | "dir">) {
   if (currentSpace(codeLayout()) !== space && spaceList(codeLayout()).some((s) => s.id === space)) switchSpace(space);
   setComposed(space, "");
   setWorkPanel(space, panelOfKey(p.key));
-  setMode("work");
   const w = layoutWindow(p.key);
   if (w?.id) return putLayoutWindow(p.key, { folded: false, called: (w.called ?? 0) + 1 });
   startWorkChat(p.key).then(

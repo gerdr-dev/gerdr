@@ -8,7 +8,7 @@ import { currentSpace, locateSession, spaceOf } from "@/lib/layout";
 import { panelTitle } from "@/lib/panels";
 import { panelOfKey, spaceOfKey, useWorkProject } from "@/lib/work";
 import { usePanelSearches, type SearchItem } from "@/core/search";
-import { closeDialog, setMode, setWorkPanel, useStore, useStoreWhile } from "@/lib/store";
+import { closeDialog, setWorkPanel, useStore, useStoreWhile } from "@/lib/store";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
 import { t } from "@/lib/i18n";
 import { rankSearch, searchWorkspace } from "@/lib/workspaceSearch";
@@ -31,7 +31,6 @@ export function Palette({ open }: { open: boolean }) {
   const layout = useStoreWhile(open, (s) => s.layout);
   const cmds = open ? allCommands() : [];
   const panelKey = useWorkProject();
-  const inPanel = useStoreWhile(open, (s) => s.mode === "work");
   // Every panel of the project on screen gives its rows (useSearchItems), wherever ⌘K is pressed: the shown panel's
   // first, the others after the conversations, under "<panel> · <heading>". ⌘K in Code found the Superagent's
   // conversations but not its tasks, while ⌘K over it found Code's (the person, 2026-11-26). Another project's
@@ -52,12 +51,12 @@ export function Palette({ open }: { open: boolean }) {
     text: `${s.title ?? ""} ${s.cwd} ${s.id}`,
   }));
   const commandHits = rankSearch(cmds, query, (c) => `${c.title} ${c.id}`);
-  const here = inPanel ? groups.find(([k]) => k === panelKey) : undefined;
+  const here = groups.find(([k]) => k === panelKey);
   const others = groups.filter((g) => g !== here);
   // A row of a panel not on screen: show that panel first, then let it open the row as it would its own
   const pick = (key: string, x: SearchItem, shown: boolean) => {
     closeDialog();
-    if (!shown) (setWorkPanel(spaceOfKey(key), panelOfKey(key)), setMode("work"));
+    if (!shown) setWorkPanel(spaceOfKey(key), panelOfKey(key));
     setTimeout(() => x.onSelect(), 0);
   };
   const panelGroup = ([key, e]: [string, { heading?: string; items: SearchItem[] }], shown: boolean) => {

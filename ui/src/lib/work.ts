@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { currentSpace } from "@/lib/layout";
-import { get as getApp, set as setApp, setConfig, useStore } from "@/lib/store";
+import { get as getApp, panelKeyOn, set as setApp, setConfig, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import type { SessionSummary } from "@/lib/types";
 
@@ -20,12 +19,9 @@ export const spaceOfKey = (key: string) => key.split("/")[0] || "default";
 export const panelOfKey = (key: string) => key.split("/")[1] ?? "";
 const keyOf = (space: string, panel?: string) => (panel ? `${space}/${panel}` : space);
 
-/** The Work on screen: the current project's chosen panel. */
-export const workProject = () => {
-  const sp = currentSpace(getApp().layout);
-  return keyOf(sp, getApp().workPanels[sp]);
-};
-export const useWorkProject = () => useStore((s) => keyOf(currentSpace(s.layout), s.workPanels[currentSpace(s.layout)]));
+/** The panel on screen (Code too: "<space>/."). */
+export const workProject = () => panelKeyOn(getApp());
+export const useWorkProject = () => useStore((s) => panelKeyOn(s));
 
 const dirs: Record<string, string> = {};
 const dirP: Record<string, Promise<string>> = {};

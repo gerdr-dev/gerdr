@@ -1744,7 +1744,7 @@ func panelCmd() *cobra.Command {
 	cmd.AddCommand(intakeCmds()...)
 	cmd.AddCommand(&cobra.Command{
 		Use:   "list",
-		Short: "The project's panels (JSON): key, name, config (its ui.json with this person's title / icon / color over it), where it came from",
+		Short: "The project's panels (JSON): key, name, config (its ui.json with this person's title / icon / color over it), where it came from; code: Code, a panel too (key <project>/., its dir holds its screen.tsx), at codeAt among them",
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c, err := client()
@@ -1814,7 +1814,7 @@ func panelCmd() *cobra.Command {
 
   gerdr panel new board                          a blank panel, for its agent to build (code in its ui/)
   gerdr panel new ops --base superagent          a panel on the Superagent's screen: its code adds to it
-  gerdr panel new ops --base code --title 运营      … on Code's list and splits; --title: its name on the rail
+  gerdr panel new ops --base . --title 运营         … on Code's list and splits (Code is the panel "."); --title: its name on the rail
 
 A panel with a base shows that screen (Code, or another panel of the project: its own list and splits) with what its
 ui/src/screen.tsx adds, in the regions Gerdr gives a screen, with @gerdr/core. Any panel has that file for its own
@@ -1855,7 +1855,7 @@ did comes to the panel's agent as a message, which changes screen.tsx. The panel
 			return nil
 		},
 	}
-	newPanel.Flags().StringVar(&baseOf, "base", "", `put it on this screen: "code", or a panel of the project by name`)
+	newPanel.Flags().StringVar(&baseOf, "base", "", `put it on this screen: "." (Code), or a panel of the project by name`)
 	newPanel.Flags().StringVar(&newTitle, "title", "", "with --base: its name on the rail (default: <name>)")
 	cmd.AddCommand(newPanel)
 	var updateAll bool

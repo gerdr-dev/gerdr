@@ -105,7 +105,6 @@ export type ActiveSrc = {
   unread: Record<string, true>;
   /** Which panel shows and what a hosting one gave as the overview (store fields; see panelTiles). Optional: callers
    * asking only for "active" pass without them. */
-  mode?: string;
   workPanels?: Record<string, string>;
   codeHosts?: Record<string, unknown>;
   codeOverviews?: Record<string, string[]>;
@@ -127,9 +126,10 @@ export const panelOwned = (s: SessionSummary | undefined): boolean => !!s?.tags?
  * store.codeHost, worked out here: this file can't import the store.
  */
 export function panelTiles(st: ActiveSrc): string[] | undefined {
-  if (st.mode !== "work" || !st.codeOverviews) return undefined;
+  if (!st.codeOverviews) return undefined;
   const space = currentSpace(st.layout);
-  const panel = st.workPanels?.[space];
+  // Code (".", what a project not in workPanels shows) gives none: its overview is its "active"
+  const panel = st.workPanels?.[space] ?? ".";
   const key = panel ? `${space}/${panel}` : space;
   return st.codeHosts?.[key] ? st.codeOverviews[key] : undefined;
 }

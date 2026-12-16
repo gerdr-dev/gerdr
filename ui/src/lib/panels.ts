@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { useStore } from "@/lib/store";
+import { CODE, useStore } from "@/lib/store";
 import { parseParts, type PanelPart } from "@/lib/compose";
 
 /**
@@ -101,7 +101,7 @@ export function dismissPanelUpdates() {
   useStore.setState({ panelUpdates: 0 });
 }
 
-type Cached = { panels: Panel[]; codeAt: number; ownRemoved: boolean };
+type Cached = { panels: Panel[]; codeAt: number; ownRemoved: boolean; code: Panel };
 const cache: Record<string, Cached> = {};
 
 /**
@@ -110,13 +110,19 @@ const cache: Record<string, Cached> = {};
  */
 export const codeKey = (space: string) => `${space}/.`;
 
+/** Code, the panel (server work/code.go), as a backend from before it was one doesn't give it. */
+const codePanel = (space: string): Panel => ({ key: codeKey(space), name: CODE, title: "Code", icon: "code", source: { git: false }, assistant: null });
+
+/** Code among a project's panels (its name is CODE): what the person can't remove or rename. */
+export const isCode = (p: Pick<Panel, "name">) => p.name === CODE;
+
 /**
- * The project's rail group in order: Code (`null`) at its place among the panels. What the rail, the phone's switch and
- * the drawer's list all draw, so Code is never treated apart from the panels.
+ * The project's rail group in order: Code at its place among the panels. What the rail, the phone's switch and the
+ * drawer's list all draw, so Code is never treated apart from the panels.
  */
-export function railItems(panels: Panel[], codeAt: number): (Panel | null)[] {
-  const out: (Panel | null)[] = [...panels];
-  out.splice(Math.max(0, Math.min(codeAt, panels.length)), 0, null);
+export function railItems(panels: Panel[], codeAt: number, code: Panel): Panel[] {
+  const out = [...panels];
+  out.splice(Math.max(0, Math.min(codeAt, panels.length)), 0, code);
   return out;
 }
 
@@ -129,7 +135,7 @@ export function movePanel(space: string, key: string, to: number) {
   const c = cache[space];
   if (c) {
     const code = codeKey(space);
-    const keys = railItems(c.panels, c.codeAt).map((p) => p?.key ?? code);
+    const keys = railItems(c.panels, c.codeAt, c.code).map((p) => p.key);
     if (!keys.includes(key)) return;
     const rest = keys.filter((k) => k !== key);
     rest.splice(Math.max(0, Math.min(to, rest.length)), 0, key);
@@ -140,12 +146,16 @@ export function movePanel(space: string, key: string, to: number) {
   api.movePanel(key, to).then(panelsChanged, (e) => (panelsChanged(), toast.error(e.message)));
 }
 
-const fromCache = (space: string) => ({ space, ...(cache[space] ?? { panels: [], codeAt: 0, ownRemoved: false }), loaded: !!cache[space] });
+const fromCache = (space: string) => ({
+  space,
+  ...(cache[space] ?? { panels: [], codeAt: 0, ownRemoved: false, code: codePanel(space) }),
+  loaded: !!cache[space],
+});
 
 /** Fetch a project's panels into the cache (what every usePanels of it shows); a caller that must see a new one waits on it. */
 export async function loadPanels(space: string): Promise<Cached> {
   const r = await api.panels(space);
-  const panels = r.panels.map((p) => ({
+  const entry = (p: (typeof r.panels)[number]): Panel => ({
     key: p.key,
     name: p.name,
     // Its name (ui.json title, or the user's rename in user/ui.json); a panel without one goes by its directory's name
@@ -157,15 +167,21 @@ export async function loadPanels(space: string): Promise<Cached> {
     ...(typeof p.config.base === "string" ? { base: p.config.base } : {}),
     parts: parseParts(p.config.parts),
     assistant: assistantOf(p.config),
-  }));
-  const c = { panels, codeAt: r.codeAt ?? 0, ownRemoved: r.ownRemoved };
+  });
+  const panels = r.panels.map(entry);
+  const c = {
+    panels,
+    codeAt: r.codeAt ?? 0,
+    ownRemoved: r.ownRemoved,
+    code: r.code ? { ...entry(r.code), title: str(r.code.config.title) ?? "Code" } : codePanel(space),
+  };
   cache[space] = c;
   window.dispatchEvent(new CustomEvent("gerdr:panels-cache", { detail: space }));
   window.dispatchEvent(new CustomEvent("gerdr:panels-loaded", { detail: space }));
   return c;
 }
 
-export function usePanels(space: string): { panels: Panel[]; codeAt: number; ownRemoved: boolean; loaded: boolean } {
+export function usePanels(space: string): { panels: Panel[]; codeAt: number; ownRemoved: boolean; code: Panel; loaded: boolean } {
   const [state, setState] = useState(() => fromCache(space));
   useEffect(() => {
     let dead = false;

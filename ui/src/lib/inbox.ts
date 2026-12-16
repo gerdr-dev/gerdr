@@ -580,14 +580,14 @@ export function watchInbox() {
   let key = pendingKey(prev);
   let wasConnected = getApp().connected;
   let shownLayout = getApp().layout;
-  let shownMode = getApp().mode;
+  let shownPanels = getApp().workPanels;
   let shownPeek = getApp().workPeek;
   let shownMounts = getApp().mountWatch;
   const unsub = useStore.subscribe((s) => {
     // mountWatch: a page opened or closed a conversation of its own (SessionChat), e.g. a task on a board
-    if (s.layout !== shownLayout || s.mode !== shownMode || s.workPeek !== shownPeek || s.mountWatch !== shownMounts) {
+    if (s.layout !== shownLayout || s.workPanels !== shownPanels || s.workPeek !== shownPeek || s.mountWatch !== shownMounts) {
       shownLayout = s.layout;
-      shownMode = s.mode;
+      shownPanels = s.workPanels;
       shownPeek = s.workPeek;
       shownMounts = s.mountWatch;
       dropSeenCards();

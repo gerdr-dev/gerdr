@@ -128,11 +128,14 @@ badge, rename, removal and `gerdr panel` work unchanged.
   (`excludeScreen`). So it doesn't count as an edit (`Source.Dirty`), isn't pushed with a panel the person publishes,
   and a panel's repository never carries one. An author who wants regions of their own puts them in their pages or
   layout; the person's go after them.
-- Code's own screen isn't a panel and has no such file yet.
+- Code is a panel too (2026-12-16, `internal/work/code.go`): its key is `<project>/.`, its directory the panels
+  directory's `.code`, made on demand from `builtin/code` (a layout that is `<CodeView />`). So Code's screen takes a
+  screen.tsx and ⌥ like any other. The person: "我想让 code 真的成为一个面板" — before, every screen feature needed a
+  second way for Code (a panel with `"base": "code"` was the only way to add to its screen).
 
 ## A panel on another's screen (`"base"`)
 
-- `"base": "superagent"` (a panel of the project) or `"code"`. Picking the panel shows the base's screen, its very list
+- `"base": "superagent"` (a panel of the project) or `"."` (Code; `"code"` and unset, as older panels say, too). Picking the panel shows the base's screen, its very list
   and splits, not a copy (`workPanels` / `mode`, as picking the base would), and marks the panel
   (`store.composed[space]`): the mark lights its rail button and mounts its root out of sight (`ScreenAdditions`), so
   its `UnderList` / `RightColumn` draw on the base's screen.
@@ -185,7 +188,7 @@ badge, rename, removal and `gerdr panel` work unchanged.
 
 - Holding Alt (⌥) alone for 2s turns it on (200ms brought it up on an Alt meant for something else), letting go turns it
   off (after a drag in hand lands; Esc and leaving the window too). On a touch screen a long press on a section's header
-  turns it on until 完成. On any panel's screen (what it writes goes to the person's screen.tsx), not on Code's own, not
+  turns it on until 完成. On any panel's screen, Code's too (what it writes goes to the person's screen.tsx), not
   under 768px.
 - In it every piece is a handle with a ×, a tile has a button to become a section and a section of a panel's page one
   to become a tile, each region ends in a place to drop (an empty one is shown where the code has none yet), and a tray

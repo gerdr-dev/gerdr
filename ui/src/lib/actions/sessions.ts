@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import { askConfirm } from "../confirm";
 import { allLeaves, currentSpace, locateSession, mutedSession, paneSpace, setPane, spaceList, type PaneLeaf } from "../layout";
-import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setMode, setWorkPanel } from "../store";
+import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setWorkPanel } from "../store";
 import { focusTile, overviewIds, replaceTile, toggleOverview } from "../overview";
 import { openWorkChat, panelOfKey, spaceOfKey, workProjectOf } from "../work";
 import { currentView } from "./views";
@@ -182,7 +182,6 @@ export function openInWork(sessionId: string): boolean {
   const project = spaceOfKey(key);
   if (currentSpace(codeLayout()) !== project && spaceList(codeLayout()).some((s) => s.id === project)) switchSpace(project);
   setWorkPanel(project, panelOfKey(key)); // a panel's agent: that panel
-  setMode("work");
   openWorkChat(sessionId, key);
   markRead(sessionId);
   return true;

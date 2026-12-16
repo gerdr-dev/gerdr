@@ -1,6 +1,6 @@
 import { switchSpace } from "@/lib/actions/spaces";
 import { currentSpace, spaceList } from "@/lib/layout";
-import { codeLayout, get, set, setMode, setWorkPanel } from "@/lib/store";
+import { codeLayout, get, set, setWorkPanel } from "@/lib/store";
 import { panelOfKey, spaceOfKey } from "@/lib/work";
 
 /**
@@ -43,7 +43,6 @@ export function showInPanel(key: string, session: string) {
   const l = codeLayout();
   if (currentSpace(l) !== space && spaceList(l).some((s) => s.id === space)) switchSpace(space);
   setWorkPanel(space, panelOfKey(key));
-  setMode("work");
   const h = handlers.get(key);
   if (h) return h(session);
   // Not mounted yet (first time shown) or it doesn't handle it: wait a moment, then gerdr's drawer over the panel
@@ -87,7 +86,6 @@ export function showInboxItem(key: string, id: string) {
   const l = codeLayout();
   if (currentSpace(l) !== space && spaceList(l).some((s) => s.id === space)) switchSpace(space);
   setWorkPanel(space, panelOfKey(key));
-  setMode("work");
   const h = itemHandlers.get(key);
   if (h) return h(id);
   // Not mounted yet: held a while for it. A panel without a handler just shows itself, as before

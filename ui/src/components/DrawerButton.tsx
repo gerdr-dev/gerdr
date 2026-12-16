@@ -1,11 +1,11 @@
-import { Check, Code2, Menu } from "lucide-react";
+import { Check, Menu } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { switchSpace } from "@/lib/actions";
 import { currentSpace, spaceList, type Space } from "@/lib/layout";
 import { railItems, usePanels } from "@/lib/panels";
-import { codeLayout, set, setComposed, setMode, setWorkPanel, useStore } from "@/lib/store";
+import { codeLayout, panelOn, set, setComposed, setWorkPanel, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 import { PanelIcon } from "./PanelIcon";
@@ -96,27 +96,21 @@ function AllViews({ done }: { done: () => void }) {
 
 /** One project's Code and panels; `named` heads them with its name (the ☰ bubble groups every project, a chip's has only its own). */
 export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void; named?: boolean }) {
-  const { panels, codeAt } = usePanels(sp.id);
+  const { panels, codeAt, code } = usePanels(sp.id);
   const here = useStore((s) => currentSpace(s.layout) === sp.id);
-  const mode = useStore((s) => s.mode);
-  const chosen = useStore((s) => s.workPanels[sp.id] ?? "");
+  const chosen = useStore((s) => panelOn(s, sp.id));
   // Only the project on screen marks what shows; another one's last view would be a guess
   // A panel on its base's screen (lib/compose.ts) is the one marked, not its base
   const composed = useStore((s) => s.composed[sp.id] ?? "");
-  const on = (panel: string | null) =>
-    here && (composed ? panel === composed : panel === null ? mode !== "work" : mode === "work" && panel === (chosen || panels[0]?.name));
-  // switchSpace first: it restores the project's own last mode, which the pick then overrides. setMode closes the drawer
-  const go = (panel: string | null) => {
+  const on = (panel: string) => here && (composed ? panel === composed : panel === chosen);
+  // switchSpace first, then the pick (setWorkPanel closes the drawer)
+  const go = (panel: string) => {
     switchSpace(sp.id);
     setComposed(sp.id, "");
-    if (panel === null) setMode("agents");
-    else {
-      setWorkPanel(sp.id, panel);
-      setMode("work");
-    }
+    setWorkPanel(sp.id, panel);
     done();
   };
-  const row = (key: string, panel: string | null, icon: React.ReactNode, label: string) => (
+  const row = (key: string, panel: string, icon: React.ReactNode, label: string) => (
     <button
       key={key}
       className={cn(
@@ -134,10 +128,8 @@ export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void;
     <>
       {named && <div className="truncate px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">{sp.name}</div>}
       {/* In the rail's order, Code at its place among the panels */}
-      {railItems(panels, codeAt).map((p) =>
-        p
-          ? row(p.key, p.name, <PanelIcon icon={p.icon} color={p.color} title={p.title} className="size-3.5 shrink-0" />, p.title)
-          : row("code", null, <Code2 className="size-3.5 shrink-0" />, "Code"),
+      {railItems(panels, codeAt, code).map((p) =>
+        row(p.key, p.name, <PanelIcon icon={p.icon} color={p.color} title={p.title} className="size-3.5 shrink-0" />, p.title),
       )}
     </>
   );

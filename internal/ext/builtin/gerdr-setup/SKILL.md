@@ -317,8 +317,9 @@ gerdr addon store add owner/repo        # or an absolute folder; store rm / stor
 
 ## Panels
 
-Besides Code, a project has panels: each a whole app of its own (pages, local functions, skills, schedules, data, its
-agent), level with Code on the strip at the left. `gerdr panel` manages them, the same as Settings → Projects & panels; the
+A project has panels: each a whole app of its own (pages, local functions, skills, schedules, data, its agent), a
+button each on the strip at the left. Code is one of them, in every project: key `<project>/.` (name `.`), its page
+Gerdr's own list of conversations and splits. It can be moved, renamed for this person and given an icon, not removed. `gerdr panel` manages them, the same as Settings → Projects & panels; the
 project is the current directory's (or `--project`). A panel is named by its name, the project's own by the project id.
 
 ```bash
@@ -358,11 +359,11 @@ an update leaves them alone. A panel's name for everyone who installs it (its au
 
 **A screen of several panels.** When the user wants a screen put together from what panels already have ("the
 Superagent's tasks with the articles of 内容 under them and the secretary on the right", "a browser beside my list"),
-make a panel on the base's screen: `gerdr panel new ops --base superagent` (`--base code`: Code's list and splits).
-Picking it on the rail shows the base's screen with what its `ui/src/screen.tsx` adds: other panels' pages,
-assistants and browsers under the list (`<UnderList>`) and in a column right of the splits (`<RightColumn>`), as JSX
-from `@gerdr/core`. Any panel has the same file for its own screen ("put 内容's list under the Superagent's tasks":
-the Superagent's `ui/src/screen.tsx`, no new panel needed). It is the user's, not the panel's code: kept out of the
+add to that screen's own `ui/src/screen.tsx`: other panels' pages, assistants and browsers under the list
+(`<UnderList>`) and in a column right of the splits (`<RightColumn>`), as JSX from `@gerdr/core`. Every panel has
+one, Code too ("a browser beside Code": Code's, in its directory `dir` from `gerdr panel list`, `<panels dir>/.code`;
+"内容's list under the Superagent's tasks": the Superagent's). A second screen over the same base, a button of its own
+on the rail, is a panel with a base: `gerdr panel new ops --base superagent` (`--base .`: Code's). It is the user's, not the panel's code: kept out of the
 panel's repository, never touched by an update.
 
 ```tsx

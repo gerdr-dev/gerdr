@@ -69,26 +69,20 @@ export function setPref(patch: DevicePrefs) {
 }
 
 /**
- * The mode this window starts in: its own project's (the address /<project id>), then the last one used anywhere.
- * Windows share localStorage, so "gerdr.mode" is whichever window switched last: after a backend upgrade reloaded every
- * window at once, a window left in Code came back in another window's Work view (user report).
+ * The panel each project shows on this device (store workPanels): Code when a project isn't in it. Read once from what
+ * a page from before Code was a panel kept: a mode per project ("gerdr.spaceMode", Code or Work) and, for Work, the
+ * panel ("gerdr.workPanels", "" = the project's own Work). Those keys stay as they were, for such a page still open.
  */
-export function loadMode(): "agents" | "work" {
+export function loadPanelsOn(): Record<string, string> {
   try {
-    const space = decodeURIComponent(location.pathname.split("/")[1] ?? "") || new URLSearchParams(location.search).get("space");
-    const own = space ? loadSpaceModes()[space] : undefined;
-    if (own === "work" || own === "agents") return own;
-    return localStorage.getItem("gerdr.mode") === "work" ? "work" : "agents";
-  } catch {
-    return "agents";
-  }
-}
-
-/** Per project (space id): the Code / Work mode it was last in on this device (see enterSpaceMode). */
-export function loadSpaceModes(): Record<string, "agents" | "work"> {
-  try {
-    const m = JSON.parse(localStorage.getItem("gerdr.spaceMode") ?? "{}");
-    return m && typeof m === "object" ? m : {};
+    const now = localStorage.getItem("gerdr.panelOn");
+    if (now) return JSON.parse(now) ?? {};
+    const modes: Record<string, string> = JSON.parse(localStorage.getItem("gerdr.spaceMode") ?? "{}") ?? {};
+    const panels: Record<string, string> = JSON.parse(localStorage.getItem("gerdr.workPanels") ?? "{}") ?? {};
+    const out: Record<string, string> = {};
+    for (const [space, mode] of Object.entries(modes)) if (mode === "work") out[space] = panels[space] ?? "";
+    localStorage.setItem("gerdr.panelOn", JSON.stringify(out));
+    return out;
   } catch {
     return {};
   }

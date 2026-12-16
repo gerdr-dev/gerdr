@@ -1,5 +1,5 @@
 import { dismissPanelUpdates, usePanelUpdates } from "@/lib/panels";
-import { Code2, Command, Plus, Settings } from "lucide-react";
+import { Command, Plus, Settings } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { switchSpace } from "@/lib/actions";
@@ -9,8 +9,7 @@ import { iconTextColor } from "./IconPicker";
 import { solidIconColor } from "./AgentGlyph";
 import { TEXT_ICON } from "@/lib/iconImage";
 import { currentSpace, spaceInitials, spaceList, type Space } from "@/lib/layout";
-import { codeLayout, set, setMode, toggleSidebar, useStore } from "@/lib/store";
-import { leaveComposed } from "@/lib/compose";
+import { codeLayout, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { nativeTitleBar, updateWaitsForClick } from "@/lib/native";
 import { StatusDot } from "./AgentIcon";
@@ -147,38 +146,12 @@ export function RailCorner() {
 
 export function Rail() {
   const titleBar = nativeTitleBar();
-  const mode = useStore((s) => s.mode);
-  const sidebar = useStore((s) => s.sidebar);
   const doctorBad = useStore((s) => s.doctor?.level === "bad");
   const updateWaits = useStore((s) => updateWaitsForClick(s.appUpdate)); // an update closed with "Later"
   const panelUpdates = useStore((s) => s.panelUpdates);
   usePanelUpdates();
   const connected = useStore((s) => s.connected);
   const lanRoute = useLanRoute();
-  const cur = mode === "work" ? "work" : "agents";
-
-  // The mode you're in again: Code toggles its list (as an activity bar does). An icon in the capsule the panels share,
-  // as wide as the project chips above (36px), the current one raised; the name is in the tooltip. Dragged and ordered
-  // like a panel (PanelButtons), which hands it the drag props.
-  // A panel with Code as its base (lib/compose.ts) is its own button, lit instead of Code's
-  const composedOn = useStore((s) => !!s.composed[currentSpace(s.layout)]);
-  const codeOn = cur === "agents" && !composedOn;
-  const code = {
-    tip: codeOn ? `Code · ${sidebar ? t("nav.hideSessionList") : t("rail.showSessionList")}` : "Code",
-    button: (drag: object) => (
-      <button
-        {...drag}
-        aria-label="Code"
-        aria-pressed={codeOn}
-        className={panelBtn(codeOn)}
-        // Back to Code keeps the grid as it was: App.tsx only hides it while a panel shows (asked for)
-        onClick={() => (codeOn ? toggleSidebar() : (leaveComposed(), setMode("agents")))}
-      >
-        <Code2 className="size-4" />
-      </button>
-    ),
-  };
-
   return (
     // The whole rail scrolls when the window is too short for it (a phone on its side is ~400px tall, ~150px with the
     // soft keyboard up). Only the projects scrolling squeezed them to nothing there, under the fixed rest. min-h-full
@@ -221,7 +194,7 @@ export function Rail() {
         </div>
         <div className="my-2 h-px w-7 shrink-0 bg-border short:my-1.5" />
         <div data-space-list={panelList("rail")} className="relative flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-muted p-0.5">
-          <PanelButtons className={panelBtn} code={code} />
+          <PanelButtons className={panelBtn} />
         </div>
         <div className="min-h-2 flex-1" />
         <div className="flex shrink-0 flex-col items-center gap-1 pb-2">

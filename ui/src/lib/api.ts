@@ -410,6 +410,14 @@ export const api = {
       }[];
       /** Code's place among the panels (it is dragged like one), 0 = before them all. */
       codeAt?: number;
+      /** Code, the panel (key "<project>/."); a backend from before it was one has none. */
+      code?: {
+        key: string;
+        name: string;
+        dir?: string;
+        config: Record<string, unknown>;
+        source: { git: boolean; remote?: string; dirty?: boolean; behind?: number; web?: string };
+      };
       ownRemoved: boolean;
     }>("GET", `/api/work/panels?project=${encodeURIComponent(project)}`),
   /** Panels of every project whose repository has new commits (as of the last check; nothing is updated by itself). */

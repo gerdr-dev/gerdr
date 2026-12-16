@@ -19,7 +19,7 @@ import { pagePiece, useShownPiece } from "@/lib/shownPieces";
 import { LOOKED_ATTR, frontLeaf, useLooked } from "@/lib/looked";
 import { usePanelInfo, usePanels } from "@/lib/panels";
 import { usePhone } from "@/lib/phone";
-import { get, set, useStore } from "@/lib/store";
+import { get, panelKeyOn, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PageBrowser } from "./SessionBrowser";
 import { RegionShownContext, PanelPart, useSlotId } from "./parts";
@@ -663,10 +663,7 @@ type Helper = { key: string; path?: string };
 export function Assistant({ id = "assistant", panel, height, folded }: { id?: string; panel?: string; height?: number; folded?: boolean }) {
   const space = useStore((s) => currentSpace(s.layout));
   const looked = useLooked().panel;
-  const shown = useStore((s) => {
-    const wp = s.workPanels[space];
-    return s.mode === "work" && wp ? `${space}/${wp}` : "";
-  });
+  const shown = useStore((s) => panelKeyOn(s));
   const { panels } = usePanels(space);
   const key = panel ? panelRef(panel, space) : looked || shown;
   const a = key ? panels.find((x) => x.key === key)?.assistant : undefined;

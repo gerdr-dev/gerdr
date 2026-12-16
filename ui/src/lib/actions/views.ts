@@ -3,7 +3,7 @@
 // which conversation is in front of the user, which composer is theirs. Each view's keys are in runAction.ts.
 import { currentSpace } from "../layout";
 import { overviewFocus, toggleOverview } from "../overview";
-import { codeShown, get, overviewShown, setMode } from "../store";
+import { codeShown, get, overviewShown, showCodePanel } from "../store";
 import { workProject, workSessionOf } from "../work";
 import { focusedLeaf } from "./shared";
 
@@ -37,7 +37,7 @@ const work: View = {
     const { workPeek, layout } = get();
     return workPeek ? `work-peek:${workPeek.id}` : `work:${currentSpace(layout)}`;
   },
-  leave: () => setMode("agents"),
+  leave: () => showCodePanel(),
 };
 
 const overview: View = {
@@ -57,8 +57,8 @@ export function currentView(): View {
 
 /**
  * Going to a pane (focusing it, opening a tab) means seeing it: in Work it would land hidden under the site. Called
- * after the layout change, so a jump to another project records the mode of the project landed in, not this one.
+ * after the layout change, so a jump to another project shows Code in the project landed in, not this one.
  */
 export function showCode() {
-  if (!codeShown()) setMode("agents");
+  if (!codeShown()) showCodePanel();
 }

@@ -3,7 +3,6 @@ import {
   activeTab,
   allLeaves,
   blankLeaf,
-  currentSpace,
   DEFAULT_SPACE,
   dockFloatsUnderBrowsers,
   dropIdleBlanks,
@@ -16,7 +15,7 @@ import {
   type Layout,
   type View,
 } from "../layout";
-import { enterSpaceMode, get, set } from "../store";
+import { get, set } from "../store";
 
 // ---- 布局：本地先改，300ms 后写回服务端（别的窗口 / 设备跟着变）----
 //
@@ -156,14 +155,12 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
     }
   }
   if (shown) {
-    // Same set() as the layout: listeners (nav history) never see the new project in the old project's mode
-    const space = currentSpace(next);
-    set(owner !== "" || space === currentSpace(prev) ? { layout: next } : { layout: next, ...enterSpaceMode(space) });
+    // Each project's panel on screen is its own (store workPanels): switching projects brings the new one's along
+    set({ layout: next });
     afterLayoutChange(prev, next);
   } else {
-    // Code's put aside under a panel: switching projects (the rail) still changes the project, and its mode with it
-    const space = currentSpace(next);
-    set({ stashed: { ...st.stashed, [owner]: next }, ...(owner === "" && space !== currentSpace(prev) ? enterSpaceMode(space) : {}) });
+    // Code's put aside under a panel: switching projects (the rail) still changes the project
+    set({ stashed: { ...st.stashed, [owner]: next } });
   }
   saveView(owner, next);
   queueSave(owner);

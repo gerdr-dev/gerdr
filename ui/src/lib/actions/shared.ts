@@ -14,7 +14,7 @@ import {
   type Workspace,
 } from "../layout";
 import { pluginLayers, pluginOverrides } from "../pluginDefaults";
-import { get, hostStart, type State } from "../store";
+import { get, hostStart, panelKeyOn, type State } from "../store";
 
 export const basename = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
 
@@ -25,9 +25,7 @@ export function focusedLeaf(l: Layout): PaneLeaf | undefined {
 
 export function startPanel(s: State) {
   if (!hostStart(s)) return undefined;
-  const project = currentSpace(s.layout);
-  const name = s.workPanels[project];
-  return name ? project + "/" + name : project;
+  return panelKeyOn(s);
 }
 
 /** Inherit the focused conversation's agent, directory and plugin switches. */

@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { addTabForSession, focusSession } from "@/lib/actions";
 import { locateSession } from "@/lib/layout";
 import { toggleOverview } from "@/lib/overview";
-import { get, setMode, useStore } from "@/lib/store";
+import { get, showCodePanel, useStore } from "@/lib/store";
 import type { SessionSummary } from "@/lib/types";
 
 /** A conversation's summary (title, status, agent, cwd…), kept current; undefined while unknown. */
@@ -45,7 +45,7 @@ export function useSessions(match?: (s: SessionSummary) => boolean): SessionSumm
  */
 export function openInCode(id: string) {
   toggleOverview(false);
-  setMode("agents");
+  showCodePanel();
   if (locateSession(get().layout, id)) focusSession(id);
   else addTabForSession(id);
 }

@@ -1989,7 +1989,7 @@ function PanelMenuItems({
 function PaneTag({ pane, session }: { pane: string; session?: string }) {
   useSyncExternalStore(subscribePaneTags, paneTagVersion);
   // The panel showing or not, and which one, decides whether there is a tag at all
-  useStore((s) => `${s.mode}/${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
+  useStore((s) => `${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
   return (
     <>
       {codePaneTags(pane, session).map((tag, i) => (

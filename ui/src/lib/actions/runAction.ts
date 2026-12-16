@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import type { KeyAction } from "../keys";
 import { activeTab, activeWs } from "../layout";
-import { codeShown, get, hostOrder, set, setMode, toggleSidebar } from "../store";
+import { codeShown, get, hostOrder, set, showCodePanel, toggleSidebar } from "../store";
 import { hostedKeys } from "./hosted";
 import { closeTile, focusTileDir, stepTile, swapTileDir, toggleOverview, toggleTileZoom } from "../overview";
 import { activeAt } from "../modHeld";
@@ -52,7 +52,7 @@ const numbered = <P extends string>(prefix: P, f: (i: number) => void) =>
 const APP = {
   sessions: () => set({ dialog: { kind: "sessions" } }),
   overview: () => {
-    if (!codeShown()) setMode("agents");
+    if (!codeShown()) showCodePanel();
     toggleOverview();
   },
   toggleRight: () => toggleRightColumn(),
@@ -162,7 +162,7 @@ const WORK: Partial<Record<KeyAction, Run>> = {
   navBack: CODE.navBack,
   navForward: CODE.navForward,
   // The phone's drawer (projects, Code / Work) opens over Work too; the desktop's session list is Code's
-  toggleSidebar: () => (isPhone() ? toggleSidebar() : setMode("agents")),
+  toggleSidebar: () => (isPhone() ? toggleSidebar() : showCodePanel()),
 };
 
 const TABLES: Record<ViewName, Partial<Record<KeyAction, Run>>> = { code: CODE, overview: OVERVIEW, work: WORK };

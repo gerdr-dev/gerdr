@@ -353,12 +353,11 @@ export default function App() {
     useStore((s) => prefOf(s, "keepTabs") ?? 6),
   );
   const prevKept = useStore((s) => s.keptTabs);
-  const mode = useStore((s) => s.mode);
-  const workKept = useStore((s) => s.workKept);
-  useEffect(() => syncWatch(), [mode]);
-  // A panel that hosts Code (core CodeView) is shown: Code's layout is on screen, the panel's page stays under it
-  const hosted = useStore((s) => hostsCode(s));
-  const codeOn = mode !== "work" || hosted;
+  const panelOn = useStore((s) => s.workPanels);
+  useEffect(() => syncWatch(), [panelOn]);
+  // A panel that hosts Code (core CodeView: Code itself, the Superagent) is shown: Code's layout is on screen, the
+  // panel's page stays under it
+  const codeOn = useStore((s) => hostsCode(s));
   const unified = !phone;
   const all = new Map<string, Tab>();
   for (const w of layout.workspaces) for (const t of w.tabs) all.set(t.id, t);
@@ -414,23 +413,22 @@ export default function App() {
           {/* 手机上侧栏是盖在上面的抽屉（并排放的话对话只剩一百多 px 宽） */}
           {phone && <PhoneDrawer />}
           <div className="relative flex min-w-0 flex-1 flex-col" style={rightCol && !phone ? { minWidth: MAIN_MIN } : undefined}>
-            {/* Work mode covers the agent tabs instead of unmounting them: back in Code mode everything is where it was.
-              The same the other way: once opened the Work view stays mounted, only hidden in Code mode — unmounting it
-              would throw away the Work page's state, everything the user had open there (reported, back when it was a frame). */}
-            {workKept && (
-              // Hosting Code: the page stays mounted and counts as shown (its hooks run, its sidebar part is portaled
-              // into Code's list), but it must not cover the panes. Its own overlays opt back in with `visible`.
-              // data-layer-hidden: its drag regions are dropped too (index.css), or they take the panes' clicks.
-              <div
-                className={cn("absolute inset-0 z-30", codeOn && "pointer-events-none invisible")}
-                aria-hidden={codeOn}
-                data-layer-hidden={codeOn || undefined}
-              >
-                <TabActive.Provider value={mode === "work" && !hosted}>
-                  <WorkView />
-                </TabActive.Provider>
-              </div>
-            )}
+            {/* A panel's page covers the agent tabs instead of unmounting them: back in Code everything is where it was.
+              The same the other way: the panels' view stays mounted, only hidden while Code's panes show — unmounting
+              it would throw away a panel's page state, everything the user had open there (reported, back when it was a
+              frame). Hosting Code (Code itself too): the page stays mounted and counts as shown (its hooks run, its
+              sidebar part is portaled into Code's list), but it must not cover the panes. Its own overlays opt back in
+              with `visible`. data-layer-hidden: its drag regions are dropped too (index.css), or they take the panes'
+              clicks. */}
+            <div
+              className={cn("absolute inset-0 z-30", codeOn && "pointer-events-none invisible")}
+              aria-hidden={codeOn}
+              data-layer-hidden={codeOn || undefined}
+            >
+              <TabActive.Provider value={!codeOn}>
+                <WorkView />
+              </TabActive.Provider>
+            </div>
             {/* The unified sidebar lists the tabs itself; with it hidden the tab bar comes back (and its show-sidebar button) */}
             {phone ? <PhoneBar /> : !(unified && sidebar) && <TabBar />}
             <PhonePager

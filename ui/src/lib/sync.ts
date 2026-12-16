@@ -3,7 +3,7 @@
 // 接不上（重启过、日志被改写过）整份重推 —— 对账在服务端（hub.eventsAfter），这边照单全收。
 import { api, ApiError, clientId, onAuthLost } from "./api";
 import { toast } from "sonner";
-import { currentSpace, validLayout } from "./layout";
+import { validLayout } from "./layout";
 import { isNative, nativeNotify, runRelayedUpdateOp } from "./native";
 import { emitSessionChange } from "./addons";
 import { setPortDomain } from "./portlink";
@@ -13,7 +13,6 @@ import {
   applyRemotePanelLayout,
   panelsApart,
   loadedLayouts,
-  enterSpaceMode,
   get,
   gotUnread,
   mergeConfig,
@@ -114,7 +113,7 @@ async function start() {
     // The first launch has no saved Code layout, but the server still reports panel layout support.
     // Initialize it before the socket connects, or refreshHello reloads the page on every connection.
     const l = loadedLayouts(validLayout(h.layout) ? h.layout : get().layout, h.panelLayouts);
-    set({ layout: l, ...enterSpaceMode(currentSpace(l)) });
+    set({ layout: l });
     pruneLayout();
     if (wantSpace) import("./actions").then((a) => a.switchSpace(wantSpace));
     connect();

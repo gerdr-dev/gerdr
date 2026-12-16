@@ -75,6 +75,10 @@ doesn't move the original. Nothing moves panes between the sides.
   its own panel's layout only (docs/dev/OWNERSHIP.md). The copy in a pane registers menu, tag and close only as a
   spare, and nothing else per panel (`useHostKey`; the panel guards its own handlers the same way).
 
+Code itself is such a panel (key `<project>/.`, docs/dev/COMPOSE.md): its page is `<CodeView />`, `list="add"`, known
+before its code loads (`store.codeHost`), so its panes are Code's layout.json (owner `""`). There is no Code mode any
+more: the panel on screen is `workPanels[project]`, Code when a project has none (`panelOn`).
+
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.
 

@@ -7,7 +7,7 @@ import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
+import { activeTab, allLeaves, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, setPaneChat, showOwner, whenKnown } from "@/lib/hostView";
 import {
@@ -30,6 +30,7 @@ import {
   focusedSession,
   get,
   layoutOf,
+  panelKeyOn,
   panelsApart,
   markRead,
   set,
@@ -108,10 +109,8 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // The slot is only there while this panel is the one shown (UnifiedSidebar): another hosting panel kept mounted,
   // hidden, must not draw into it
   const slot = useStore((s) => {
-    if (!key || inPane || s.mode !== "work") return null;
-    const space = currentSpace(s.layout);
-    const panel = s.workPanels[space];
-    return (panel ? `${space}/${panel}` : space) === key ? s.codeSlot : null;
+    if (!key || inPane) return null;
+    return panelKeyOn(s) === key ? s.codeSlot : null;
   });
   // In another panel's split (the panel dragged there whole): the list itself, in the pane, and a conversation picked
   // there in its place, with the way back to the list. It never enters the screen's layout: a conversation lives in

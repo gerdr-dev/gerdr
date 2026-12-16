@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
-import { currentSpace } from "./layout";
 import { ownerHost } from "./hostView";
-import { get, setCodeCloses } from "./store";
+import { codeOn, get, panelKeyOn, setCodeCloses } from "./store";
 
 /**
  * A panel's registrations by key, with a spare: what the panel's own screen registers, else what a copy of its list
@@ -29,10 +28,8 @@ class Reg<T> {
 function keyFor(s: ReturnType<typeof get>, has: (key: string) => boolean, session?: string): string | undefined {
   const owner = session ? ownerHost(session, s) : "";
   if (owner && has(owner)) return owner;
-  if (s.mode !== "work") return;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  const key = panel ? `${space}/${panel}` : space;
+  if (codeOn(s)) return;
+  const key = panelKeyOn(s);
   return s.codeHosts[key] ? key : undefined;
 }
 
@@ -70,10 +67,10 @@ export function setGerdrCodeMenu(fn: CodeMenuFn | null) {
   gerdrItems = fn;
 }
 
-/** The hosting panel's items for a pane, while that panel is the one shown; none otherwise (Code mode, another panel). */
+/** The hosting panel's items for a pane, while that panel is the one shown; none otherwise (Code, another panel). */
 export function codeMenuItems(pane: string, session?: string): CodeMenuItem[] {
   const s = get();
-  if (s.mode !== "work" && !keyFor(s, byPanel.has, session)) return [];
+  if (codeOn(s) && !keyFor(s, byPanel.has, session)) return [];
   const own = gerdrItems?.({ pane, session }) ?? [];
   if (own.length) return [...own, ...panelItems(s, pane, session)];
   return panelItems(s, pane, session);

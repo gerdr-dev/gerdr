@@ -10,7 +10,7 @@ import { loadOverview, overviewFocus, overviewIds, phonePages, type Overview } f
 import { isPhone } from "./phone";
 import type { AgentInfo, HostInfo, RemoteConn, SessionSummary } from "./types";
 import { DEFAULT_CONFIG, orderAgents, type Config, type SharedDraft } from "./store/config";
-import { type DevicePrefs, loadDevice, loadLocalFont, loadMode, loadSidebar, loadSidebarW, loadSpaceModes, loadUnread } from "./store/prefs";
+import { type DevicePrefs, loadDevice, loadLocalFont, loadPanelsOn, loadSidebar, loadSidebarW, loadUnread } from "./store/prefs";
 
 export * from "./store/config";
 export * from "./store/prefs";
@@ -120,13 +120,6 @@ export type State = {
   sidebar: boolean;
   /** Sidebar width in px (drag its right edge; the overview's list follows). Per device, in localStorage. */
   sidebarW: number;
-  /** Which view fills the main area: the agent tabs, or the Work dashboard (WorkView). Per device, in localStorage. */
-  mode: "agents" | "work";
-  /**
-   * The Work view has been opened in this page: from then on it stays mounted (hidden in Code mode) and its chat stays
-   * watched, so switching back keeps the Work page's state (a React root of its own: unmounting loses it) and the chat's.
-   */
-  workKept: boolean;
   /**
    * A conversation the Work page asked to show over itself (showSession in the site's gerdr.ts), e.g. a worker it
    * started: the real chat with the real composer (images, files), without making it the project's Work agent.
@@ -138,8 +131,9 @@ export type State = {
    */
   mountWatch: Record<string, number>;
   /**
-   * Which panel Work mode shows in each project: "" its own Work, else a panel's name (a project can have several,
-   * work.Runner panels). Per device, in localStorage, like the mode.
+   * Which panel each project shows: CODE (Code, a panel like the others: what a project not in here shows), "" its own
+   * Work, else a panel's name (a project can have several, work.Runner panels). Per device, in localStorage. Read it
+   * through panelOn.
    */
   workPanels: Record<string, string>;
   /**
@@ -339,11 +333,9 @@ export const useStore = create<State>(() => ({
   dialog: null,
   sidebar: loadSidebar(),
   sidebarW: loadSidebarW(),
-  mode: loadMode(),
-  workKept: loadMode() === "work",
   workPeek: null,
   mountWatch: {},
-  workPanels: loadWorkPanels(),
+  workPanels: loadPanelsOn(),
   composed: loadComposed(),
   regionSlots: { under: null, right: null, drawer: null },
   rightCols: {},
@@ -467,23 +459,39 @@ export function markUnread(id: string) {
   });
 }
 
-function loadWorkPanels(): Record<string, string> {
-  try {
-    return JSON.parse(localStorage.getItem("gerdr.workPanels") || "{}") ?? {};
-  } catch {
-    return {};
-  }
+/**
+ * Code's name among a project's panels (its key "<project>/."): the server's work.CodeName, a name no panel the person
+ * adds can have. Code is a panel like the others (internal/work/code.go): its page is Gerdr's own Code (core CodeView).
+ */
+export const CODE = ".";
+
+/** The panel project `space` shows (CODE when it was never switched to another on this device). */
+export function panelOn(s: Pick<State, "workPanels" | "layout"> = get(), space = currentSpace(s.layout)): string {
+  return s.workPanels[space] ?? CODE;
 }
 
-/** Show this panel of the project in Work mode ("" = its own Work). */
+/** The key of the panel on screen ("<space>/<name>", the project's own Work: "<space>"). */
+export function panelKeyOn(s: Pick<State, "workPanels" | "layout"> = get()): string {
+  const space = currentSpace(s.layout);
+  const panel = panelOn(s, space);
+  return panel ? `${space}/${panel}` : space;
+}
+
+/** Code is the panel on screen. */
+export const codeOn = (s: Pick<State, "workPanels" | "layout"> = get()) => panelOn(s) === CODE;
+
+/** Show panel `panel` of project `space` (CODE: Code, "": its own Work). Closes the phone drawer. */
 export function setWorkPanel(space: string, panel: string) {
   const workPanels = { ...get().workPanels, [space]: panel };
-  if (!panel) delete workPanels[space];
-  set({ workPanels });
+  if (panel === CODE) delete workPanels[space];
+  set({ workPanels, drawer: false });
   try {
-    localStorage.setItem("gerdr.workPanels", JSON.stringify(workPanels));
+    localStorage.setItem("gerdr.panelOn", JSON.stringify(workPanels));
   } catch {}
 }
+
+/** Show Code in the project on screen (actions showCode: only when Code's panes aren't already what shows). */
+export const showCodePanel = () => setWorkPanel(currentSpace(get().layout), CODE);
 
 function loadComposed(): Record<string, string> {
   try {
@@ -511,20 +519,18 @@ export function setComposed(space: string, name: string) {
  */
 export type CodeHost = { list: "add" | "replace" };
 
-/** How the panel on screen hosts Code, if it does: Work mode, yet Code's layout is what shows. */
-export function codeHost(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts"> = get()): CodeHost | undefined {
-  if (s.mode !== "work") return undefined;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  return s.codeHosts[panel ? `${space}/${panel}` : space];
+/** Code, the panel: its page is CodeView with Code's own list, known before its code has loaded. */
+const CODE_HOST: CodeHost = { list: "add" };
+
+/** How the panel on screen hosts Code (core CodeView), if it does; Code itself always does. */
+export function codeHost(s: Pick<State, "layout" | "workPanels" | "codeHosts"> = get()): CodeHost | undefined {
+  return codeOn(s) ? CODE_HOST : s.codeHosts[panelKeyOn(s)];
 }
 
 /** The tasks of the hosting panel shown when it answers closing itself (codeCloses; true: all), else undefined. */
-export function hostTasks(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts" | "codeCloses"> = get()): true | string[] | undefined {
+export function hostTasks(s: Pick<State, "layout" | "workPanels" | "codeHosts" | "codeCloses"> = get()): true | string[] | undefined {
   if (!codeHost(s)) return undefined;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  return s.codeCloses[panel ? `${space}/${panel}` : space];
+  return s.codeCloses[panelKeyOn(s)];
 }
 
 /**
@@ -534,11 +540,9 @@ export function hostTasks(s: Pick<State, "mode" | "layout" | "workPanels" | "cod
 export type CodeDir = { path: string; name?: string; color?: string; default?: boolean };
 
 /** The quick-pick folders of the hosting panel on screen, when it gave any (core useCodeDirs). */
-export function hostDirs(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts" | "codeDirs"> = get()): CodeDir[] | undefined {
+export function hostDirs(s: Pick<State, "layout" | "workPanels" | "codeHosts" | "codeDirs"> = get()): CodeDir[] | undefined {
   if (!codeHost(s)) return undefined;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  const dirs = s.codeDirs[panel ? `${space}/${panel}` : space];
+  const dirs = s.codeDirs[panelKeyOn(s)];
   return dirs?.length ? dirs : undefined;
 }
 
@@ -563,11 +567,9 @@ export function setCodeStart(key: string, fn: CodeStartFn | null) {
   else codeStarts.delete(key);
 }
 /** The on-screen hosting panel's way to start a conversation, when it gave one. */
-export function hostStart(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts"> = get()): CodeStartFn | undefined {
+export function hostStart(s: Pick<State, "layout" | "workPanels" | "codeHosts"> = get()): CodeStartFn | undefined {
   if (!codeHost(s)) return undefined;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  return codeStarts.get(panel ? `${space}/${panel}` : space);
+  return codeStarts.get(panelKeyOn(s));
 }
 
 /**
@@ -581,11 +583,9 @@ export function setCodeOrder(key: string, ids: string[] | null) {
   else codeOrders.delete(key);
 }
 /** The on-screen hosting panel's order, when it gave one. */
-export function hostOrder(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts"> = get()): string[] | undefined {
+export function hostOrder(s: Pick<State, "layout" | "workPanels" | "codeHosts"> = get()): string[] | undefined {
   if (!codeHost(s)) return undefined;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  return codeOrders.get(panel ? `${space}/${panel}` : space);
+  return codeOrders.get(panelKeyOn(s));
 }
 
 /** core useCodeDirs: panel `key`'s quick-pick folders; null takes them away. */
@@ -605,11 +605,9 @@ export function setCodeNoun(key: string, noun: string | null) {
 }
 
 /** The hosting panel on screen's word for a new one (core useCodeNoun), when it gave one. */
-export function hostNoun(s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts" | "codeNouns"> = get()): string | undefined {
+export function hostNoun(s: Pick<State, "layout" | "workPanels" | "codeHosts" | "codeNouns"> = get()): string | undefined {
   if (!codeHost(s)) return undefined;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  return s.codeNouns[panel ? `${space}/${panel}` : space] || undefined;
+  return s.codeNouns[panelKeyOn(s)] || undefined;
 }
 
 /** core useCodeOverview: panel `key`'s overview tiles; null gives the overview back to Code's "active". */
@@ -624,14 +622,13 @@ export function setCodeOverview(key: string, ids: string[] | null) {
 }
 
 /** The panel on screen hosts Code (core CodeView). */
-export const hostsCode = (s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts"> = get()): boolean => !!codeHost(s);
+export const hostsCode = (s: Pick<State, "layout" | "workPanels" | "codeHosts"> = get()): boolean => !!codeHost(s);
 
 /**
- * Code's layout is on screen: Code mode, or a panel that hosts Code. What used to ask `mode !== "work"` to mean "the
- * panes are what the person sees" (keys, which sessions count as shown, the overview) asks this instead; `mode` alone
- * still says which rail button is lit.
+ * Code's panes are on screen: Code, or another panel that hosts Code. What asks "are the panes what the person sees"
+ * (keys, which sessions count as shown, the overview) asks this.
  */
-export const codeShown = (s: Pick<State, "mode" | "layout" | "workPanels" | "codeHosts"> = get()) => s.mode !== "work" || hostsCode(s);
+export const codeShown = (s: Pick<State, "layout" | "workPanels" | "codeHosts"> = get()) => hostsCode(s);
 
 /** core CodeView mounting / unmounting in panel `key`. */
 export function setCodeHost(key: string, host: CodeHost | null) {
@@ -651,33 +648,6 @@ export function dropGuessedHost(key: string) {
   if (!guessedHosts.has(key)) return;
   setCodeHost(key, null);
   setCodeOverview(key, null);
-}
-
-export function setMode(mode: "agents" | "work") {
-  set(modePatch(mode));
-  saveMode(currentSpace(get().layout), mode);
-}
-
-function modePatch(mode: "agents" | "work"): Partial<State> {
-  return mode === "work" ? { mode, drawer: false, workKept: true } : { mode, drawer: false };
-}
-
-function saveMode(space: string, mode: "agents" | "work") {
-  try {
-    localStorage.setItem("gerdr.mode", mode);
-    localStorage.setItem("gerdr.spaceMode", JSON.stringify({ ...loadSpaceModes(), [space]: mode }));
-  } catch {}
-}
-
-/**
- * The state patch for landing in `space` (setLayout, when the current project changes): each project keeps the Code / Work
- * mode it was left in, so switching projects doesn't drag the other one's mode along. A project never seen on this device
- * keeps whatever mode is on now.
- */
-export function enterSpaceMode(space: string): Partial<State> {
-  const mode = loadSpaceModes()[space] ?? get().mode;
-  saveMode(space, mode);
-  return mode === get().mode ? {} : modePatch(mode);
 }
 
 export function toggleSidebar() {
@@ -733,10 +703,8 @@ export type WorkPeek = {
  * layout, so visibleSessions doesn't know them.
  */
 export function workViewSessions(l: Layout): string[] {
-  const space = currentSpace(l);
   const c = get().config;
-  const panel = get().workPanels[space];
-  const key = panel ? `${space}/${panel}` : space;
+  const key = panelKeyOn({ ...get(), layout: l });
   const work = c.workSessions?.[key] ?? (key === "default" ? c.workSession : undefined);
   const peek = get().workPeek;
   return [work, peek?.id].filter((x): x is string => !!x);
@@ -744,8 +712,8 @@ export function workViewSessions(l: Layout): string[] {
 
 export function watchedSessions(l: Layout, kept: string[]): string[] {
   const out = new Set(visibleSessions(l));
-  // The Work view's chat isn't in the layout; it's watched while the Work view is mounted (shown, or kept hidden).
-  if (get().mode === "work" || get().workKept) for (const id of workViewSessions(l)) out.add(id);
+  // The Work view's chat isn't in the layout; it's watched while the Work view is mounted (always: Code is drawn by it too).
+  for (const id of workViewSessions(l)) out.add(id);
   for (const id of Object.keys(get().mountWatch)) out.add(id);
   // The tabs under the overview stay watched (kept), so closing it doesn't reload them
   // On a phone only the shown tile and the two pages either side of it are mounted (OverviewPhone.tsx): don't stream

@@ -8,12 +8,12 @@
 // regions. What it adds is code, not a JSON layout: that grew a key per arrangement until it was harder to write than
 // JSX (2026-12-10: "现在 json 那么复杂，反而不如直接写 jsx 了").
 //
-// - base: a panel of the same project, else Code ("code" or unset). Picking the panel shows its base (workPanels /
-//   mode, as picking the base would) and marks it (store `composed`); that mark lights its button and mounts its code.
-//   Leaving the base (another panel, Code) drops the mark.
+// - base: a panel of the same project, Code included ("." or, as panels made before Code was a panel say, "code" or
+//   unset). Picking the panel shows its base (workPanels, as picking the base would) and marks it (store `composed`);
+//   that mark lights its button and mounts its code. Leaving the base (another panel) drops the mark.
 
 import { currentSpace } from "./layout";
-import { get, set, setComposed, setMode, setWorkPanel, useStore, type State } from "./store";
+import { CODE, get, panelKeyOn, panelOn, set, setComposed, setWorkPanel, useStore, type State } from "./store";
 import { panelsOf, usePanels, type Panel } from "./panels";
 import { startLooked } from "./looked";
 import { usePhone } from "./phone";
@@ -63,27 +63,20 @@ export function parseParts(v: unknown): PanelPart[] | undefined {
 /** A panel reference in code or ui.json → its key ("content" in project p → "p/content"). */
 export const panelRef = (ref: string, space: string) => (ref.includes("/") ? ref : `${space}/${ref}`);
 
-/** The base's panel name in `space`, "" = Code. A base in another project, one with a base itself or one that isn't there: Code. */
+/** The base's panel name in `space`. A base in another project, one with a base itself or one that isn't there: Code. */
 export function baseName(base: string, space: string, panels: Panel[]): string {
   const b = base.trim();
-  if (!b || b === "code" || b === ".") return "";
+  if (!b || b === "code" || b === CODE) return CODE;
   const key = panelRef(b, space);
   const p = panels.find((x) => x.key === key);
-  return p && !p.base ? p.name : "";
+  return p && !p.base ? p.name : CODE;
 }
 
 /** Show panel `p` of project `space`, whose screen is another's: its base, with it marked as the panel on screen. */
 export function showComposed(space: string, p: Panel) {
-  const base = baseName(p.base ?? "", space, panelsOf(space) ?? []);
-  if (base) {
-    setWorkPanel(space, base);
-    setMode("work");
-  } else setMode("agents");
+  setWorkPanel(space, baseName(p.base ?? "", space, panelsOf(space) ?? []));
   setComposed(space, p.name);
 }
-
-/** Drop the mark in the project on screen: a pick of its base, or of Code, from the rail. */
-export const leaveComposed = () => setComposed(currentSpace(get().layout), "");
 
 /**
  * Keeps the mark honest, on every change: a panel with a base asked for as the panel to show (the palette, a link,
@@ -94,16 +87,14 @@ function check(s: State) {
   const space = currentSpace(s.layout);
   const panels = panelsOf(space);
   if (!panels) return;
-  const wp = s.workPanels[space] ?? "";
-  const asked = s.mode === "work" && wp ? panels.find((p) => p.name === wp && p.base !== undefined) : undefined;
+  const wp = panelOn(s, space);
+  const asked = panels.find((p) => p.name === wp && p.base !== undefined);
   if (asked) return showComposed(space, asked);
   const name = s.composed[space];
   if (!name) return;
   const p = panels.find((x) => x.name === name && x.base !== undefined);
   if (!p) return setComposed(space, "");
-  const base = baseName(p.base!, space, panels);
-  const on = base ? s.mode === "work" && wp === base : s.mode !== "work";
-  if (!on) setComposed(space, "");
+  if (wp !== baseName(p.base!, space, panels)) setComposed(space, "");
 }
 
 /** Start keeping the mark (once, at start-up). */
@@ -124,14 +115,13 @@ export function useComposition(): Panel | null {
 
 /**
  * The panel whose code draws the screen's regions (core UnderList / RightColumn) now: the one marked with a base, else
- * the panel shown. null on Code.
+ * the panel shown, Code too (its screen.tsx). Never null any more; the type stays for callers that read "no screen".
  */
-export function screenHost(s: Pick<State, "layout" | "composed" | "mode" | "workPanels">): string | null {
+export function screenHost(s: Pick<State, "layout" | "composed" | "workPanels">): string | null {
   const space = currentSpace(s.layout);
   const marked = s.composed[space];
   if (marked) return `${space}/${marked}`;
-  const wp = s.workPanels[space];
-  return s.mode === "work" && wp ? `${space}/${wp}` : null;
+  return panelKeyOn(s);
 }
 export const useScreenHost = () => useStore(screenHost);
 
