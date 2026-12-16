@@ -412,9 +412,9 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
     <div className={cn("flex min-h-full flex-col", className)}>
       {toolbar && <Toolbar editor={editor} ask={ask} />}
       {/* Keys Gerdr has a meaning for that are the editor's while typing here (⌘D duplicate, ⌘K link, ⌘E code, ⌘S
-          save; core commands.ts data-own-keys). pl-14: the block handle's room on the left */}
+          save; core commands.ts data-own-keys). Touch screens don't need a gutter for the hover-only block handle. */}
       <div
-        className={cn("relative", toolbar && "mx-auto w-full max-w-[860px] flex-1 py-4 pr-4 pl-14")}
+        className={cn("relative", toolbar && "mx-auto w-full max-w-[860px] flex-1 py-4 pr-4 pl-14 pointer-coarse:px-3")}
         data-own-keys="meta+s ctrl+s meta+d ctrl+d meta+k ctrl+k meta+e ctrl+e meta+shift+arrowup meta+shift+arrowdown"
       >
         <BlockHandle editor={editor} />
