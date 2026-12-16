@@ -311,10 +311,19 @@ const ComposerImpl = forwardRef<
     document.addEventListener("pointerdown", down, true);
     document.addEventListener("pointercancel", cancel, true);
     document.addEventListener("pointerup", up, true);
+    // A video's built-in controls (play, fullscreen) take the touch without the page seeing it, so neither the tap
+    // above nor a player's own touchstart lets go of the box: it stayed focused with the keyboard down, and playing
+    // or leaving fullscreen woke the keyboard (Android App, reported). A video starting or going fullscreen does reach
+    // the page: let go then (media events don't bubble, hence capture). Only with the keyboard down: one autoplaying
+    // while someone types must not close it.
+    document.addEventListener("play", blurComposerIfKeyboardHidden, true);
+    document.addEventListener("fullscreenchange", blurComposerIfKeyboardHidden);
     return () => {
       document.removeEventListener("pointerdown", down, true);
       document.removeEventListener("pointercancel", cancel, true);
       document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("play", blurComposerIfKeyboardHidden, true);
+      document.removeEventListener("fullscreenchange", blurComposerIfKeyboardHidden);
     };
   }, []);
   // The send / stop buttons don't take focus from the text box: if they did, Esc to stop or Enter to send again did
