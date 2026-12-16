@@ -148,6 +148,8 @@ src/lib/
   只有前端能算出来的直接在组件里算。放在哪：左边窄条 `Rail.tsx`（插件面板 / 图标按钮）、pane 标题栏 `Panes.tsx`、输入框下面（`src/lib/chatHost.tsx` 的 composerBar 插槽）。
 - **加一个弹窗**：新建一个组件文件（照 `NameDialogs.tsx` 的写法，关掉用 `closeDialog()`），在 store 的 `Dialog` 类型里加一种 `kind`，
   再到 `Dialogs.tsx` 里挂上；用 `@/components/ui/dialog`。
+  Read its data with `useDialogOf("<kind>")` (`open` for the Dialog, `d` to draw from), not `store.dialog` directly:
+  closing sets that to null at once, and a dialog drawn from it vanishes without its closing fade or fades out empty.
 - **"Is a dialog open?"** (before focusing a composer / terminal, before taking a key): `dialogOver(el)` /
   `dialogsOnScreen()` from `@/lib/phone`, never `document.querySelector("[role=dialog]")`. Views kept mounted out of
   sight (a panel while Code shows, another project's panel) keep their open drawers in the DOM, invisible; the raw
