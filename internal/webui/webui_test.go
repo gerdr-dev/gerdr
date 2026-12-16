@@ -113,6 +113,10 @@ func TestRestartKeepsSync(t *testing.T) {
 	if !hasGit() {
 		t.Skip("no git")
 	}
+	// Not the real embedded snapshot's stamp: after a `make install` it is older than the sync below, and the shipped
+	// version at the end was then (rightly) held back, failing this test on the machine that built it
+	defer func(f func() int64) { builtAt = f }(builtAt)
+	builtAt = func() int64 { return 0 }
 	shipped, dev, dst := t.TempDir(), t.TempDir(), t.TempDir()
 	w(t, shipped, "package.json", "{}")
 	w(t, shipped, "src/a.tsx", "shipped\n")
