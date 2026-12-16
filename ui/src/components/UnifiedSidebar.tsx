@@ -103,7 +103,7 @@ import {
 import { SCROLLER_GUTTER } from "@/lib/gutter";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { asCode, codeHost, focusedSession, get, hostOrder, hostTasks, inCodeForEvent, markRead, set, useStore, type State } from "@/lib/store";
-import { panelOwned } from "@/lib/overviewState";
+import { activeIds as activeIdsOf, panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
 import { whenCaughtUp } from "@/lib/catchup";
@@ -673,13 +673,19 @@ export function CodeList() {
   useStore((s) => s.addonVersion);
   const tiles = useOverviewIds().split(",").filter(Boolean);
   // Held still while ⌘ is down, so the numbers don't move under ⌘1–9 (lib/modHeld.ts)
+  // Read as the list sees it: in another panel's split, Code's panes are what "active" is found among
   const frozen = useModFrozen();
-  const activeIds = frozenOrder(useActiveIds().split(",").filter(Boolean), frozen);
+  const activeIds = frozenOrder(
+    useListStore((s) => activeIdsOf(s).join(","))
+      .split(",")
+      .filter(Boolean),
+    frozen,
+  );
   const numbers = useModShown();
   // Counts for the ⋯ menu; recomputed on every render of the list, which already follows sessions and the overview
-  const doneN = useStore((s) => doneActiveIds(s).length);
-  const outN = useStore((s) => workingOutIds(s).length);
-  const allProjects = useStore((s) => activeAllProjects(s));
+  const doneN = useListStore((s) => doneActiveIds(s).length);
+  const outN = useListStore((s) => workingOutIds(s).length);
+  const allProjects = useListStore((s) => activeAllProjects(s));
   const [folded, setFolded] = useFolded();
   const [activeFolded, setActiveFolded] = useLocal(ACTIVE_FOLD_KEY, false);
   // In the phone drawer (the frame says so): roomier rows and titles
