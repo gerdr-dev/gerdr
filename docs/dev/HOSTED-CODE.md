@@ -70,10 +70,10 @@ doesn't move the original. Nothing moves panes between the sides.
 
 - **The whole panel in another panel's split** (the panel dragged from the rail into a split: its root page `/` in a
   pane): `CodeView` there draws its `sidebar` in the pane, and a conversation picked in it opens in that same pane,
-  with a bar back to the list (`paneLists`, `PaneChat`): `showInCodeView` finds the owner's list in the active tab of
+  its title bar becoming that conversation's with a way back (`paneLists`, store `paneChats`): `showInCodeView` finds the owner's list in the active tab of
   the screen shown and hands it the conversation. Nothing is added to the screen's layout, so a conversation stays in
-  its own panel's layout only (docs/dev/OWNERSHIP.md). The copy in a pane registers nothing per panel (`useHostKey`;
-  the panel guards its own handlers the same way): the panel's own screen is the one copy that does.
+  its own panel's layout only (docs/dev/OWNERSHIP.md). The copy in a pane registers menu, tag and close only as a
+  spare, and nothing else per panel (`useHostKey`; the panel guards its own handlers the same way).
 
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.

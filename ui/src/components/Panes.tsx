@@ -52,6 +52,7 @@ import {
 import { cardOf } from "@/components/chat/ToolCard";
 import type { GPart } from "@gerdr/chat";
 import type { CodePaneTag } from "@/lib/codeMenu";
+import { setPaneChat } from "@/lib/hostView";
 import { hostedClosable } from "@/lib/actions/hosted";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
@@ -1496,6 +1497,54 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   // The screen's right column shows this panel's agent: no button for a second one here
   const beside = useAssistantBeside(v.key);
   const away = panelAway(v);
+  // A conversation the panel's list shows in this pane, in place of the list (core CodeView in another panel's split):
+  // the bar is that conversation's, as a conversation's pane has it — its title, status, the panel's tag and menu
+  // (docs/dev/OWNERSHIP.md rule 3) — with the way back to the list first
+  const chatId = useStore((s) => s.paneChats[pane.id]);
+  const chat = useStore((s) => (chatId ? s.sessions[chatId] : undefined));
+  const chatUnread = useStore((s) => (chatId ? !!s.unread[chatId] : false));
+  if (chatId) {
+    const chatTitle = chat?.title || t("codeView.back");
+    const more = (
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" className="size-6">
+            <MoreHorizontal className="size-3.5" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+          <DropdownMenuItem onClick={() => setPaneChat(pane.id, undefined)}>
+            <ChevronLeft /> {t("codeView.back")}
+          </DropdownMenuItem>
+          <PanelMenuItems pane={pane.id} session={chat} switching={false} pickAgent={() => {}} />
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+    return (
+      <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: chatTitle, agent: chat?.agent }} data-panel-pane={pane.id}>
+        <PaneBar hidden={alone} more={more}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-ml-1.5 size-6 shrink-0"
+            title={t("codeView.back")}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={() => setPaneChat(pane.id, undefined)}
+          >
+            <ChevronLeft className="size-4" />
+          </Button>
+          {chat && <AgentIcon agent={chat.agent} className="size-4" />}
+          <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{chatTitle}</FadeText>
+          {chat && <StatusDot status={dotStatus(chat)} unread={chatUnread} />}
+          <PaneTag pane={pane.id} session={chatId} />
+          <PaneGap />
+        </PaneBar>
+        <PaneBody>
+          <PanelPaneBody pane={pane} onScreen={onScreen} focused={onScreen && tab.focus === pane.id} />
+        </PaneBody>
+      </PaneFrame>
+    );
+  }
   return (
     <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title }} data-panel-pane={pane.id}>
       <PaneBar hidden={alone}>

@@ -4,6 +4,24 @@ import { ownerHost } from "./hostView";
 import { get, setCodeCloses } from "./store";
 
 /**
+ * A panel's registrations by key, with a spare: what the panel's own screen registers, else what a copy of its list
+ * in another panel's split registered (core CodeView in a pane), so its conversations shown there still get their
+ * tag and menu when the panel's own screen isn't mounted. Each removes only its own: closing the split never takes
+ * the own screen's away (docs/dev/OWNERSHIP.md, rule 5).
+ */
+class Reg<T> {
+  private own = new Map<string, T>();
+  private spare = new Map<string, T>();
+  set(key: string, fn: T | null, spare = false) {
+    const m = spare ? this.spare : this.own;
+    if (fn) m.set(key, fn);
+    else m.delete(key);
+  }
+  get = (key: string): T | undefined => this.own.get(key) ?? this.spare.get(key);
+  has = (key: string) => this.own.has(key) || this.spare.has(key);
+}
+
+/**
  * Whose items a pane gets: the panel the conversation belongs to when that panel registered some (a Superagent task
  * opened beside its list in the 内容 panel's split is still a task: 移到…, its status tag, 2026-12-16), else the
  * hosting panel shown.
@@ -38,12 +56,11 @@ export type CodeMenuItem = {
 };
 export type CodeMenuFn = (row: { pane: string; session?: string }) => CodeMenuItem[];
 
-const byPanel = new Map<string, CodeMenuFn>();
+const byPanel = new Reg<CodeMenuFn>();
 
 /** core useCodeRowMenu: panel `key`'s items; null takes them away. */
-export function setCodeMenu(key: string, fn: CodeMenuFn | null) {
-  if (fn) byPanel.set(key, fn);
-  else byPanel.delete(key);
+export function setCodeMenu(key: string, fn: CodeMenuFn | null, spare = false) {
+  byPanel.set(key, fn, spare);
 }
 
 // Gerdr's own items for some conversations in any hosting panel, before the panel's: a bot's conversation's 更换
@@ -56,14 +73,14 @@ export function setGerdrCodeMenu(fn: CodeMenuFn | null) {
 /** The hosting panel's items for a pane, while that panel is the one shown; none otherwise (Code mode, another panel). */
 export function codeMenuItems(pane: string, session?: string): CodeMenuItem[] {
   const s = get();
-  if (s.mode !== "work" && !keyFor(s, (k) => byPanel.has(k), session)) return [];
+  if (s.mode !== "work" && !keyFor(s, byPanel.has, session)) return [];
   const own = gerdrItems?.({ pane, session }) ?? [];
   if (own.length) return [...own, ...panelItems(s, pane, session)];
   return panelItems(s, pane, session);
 }
 
 function panelItems(s: ReturnType<typeof get>, pane: string, session?: string): CodeMenuItem[] {
-  const key = keyFor(s, (k) => byPanel.has(k), session);
+  const key = keyFor(s, byPanel.has, session);
   if (!key) return [];
   try {
     return byPanel.get(key)?.({ pane, session }) ?? [];
@@ -80,16 +97,16 @@ function panelItems(s: ReturnType<typeof get>, pane: string, session?: string): 
  */
 export type CodeCloseFn = (row: { pane: string; session?: string }) => void | boolean;
 
-const closeByPanel = new Map<string, CodeCloseFn>();
+const closeByPanel = new Reg<CodeCloseFn>();
 
 /**
  * core useCodeCloseFallback: panel `key`'s handler; null takes it away. Having one makes the panel's tasks its own to
  * close (store codeCloses, all of them until setCodeTasks names them); without one they close as in Code.
  */
-export function setCodeCloseFallback(key: string, fn: CodeCloseFn | null) {
-  if (fn) closeByPanel.set(key, fn);
-  else closeByPanel.delete(key);
-  setCodeCloses(key, fn ? (get().codeCloses[key] ?? true) : null);
+export function setCodeCloseFallback(key: string, fn: CodeCloseFn | null, spare = false) {
+  closeByPanel.set(key, fn, spare);
+  // Which conversations show no × is the screen's: only the panel's own screen says
+  if (!spare) setCodeCloses(key, fn ? (get().codeCloses[key] ?? true) : null);
 }
 
 /** core useCodeCloseFallback's `tasks`: the conversations of panel `key` that show no × (closing them asks the panel). */
@@ -105,7 +122,7 @@ export function confirmCodeCloses(key: string) {
 /** Hands the close of a conversation alone on screen to the hosting panel shown: whether it answered (else Gerdr closes it). */
 export function codeCloseFallback(pane: string, session?: string): boolean {
   const s = get();
-  const key = keyFor(s, (k) => closeByPanel.has(k), session);
+  const key = keyFor(s, closeByPanel.has, session);
   const fn = key ? closeByPanel.get(key) : undefined;
   if (!fn) return false;
   try {
@@ -126,14 +143,13 @@ export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; ton
 // Several for one pane when the panel tells apart what it knows: where a task stands and what in it waits on the person
 export type CodePaneTagFn = (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null | undefined;
 
-const tagByPanel = new Map<string, CodePaneTagFn>();
+const tagByPanel = new Reg<CodePaneTagFn>();
 let tagVersion = 0;
 const tagSubs = new Set<() => void>();
 
 /** core useCodePaneTag: panel `key`'s tag; null takes it away. Called again whenever what it would answer may have changed. */
-export function setCodePaneTag(key: string, fn: CodePaneTagFn | null) {
-  if (fn) tagByPanel.set(key, fn);
-  else tagByPanel.delete(key);
+export function setCodePaneTag(key: string, fn: CodePaneTagFn | null, spare = false) {
+  tagByPanel.set(key, fn, spare);
   tagVersion++;
   for (const f of tagSubs) f();
 }
@@ -158,7 +174,7 @@ export function codePaneTags(pane: string, session?: string): CodePaneTag[] {
     own = tagList(gerdrTag?.({ pane, session }));
   } catch {}
   const s = get();
-  const key = keyFor(s, (k) => tagByPanel.has(k), session);
+  const key = keyFor(s, tagByPanel.has, session);
   if (!key) return own;
   try {
     return [...own, ...tagList(tagByPanel.get(key)?.({ pane, session }))];

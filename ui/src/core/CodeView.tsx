@@ -1,14 +1,14 @@
-import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { SessionChat } from "./SessionChat";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
 import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
-import { ChevronLeft, MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
+import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
 import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
-import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
+import { ownerHost, setPaneChat, showOwner, whenKnown } from "@/lib/hostView";
 import {
   type CodeCloseFn,
   type CodeMenuFn,
@@ -56,6 +56,13 @@ function useHostKey(): string | null {
 }
 
 /**
+ * What a conversation shows wherever it is (its menu items, its tag, how closing it is answered) is registered from
+ * a pane too, as a spare (lib/codeMenu.ts Reg): the panel's own screen's comes first, the copy's is used while that
+ * isn't mounted, and each removes only its own.
+ */
+const useSpare = () => !!useContext(PanelPaneContext);
+
+/**
  * Code inside a panel: while the panel that renders this is the one shown, Gerdr shows Code's own layout (tabs, split
  * panes, terminals, the list beside them) in the panel's place. Code is not a special view: it is this, with Code's
  * default list. A panel makes its own Code from the same parts:
@@ -76,11 +83,11 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // page still hosts Code; registering from here too would unregister it when the pane closes
   const inPane = useContext(PanelPaneContext);
   // Dragged whole into another panel's split: what it opens is shown in that pane, in place of the list (paneLists)
-  const [chat, setChat] = useState<string>();
   const paneId = inPane?.place === "pane" ? inPane.id : undefined;
+  const chat = useStore((s) => (paneId ? s.paneChats[paneId] : undefined));
   useEffect(() => {
     if (!key || !paneId) return;
-    const me = { pane: paneId, open: setChat };
+    const me = { pane: paneId, open: (id: string) => setPaneChat(paneId, id) };
     paneLists.set(key, me);
     return () => void (paneLists.get(key) === me && paneLists.delete(key));
   }, [key, paneId]);
@@ -110,7 +117,7 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // its own panel's layout only (docs/dev/HOSTED-CODE.md)
   if (paneId)
     return chat ? (
-      <PaneChat id={chat} onBack={() => setChat(undefined)} />
+      <SessionChat id={chat} className="h-full" />
     ) : sidebar ? (
       <div className="h-full min-h-0 overflow-y-auto overscroll-y-contain px-1.5">{sidebar}</div>
     ) : null;
@@ -286,23 +293,6 @@ function paneListOnScreen(owner: string) {
   return at && tab && leaves(tab.root).some((p) => p.id === at.pane) ? at : undefined;
 }
 
-/** A conversation shown in a split's panel list, in place of the list: a bar back to it, then the chat. */
-function PaneChat({ id, onBack }: { id: string; onBack: () => void }) {
-  const title = useStore((s) => s.sessions[id]?.title);
-  return (
-    <div className="flex h-full min-h-0 flex-col">
-      <button
-        className="flex h-8 shrink-0 items-center gap-1.5 border-b px-2 text-left text-[12px] text-muted-foreground hover:text-foreground"
-        onClick={onBack}
-      >
-        <ChevronLeft className="size-3.5 shrink-0" />
-        <span className="min-w-0 flex-1 truncate">{title || t("codeView.back")}</span>
-      </button>
-      <SessionChat id={id} className="min-h-0 flex-1" />
-    </div>
-  );
-}
-
 function showKnown(id: string, replace?: string) {
   const owner = ownerHost(id);
   const list = replace ? undefined : paneListOnScreen(owner);
@@ -364,14 +354,15 @@ export function useCodeRowDrop(fn: (row: { pane: string; session?: string; drag?
  * menu is the only place for such a thing: give there whatever your list does by hover, drag or right click.
  */
 export function useCodeRowMenu(fn: CodeMenuFn) {
-  const key = useHostKey();
+  const key = useContext(PanelKeyContext);
+  const spare = useSpare();
   const f = useRef(fn);
   f.current = fn;
   useEffect(() => {
     if (!key) return;
-    setCodeMenu(key, (row) => f.current(row));
-    return () => setCodeMenu(key, null);
-  }, [key]);
+    setCodeMenu(key, (row) => f.current(row), spare);
+    return () => setCodeMenu(key, null, spare);
+  }, [key, spare]);
 }
 
 export type { CodeMenuItem } from "@/lib/codeMenu";
@@ -442,14 +433,16 @@ function openBeside(session: string, from?: string) {
  * them until it is given.
  */
 export function useCodeCloseFallback(fn: CodeCloseFn, tasks?: string[]) {
+  const panel = useContext(PanelKeyContext);
+  const spare = useSpare();
   const key = useHostKey();
   const f = useRef(fn);
   f.current = fn;
   useEffect(() => {
-    if (!key) return;
-    setCodeCloseFallback(key, (row) => f.current(row));
-    return () => setCodeCloseFallback(key, null);
-  }, [key]);
+    if (!panel) return;
+    setCodeCloseFallback(panel, (row) => f.current(row), spare);
+    return () => setCodeCloseFallback(panel, null, spare);
+  }, [panel, spare]);
   // By its content, not identity: a list made anew on every render (most are) sets nothing while it stays the same
   const named = tasks?.join("\n");
   useEffect(() => {
@@ -561,14 +554,15 @@ export function useCodeStart(fn: CodeStartFn) {
  * where the data it reads lives. Return null for no tag, a list for several (each its own chip and menu).
  */
 export function useCodePaneTag(fn: CodePaneTagFn) {
-  const key = useHostKey();
+  const key = useContext(PanelKeyContext);
+  const spare = useSpare();
   const f = useRef(fn);
   f.current = fn;
   // Every render: what fn answers follows the panel's own state, which only its renders tell of
   useEffect(() => {
-    if (key) setCodePaneTag(key, (row) => f.current(row));
+    if (key) setCodePaneTag(key, (row) => f.current(row), spare);
   });
-  useEffect(() => () => void (key && setCodePaneTag(key, null)), [key]);
+  useEffect(() => () => void (key && setCodePaneTag(key, null, spare)), [key, spare]);
 }
 
 export type { CodePaneTag } from "@/lib/codeMenu";

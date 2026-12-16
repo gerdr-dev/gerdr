@@ -31,18 +31,21 @@ or a way of opening a conversation.
    Code's). Never in another panel's layout, never in two. Nothing a device knows locally (which panels it has
    opened) decides which shared layout a pane is written into.
 3. **A panel in another panel's split stays inside its pane.** Its list is drawn in that pane, and a conversation
-   picked there opens in that same pane with a bar back to the list (core `CodeView` in a pane, `paneLists`,
-   `PaneChat`). It never splits the host screen or adds a pane to the host's layout, and it never switches the
+   picked there opens in that same pane, and the pane's title bar becomes that conversation's (title, status, the
+   panel's tag and ⋯ menu) with a way back to the list (core `CodeView` in a pane, `paneLists`, store `paneChats`,
+   `PanelPaneView` in Panes.tsx). It never splits the host screen or adds a pane to the host's layout, and it never switches the
    person to the panel's own screen (2026-12-16, the person chose this over opening beside it).
 4. **Behaviour comes from the thing in the pane, not from the screen.** A conversation's menu items, status tag and
    close answer come from the panel that owns the conversation (`lib/codeMenu.ts` `keyFor`), wherever it is shown.
    Only a pane with nothing of anyone's in it (a blank new tab) falls back to the panel the person started it from,
    then the panel shown.
 5. **One primary copy of a panel's registrations.** A panel's list can be drawn twice (its own screen and a split).
-   Whatever is registered per panel (menus, tags, close, start / noun / dirs / order / overview, ⌘K items, inbox and
-   open-task handlers, `onShowSession`) is registered by its own screen only; a copy in a pane or a side piece
-   registers nothing (`useHostKey` in core; `inPane` guards in the Superagent's Fusion). Otherwise the copy's
-   unmounting takes the primary's registration away, or both answer.
+   What only the screen's host uses (start / noun / dirs / order / overview, which conversations show no ×) and the
+   panel-wide handlers (⌘K items, inbox and open-task handlers, `onShowSession`) are registered by its own screen
+   only; a copy in a pane registers none of them (`useHostKey` in core; `inPane` guards in the Superagent's Fusion).
+   What a conversation shows wherever it is — its menu items, tag and close answer — the copy registers too, as a
+   spare (`lib/codeMenu.ts` `Reg`): the own screen's comes first, the spare is used while the own screen isn't
+   mounted, and each removes only its own, so closing the split never takes the own screen's away.
 6. **Lists list what is theirs.** A panel's conversation list shows the conversations it owns (rule 1), not whatever
    happens to sit in its layout. Where a pane is decides what a click on its row does, not whether the row is there.
 7. **Drops go to what can take them.** A panel's row-drop group (a task status, a person) only takes a conversation

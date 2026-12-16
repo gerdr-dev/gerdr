@@ -1,6 +1,6 @@
 import { currentSpace } from "./layout";
 import { api } from "./api";
-import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, setMode, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
+import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, set, setMode, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
 import { panelOfKey, spaceOfKey } from "./work";
 
 // Code mode and each panel drawing its own Code list (core CodeView list="replace") have panes of their own, stored and
@@ -89,4 +89,14 @@ function sync(s: State) {
 export function startHostViews() {
   useStore.subscribe(sync);
   sync(get());
+}
+
+/** Show conversation `id` in pane `pane` in place of the panel list there; undefined goes back to the list. */
+export function setPaneChat(pane: string, id: string | undefined) {
+  const cur = get().paneChats;
+  if (cur[pane] === id) return;
+  const next = { ...cur };
+  if (id) next[pane] = id;
+  else delete next[pane];
+  set({ paneChats: next });
 }
