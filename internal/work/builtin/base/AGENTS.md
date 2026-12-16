@@ -38,6 +38,23 @@ and their choices are what they set or wrote down, not what the code says.
   holds it, by the question above), not the code. Don't edit the panel's skills for it, nor suggest it: they are
   the panel's defaults and keep updating with it. The person may still edit a skill by hand (their choice).
 
+## Conversations, panes and your panel's list: who owns what
+
+Gerdr decides these the same way for every panel; build on them, don't work around them.
+
+- A conversation belongs to one panel (its `tags.panel`, else its bot's panel, else the panel of the conversation
+  that started it) or to Code. Its pane lives only in that owner's layout, never in another panel's.
+- Your panel's list shows the conversations your panel owns, not whatever sits in your layout.
+- Menu items, the status tag and the close answer you register (useCodeRowMenu, useCodePaneTag,
+  useCodeCloseFallback) apply to your conversations wherever they are shown.
+- Your page may be drawn twice: on your own screen and in a split of another panel (your root page `/` there is
+  your whole panel; another path is that page alone). Register per-panel handlers (⌘K items, inbox / open handlers,
+  onShowSession) only from your own screen: check `usePanelPane()` and skip in a pane, or the copy answers twice and
+  takes them away when the split closes. Gerdr's own CodeView hooks already do.
+- Inside another panel's split, what your list opens stays in your pane (CodeView shows it there with a way back).
+  Don't open things beside it into the other panel's layout, and don't switch the person to your screen.
+- A row-drop group of yours only takes conversations, and only ones that are yours.
+
 ## Work from elsewhere: intakes
 
 A panel that owns a kind of work (analysing a video someone saw, filing an expense) says so in `intakes/<id>.json`,

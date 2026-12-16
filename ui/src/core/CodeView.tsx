@@ -1,12 +1,13 @@
-import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { SessionChat } from "./SessionChat";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
 import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
-import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
+import { ChevronLeft, MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, allLeaves, currentSpace, leaves, locateSession, setPane, sideRows, type Layout } from "@/lib/layout";
-import { openedFromShown, pagePiece, useShownPiece, useShownPieces } from "@/lib/shownPieces";
+import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
+import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
 import {
   type CodeCloseFn,
@@ -31,7 +32,6 @@ import {
   panelsApart,
   markRead,
   set,
-  setLayout,
   setCodeDirs,
   setCodeNoun,
   setCodeHost,
@@ -56,35 +56,6 @@ function useHostKey(): string | null {
 }
 
 /**
- * What a panel tells Gerdr about its conversations (their menu items, their tag, how closing one is answered), from
- * every copy of its list: its own screen and the list dragged into another panel's split. Those are asked by the
- * conversation's own panel wherever its pane is (lib/codeMenu.ts), so the split's copy registers too, for when the
- * panel's own screen isn't mounted. Newest in force; one going away puts back the one before it, so closing the split
- * doesn't take away what the panel's screen registered.
- */
-const stacks = new Map<string, { put: () => void }[]>();
-function useStacked(kind: string, key: string | null | undefined, put: () => void, clear: () => void) {
-  const p = useRef(put);
-  p.current = put;
-  const c = useRef(clear);
-  c.current = clear;
-  useEffect(() => {
-    if (!key) return;
-    const id = `${kind}:${key}`;
-    const me = { put: () => p.current() };
-    stacks.set(id, [...(stacks.get(id) ?? []), me]);
-    me.put();
-    return () => {
-      const rest = (stacks.get(id) ?? []).filter((x) => x !== me);
-      stacks.set(id, rest);
-      const top = rest.at(-1);
-      if (top) top.put();
-      else c.current();
-    };
-  }, [kind, key]);
-}
-
-/**
  * Code inside a panel: while the panel that renders this is the one shown, Gerdr shows Code's own layout (tabs, split
  * panes, terminals, the list beside them) in the panel's place. Code is not a special view: it is this, with Code's
  * default list. A panel makes its own Code from the same parts:
@@ -104,9 +75,15 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // The panel's page drawn in a pane or a sidebar block (core usePanelPane): Code is already around it there. Its own
   // page still hosts Code; registering from here too would unregister it when the pane closes
   const inPane = useContext(PanelPaneContext);
-  // Drawn in a split, the list leads back to the conversations it opened beside it (showBesideHost records them by this
-  // page): the screen's own lists leave them out while it is there (lib/shownPieces.ts), as they do for a 内容 block's articles
-  useShownPiece(key && inPane?.place === "pane" ? pagePiece(key, "/") : undefined);
+  // Dragged whole into another panel's split: what it opens is shown in that pane, in place of the list (paneLists)
+  const [chat, setChat] = useState<string>();
+  const paneId = inPane?.place === "pane" ? inPane.id : undefined;
+  useEffect(() => {
+    if (!key || !paneId) return;
+    const me = { pane: paneId, open: setChat };
+    paneLists.set(key, me);
+    return () => void (paneLists.get(key) === me && paneLists.delete(key));
+  }, [key, paneId]);
   useEffect(() => {
     if (!key || inPane) return;
     const host = { list };
@@ -128,9 +105,15 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
     const panel = s.workPanels[space];
     return (panel ? `${space}/${panel}` : space) === key ? s.codeSlot : null;
   });
-  // In another panel's split (the panel dragged there whole): the list itself, in the pane. What it opens goes beside
-  // that pane, on the screen the person is on (hostPaneOnScreen); its own panes stay on its own screen
-  if (inPane?.place === "pane") return sidebar ? <div className="h-full min-h-0 overflow-y-auto overscroll-y-contain px-1.5">{sidebar}</div> : null;
+  // In another panel's split (the panel dragged there whole): the list itself, in the pane, and a conversation picked
+  // there in its place, with the way back to the list. It never enters the screen's layout: a conversation lives in
+  // its own panel's layout only (docs/dev/HOSTED-CODE.md)
+  if (paneId)
+    return chat ? (
+      <PaneChat id={chat} onBack={() => setChat(undefined)} />
+    ) : sidebar ? (
+      <div className="h-full min-h-0 overflow-y-auto overscroll-y-contain px-1.5">{sidebar}</div>
+    ) : null;
   return slot && sidebar ? createPortal(<CodeSideContext.Provider value>{sidebar}</CodeSideContext.Provider>, slot) : null;
 }
 
@@ -290,46 +273,40 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
   );
 }
 /**
- * A pane on screen showing a page of panel `owner` while the screen is another's: the hosting panel dropped whole into
- * a split (its list there, CodeView in a pane). Its conversations open beside that pane rather than switching to the
- * panel's own screen, which took the person away from the screen they dragged it into (2026-12-16).
+ * Hosting panels' lists drawn in another panel's split (CodeView in a pane), by panel key: the pane and how to show a
+ * conversation there. A conversation of that panel opened while its list is in the active tab of another panel's
+ * screen shows in that pane, in place of the list, rather than switching screens (the person, 2026-12-16: stay on the
+ * screen I dragged it into) or opening beside it (which put the conversation in another panel's layout too).
  */
-function hostPaneOnScreen(owner: string): { tab: string; pane: string; path: string } | undefined {
+const paneLists = new Map<string, { pane: string; open: (id: string) => void }>();
+function paneListOnScreen(owner: string) {
   const s = get();
-  if (!owner || s.layoutOwner === owner) return;
-  const tab = activeTab(s.layout);
-  const at = tab && leaves(tab.root).find((p) => p.panel?.key === owner);
-  return at ? { tab: tab.id, pane: at.id, path: at.panel?.path || "/" } : undefined;
+  const at = owner && s.layoutOwner !== owner ? paneLists.get(owner) : undefined;
+  const tab = at && activeTab(s.layout);
+  return at && tab && leaves(tab.root).some((p) => p.id === at.pane) ? at : undefined;
 }
 
-/**
- * Opens `id` beside the owner's page in a split (hostPaneOnScreen): in the pane already showing one of that panel's
- * conversations there, so picking rows one after another swaps what is beside the list instead of splitting again.
- */
-function showBesideHost(id: string, at: { tab: string; pane: string; path: string }, owner: string) {
-  toggleOverview(false);
-  const s = get();
-  const tab = s.layout.workspaces.flatMap((w) => w.tabs).find((t) => t.id === at.tab);
-  const all = tab ? leaves(tab.root) : [];
-  const has = all.find((p) => p.sessionId === id);
-  if (has) focusPane(has.id);
-  else {
-    const prev = all.find((p) => p.sessionId && ownerHost(p.sessionId, s) === owner);
-    if (prev) replaceSessionInPane(prev.sessionId!, id);
-    else splitWithSession(id, { tabId: at.tab, paneId: at.pane, side: "right" });
-  }
-  // Opened from the list in the split: that list is its way back, not a row of the screen's own list (the 内容 panel
-  // listed a Superagent task under its 对话, 2026-12-16). Listed again once the split is gone (openedFromShown)
-  const placed = locateSession(get().layout, id)?.pane;
-  const from = pagePiece(owner, at.path);
-  if (placed && placed.from !== from) setLayout((l) => setPane(l, placed.id, { from }));
-  markRead(id);
+/** A conversation shown in a split's panel list, in place of the list: a bar back to it, then the chat. */
+function PaneChat({ id, onBack }: { id: string; onBack: () => void }) {
+  const title = useStore((s) => s.sessions[id]?.title);
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <button
+        className="flex h-8 shrink-0 items-center gap-1.5 border-b px-2 text-left text-[12px] text-muted-foreground hover:text-foreground"
+        onClick={onBack}
+      >
+        <ChevronLeft className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{title || t("codeView.back")}</span>
+      </button>
+      <SessionChat id={id} className="min-h-0 flex-1" />
+    </div>
+  );
 }
 
 function showKnown(id: string, replace?: string) {
   const owner = ownerHost(id);
-  const host = replace ? undefined : hostPaneOnScreen(owner);
-  if (host) return showBesideHost(id, host, owner);
+  const list = replace ? undefined : paneListOnScreen(owner);
+  if (list) return (list.open(id), focusPane(list.pane), markRead(id));
   // Taking the place of a conversation on screen: in that very pane, whichever side's layout it is. A panel's
   // conversation can sit in Code's panes (a bot's, opened from Code's list); going to its owner first switched to the
   // panel's own panes, where `replace` isn't, so nothing was replaced and the panel's last chat showed instead
@@ -387,15 +364,14 @@ export function useCodeRowDrop(fn: (row: { pane: string; session?: string; drag?
  * menu is the only place for such a thing: give there whatever your list does by hover, drag or right click.
  */
 export function useCodeRowMenu(fn: CodeMenuFn) {
-  const key = useContext(PanelKeyContext);
+  const key = useHostKey();
   const f = useRef(fn);
   f.current = fn;
-  useStacked(
-    "menu",
-    key,
-    () => setCodeMenu(key!, (row) => f.current(row)),
-    () => setCodeMenu(key!, null),
-  );
+  useEffect(() => {
+    if (!key) return;
+    setCodeMenu(key, (row) => f.current(row));
+    return () => setCodeMenu(key, null);
+  }, [key]);
 }
 
 export type { CodeMenuItem } from "@/lib/codeMenu";
@@ -466,15 +442,14 @@ function openBeside(session: string, from?: string) {
  * them until it is given.
  */
 export function useCodeCloseFallback(fn: CodeCloseFn, tasks?: string[]) {
-  const key = useContext(PanelKeyContext);
+  const key = useHostKey();
   const f = useRef(fn);
   f.current = fn;
-  useStacked(
-    "close",
-    key,
-    () => setCodeCloseFallback(key!, (row) => f.current(row)),
-    () => setCodeCloseFallback(key!, null),
-  );
+  useEffect(() => {
+    if (!key) return;
+    setCodeCloseFallback(key, (row) => f.current(row));
+    return () => setCodeCloseFallback(key, null);
+  }, [key]);
   // By its content, not identity: a list made anew on every render (most are) sets nothing while it stays the same
   const named = tasks?.join("\n");
   useEffect(() => {
@@ -586,20 +561,14 @@ export function useCodeStart(fn: CodeStartFn) {
  * where the data it reads lives. Return null for no tag, a list for several (each its own chip and menu).
  */
 export function useCodePaneTag(fn: CodePaneTagFn) {
-  const key = useContext(PanelKeyContext);
+  const key = useHostKey();
   const f = useRef(fn);
   f.current = fn;
-  useStacked(
-    "tag",
-    key,
-    () => setCodePaneTag(key!, (row) => f.current(row)),
-    () => setCodePaneTag(key!, null),
-  );
-  // Every render: what fn answers follows the panel's own state, which only its renders tell of. The one in force is
-  // put again, so a copy that isn't doesn't take over by rendering
+  // Every render: what fn answers follows the panel's own state, which only its renders tell of
   useEffect(() => {
-    if (key) stacks.get(`tag:${key}`)?.at(-1)?.put();
+    if (key) setCodePaneTag(key, (row) => f.current(row));
   });
+  useEffect(() => () => void (key && setCodePaneTag(key, null)), [key]);
 }
 
 export type { CodePaneTag } from "@/lib/codeMenu";

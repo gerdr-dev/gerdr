@@ -68,19 +68,12 @@ doesn't move the original. Nothing moves panes between the sides.
   (内容) conversations close as in Code. Panel pages count as the list's things because counting only conversations
   made a conversation beside an article impossible to close (2026-12-10).
 
-- **The whole panel in another panel's split** (the panel dragged from the rail into a split: its page `/` in a pane):
-  `CodeView` there draws its `sidebar` in the pane, the list with everything it does. Its own panes stay on its own
-  screen, so `CodeRow` goes by conversation there (a pane of the screen's layout when it has one, else a loose row),
-  and `showInCodeView` opens the panel's conversations beside that pane (`hostPaneOnScreen`), in the pane already
-  holding one of them when there is one, instead of switching to the panel's screen, and record that page as where
-  they came from (`PaneLeaf.from`, the list counting as a shown piece): the screen's own lists leave them out while the
-  split is there (the 内容 panel listed a Superagent task under its 对话). A conversation's menu items, pane tag and
-  close answer come from the panel it belongs to wherever its pane is (`lib/codeMenu.ts` `keyFor`), not from the
-  panel whose screen it is on: on the 内容 screen a Superagent task is still a task (移到…). So the copy in a split
-  registers those three too, stacked (`useStacked`: newest in force, one going away puts back the one before), for
-  when the panel's own screen isn't mounted; what only the screen's host uses (folders, noun, order, overview, start)
-  isn't registered from a pane (`useHostKey`). A panel opting in renders
-  its `CodeView` in the pane too (the Superagent's layout.tsx); one that draws its page there instead is unaffected.
+- **The whole panel in another panel's split** (the panel dragged from the rail into a split: its root page `/` in a
+  pane): `CodeView` there draws its `sidebar` in the pane, and a conversation picked in it opens in that same pane,
+  with a bar back to the list (`paneLists`, `PaneChat`): `showInCodeView` finds the owner's list in the active tab of
+  the screen shown and hands it the conversation. Nothing is added to the screen's layout, so a conversation stays in
+  its own panel's layout only (docs/dev/OWNERSHIP.md). The copy in a pane registers nothing per panel (`useHostKey`;
+  the panel guards its own handlers the same way): the panel's own screen is the one copy that does.
 
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.

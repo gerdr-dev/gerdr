@@ -41,6 +41,9 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
   chromeext's tab list, shown through the remote screen's tile stream (`chromeext.View`, `server/screenstream.go`,
   `ui/src/components/browser/`); `gerdr browser open` uses it by default, `--chrome` the extension: docs/dev/BROWSER-PANE.md.
   Read it before changing the screencast, the window sizing or the launch flags — each was a silent freeze once.
+- Whose a conversation is, which layout its pane lives in, which lists show it, whose menu and close it gets, and what
+  a panel dragged into another's split does: docs/dev/OWNERSHIP.md. Read it before adding a panel capability, a list,
+  a pane kind or a way of opening a conversation; fix by its rules, not by a special case.
 - A panel showing Code with its own list (CodeView list="replace", the Superagent panel) has its own panes, stored and
   held apart from Code mode's (its `user/layout.json`, `store/layoutSync.ts`, `lib/hostView.ts`); never have a device
   decide whose a pane is and write that to shared data: docs/dev/HOSTED-CODE.md.
