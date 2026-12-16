@@ -41,8 +41,6 @@ export function PhoneBar() {
   // The title is the page drawn (PhonePager: the tab held on screen while a switched-to one catches up), so it changes
   // with the page, and the neighbours' titles wait beside it to fade in as a swipe drags their page in (followSwipe)
   const swipe = useSwipePages();
-  const tabTitle = pageTitle(layout, sessions, unread, swipe.shown ?? tab.id) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
-  const side = ([-1, 1] as const).map((at) => ({ at, p: pageTitle(layout, sessions, unread, at < 0 ? swipe.prev : swipe.next) }));
   // The phone shows the focused pane only. When that is already an empty one (the new-session screen), + would only
   // stack another identical tab on top of it, so it's off.
   const drawn = layout.workspaces.flatMap((w) => w.tabs).find((x) => x.id === (swipe.shown ?? tab.id));
@@ -61,27 +59,14 @@ export function PhoneBar() {
   // own close, which asks where the task goes). Without it the bar's buttons moved as the × came and went while
   // stepping through a tab's panes, and an empty slot in its place looked broken (the person, 2026-12-15)
   const closable = !!lonePane;
-  // With several panes in the tab the title is the one on screen's, not the tab's: the tab is named after one of them
-  // and the screen showed the browser under a conversation's title (the person, 2026-12-15)
-  const paneSession = lonePane?.sessionId ? sessions[lonePane.sessionId] : undefined;
   // A panel's page alone on screen: its pane bar is left out for this one (Panes.tsx PanelPaneView), so what that bar
   // says goes here — a conversation its list opened in the pane (PanelView.session) or another page of it, with the
   // ‹ back to its list. Without it a phone had no way back, under the panel's bare name (docs/dev/OWNERSHIP.md rule 3)
   const view = lonePane?.panel;
   const viewInfo = usePanelInfo(view?.key ?? "");
-  const viewChat = view?.session ? sessions[view.session] : undefined;
   const back = !view ? undefined : view.session ? () => setPaneChat(lonePane!.id, undefined) : panelAway(view) ? () => panelHome(lonePane!.id) : undefined;
-  const cur = view?.session
-    ? { title: viewChat ? viewChat.title || basename(viewChat.cwd) : "", status: viewChat?.status as string | undefined, unread: !!unread[view.session] }
-    : view
-      ? { title: panelViewTitle(view.key, view.path, viewInfo, view.title), status: undefined, unread: false }
-      : lonePane && all.length > 1
-        ? {
-            title: paneLabel(lonePane, paneSession).title,
-            status: paneSession?.status as string | undefined,
-            unread: !!(paneSession && unread[paneSession.id]),
-          }
-        : tabTitle;
+  const cur = pageTitle(layout, sessions, unread, swipe.shown ?? tab.id, viewInfo) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
+  const side = ([-1, 1] as const).map((at) => ({ at, p: pageTitle(layout, sessions, unread, at < 0 ? swipe.prev : swipe.next) }));
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
   const waiting = new Set(
@@ -162,8 +147,18 @@ export function PhoneBar() {
   );
 }
 
-/** A page's title and status dot (PhonePager's keys): the tab's label, or the conversation's for one with no tab yet. */
-function pageTitle(layout: Layout, sessions: Record<string, SessionSummary>, unread: Record<string, true>, key: string | undefined) {
+/**
+ * A page's title and status dot (PhonePager's keys), matching what the phone draws on screen for that page: a panel's
+ * page or chat, the focused pane of a multi-pane tab, else the tab's label (or the conversation's for one with no tab).
+ * Used for both the current page and the neighbours fading in during a swipe, so the title never jumps when a swipe lands.
+ */
+function pageTitle(
+  layout: Layout,
+  sessions: Record<string, SessionSummary>,
+  unread: Record<string, true>,
+  key: string | undefined,
+  panelInfo?: ReturnType<typeof usePanelInfo>,
+) {
   if (!key) return undefined;
   if (key.startsWith("s:")) {
     const ss = sessions[key.slice(2)];
@@ -171,7 +166,23 @@ function pageTitle(layout: Layout, sessions: Record<string, SessionSummary>, unr
   }
   for (const ws of layout.workspaces) {
     const i = ws.tabs.findIndex((t) => t.id === key);
-    if (i >= 0) return { title: applyTabLabel(ws.tabs[i], i, ws, tabName(ws.tabs[i])), ...tabStatus(ws.tabs[i], sessions, unread) };
+    if (i < 0) continue;
+    const t = ws.tabs[i];
+    const lone = phoneRoot(t);
+    const lonePane = lone?.type === "pane" ? lone : undefined;
+    const view = lonePane?.panel;
+    if (view?.session) {
+      const chat = sessions[view.session];
+      return { title: chat ? chat.title || basename(chat.cwd) : "", status: chat?.status as string | undefined, unread: !!unread[view.session] };
+    }
+    if (view) return { title: panelViewTitle(view.key, view.path, panelInfo, view.title), status: undefined, unread: false };
+    // With several panes in the tab the title is the one on screen's, not the tab's: the tab is named after one of them
+    // and the screen showed another pane under that tab's title (the person, 2026-12-15)
+    if (lonePane && leaves(t.root).length > 1) {
+      const ps = lonePane.sessionId ? sessions[lonePane.sessionId] : undefined;
+      return { title: paneLabel(lonePane, ps).title, status: ps?.status as string | undefined, unread: !!(ps && unread[ps.id]) };
+    }
+    return { title: applyTabLabel(t, i, ws, tabName(t)), ...tabStatus(t, sessions, unread) };
   }
   return undefined;
 }
