@@ -25,9 +25,14 @@ export function useUnread(id: string | undefined): boolean {
  */
 export function useSessions(match?: (s: SessionSummary) => boolean): SessionSummary[] {
   const last = useRef<SessionSummary[]>([]);
+  const cached = useRef<{ sessions: Record<string, SessionSummary>; match: typeof match } | undefined>(undefined);
   const pick = useRef(match);
   pick.current = match;
   return useStore((s) => {
+    // Subagents can stream hundreds of log updates per second. Those change tv, not sessions: don't scan the entire
+    // session catalog for each chunk. Include the predicate so a page changing its filter still takes effect.
+    if (cached.current?.sessions === s.sessions && cached.current.match === pick.current) return last.current;
+    cached.current = { sessions: s.sessions, match: pick.current };
     const next: SessionSummary[] = [];
     for (const x of Object.values(s.sessions)) if (!pick.current || pick.current(x)) next.push(x);
     // Not taken for granted to be an array: a page hot-replaced with its hooks reordered can hand this ref another

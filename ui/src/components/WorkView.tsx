@@ -34,7 +34,7 @@ import { usePhone } from "@/lib/phone";
 import { CODE, codeLayout, dropGuessedHost, set, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { cn } from "@/lib/utils";
-import { openInCode } from "@/core/sessions";
+import { openInCode, useSessions } from "@/core/sessions";
 import { SessionChat } from "@/core/SessionChat";
 import { useDark } from "@/core/theme";
 import { mountName, registerMount, useMount } from "@/lib/mounts";
@@ -1169,12 +1169,7 @@ function WorkViewBody() {
 /** The conversations of panel project: its agent column's (useWorkChats) and the workers it started (tags.panel). */
 function usePanelSessions(project: string): Set<string> {
   const own = useWorkChats();
-  const workers = useStore((s) =>
-    Object.values(s.sessions)
-      .filter((x) => x.tags?.panel === project)
-      .map((x) => x.id)
-      .join("\n"),
-  );
-  const ids = [...own.map((c) => c.id), ...workers.split("\n").filter(Boolean)].join("\n");
+  const workers = useSessions((s) => s.tags?.panel === project);
+  const ids = [...own.map((c) => c.id), ...workers.map((s) => s.id)].join("\n");
   return useMemo(() => new Set(ids.split("\n").filter(Boolean)), [ids]);
 }
