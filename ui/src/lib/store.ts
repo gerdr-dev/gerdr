@@ -361,7 +361,59 @@ export const useStore = create<State>(() => ({
   starting: {},
 }));
 
-export const get = useStore.getState;
+/** The store as it is, whatever asCode says (store/layoutSync.ts, which writes the layouts themselves). */
+export const rawGet = useStore.getState;
+
+/**
+ * The store as Code on screen would see it: Code's layout in `layout`, Code as the panel shown. Code's own list drawn
+ * in another panel's split (core CodeView in a pane) acts on Code's panes, not the ones on screen, through the same
+ * actions Code mode uses: they read `get()` and write `setLayout`, and inside inCode both say Code's. So that list is
+ * Code's one list (UnifiedSidebar CodeList), not a copy of it that drifts (docs/dev/OWNERSHIP.md rule 4).
+ */
+const projected = new WeakMap<State, State>();
+export function asCode(s: State): State {
+  if (s.layoutOwner === "" && panelOn(s) === CODE) return s;
+  let p = projected.get(s);
+  if (!p) {
+    const layout = s.layoutOwner === "" ? s.layout : (s.stashed[""] ?? s.layout);
+    const workPanels = { ...s.workPanels };
+    delete workPanels[currentSpace(layout)];
+    p = { ...s, layout, layoutOwner: "", workPanels };
+    projected.set(s, p);
+  }
+  return p;
+}
+
+let codeScope = 0;
+/** Run `fn` with get() and setLayout acting on Code's layout (asCode). Synchronous: what runs after an await is outside. */
+export function inCode<T>(fn: () => T): T {
+  codeScope++;
+  try {
+    return fn();
+  } finally {
+    codeScope--;
+  }
+}
+/**
+ * Start an inCode scope that ends once the event of type `type` has run every handler (capture at a React element):
+ * when it reaches window, or on the next task if a handler stopped it. Not a microtask: those run between React's
+ * capture and bubble listeners, before the onClick it is for.
+ */
+export function inCodeForEvent(type: string) {
+  codeScope++;
+  let open = true;
+  const end = () => {
+    if (!open) return;
+    open = false;
+    codeScope--;
+    window.removeEventListener(type, end);
+    clearTimeout(timer);
+  };
+  window.addEventListener(type, end, { once: true });
+  const timer = setTimeout(end, 0);
+}
+
+export const get = (): State => (codeScope ? asCode(useStore.getState()) : useStore.getState());
 
 /**
  * useStore for something that is only drawn while `live` (a dialog that stays mounted while closed): when not live it

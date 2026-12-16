@@ -1,26 +1,13 @@
-import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useContext, useEffect, useMemo, useRef } from "react";
 import { SessionChat } from "./SessionChat";
 import { cn } from "@/lib/utils";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
 import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
-import { MailCheck, Pencil, Plus, SquareSplitHorizontal } from "lucide-react";
+import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import {
-  activeTab,
-  allLeaves,
-  currentSpace,
-  leaves,
-  locateSession,
-  newTab,
-  sideRows,
-  spaceOf,
-  spaceWorkspaces,
-  updateWs,
-  type Layout,
-  type Workspace,
-} from "@/lib/layout";
+import { activeTab, allLeaves, currentSpace, leaves, locateSession, newTab, sideRows, spaceOf, updateWs, type Layout, type Workspace } from "@/lib/layout";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
@@ -61,7 +48,7 @@ import {
   useStore,
 } from "@/lib/store";
 import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
-import { LooseRow, PaneRow } from "@/components/UnifiedSidebar";
+import { CodeListInPane, LooseRow, PaneRow } from "@/components/UnifiedSidebar";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 
 /**
@@ -104,6 +91,8 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // Dragged whole into another panel's split: what it opens is shown in that pane, in place of the list (paneLists)
   const paneId = inPane?.place === "pane" ? inPane.id : undefined;
   const chat = useStore((s) => (paneId ? allLeaves(s.layout).find((x) => x.pane.id === paneId)?.pane.panel?.session : undefined));
+  const openHere = useCallback((id: string) => paneId && setPaneChat(paneId, id), [paneId]);
+  const startHere = useCallback((ws: Workspace) => paneId && void newCodeChatInPane(ws, paneId), [paneId]);
   useEffect(() => {
     if (!key || !paneId) return;
     const me = { pane: paneId, open: (id: string) => setPaneChat(paneId, id) };
@@ -138,7 +127,7 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
     return (
       <div className="relative h-full min-h-0">
         <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible")}>
-          {sidebar ?? (list === "add" && <CodePaneList pane={paneId} />)}
+          {sidebar ?? (list === "add" && <CodeListInPane open={openHere} start={startHere} />)}
         </div>
         {chat && <SessionChat key={chat} id={chat} className="absolute inset-0" />}
       </div>
@@ -306,46 +295,6 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
  * screen, so each row goes by its conversation (CodeRow in a pane) and opens in this pane (paneListOnScreen).
  * Grouped by workspace as Code's own list is; other panels' conversations stay theirs (docs/dev/OWNERSHIP.md).
  */
-function CodePaneList({ pane }: { pane: string }) {
-  const key = useContext(PanelKeyContext);
-  const rows = useCodeRows("code");
-  const sessions = useStore((s) => s.sessions);
-  // Code's workspaces of this panel's project, empty ones too: they are where a new conversation starts
-  const project = key ? key.slice(0, key.lastIndexOf("/")) : undefined;
-  // Select the layout, not the filtered list: a new array on every read would re-render forever (React #185)
-  const code = useStore((s) => codeLayout(s));
-  const wss = useMemo(() => spaceWorkspaces(code, project || undefined), [code, project]);
-  const ids = new Map<string, string[]>(wss.map((w) => [w.id, []]));
-  for (const r of rows) {
-    if (r.kind !== "session" || !r.session || sessions[r.session]?.tags?.panel) continue;
-    const g = ids.get(r.workspace.id);
-    if (g && !g.includes(r.session)) g.push(r.session);
-  }
-  if (!wss.length) return <div className="px-2 py-3 text-xs text-muted-foreground">{t("codeView.noWorkspace")}</div>;
-  return (
-    <div className="py-1.5">
-      {wss.map((w) => (
-        <div key={w.id} className="pb-2">
-          <div className="group flex items-center px-1.5 pb-0.5">
-            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground">{w.name}</span>
-            <button
-              type="button"
-              title={t("codeView.newChat")}
-              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-              onClick={() => void newCodeChatInPane(w, pane)}
-            >
-              <Plus className="size-3.5" />
-            </button>
-          </div>
-          {ids.get(w.id)!.map((sid) => (
-            <CodeRow key={sid} session={sid} />
-          ))}
-        </div>
-      ))}
-    </div>
-  );
-}
-
 /**
  * A new Code conversation started from Code's list in another panel's split: it is Code's (Code's project, a tab of
  * its own in Code's layout, so it stays in Code's list), and it shows in that pane, as any conversation picked there

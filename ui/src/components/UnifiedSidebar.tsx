@@ -30,7 +30,7 @@ import {
   ArrowUpToLine,
   Orbit,
 } from "lucide-react";
-import { createContext, Fragment, memo, type Ref, useContext, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { createContext, Fragment, memo, type Ref, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -102,7 +102,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SCROLLER_GUTTER } from "@/lib/gutter";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
-import { codeHost, focusedSession, get, hostOrder, hostTasks, markRead, set, useStore } from "@/lib/store";
+import { asCode, codeHost, focusedSession, get, hostOrder, hostTasks, inCodeForEvent, markRead, set, useStore, type State } from "@/lib/store";
 import { panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
@@ -631,8 +631,38 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
  * list; a panel hosting Code gets it under its own part (list="add"), or leaves it out and groups the same panes its
  * own way (list="replace").
  */
+/**
+ * Code's list drawn in another panel's split (core CodeView in a pane): what changes there, and nothing else. It reads
+ * and acts on Code's own layout (store asCode / inCode), opens a conversation in that pane instead of going to its tab
+ * (open), and starts one there (start). What would put Code's panes into the screen around it isn't offered: dragging
+ * a row or a group, opening beside, a new terminal. docs/dev/OWNERSHIP.md rule 3.
+ */
+type InPane = { open: (session: string) => void; start: (ws: Workspace) => void };
+const InPaneList = createContext<InPane | null>(null);
+
+/** useStore as the list sees it: Code's own state when drawn in another panel's split. */
+function useListStore<T>(pick: (s: State) => T): T {
+  const inPane = useContext(InPaneList);
+  return useStore((s) => pick(inPane ? asCode(s) : s));
+}
+
+/** Code's list in another panel's split (core CodeView in a pane): the same CodeList, acting on Code's layout. */
+export function CodeListInPane({ open, start }: InPane) {
+  const value = useMemo(() => ({ open, start }), [open, start]);
+  // Every handler of the list, its menus included (portaled, but React events bubble through portals), runs in an
+  // inCode scope, so the actions it calls (get, setLayout) act on Code's panes
+  const scope = (e: { type: string }) => inCodeForEvent(e.type);
+  return (
+    <InPaneList.Provider value={value}>
+      <div onClickCapture={scope} onKeyDownCapture={scope} onPointerUpCapture={scope} onAuxClickCapture={scope}>
+        <CodeList />
+      </div>
+    </InPaneList.Provider>
+  );
+}
+
 export function CodeList() {
-  const layout = useStore((s) => s.layout);
+  const layout = useListStore((s) => s.layout);
   const sessions = useStore((s) => s.sessions);
   const unread = useStore((s) => s.unread);
   const phone = usePhone();
@@ -655,7 +685,7 @@ export function CodeList() {
   // In the phone drawer (the frame says so): roomier rows and titles
   const roomy = !!useContext(Roomy);
   const workKey = useWorkProject();
-  const hosted = useStore((s) => !!codeHost(s));
+  const hosted = useListStore((s) => !!codeHost(s));
   const list = spaceWorkspaces(layout);
   // A hosting panel lists its own conversations in its part above (the secretary's workers): not again in the
   // workspace their pane sits in, nor under "active". The workspace's title says how many of them work in its folder.
@@ -920,7 +950,10 @@ function Group({
   panelLive: string[];
   children: React.ReactNode;
 }) {
-  const layout = useStore((s) => s.layout);
+  const layout = useListStore((s) => s.layout);
+  const inPane = useContext(InPaneList);
+  // In another panel's split a new tab is a new conversation shown in that pane (a blank tab of Code's would be out of sight)
+  const newTab = () => (inPane ? inPane.start(ws) : (toggleOverview(false), addTab({ workspaceId: ws.id, cwd: ws.cwd })));
   const others = spaceList(layout).filter((sp) => sp.id !== spaceOf(ws));
   const label = applyWorkspaceLabel(ws, index, ws.name);
   const n = rows.length;
@@ -937,7 +970,7 @@ function Group({
               Dragging the title itself reorders the groups (TabDrag.tsx) */}
           <div
             data-ws-id={ws.id}
-            onPointerDown={(e) => startWsDrag(e, ws.id, label)}
+            onPointerDown={(e) => !inPane && startWsDrag(e, ws.id, label)}
             role="button"
             className={cn(
               "group/ws flex cursor-default items-center gap-1 rounded-md pr-1 pl-1.5 text-[12px] select-none hover:bg-accent/60",
@@ -985,8 +1018,7 @@ function Group({
               title={t("unifiedSidebar.newTabInGroup")}
               onClick={(e) => {
                 e.stopPropagation();
-                toggleOverview(false);
-                addTab({ workspaceId: ws.id, cwd: ws.cwd });
+                newTab();
               }}
             >
               <Plus className="size-3.5" />
@@ -994,21 +1026,26 @@ function Group({
           </div>
         </ContextMenuTrigger>
         <ContextMenuContent>
-          <ContextMenuItem onClick={() => (toggleOverview(false), addTab({ workspaceId: ws.id, cwd: ws.cwd }))}>
+          <ContextMenuItem onClick={newTab}>
             <Plus /> {t("unifiedSidebar.newTab")}
           </ContextMenuItem>
-          <ContextMenuItem
-            onClick={() => {
-              toggleOverview(false);
-              selectWorkspace(ws.id);
-              openTerminal("tab");
-            }}
-          >
-            <SquareTerminal /> {t("unifiedSidebar.newTerminal")}
-          </ContextMenuItem>
-          <ContextMenuItem onClick={edit}>
-            <Pencil /> {t("unifiedSidebar.editEllipsis")}
-          </ContextMenuItem>
+          {!inPane && (
+            <ContextMenuItem
+              onClick={() => {
+                toggleOverview(false);
+                selectWorkspace(ws.id);
+                openTerminal("tab");
+              }}
+            >
+              <SquareTerminal /> {t("unifiedSidebar.newTerminal")}
+            </ContextMenuItem>
+          )}
+          {/* The dialog acts once it's closed, outside the click's inCode scope: on the panes on screen */}
+          {!inPane && (
+            <ContextMenuItem onClick={edit}>
+              <Pencil /> {t("unifiedSidebar.editEllipsis")}
+            </ContextMenuItem>
+          )}
           <ContextMenuItem onClick={() => muteWorkspace(ws.id, !muted)} title={t("unifiedSidebar.muteHint")}>
             {muted ? (
               <>
@@ -1130,9 +1167,10 @@ const Row = memo(function Row({
   // "Active" is a section of Code's own list. Where a panel draws the whole list (CodeView list="replace") there is
   // no such section to join or leave, and the panel's own groups may well be called the same: a task's menu read
   // 移出进行中 (ours) right above 移到进行中 (the panel's status)
-  const noActive = useStore((st) => codeHost(st)?.list === "replace");
+  const inPane = useContext(InPaneList);
+  const noActive = useListStore((st) => codeHost(st)?.list === "replace");
   // Read so the × follows a panel taking close (hostedClosable below)
-  useStore((st) => hostTasks(st));
+  useListStore((st) => hostTasks(st));
   const label = pane ? paneLabel(pane, s) : { title: s ? s.title || basename(s.cwd) : (ownLabel ?? ""), sub: s ? basename(s.cwd) : "" };
   const title = s && !s.title && untitled ? untitled : label.title;
   const sub = label.sub === groupDir ? "" : label.sub;
@@ -1156,7 +1194,7 @@ const Row = memo(function Row({
     else codeCloseFallback("", s.id);
   };
   // Already in the tab on screen (alone or in its split): nothing to put beside it
-  const canBeside = pane ? !inActiveTab : !!onBeside;
+  const canBeside = !inPane && (pane ? !inActiveTab : !!onBeside);
   const openBeside = () => {
     if (!pane || !tab) return onBeside?.();
     // Into the tab on screen, on its right: a lone tab moves over whole, a pane of a split moves on its own
@@ -1196,6 +1234,7 @@ const Row = memo(function Row({
   );
   const pick = () => {
     if (onPick) return onPick();
+    if (inPane && s) return (inPane.open(s.id), markRead(s.id));
     if (pane) goPane(pane.id, s?.id);
     // The drawer closes when the pane in front changes (App.tsx); tapping the one you're already on changes nothing
     if (current) set({ drawer: false });
@@ -1217,6 +1256,7 @@ const Row = memo(function Row({
           // Drag onto a pane (split beside it) or onto another group (move the tab there): TabDrag.tsx
           onPointerDown={(e) => {
             down.current = roomy && e.pointerType !== "mouse" ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+            if (inPane) return;
             if (splitSession) startSessionSplitDrag(e, splitSession, { label: title, agent: s?.agent }, pane ? undefined : drag);
             else if (pane) startPaneDrag(e, pane.id, { label: title, agent: s?.agent, term });
             else if (drag) startLooseDrag(e, drag, { label: title, agent: s?.agent });
@@ -1331,7 +1371,7 @@ const Row = memo(function Row({
             <SquareSplitHorizontal /> {t("unifiedSidebar.openBeside")}
           </ContextMenuItem>
         )}
-        {inSplit && pane && (
+        {inSplit && pane && !inPane && (
           <ContextMenuItem onClick={() => (toggleOverview(false), paneToTab(pane.id))}>
             <Columns2 /> {t("unifiedSidebar.splitToTab")}
           </ContextMenuItem>

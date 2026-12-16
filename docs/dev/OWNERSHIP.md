@@ -35,8 +35,13 @@ or a way of opening a conversation.
    panel's tag and ⋯ menu) with a way back to the list (core `CodeView` in a pane, `paneLists`, `PanelView.session`,
    `PanelPaneView` in Panes.tsx). It never splits the host screen or adds a pane to the host's layout, and it never switches the
    person to the panel's own screen (2026-12-16, the person chose this over opening beside it).
-   Code is a panel too (key `<project>/.`): in a split it lists Code's own conversations by workspace
-   (`CodePaneList`) and opens them in that pane the same way. A page in a pane must draw something, or its frame
+   Code is a panel too (key `<project>/.`): in a split it draws its one list, `CodeList` itself
+   (`CodeListInPane`), never a copy: a hand-made copy lost the menu, the counts and new tab at once (2026-12-16). Its
+   handlers run in an `inCode` scope (store `asCode`): `get()` and `setLayout` then mean Code's layout, so the same
+   actions act on Code's panes, not the screen's. The list's context (`InPaneList`) swaps only what can't stay: a
+   pick opens in the pane, a new tab starts a conversation shown there, and drags / open beside / terminal / the
+   workspace dialog (which acts after the scope ends) aren't offered. A panel's list is the same: draw the component
+   your own screen draws, guarded only where a registration must stay single. A page in a pane must draw something, or its frame
    waits on "Loading" for good (Code's page drew nothing there at first, 2026-12-16).
 4. **Behaviour comes from the thing in the pane, not from the screen.** A conversation's menu items, status tag and
    close answer come from the panel that owns the conversation (`lib/codeMenu.ts` `keyFor`), wherever it is shown.

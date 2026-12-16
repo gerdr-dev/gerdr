@@ -15,7 +15,9 @@ import {
   type Layout,
   type View,
 } from "../layout";
-import { get, set } from "../store";
+// The real store: these functions write the layouts themselves, so an inCode scope (store asCode) must not bend
+// what they read. Only setLayout follows it (which layout "the one on screen" means)
+import { get as scopedGet, rawGet as get, set } from "../store";
 
 // ---- 布局：本地先改，300ms 后写回服务端（别的窗口 / 设备跟着变）----
 //
@@ -112,7 +114,7 @@ export async function holdPane<T>(paneId: string, p: Promise<T>): Promise<T> {
 
 /** Change the layout on screen. */
 export function setLayout(fn: (l: Layout) => Layout) {
-  setLayoutOf(get().layoutOwner, fn);
+  setLayoutOf(scopedGet().layoutOwner, fn);
 }
 
 // Navigation checks for closed tabs before idle blanks are removed. Leaving a blank for a
