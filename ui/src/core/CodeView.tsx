@@ -7,7 +7,7 @@ import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, allLeaves, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
+import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, setPaneChat, showOwner, whenKnown } from "@/lib/hostView";
 import {
@@ -34,6 +34,7 @@ import {
   panelsApart,
   markRead,
   set,
+  CODE,
   setCodeDirs,
   setCodeNoun,
   setCodeHost,
@@ -116,10 +117,13 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // there in its place, with the way back to the list. It never enters the screen's layout: a conversation lives in
   // its own panel's layout only (docs/dev/HOSTED-CODE.md)
   // The list stays mounted under the conversation, only hidden, so going back finds it scrolled where it was
+  // A panel adding to Code's list without a part of its own (Code itself) lists Code's conversations there
   if (paneId)
     return (
       <div className="relative h-full min-h-0">
-        <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible")}>{sidebar}</div>
+        <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible")}>
+          {sidebar ?? (list === "add" && <CodePaneList />)}
+        </div>
         {chat && <SessionChat key={chat} id={chat} className="absolute inset-0" />}
       </div>
     );
@@ -282,6 +286,35 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
   );
 }
 /**
+ * Code's conversations as a list, for Code's page dragged into another panel's split: its panes are on Code's own
+ * screen, so each row goes by its conversation (CodeRow in a pane) and opens in this pane (paneListOnScreen).
+ * Grouped by workspace as Code's own list is; other panels' conversations stay theirs (docs/dev/OWNERSHIP.md).
+ */
+function CodePaneList() {
+  const rows = useCodeRows("code");
+  const sessions = useStore((s) => s.sessions);
+  const groups = new Map<string, { name: string; ids: string[] }>();
+  for (const r of rows) {
+    if (r.kind !== "session" || !r.session || sessions[r.session]?.tags?.panel) continue;
+    const g = groups.get(r.workspace.id) ?? { name: r.workspace.name, ids: [] };
+    if (!g.ids.includes(r.session)) g.ids.push(r.session);
+    groups.set(r.workspace.id, g);
+  }
+  return (
+    <div className="py-1.5">
+      {[...groups.entries()].map(([id, g]) => (
+        <div key={id} className="pb-2">
+          <div className="px-1.5 pb-0.5 text-[11px] font-medium text-muted-foreground">{g.name}</div>
+          {g.ids.map((sid) => (
+            <CodeRow key={sid} session={sid} />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Hosting panels' lists drawn in another panel's split (CodeView in a pane), by panel key: the pane and how to show a
  * conversation there. A conversation of that panel opened while its list is in the active tab of another panel's
  * screen shows in that pane, in place of the list, rather than switching screens (the person, 2026-12-16: stay on the
@@ -290,7 +323,8 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
 const paneLists = new Map<string, { pane: string; open: (id: string) => void }>();
 function paneListOnScreen(owner: string) {
   const s = get();
-  const at = owner && s.layoutOwner !== owner ? paneLists.get(owner) : undefined;
+  // Code's own conversations ("") are listed by the project's Code panel (key <project>/.)
+  const at = s.layoutOwner !== owner ? paneLists.get(owner || `${currentSpace(codeLayout(s))}/${CODE}`) : undefined;
   const tab = at && activeTab(s.layout);
   return at && tab && leaves(tab.root).some((p) => p.id === at.pane) ? at : undefined;
 }
