@@ -1,10 +1,11 @@
 import { useRef } from "react";
-import { Check, Columns2, FileText, FolderOpen, Globe, Plus, SquareDashed, SquareTerminal, X } from "lucide-react";
+import { Check, ChevronLeft, Columns2, FileText, FolderOpen, Globe, Plus, SquareDashed, SquareTerminal, X } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import type { PaneLeaf } from "@/lib/layout";
-import { usePanelInfo } from "@/lib/panels";
+import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { Button } from "@/components/ui/button";
-import { addTab, closeAt, focusPane, tabName } from "@/lib/actions";
+import { addTab, closeAt, focusPane, panelAway, panelHome, tabName } from "@/lib/actions";
+import { setPaneChat } from "@/lib/hostView";
 import { activeWs, allLeaves, currentSpace, findLeaf, leaves, phoneRoot, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
 import { set, useStore } from "@/lib/store";
@@ -63,10 +64,24 @@ export function PhoneBar() {
   // With several panes in the tab the title is the one on screen's, not the tab's: the tab is named after one of them
   // and the screen showed the browser under a conversation's title (the person, 2026-12-15)
   const paneSession = lonePane?.sessionId ? sessions[lonePane.sessionId] : undefined;
-  const cur =
-    lonePane && all.length > 1
-      ? { title: paneLabel(lonePane, paneSession).title, status: paneSession?.status as string | undefined, unread: !!(paneSession && unread[paneSession.id]) }
-      : tabTitle;
+  // A panel's page alone on screen: its pane bar is left out for this one (Panes.tsx PanelPaneView), so what that bar
+  // says goes here — a conversation its list opened in the pane (PanelView.session) or another page of it, with the
+  // ‹ back to its list. Without it a phone had no way back, under the panel's bare name (docs/dev/OWNERSHIP.md rule 3)
+  const view = lonePane?.panel;
+  const viewInfo = usePanelInfo(view?.key ?? "");
+  const viewChat = view?.session ? sessions[view.session] : undefined;
+  const back = !view ? undefined : view.session ? () => setPaneChat(lonePane!.id, undefined) : panelAway(view) ? () => panelHome(lonePane!.id) : undefined;
+  const cur = view?.session
+    ? { title: viewChat ? viewChat.title || basename(viewChat.cwd) : "", status: viewChat?.status as string | undefined, unread: !!unread[view.session] }
+    : view
+      ? { title: panelViewTitle(view.key, view.path, viewInfo, view.title), status: undefined, unread: false }
+      : lonePane && all.length > 1
+        ? {
+            title: paneLabel(lonePane, paneSession).title,
+            status: paneSession?.status as string | undefined,
+            unread: !!(paneSession && unread[paneSession.id]),
+          }
+        : tabTitle;
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
   const waiting = new Set(
@@ -88,6 +103,11 @@ export function PhoneBar() {
           </span>
         )}
       </DrawerButton>
+      {back && (
+        <Button variant="ghost" size="icon" className="-ml-1 size-9 shrink-0" aria-label={t("codeView.back")} onClick={back}>
+          <ChevronLeft className="size-[18px]" />
+        </Button>
+      )}
       {/* data-titlebar-drag: in a narrow App window the title drags the window instead (index.css); ☰ opens the drawer */}
       <button
         data-titlebar-drag

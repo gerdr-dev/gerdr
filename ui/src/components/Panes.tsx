@@ -1508,6 +1508,7 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   // Code's "active", as Code sees it (store asCode): the conversation's tab is in Code's layout, not the one on screen
   const chatActive = useStore((s) => (chatId ? activeIds(asCode(s)).includes(chatId) : false));
   const [chatSwitching, setChatSwitching] = useState(false);
+  const home = useStore((s) => s.home);
   if (chatId) {
     // Named as the list names it: its title, else its folder (a new one has no title yet)
     const chatTitle = chat ? chat.title || basename(chat.cwd) : "";
@@ -1558,20 +1559,28 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
     );
     return (
       <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: chatTitle, agent: chat?.agent }} data-panel-pane={pane.id}>
-        <PaneBar hidden={alone} more={more}>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="-ml-1.5 size-6 shrink-0"
-            title={t("codeView.back")}
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setPaneChat(pane.id, undefined)}
-          >
-            <ChevronLeft className="size-4" />
-          </Button>
-          {chat && <AgentIcon agent={chat.agent} className="size-4" />}
-          <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{chatTitle}</FadeText>
-          {chat && <StatusDot status={dotStatus(chat)} unread={chatUnread} />}
+        {/* Alone on a phone, as a conversation's own pane: the top bar (PhoneBar) has its title and ‹ back, this row
+            its path, tag and ⋯ — hidden, the ⋯ (rename, fork, another agent…) had no way in there */}
+        <PaneBar more={more}>
+          {alone && chat ? (
+            <PhonePath path={chat.workdir ?? chat.cwd} branch={chat.branch} home={home} agent={chat.agent} />
+          ) : (
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="-ml-1.5 size-6 shrink-0"
+                title={t("codeView.back")}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => setPaneChat(pane.id, undefined)}
+              >
+                <ChevronLeft className="size-4" />
+              </Button>
+              {chat && <AgentIcon agent={chat.agent} className="size-4" />}
+              <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{chatTitle}</FadeText>
+              {chat && <StatusDot status={dotStatus(chat)} unread={chatUnread} />}
+            </>
+          )}
           <PaneTag pane={pane.id} session={chatId} />
           <PaneGap />
         </PaneBar>

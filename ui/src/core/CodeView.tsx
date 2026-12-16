@@ -127,7 +127,9 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   if (paneId)
     return (
       <div className="relative h-full min-h-0">
-        <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible")}>
+        {/* Hidden whole, not just `invisible`: a row's button that sets its own visibility showed through (the
+            Superagent's ▷ on a 待办) and took clicks. inert keeps every part of it from clicks and focus */}
+        <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible opacity-0")} inert={!!chat || undefined}>
           {sidebar ?? (list === "add" && <CodeListInPane open={openHere} start={startHere} />)}
         </div>
         {chat && <SessionChat key={chat} id={chat} className="absolute inset-0" />}

@@ -666,16 +666,23 @@ export function CodeListInPane({ open, start }: InPane) {
   // Every handler of the list, its menus included (portaled, but React events bubble through portals), runs in an
   // inCode scope, so the actions it calls (get, setLayout) act on Code's panes
   const scope = (e: { type: string }) => inCodeForEvent(e.type);
+  // On a phone its rows are a finger's size, as in the drawer (Roomy): the frame that says so isn't around it here
+  const phone = usePhone();
+  const now = useNow(phone);
+  const roomy = useMemo(() => (phone ? { now } : null), [phone, now]);
   return (
     <InPaneList.Provider value={value}>
-      <div onClickCapture={scope} onKeyDownCapture={scope} onPointerUpCapture={scope} onAuxClickCapture={scope}>
-        <CodeList />
-      </div>
+      <Roomy.Provider value={roomy}>
+        <div onClickCapture={scope} onKeyDownCapture={scope} onPointerUpCapture={scope} onAuxClickCapture={scope}>
+          <CodeList />
+        </div>
+      </Roomy.Provider>
     </InPaneList.Provider>
   );
 }
 
 export function CodeList() {
+  const inPane = useContext(InPaneList);
   const layout = useListStore((s) => s.layout);
   const sessions = useStore((s) => s.sessions);
   const unread = useStore((s) => s.unread);
@@ -853,7 +860,8 @@ export function CodeList() {
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            {phone && (
+            {/* The grid covers the whole screen: not from Code's list in another panel's split */}
+            {phone && !inPane && (
               <button
                 className={cn("flex h-5 items-center gap-1 rounded-sm px-1", gridOn ? "bg-brand/15 text-foreground" : "hover:bg-muted hover:text-foreground")}
                 title={gridOn ? t("unifiedSidebar.gridOff") : t("unifiedSidebar.gridOn", { n: MAX_TILES })}
