@@ -72,9 +72,14 @@ doesn't move the original. Nothing moves panes between the sides.
   `CodeView` there draws its `sidebar` in the pane, the list with everything it does. Its own panes stay on its own
   screen, so `CodeRow` goes by conversation there (a pane of the screen's layout when it has one, else a loose row),
   and `showInCodeView` opens the panel's conversations beside that pane (`hostPaneOnScreen`), in the pane already
-  holding one of them when there is one, instead of switching to the panel's screen. The hooks that register for the
-  hosted Code (`useCodeRowMenu`, `useCodeCloseFallback`, `useCodeOrder`…) do nothing in a pane (`useHostKey`): the copy's
-  unmounting, when the split closed, took away what the panel's own screen had registered. A panel opting in renders
+  holding one of them when there is one, instead of switching to the panel's screen, and record that page as where
+  they came from (`PaneLeaf.from`, the list counting as a shown piece): the screen's own lists leave them out while the
+  split is there (the 内容 panel listed a Superagent task under its 对话). A conversation's menu items, pane tag and
+  close answer come from the panel it belongs to wherever its pane is (`lib/codeMenu.ts` `keyFor`), not from the
+  panel whose screen it is on: on the 内容 screen a Superagent task is still a task (移到…). So the copy in a split
+  registers those three too, stacked (`useStacked`: newest in force, one going away puts back the one before), for
+  when the panel's own screen isn't mounted; what only the screen's host uses (folders, noun, order, overview, start)
+  isn't registered from a pane (`useHostKey`). A panel opting in renders
   its `CodeView` in the pane too (the Superagent's layout.tsx); one that draws its page there instead is unaffected.
 
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and

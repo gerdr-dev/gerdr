@@ -1,6 +1,22 @@
 import type { ReactNode } from "react";
 import { currentSpace } from "./layout";
+import { ownerHost } from "./hostView";
 import { get, setCodeCloses } from "./store";
+
+/**
+ * Whose items a pane gets: the panel the conversation belongs to when that panel registered some (a Superagent task
+ * opened beside its list in the 内容 panel's split is still a task: 移到…, its status tag, 2026-12-16), else the
+ * hosting panel shown.
+ */
+function keyFor(s: ReturnType<typeof get>, has: (key: string) => boolean, session?: string): string | undefined {
+  const owner = session ? ownerHost(session, s) : "";
+  if (owner && has(owner)) return owner;
+  if (s.mode !== "work") return;
+  const space = currentSpace(s.layout);
+  const panel = s.workPanels[space];
+  const key = panel ? `${space}/${panel}` : space;
+  return s.codeHosts[key] ? key : undefined;
+}
 
 /**
  * Menu items a panel that hosts Code (core CodeView) adds for a pane: in the pane's own ⋯ menu and in its row's
@@ -40,17 +56,15 @@ export function setGerdrCodeMenu(fn: CodeMenuFn | null) {
 /** The hosting panel's items for a pane, while that panel is the one shown; none otherwise (Code mode, another panel). */
 export function codeMenuItems(pane: string, session?: string): CodeMenuItem[] {
   const s = get();
-  if (s.mode !== "work") return [];
+  if (s.mode !== "work" && !keyFor(s, (k) => byPanel.has(k), session)) return [];
   const own = gerdrItems?.({ pane, session }) ?? [];
   if (own.length) return [...own, ...panelItems(s, pane, session)];
   return panelItems(s, pane, session);
 }
 
 function panelItems(s: ReturnType<typeof get>, pane: string, session?: string): CodeMenuItem[] {
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  const key = panel ? `${space}/${panel}` : space;
-  if (!s.codeHosts[key]) return [];
+  const key = keyFor(s, (k) => byPanel.has(k), session);
+  if (!key) return [];
   try {
     return byPanel.get(key)?.({ pane, session }) ?? [];
   } catch {
@@ -91,11 +105,8 @@ export function confirmCodeCloses(key: string) {
 /** Hands the close of a conversation alone on screen to the hosting panel shown: whether it answered (else Gerdr closes it). */
 export function codeCloseFallback(pane: string, session?: string): boolean {
   const s = get();
-  if (s.mode !== "work") return false;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  const key = panel ? `${space}/${panel}` : space;
-  const fn = s.codeHosts[key] ? closeByPanel.get(key) : undefined;
+  const key = keyFor(s, (k) => closeByPanel.has(k), session);
+  const fn = key ? closeByPanel.get(key) : undefined;
   if (!fn) return false;
   try {
     return fn({ pane, session }) !== false;
@@ -147,11 +158,8 @@ export function codePaneTags(pane: string, session?: string): CodePaneTag[] {
     own = tagList(gerdrTag?.({ pane, session }));
   } catch {}
   const s = get();
-  if (s.mode !== "work") return own;
-  const space = currentSpace(s.layout);
-  const panel = s.workPanels[space];
-  const key = panel ? `${space}/${panel}` : space;
-  if (!s.codeHosts[key]) return own;
+  const key = keyFor(s, (k) => tagByPanel.has(k), session);
+  if (!key) return own;
   try {
     return [...own, ...tagList(tagByPanel.get(key)?.({ pane, session }))];
   } catch {

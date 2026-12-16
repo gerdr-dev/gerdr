@@ -56,6 +56,35 @@ function useHostKey(): string | null {
 }
 
 /**
+ * What a panel tells Gerdr about its conversations (their menu items, their tag, how closing one is answered), from
+ * every copy of its list: its own screen and the list dragged into another panel's split. Those are asked by the
+ * conversation's own panel wherever its pane is (lib/codeMenu.ts), so the split's copy registers too, for when the
+ * panel's own screen isn't mounted. Newest in force; one going away puts back the one before it, so closing the split
+ * doesn't take away what the panel's screen registered.
+ */
+const stacks = new Map<string, { put: () => void }[]>();
+function useStacked(kind: string, key: string | null | undefined, put: () => void, clear: () => void) {
+  const p = useRef(put);
+  p.current = put;
+  const c = useRef(clear);
+  c.current = clear;
+  useEffect(() => {
+    if (!key) return;
+    const id = `${kind}:${key}`;
+    const me = { put: () => p.current() };
+    stacks.set(id, [...(stacks.get(id) ?? []), me]);
+    me.put();
+    return () => {
+      const rest = (stacks.get(id) ?? []).filter((x) => x !== me);
+      stacks.set(id, rest);
+      const top = rest.at(-1);
+      if (top) top.put();
+      else c.current();
+    };
+  }, [kind, key]);
+}
+
+/**
  * Code inside a panel: while the panel that renders this is the one shown, Gerdr shows Code's own layout (tabs, split
  * panes, terminals, the list beside them) in the panel's place. Code is not a special view: it is this, with Code's
  * default list. A panel makes its own Code from the same parts:
@@ -358,14 +387,15 @@ export function useCodeRowDrop(fn: (row: { pane: string; session?: string; drag?
  * menu is the only place for such a thing: give there whatever your list does by hover, drag or right click.
  */
 export function useCodeRowMenu(fn: CodeMenuFn) {
-  const key = useHostKey();
+  const key = useContext(PanelKeyContext);
   const f = useRef(fn);
   f.current = fn;
-  useEffect(() => {
-    if (!key) return;
-    setCodeMenu(key, (row) => f.current(row));
-    return () => setCodeMenu(key, null);
-  }, [key]);
+  useStacked(
+    "menu",
+    key,
+    () => setCodeMenu(key!, (row) => f.current(row)),
+    () => setCodeMenu(key!, null),
+  );
 }
 
 export type { CodeMenuItem } from "@/lib/codeMenu";
@@ -436,14 +466,15 @@ function openBeside(session: string, from?: string) {
  * them until it is given.
  */
 export function useCodeCloseFallback(fn: CodeCloseFn, tasks?: string[]) {
-  const key = useHostKey();
+  const key = useContext(PanelKeyContext);
   const f = useRef(fn);
   f.current = fn;
-  useEffect(() => {
-    if (!key) return;
-    setCodeCloseFallback(key, (row) => f.current(row));
-    return () => setCodeCloseFallback(key, null);
-  }, [key]);
+  useStacked(
+    "close",
+    key,
+    () => setCodeCloseFallback(key!, (row) => f.current(row)),
+    () => setCodeCloseFallback(key!, null),
+  );
   // By its content, not identity: a list made anew on every render (most are) sets nothing while it stays the same
   const named = tasks?.join("\n");
   useEffect(() => {
@@ -555,14 +586,20 @@ export function useCodeStart(fn: CodeStartFn) {
  * where the data it reads lives. Return null for no tag, a list for several (each its own chip and menu).
  */
 export function useCodePaneTag(fn: CodePaneTagFn) {
-  const key = useHostKey();
+  const key = useContext(PanelKeyContext);
   const f = useRef(fn);
   f.current = fn;
-  // Every render: what fn answers follows the panel's own state, which only its renders tell of
+  useStacked(
+    "tag",
+    key,
+    () => setCodePaneTag(key!, (row) => f.current(row)),
+    () => setCodePaneTag(key!, null),
+  );
+  // Every render: what fn answers follows the panel's own state, which only its renders tell of. The one in force is
+  // put again, so a copy that isn't doesn't take over by rendering
   useEffect(() => {
-    if (key) setCodePaneTag(key, (row) => f.current(row));
+    if (key) stacks.get(`tag:${key}`)?.at(-1)?.put();
   });
-  useEffect(() => () => void (key && setCodePaneTag(key, null)), [key]);
 }
 
 export type { CodePaneTag } from "@/lib/codeMenu";
