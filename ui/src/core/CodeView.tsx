@@ -4,10 +4,25 @@ import { cn } from "@/lib/utils";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
 import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
-import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
+import { MailCheck, Pencil, Plus, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
+import {
+  activeTab,
+  allLeaves,
+  currentSpace,
+  leaves,
+  locateSession,
+  newTab,
+  sideRows,
+  spaceOf,
+  spaceWorkspaces,
+  updateWs,
+  type Layout,
+  type Workspace,
+} from "@/lib/layout";
+import { api } from "@/lib/api";
+import { toast } from "sonner";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, setPaneChat, showOwner, whenKnown } from "@/lib/hostView";
 import {
@@ -38,6 +53,7 @@ import {
   setCodeDirs,
   setCodeNoun,
   setCodeHost,
+  setLayoutOf,
   setCodeOrder,
   setCodeOverview,
   setCodeStart,
@@ -122,7 +138,7 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
     return (
       <div className="relative h-full min-h-0">
         <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible")}>
-          {sidebar ?? (list === "add" && <CodePaneList />)}
+          {sidebar ?? (list === "add" && <CodePaneList pane={paneId} />)}
         </div>
         {chat && <SessionChat key={chat} id={chat} className="absolute inset-0" />}
       </div>
@@ -290,28 +306,60 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
  * screen, so each row goes by its conversation (CodeRow in a pane) and opens in this pane (paneListOnScreen).
  * Grouped by workspace as Code's own list is; other panels' conversations stay theirs (docs/dev/OWNERSHIP.md).
  */
-function CodePaneList() {
+function CodePaneList({ pane }: { pane: string }) {
+  const key = useContext(PanelKeyContext);
   const rows = useCodeRows("code");
   const sessions = useStore((s) => s.sessions);
-  const groups = new Map<string, { name: string; ids: string[] }>();
+  // Code's workspaces of this panel's project, empty ones too: they are where a new conversation starts
+  const project = key ? key.slice(0, key.lastIndexOf("/")) : undefined;
+  const wss = useStore((s) => spaceWorkspaces(codeLayout(s), project || undefined));
+  const ids = new Map<string, string[]>(wss.map((w) => [w.id, []]));
   for (const r of rows) {
     if (r.kind !== "session" || !r.session || sessions[r.session]?.tags?.panel) continue;
-    const g = groups.get(r.workspace.id) ?? { name: r.workspace.name, ids: [] };
-    if (!g.ids.includes(r.session)) g.ids.push(r.session);
-    groups.set(r.workspace.id, g);
+    const g = ids.get(r.workspace.id);
+    if (g && !g.includes(r.session)) g.push(r.session);
   }
+  if (!wss.length) return <div className="px-2 py-3 text-xs text-muted-foreground">{t("codeView.noWorkspace")}</div>;
   return (
     <div className="py-1.5">
-      {[...groups.entries()].map(([id, g]) => (
-        <div key={id} className="pb-2">
-          <div className="px-1.5 pb-0.5 text-[11px] font-medium text-muted-foreground">{g.name}</div>
-          {g.ids.map((sid) => (
+      {wss.map((w) => (
+        <div key={w.id} className="pb-2">
+          <div className="group flex items-center px-1.5 pb-0.5">
+            <span className="min-w-0 flex-1 truncate text-[11px] font-medium text-muted-foreground">{w.name}</span>
+            <button
+              type="button"
+              title={t("codeView.newChat")}
+              className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
+              onClick={() => void newCodeChatInPane(w, pane)}
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </div>
+          {ids.get(w.id)!.map((sid) => (
             <CodeRow key={sid} session={sid} />
           ))}
         </div>
       ))}
     </div>
   );
+}
+
+/**
+ * A new Code conversation started from Code's list in another panel's split: it is Code's (Code's project, a tab of
+ * its own in Code's layout, so it stays in Code's list), and it shows in that pane, as any conversation picked there
+ * does (docs/dev/OWNERSHIP.md rule 3). Not createInPane: that would turn the pane itself into the chat and start it as
+ * the shown panel's (hostStart).
+ */
+async function newCodeChatInPane(ws: Workspace, pane: string) {
+  const s0 = get();
+  try {
+    const s = await api.createSession({ agent: s0.config.defaultAgent || "claude", cwd: ws.cwd ?? "~", project: spaceOf(ws) });
+    set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
+    setLayoutOf("", (l) => updateWs(l, ws.id, (w) => ({ ...w, tabs: [...w.tabs, newTab(undefined, s.id)] })));
+    setPaneChat(pane, s.id);
+  } catch (e: any) {
+    toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
+  }
 }
 
 /**
