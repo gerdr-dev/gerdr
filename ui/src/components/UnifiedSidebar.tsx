@@ -102,7 +102,21 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SCROLLER_GUTTER } from "@/lib/gutter";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
-import { asCode, codeHost, focusedSession, get, hostOrder, hostTasks, inCodeForEvent, markRead, onScreen, set, useStore, type State } from "@/lib/store";
+import {
+  asCode,
+  codeHost,
+  focusedSession,
+  get,
+  hostOrder,
+  hostTasks,
+  inCodeForEvent,
+  markRead,
+  onScreen,
+  set,
+  showCodePanel,
+  useStore,
+  type State,
+} from "@/lib/store";
 import { activeIds as activeIdsOf, panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
@@ -1240,7 +1254,10 @@ const Row = memo(function Row({
   );
   const pick = () => {
     // In another panel's split a pick shows the conversation in that pane, on screen: out of the inCode scope
-    if (inPane) return onScreen(() => (onPick ? onPick() : s && (inPane.open(s.id), markRead(s.id))));
+    if (inPane && (s || onPick)) return onScreen(() => (onPick ? onPick() : s && (inPane.open(s.id), markRead(s.id))));
+    // A terminal / browser / file can only show in Code: focus it in Code's layout (still in the click's inCode
+    // scope), then show Code. A click that did nothing read as broken
+    if (inPane && pane) return (goPane(pane.id), onScreen(showCodePanel));
     if (onPick) return onPick();
     if (pane) goPane(pane.id, s?.id);
     // The drawer closes when the pane in front changes (App.tsx); tapping the one you're already on changes nothing

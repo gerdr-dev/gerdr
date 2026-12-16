@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useMemo } from "react";
-import { closeAt, openPanelView, setPanelPaneTitle } from "@/lib/actions";
+import { closeAt, openPanelView, setPanelPaneTitle, setPanelViewPath } from "@/lib/actions";
 import { useStore } from "@/lib/store";
 import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
 
@@ -21,7 +21,15 @@ export function useOpenPage(opts?: { fromPane?: boolean }): ((path: string) => v
   // Opened from a page drawn in a screen piece (an article from the 内容 list): left out of the lists while a piece
   // draws that page (PaneLeaf.from, lib/shownPieces.ts)
   const from = where?.from;
-  return useMemo(() => (on ? (path: string) => openPanelView({ key: key!, path, home: path }, undefined, from) : null), [key, on, from]);
+  // A page in a pane of a split opens the next one in that same pane, with its ‹ back to where it was: a panel dragged
+  // whole into another's split stays inside its pane (docs/dev/OWNERSHIP.md rule 3). Answering null left the
+  // Superagent's 待办 doing nothing there on a click; a page that navigates itself got the same result
+  const here = where?.place === "pane" && !on ? where.id : undefined;
+  return useMemo(
+    () =>
+      on ? (path: string) => openPanelView({ key: key!, path, home: path }, undefined, from) : here ? (path: string) => setPanelViewPath(here, path) : null,
+    [key, on, from, here],
+  );
 }
 
 /**

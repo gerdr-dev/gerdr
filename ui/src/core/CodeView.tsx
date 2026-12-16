@@ -49,6 +49,7 @@ import {
 } from "@/lib/store";
 import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
 import { CodeListInPane, LooseRow, PaneRow } from "@/components/UnifiedSidebar";
+import { ensureDir } from "@/components/NewSession";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
 
 /**
@@ -291,11 +292,6 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
   );
 }
 /**
- * Code's conversations as a list, for Code's page dragged into another panel's split: its panes are on Code's own
- * screen, so each row goes by its conversation (CodeRow in a pane) and opens in this pane (paneListOnScreen).
- * Grouped by workspace as Code's own list is; other panels' conversations stay theirs (docs/dev/OWNERSHIP.md).
- */
-/**
  * A new Code conversation started from Code's list in another panel's split: it is Code's (Code's project, a tab of
  * its own in Code's layout, so it stays in Code's list), and it shows in that pane, as any conversation picked there
  * does (docs/dev/OWNERSHIP.md rule 3). Not createInPane: that would turn the pane itself into the chat and start it as
@@ -303,14 +299,21 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
  */
 async function newCodeChatInPane(ws: Workspace, pane: string) {
   const s0 = get();
+  // A workspace without a directory starts at home: the backend takes a real path, not "~"
+  const cwd = ws.cwd || s0.home;
+  // Said at once: starting one takes a moment, and a + that seemed to do nothing read as broken
+  const opening = toast.loading(t("actionsPanes.openingAgent"));
   try {
-    // A workspace without a directory starts at home: the backend takes a real path, not "~"
-    const s = await api.createSession({ agent: s0.config.defaultAgent || "claude", cwd: ws.cwd || s0.home, project: spaceOf(ws) });
+    // A workspace's folder that is gone is made again, as the new-conversation page does (ensureDir)
+    await ensureDir(cwd);
+    const s = await api.createSession({ agent: s0.config.defaultAgent || "claude", cwd, project: spaceOf(ws) });
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
     setLayoutOf("", (l) => updateWs(l, ws.id, (w) => ({ ...w, tabs: [...w.tabs, newTab(undefined, s.id)] })));
     setPaneChat(pane, s.id);
   } catch (e: any) {
     toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
+  } finally {
+    toast.dismiss(opening);
   }
 }
 
@@ -331,7 +334,11 @@ function paneListOnScreen(owner: string) {
 
 function showKnown(id: string, replace?: string) {
   const owner = ownerHost(id);
-  const list = replace ? undefined : paneListOnScreen(owner);
+  // A panel's conversation whose list is in a split on screen opens there, even before that panel has panes of its
+  // own (ownerHost then says Code's): a Superagent never shown on its own screen put its secretary's chat in the
+  // Code pane beside it
+  const tagged = get().sessions[id]?.tags?.panel;
+  const list = replace ? undefined : (tagged && tagged !== owner && paneListOnScreen(tagged)) || paneListOnScreen(owner);
   if (list) return (list.open(id), focusPane(list.pane), markRead(id));
   // Taking the place of a conversation on screen: in that very pane, whichever side's layout it is. A panel's
   // conversation can sit in Code's panes (a bot's, opened from Code's list); going to its owner first switched to the

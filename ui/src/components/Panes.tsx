@@ -73,6 +73,8 @@ import {
   runAction,
   splitFocused,
   switchAgentInPane,
+  switchAgentOf,
+  replaceSessionInPane,
   toggleFloatPane,
   minimizePane,
   moveMinChip,
@@ -112,7 +114,7 @@ import {
 import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
-import { codeHost, codeShown, get, hostNoun, hostTasks, markRead, setLayout, useStore } from "@/lib/store";
+import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, setLayout, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPaneBody } from "./PanelPane";
@@ -1503,8 +1505,27 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   const chatId = v.session;
   const chat = useStore((s) => (chatId ? s.sessions[chatId] : undefined));
   const chatUnread = useStore((s) => (chatId ? !!s.unread[chatId] : false));
+  // Code's "active", as Code sees it (store asCode): the conversation's tab is in Code's layout, not the one on screen
+  const chatActive = useStore((s) => (chatId ? activeIds(asCode(s)).includes(chatId) : false));
+  const [chatSwitching, setChatSwitching] = useState(false);
   if (chatId) {
-    const chatTitle = chat?.title || t("codeView.back");
+    // Named as the list names it: its title, else its folder (a new one has no title yet)
+    const chatTitle = chat ? chat.title || basename(chat.cwd) : "";
+    // Another agent carries it on: the new conversation takes its place in its owner's layout (Code's, inCode) and here
+    const pickChatAgent = async (agent: string) => {
+      if (chatSwitching) return;
+      setChatSwitching(true);
+      try {
+        const next = await switchAgentOf(chatId, agent);
+        if (!next) return;
+        inCode(() => replaceSessionInPane(chatId, next.id));
+        setPaneChat(pane.id, next.id);
+      } catch {
+        // continueSession reports the error.
+      } finally {
+        setChatSwitching(false);
+      }
+    };
     const more = (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -1516,7 +1537,22 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
           <DropdownMenuItem onClick={() => setPaneChat(pane.id, undefined)}>
             <ChevronLeft /> {t("codeView.back")}
           </DropdownMenuItem>
-          <PanelMenuItems pane={pane.id} session={chat} switching={false} pickAgent={() => {}} />
+          <PanelMenuItems pane={pane.id} session={chat} switching={chatSwitching} pickAgent={(a) => void pickChatAgent(a)} />
+          {chat && (
+            <>
+              <DropdownMenuSeparator />
+              {chatActive ? (
+                <DropdownMenuItem onClick={() => removeActive(chat.id)}>
+                  <ListX /> {t("panes.removeActive")}
+                </DropdownMenuItem>
+              ) : (
+                <DropdownMenuItem onClick={() => addToActive(chat.id)}>
+                  <ListPlus /> {t("panes.addActive")}
+                </DropdownMenuItem>
+              )}
+              <SessionMenuItems session={chat} />
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     );
