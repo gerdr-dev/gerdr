@@ -33,6 +33,17 @@ export function ownerHost(session: string, s: Pick<State, "sessions" | "codeHost
  * now and then (Superagent's +, the person, 2026-11-30). Every way of opening a conversation goes through this.
  */
 export function whenKnown(session: string, fn: () => void) {
+  // Not booted yet (a notification tapped while the phone's App was gone starts the page with it): boot's hello sets
+  // the layouts after, over whatever this would have opened, and the tap showed another conversation (the person,
+  // 2026-12-16: 点击 a 跳转到 b). Act once boot has put its layouts in: the turn after `ready`, which it sets just before.
+  if (!get().ready) {
+    const off = useStore.subscribe((s) => {
+      if (!s.ready) return;
+      off();
+      setTimeout(() => whenKnown(session, fn), 0);
+    });
+    return;
+  }
   if (get().sessions[session]) return fn();
   api.sessionSummary(session).then(
     (x) => (get().sessions[session] || upsertSession(x), fn()),
