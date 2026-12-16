@@ -5,8 +5,8 @@ import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, allLeaves, currentSpace, leaves, locateSession, sideRows, type Layout } from "@/lib/layout";
-import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
+import { activeTab, allLeaves, currentSpace, leaves, locateSession, setPane, sideRows, type Layout } from "@/lib/layout";
+import { openedFromShown, pagePiece, useShownPiece, useShownPieces } from "@/lib/shownPieces";
 import { ownerHost, showOwner, whenKnown } from "@/lib/hostView";
 import {
   type CodeCloseFn,
@@ -31,6 +31,7 @@ import {
   panelsApart,
   markRead,
   set,
+  setLayout,
   setCodeDirs,
   setCodeNoun,
   setCodeHost,
@@ -74,6 +75,9 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // The panel's page drawn in a pane or a sidebar block (core usePanelPane): Code is already around it there. Its own
   // page still hosts Code; registering from here too would unregister it when the pane closes
   const inPane = useContext(PanelPaneContext);
+  // Drawn in a split, the list leads back to the conversations it opened beside it (showBesideHost records them by this
+  // page): the screen's own lists leave them out while it is there (lib/shownPieces.ts), as they do for a 内容 block's articles
+  useShownPiece(key && inPane?.place === "pane" ? pagePiece(key, "/") : undefined);
   useEffect(() => {
     if (!key || inPane) return;
     const host = { list };
@@ -261,19 +265,19 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
  * a split (its list there, CodeView in a pane). Its conversations open beside that pane rather than switching to the
  * panel's own screen, which took the person away from the screen they dragged it into (2026-12-16).
  */
-function hostPaneOnScreen(owner: string): { tab: string; pane: string } | undefined {
+function hostPaneOnScreen(owner: string): { tab: string; pane: string; path: string } | undefined {
   const s = get();
   if (!owner || s.layoutOwner === owner) return;
   const tab = activeTab(s.layout);
   const at = tab && leaves(tab.root).find((p) => p.panel?.key === owner);
-  return at ? { tab: tab.id, pane: at.id } : undefined;
+  return at ? { tab: tab.id, pane: at.id, path: at.panel?.path || "/" } : undefined;
 }
 
 /**
  * Opens `id` beside the owner's page in a split (hostPaneOnScreen): in the pane already showing one of that panel's
  * conversations there, so picking rows one after another swaps what is beside the list instead of splitting again.
  */
-function showBesideHost(id: string, at: { tab: string; pane: string }, owner: string) {
+function showBesideHost(id: string, at: { tab: string; pane: string; path: string }, owner: string) {
   toggleOverview(false);
   const s = get();
   const tab = s.layout.workspaces.flatMap((w) => w.tabs).find((t) => t.id === at.tab);
@@ -285,6 +289,11 @@ function showBesideHost(id: string, at: { tab: string; pane: string }, owner: st
     if (prev) replaceSessionInPane(prev.sessionId!, id);
     else splitWithSession(id, { tabId: at.tab, paneId: at.pane, side: "right" });
   }
+  // Opened from the list in the split: that list is its way back, not a row of the screen's own list (the 内容 panel
+  // listed a Superagent task under its 对话, 2026-12-16). Listed again once the split is gone (openedFromShown)
+  const placed = locateSession(get().layout, id)?.pane;
+  const from = pagePiece(owner, at.path);
+  if (placed && placed.from !== from) setLayout((l) => setPane(l, placed.id, { from }));
   markRead(id);
 }
 
