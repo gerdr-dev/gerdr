@@ -420,7 +420,12 @@ export default function App() {
             {workKept && (
               // Hosting Code: the page stays mounted and counts as shown (its hooks run, its sidebar part is portaled
               // into Code's list), but it must not cover the panes. Its own overlays opt back in with `visible`.
-              <div className={cn("absolute inset-0 z-30", codeOn && "pointer-events-none invisible")} aria-hidden={codeOn}>
+              // data-layer-hidden: its drag regions are dropped too (index.css), or they take the panes' clicks.
+              <div
+                className={cn("absolute inset-0 z-30", codeOn && "pointer-events-none invisible")}
+                aria-hidden={codeOn}
+                data-layer-hidden={codeOn || undefined}
+              >
                 <TabActive.Provider value={mode === "work" && !hosted}>
                   <WorkView />
                 </TabActive.Provider>

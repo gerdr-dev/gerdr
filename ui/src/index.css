@@ -290,6 +290,12 @@
      on <html> set in lib/native.ts: never select on an element's style attribute with descendants after it
      (`body[style*=…] *`), Chrome then restyles a whole subtree on every inline style write anywhere (the phone's
      swipe dropped to ~20fps). */
+  /* A layer kept mounted out of sight (the panel page under a hosted Code view, App.tsx data-layer-hidden) drags nothing:
+     Electron merges drag regions in paint order, and that layer (z-30) paints after the panes, so its top strip
+     (WorkView's, or a panel's own header) took the clicks of the pane bars' buttons below it, no-drag or not: the
+     tags on a Superagent task's bar were dead in the middle of the window (the person, 2026-12-16). */
+  .native-titlebar [data-layer-hidden],
+  .native-titlebar [data-layer-hidden] *,
   .titlebar-modal.native-titlebar *,
   .native-titlebar [data-radix-popper-content-wrapper],
   .native-titlebar [data-radix-popper-content-wrapper] * {
