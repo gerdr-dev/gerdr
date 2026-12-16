@@ -125,11 +125,18 @@
   border-top: 1px solid var(--border);
   margin-block: 1.4em;
 }
+/* A table never widens the page: in a narrow pane a wide one scrolled the whole file view sideways, toolbar and
+   all. display: block makes the table element a scroll box around the (anonymous) table inside, which still
+   shrinks to fit first; long words and identifiers in cells may break so it rarely needs to scroll. */
 .gerdr-editor .ProseMirror table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   border-collapse: collapse;
   font-size: 0.93em;
 }
 .gerdr-editor .ProseMirror :is(th, td) {
+  overflow-wrap: anywhere;
   border: 1px solid var(--border);
   padding: 0.3em 0.7em;
   text-align: left;
