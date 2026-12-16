@@ -1,5 +1,5 @@
 // The pieces a panel's code puts on a screen (core/sections.tsx, core/parts.tsx), another panel's page in a pane
-// (components/PanelPane.tsx) and making a composed panel (components/WorkSourceDialog.tsx). en is typed against zh.
+// (components/PanelPane.tsx). en is typed against zh.
 export const zh = {
   "composeBlocks.resizeWidth": "拖动调整宽度",
   "composeBlocks.hideRight": "收起右栏",
@@ -18,11 +18,6 @@ export const zh = {
   "composeBlocks.toEntry": "只留入口",
   "composeBlocks.toPage": "展开成整页",
   "composeBlocks.missing": "找不到面板 {name}",
-  "composeBlocks.newTitle": "组合面板",
-  "composeBlocks.newHint":
-    "在现有的屏幕上加东西：底子是 Code 或某个面板的列表和分屏，侧栏下方、右栏放别的面板的部件、助手、浏览器。按住 ⌥ 2 秒进入编辑、拖动摆放，AI 照着改它的代码。",
-  "composeBlocks.base": "底子",
-  "composeBlocks.code": "Code",
   "panelPane.chat": "对话",
   "panelPane.hideChat": "收起对话",
   "panelPane.back": "回到{name}",
@@ -48,11 +43,6 @@ export const en: Record<keyof typeof zh, string> = {
   "composeBlocks.toEntry": "Only an entry",
   "composeBlocks.toPage": "Show the whole page",
   "composeBlocks.missing": "Panel {name} isn't here",
-  "composeBlocks.newTitle": "Composed panel",
-  "composeBlocks.newHint":
-    "Add to a screen you have: Code or a panel's list and splits underneath, other panels' parts, an assistant and a browser under the list and in a right column. Hold ⌥ for 2s and drag to arrange; the AI changes its code to match.",
-  "composeBlocks.base": "Underneath",
-  "composeBlocks.code": "Code",
   "panelPane.chat": "Conversation",
   "panelPane.hideChat": "Hide conversation",
   "panelPane.back": "Back to {name}",

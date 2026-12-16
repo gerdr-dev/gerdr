@@ -386,9 +386,6 @@ export const api = {
     req<{ key: string; keys: string[] }>("POST", "/api/work/install", { project, addon: offer.addon, store: offer.source, hash: offer.hash, panels }),
   installPanel: (project: string, url: string, name?: string) => req<{ key: string }>("POST", "/api/work/install", { project, url, name }),
   newPanel: (project: string, name: string) => req<{ key: string }>("POST", "/api/work/panels", { project, name }),
-  /** A panel on another's screen (lib/compose.ts): its ui.json "base", and code drawing what it adds (server work/compose.go). */
-  newBasedPanel: (project: string, name: string, title: string, base: string) =>
-    req<{ key: string }>("POST", "/api/work/panels/based", { project, name, title, base }),
   /** A panel's screen.tsx, the person's additions to its screen ("" when it has none yet; server work/screen.go). */
   panelScreen: (key: string) => req<{ text: string; exists: boolean }>("GET", `/api/work/panels/screen?key=${encodeURIComponent(key)}`),
   /** Write it over `prev`, what was read: an ApiError 409 (its data.text: what it holds now) when it changed meanwhile. */
