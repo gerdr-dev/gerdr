@@ -103,10 +103,12 @@ export function ForkSessionDialog() {
           <Checkbox className="mt-0.5" checked={text} onCheckedChange={(v) => setText(v === true)} />
           <span>{t("forkSession.text")}</span>
         </label>
-        <Button disabled={!chosen || !!busy} onClick={() => fork(chosen)}>
-          {busy && <Loader2 className="size-4 animate-spin" />}
-          {t("forkSession.go")}
-        </Button>
+        <div className="flex justify-end">
+          <Button size="sm" disabled={!chosen || !!busy} onClick={() => fork(chosen)}>
+            {busy && <Loader2 className="size-3.5 animate-spin" />}
+            {t("forkSession.go")}
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   );
