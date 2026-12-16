@@ -395,6 +395,20 @@ export function inCode<T>(fn: () => T): T {
   }
 }
 /**
+ * Run `fn` outside any inCode scope: what Code's list in a split does to the screen around it (show a conversation
+ * in its pane), not to Code's panes. That pane is in the layout on screen, which inCode hides.
+ */
+export function onScreen<T>(fn: () => T): T {
+  const was = codeScope;
+  codeScope = 0;
+  try {
+    return fn();
+  } finally {
+    codeScope += was;
+  }
+}
+
+/**
  * Start an inCode scope that ends once the event of type `type` has run every handler (capture at a React element):
  * when it reaches window, or on the next task if a handler stopped it. Not a microtask: those run between React's
  * capture and bubble listeners, before the onClick it is for.

@@ -102,7 +102,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SCROLLER_GUTTER } from "@/lib/gutter";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
-import { asCode, codeHost, focusedSession, get, hostOrder, hostTasks, inCodeForEvent, markRead, set, useStore, type State } from "@/lib/store";
+import { asCode, codeHost, focusedSession, get, hostOrder, hostTasks, inCodeForEvent, markRead, onScreen, set, useStore, type State } from "@/lib/store";
 import { activeIds as activeIdsOf, panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
@@ -959,7 +959,7 @@ function Group({
   const layout = useListStore((s) => s.layout);
   const inPane = useContext(InPaneList);
   // In another panel's split a new tab is a new conversation shown in that pane (a blank tab of Code's would be out of sight)
-  const newTab = () => (inPane ? inPane.start(ws) : (toggleOverview(false), addTab({ workspaceId: ws.id, cwd: ws.cwd })));
+  const newTab = () => (inPane ? onScreen(() => inPane.start(ws)) : (toggleOverview(false), addTab({ workspaceId: ws.id, cwd: ws.cwd })));
   const others = spaceList(layout).filter((sp) => sp.id !== spaceOf(ws));
   const label = applyWorkspaceLabel(ws, index, ws.name);
   const n = rows.length;
@@ -1239,8 +1239,9 @@ const Row = memo(function Row({
     </span>
   );
   const pick = () => {
+    // In another panel's split a pick shows the conversation in that pane, on screen: out of the inCode scope
+    if (inPane) return onScreen(() => (onPick ? onPick() : s && (inPane.open(s.id), markRead(s.id))));
     if (onPick) return onPick();
-    if (inPane && s) return (inPane.open(s.id), markRead(s.id));
     if (pane) goPane(pane.id, s?.id);
     // The drawer closes when the pane in front changes (App.tsx); tapping the one you're already on changes nothing
     if (current) set({ drawer: false });
