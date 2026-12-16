@@ -223,7 +223,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
   kept in step. The rest of the file (the person's comments, whatever else their code does) is left as it was. Why:
   the person, 2026-12-11, "互相转换是不是用不着 ai 能力，我们可以直接改代码完成？", then picked every plain step made at
   once over an agent turn per step, which was seconds of waiting, and sometimes a misread step, for a line moved.
-  The steps stay drawn as pending until the hot update shows them (else what was dropped blinked out first). A toast
+  The steps stay drawn as pending until the hot update shows them (else what was dropped blinked out first): the
+  panel's page is remounted, and its old page stays on screen until the new module has loaded and drawn in its place in
+  one frame (`MountRoot`, `MOUNT_DRAWN`); a change only to panels' files doesn't re-render gerdr's own page either
+  (`internal/uisite/runtime.go`). Both had made one ⌥ change blink the window several times (2026-12-16). A toast
   says it is done, with 撤销; the tray offers 撤销上次改动 while it is the last change to that screen. Undo writes the
   text before back over the text after (not over a change made since) and gives the pieces taken out their state back
   (their slots are cleared with them: a browser's page closes). Any failure (a backend older than the UI has no such

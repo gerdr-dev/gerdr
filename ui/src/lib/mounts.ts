@@ -18,6 +18,9 @@ export type MountInfo = {
 
 export type UIUpdate = { mounts: Record<string, MountInfo>; remount: string[] };
 
+/** Fired on window (detail: the mount's key) once a remounted page has drawn its new module in the old one's place. */
+export const MOUNT_DRAWN = "gerdr:mount-drawn";
+
 const page = () => (window as any).__GERDR_UI__ as { mounts?: Record<string, MountInfo> } | undefined;
 
 /**

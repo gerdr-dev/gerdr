@@ -73,15 +73,16 @@ async function register(path, url) {
   return ns;
 }
 
-let mods = S.modules, build = S.build, broken = !!S.error, root = null;
+let mods = S.modules, build = S.build, broken = !!S.error, root = null, entry = S.entry;
 S.mounts = S.mounts || {};
 // Mounted UIs (mounts.go) are rendered by the host's own code (a second React root): it registers their components
 // with Refresh through this, and hears about their updates through the "gerdr:ui" event.
 window.__gerdrUIRuntime = { register, modules: () => mods };
 const { createRoot } = await import("react-dom/client");
 const hooksError = (m) => /hook|Should have a queue/i.test(String(m || ""));
-async function mount(entry) {
-  const app = await import(entry);
+async function mount(e) {
+  entry = e;
+  const app = await import(e);
   await Promise.all(Object.entries(mods).filter(([, m]) => !m.lazy).map(([p, m]) => register(p, m.url)));
   if (!root) root = createRoot(document.getElementById("root"));
   root.render(app.createApp());
@@ -123,6 +124,12 @@ async function apply(u) {
     if (S.mounts[name]) remount.add(name);
   }
   window.dispatchEvent(new CustomEvent("gerdr:ui", { detail: { mounts: S.mounts, remount: [...remount] } }));
+  // Only mounts changed (a panel's files): they were told just above and render again on their own. Re-rendering the
+  // page from its entry for them remounted the whole UI (createApp makes a new router), so Code's panes, every
+  // panel's root and the chats in them were dropped and loaded again: one ⌥ change to a panel's screen blinked the
+  // window several times (2026-12-16).
+  const hostSame = u.entry === entry && Object.keys({ ...prev, ...mods }).every((p) => p.startsWith("@m/") || (prev[p] && mods[p] && prev[p].url === mods[p].url));
+  if (!R && hostSame) return;
   if (u.boundaries && R) {
     if (!u.boundaries.length) return;
     const seen = errors.length;

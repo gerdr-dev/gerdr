@@ -34,6 +34,7 @@ import {
 } from "@/lib/layoutEdit";
 import { usePanels, usePanelInfo } from "@/lib/panels";
 import { applySteps, slug } from "@/lib/screenEdit";
+import { MOUNT_DRAWN, mountName, type UIUpdate } from "@/lib/mounts";
 import { useWindowInFront } from "@/lib/front";
 import { get, markRead, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
@@ -436,12 +437,23 @@ const tried = new WeakSet<Gesture>();
 // Panels whose screen.tsx is being changed now
 const applying = new Set<string>();
 
-/** The next hot update (the screen drawn from the new code), or two seconds, whichever is first. */
-function screenUpdated() {
+/**
+ * The next hot update of panel `host` drawn (the screen from the new code), or two seconds, whichever is first. An
+ * update that remounts the panel keeps the old page up until the new module has loaded (WorkView MountRoot), so the
+ * pending pieces wait for that page's MOUNT_DRAWN: going at the update itself, they blinked out over the old page.
+ */
+function screenUpdated(host: string) {
   return new Promise<void>((done) => {
-    const f = () => (clearTimeout(timer), window.removeEventListener("gerdr:ui", f), setTimeout(done, 50));
-    const timer = setTimeout(() => (window.removeEventListener("gerdr:ui", f), done()), 2000);
+    const name = mountName(host);
+    const end = () => (clearTimeout(timer), window.removeEventListener("gerdr:ui", f), window.removeEventListener(MOUNT_DRAWN, drawn), done());
+    const f = (e: Event) => {
+      window.removeEventListener("gerdr:ui", f);
+      if (!(e as CustomEvent<UIUpdate>).detail?.remount?.includes(name)) setTimeout(end, 50);
+    };
+    const drawn = (e: Event) => (e as CustomEvent<string>).detail === host && end();
+    const timer = setTimeout(end, 2000);
     window.addEventListener("gerdr:ui", f);
+    window.addEventListener(MOUNT_DRAWN, drawn);
   });
 }
 
@@ -472,7 +484,7 @@ async function applyToScreen(host: string, list: Gesture[]): Promise<Gesture[]> 
       toast(r.left.length ? t("layoutEdit.appliedSome", { left: r.left.length }) : t("layoutEdit.applied"), {
         action: { label: t("layoutEdit.undo"), onClick: () => void undoScreen(undo) },
       });
-      await screenUpdated();
+      await screenUpdated(host);
       return r.done;
     }
   } catch (e) {

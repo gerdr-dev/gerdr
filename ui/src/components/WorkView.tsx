@@ -3,6 +3,7 @@ import { DrawerButton } from "./DrawerButton";
 import { nativeTitleBar } from "@/lib/native";
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
 import { PortalContext } from "@/core/portal";
 import { PanelKeyContext, PanelPaneContext, setPanelShown, type PanelPlace } from "@/core/visible";
@@ -37,7 +38,7 @@ import { cn } from "@/lib/utils";
 import { openInCode, useSessions } from "@/core/sessions";
 import { SessionChat } from "@/core/SessionChat";
 import { useDark } from "@/core/theme";
-import { mountName, registerMount, useMount } from "@/lib/mounts";
+import { MOUNT_DRAWN, mountName, registerMount, useMount } from "@/lib/mounts";
 import { dropPage, keepPage, pageBoxes, restorePage, takePage, type KeptPage } from "@/lib/keptPages";
 import { askSecret, secretAsks } from "@/lib/workSecrets";
 import { panelMessagePane } from "@/lib/panelMessages";
@@ -207,6 +208,22 @@ export function MountRoot({
   // Bumped to start the page again at `at` (below): a new root, the old one dropped, not kept
   const [reset, setReset] = useState(0);
   const navOf = useRef<KeptPage["nav"] | null>(null);
+  // The page before a remount (a hot update that couldn't be swapped in place, e.g. ⌥ rewriting screen.tsx), left on
+  // screen until the new module has loaded. Dropped first, the area was empty for the whole import and the panel's
+  // blocks loaded one by one after it: the screen blinked several times for one change (the person, 2026-12-16).
+  const prev = useRef<Pick<KeptPage, "root" | "off" | "el" | "portal"> | null>(null);
+  const dropPrev = (now = false) => {
+    const p = prev.current;
+    if (!p) return;
+    prev.current = null;
+    if (!now) return dropPage(p);
+    // At once, outside React's render: the old root's pages in blocks are kept here (lib/keptPages) for the new root,
+    // rendered right after, to take back as they were instead of loading again
+    p.off();
+    p.root.unmount();
+    p.el.remove();
+    p.portal.remove();
+  };
   useLayoutEffect(() => {
     unmounting.current = false;
     return () => {
@@ -218,7 +235,7 @@ export function MountRoot({
     const el = ref.current;
     const host = portal.current;
     const base = entry.current;
-    if (!el || !host || !base) return;
+    if (!el || !host || !base) return dropPrev();
     const url = tries ? `${base}${base.includes("?") ? "&" : "?"}try=${tries}` : base;
     // A page outside its own screen is kept when its place unmounts, and put back here when the place comes again
     const key = pane && keep ? `${project}\n${pane.place}\n${pane.id}` : "";
@@ -231,16 +248,20 @@ export function MountRoot({
       nav.path = p;
       navigate.current?.(p, replace);
     };
-    if (back) restorePage(back, el, host);
-    else {
+    if (back) dropPrev();
+    const handOver = !back && !!prev.current;
+    const show = () => {
       el.appendChild(boxes.el);
       host.appendChild(boxes.portal);
-    }
+    };
+    if (back) restorePage(back, el, host);
+    else if (!handOver) show();
     let dead = false;
     let guess = 0;
     setFailed("");
     setNetFail(false);
-    setDrawn(boxes.el.childElementCount > 0);
+    // The page being replaced is still on screen: no loader over it
+    setDrawn(handOver || boxes.el.childElementCount > 0);
     const seen = new MutationObserver(() => boxes.el.childElementCount > 0 && setDrawn(true));
     seen.observe(boxes.el, { childList: true });
     // A page that draws nothing at all still loses the loader, after a while
@@ -256,6 +277,10 @@ export function MountRoot({
           try {
             path = localStorage.getItem(pathKey(project)) || "/";
           } catch {}
+        if (handOver) {
+          dropPrev(true);
+          show();
+        }
         root = createRoot(boxes.el);
         // Loaded and drawn by now if it draws anything at once: a page that draws nothing here (an empty home page in a
         // pane) shows its empty area instead of the loader for the 10 seconds above
@@ -263,35 +288,46 @@ export function MountRoot({
         // Remembered as hosting Code (store loadCodeHosts) but no CodeView once it has had time to mount: show its page.
         // Not from a pane: CodeView stays out there, so it would always look like a guess gone wrong
         if (!pane) guess = window.setTimeout(() => dropGuessedHost(project), 3000);
-        root.render(
-          createElement(
-            PanelKeyContext.Provider,
-            { value: project },
+        const draw = () =>
+          root!.render(
             createElement(
-              PanelPaneContext.Provider,
-              { value: pane ?? null },
+              PanelKeyContext.Provider,
+              { value: project },
               createElement(
-                PortalContext.Provider,
-                { value: boxes.portal },
-                app.createApp({
-                  path,
-                  // Its memory router, for sending it somewhere from outside (entries from older backends don't)
-                  onRouter: (r: KeptPage["nav"]["router"]) => {
-                    nav.router = r;
-                  },
-                  onNavigate: (p: string, replace?: boolean) => {
-                    if (pane) return nav.current?.(p, replace);
-                    try {
-                      localStorage.setItem(pathKey(project), p);
-                    } catch {}
-                  },
-                }),
+                PanelPaneContext.Provider,
+                { value: pane ?? null },
+                createElement(
+                  PortalContext.Provider,
+                  { value: boxes.portal },
+                  app.createApp({
+                    path,
+                    // Its memory router, for sending it somewhere from outside (entries from older backends don't)
+                    onRouter: (r: KeptPage["nav"]["router"]) => {
+                      nav.router = r;
+                    },
+                    onNavigate: (p: string, replace?: boolean) => {
+                      if (pane) return nav.current?.(p, replace);
+                      try {
+                        localStorage.setItem(pathKey(project), p);
+                      } catch {}
+                    },
+                  }),
+                ),
               ),
             ),
-          ),
-        );
+          );
+        // Swapping pages: drawn in the same task the old one went, so no empty frame between them
+        if (!handOver) draw();
+        else {
+          flushSync(draw);
+          window.dispatchEvent(new CustomEvent(MOUNT_DRAWN, { detail: project }));
+        }
       })().catch((e) => {
         if (dead) return;
+        if (prev.current) {
+          dropPrev();
+          show();
+        }
         const net = isNetFail(e);
         if (net && autoTries.current < 2) {
           autoTries.current++;
@@ -307,6 +343,13 @@ export function MountRoot({
       seen.disconnect();
       clearTimeout(giveUp);
       clearTimeout(guess);
+      if (unmounting.current) dropPrev();
+      // Run again for a new module (not unmounting): this page stays on screen until the next one has loaded
+      else if (root) {
+        dropPrev();
+        prev.current = { ...boxes, root };
+        return;
+      }
       if (root && key && unmounting.current)
         return keepPage(key, { ...boxes, root, project, entry: base, pane: pane?.place === "pane" ? pane.id : undefined, nav });
       if (root) dropPage({ ...boxes, root });
