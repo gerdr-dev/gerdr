@@ -20,4 +20,6 @@ import (
 // codeDir is Code's directory in a project's panels directory.
 const codeDir = ".code"
 
-func errCodeFixed() error { return errors.New(i18n.S("Code 不能删除或改名，可以移动位置、换图标", "Code can't be removed or renamed; it can be moved or given another icon")) }
+func errCodeFixed() error {
+	return errors.New(i18n.S("Code 不能删除或改名，可以移动位置、换图标", "Code can't be removed or renamed; it can be moved or given another icon"))
+}
