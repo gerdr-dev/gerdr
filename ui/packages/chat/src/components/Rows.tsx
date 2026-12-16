@@ -58,8 +58,8 @@ export type Row =
  * its token / request limit, or ended by an error. A refusal isn't: saying "continue" to it only asks again.
  */
 function resumable(p: GPart): boolean {
-  if (p.type === "data-turnEnd") return p.data.stopReason !== "refusal";
-  return p.type === "data-notice" && !!p.data.resumable;
+  if (p.type === "data-turnEnd") return p.data.stopReason !== "refusal" && !p.data.continued;
+  return p.type === "data-notice" && !!p.data.resumable && !p.data.continued;
 }
 
 function textBlocks(parts: GPart[]): string[] {

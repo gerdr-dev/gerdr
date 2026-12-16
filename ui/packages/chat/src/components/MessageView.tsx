@@ -732,7 +732,10 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
           )}
         >
           <Info className="mt-0.5 size-3.5 shrink-0" />
-          <span className="min-w-0">{p.data.level === "retry" && p.data.until ? <RetryText text={p.data.text} until={p.data.until} /> : p.data.text}</span>
+          <span className="min-w-0">
+            {p.data.level === "retry" && p.data.until ? <RetryText text={p.data.text} until={p.data.until} /> : p.data.text}
+            {p.data.continued && ` · ${t("notice.continuedShort")}`}
+          </span>
           {ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}
         </div>
       );
@@ -744,6 +747,7 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
           <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0 whitespace-pre-wrap break-words">
             {p.data.error || (STOP_TEXT[p.data.stopReason] ? t(STOP_TEXT[p.data.stopReason]) : p.data.stopReason)}
+            {p.data.continued && ` · ${t("notice.continuedShort")}`}
           </span>
           {ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}
         </div>

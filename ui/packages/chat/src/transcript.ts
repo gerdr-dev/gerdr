@@ -52,14 +52,15 @@ export type GData = {
   };
   /** level：info / warn / error / clear / auto / retry（「N 秒后重试」，done = 重试成功后收起了） */
   /** resumable: the turn was cut off here (an interrupt), so the latest one gets a "continue" button */
-  notice: { level: string; text: string; done?: boolean; until?: number; resumable?: boolean };
+  notice: { level: string; text: string; done?: boolean; until?: number; resumable?: boolean; continued?: boolean; continues?: boolean };
   /** woke: the agent started a turn by itself right after this task ended (turn_start auto); keeps the row out of tool-call groups */
   /** command: the command of the tool call that started it, so the card can tell whether its description is that command (monospace) or prose */
   task: { task: AgentTask; woke?: boolean; command?: string };
   /** An auto turn woken by a task that has no "finished" row right above it: a Monitor's new output, or a task that ended earlier */
   wake: { wake: Wake };
   turnStat: { ms: number; tokens: number; ts?: number };
-  turnEnd: { stopReason: string; error?: string };
+  /** continued: the Continue button was used on it (the line says so, instead of a second notice under it) */
+  turnEnd: { stopReason: string; error?: string; continued?: boolean };
   quickReplies: { questions: { question: string; options: string[] }[] };
   /** 输入框里的 `!命令`（gerdr 自己跑的，hub/shell.go）。end：stopped = 人点了停止，lost = gerdr 重启时还在跑；replayed = 从 agent 记录重放出来的 */
   /** path：完整输出的文件（日志只记开头 256KB，太长时 agent 拿到的也是它，见 hub/shell.go） */
@@ -166,7 +167,7 @@ function squash(s: string, max = 300) {
  * 认出注入的块：notice = 画成一行系统小字（level 决定颜色），text = 还是人的气泡、只换个写法。
  * 不是这几种就返回 undefined，照常当人话。
  */
-export function machineBlock(text: string): { notice?: { level: string; text: string; resumable?: boolean }; text?: string } | undefined {
+export function machineBlock(text: string): { notice?: { level: string; text: string; resumable?: boolean; continues?: boolean }; text?: string } | undefined {
   let m = NOTE_WRAP.exec(text);
   if (m) {
     const body = m[1];
@@ -185,7 +186,7 @@ export function machineBlock(text: string): { notice?: { level: string; text: st
   // 人在 claude 里敲的 `!命令`：这是人的动作，照旧是气泡，写成 `! 命令`（和 TUI 里一样）
   if ((m = BASH_IN.exec(text))) return { text: "! " + squash(m[1]) };
   if (BASH_OUT.test(text)) return { notice: { level: "info", text: squash(text.replace(ANY_TAG, " ")) } };
-  if (CONTINUE.test(text)) return { notice: { level: "info", text: t("notice.continued") } };
+  if (CONTINUE.test(text)) return { notice: { level: "info", text: t("notice.continued"), continues: true } };
   if (INTERRUPT.test(text)) return { notice: { level: "info", text: t("notice.interrupted"), resumable: true } };
   if ((m = SKILLS_CHANGED.exec(text))) {
     const names = m[1].split("\n").flatMap((l) => {
@@ -590,6 +591,24 @@ export class Transcript {
     return undefined;
   }
 
+  /**
+   * A machine block's notice line. The Continue button's message marks the interrupt line right above it instead
+   * ("Interrupted · continued"): two lines saying one thing read as noise (user report). Its own line only when that
+   * interrupt isn't the last thing there (an older log, some other order).
+   */
+  private pushNotice(i: number, n: GData["notice"]) {
+    if (n.continues) {
+      const parts = this.messages[i].parts;
+      const k = parts.length - 1;
+      const last = parts[k];
+      if (last?.type === "data-turnEnd" || (last?.type === "data-notice" && last.data.resumable)) {
+        this.setPart({ msg: i, part: k }, { ...last, data: { ...last.data, continued: true } } as GPart);
+        return;
+      }
+    }
+    this.pushPart(i, { type: "data-notice", data: n });
+  }
+
   private pushPart(i: number, part: GPart): Loc {
     const m = this.touch(i);
     m.parts.push(part);
@@ -659,7 +678,7 @@ export class Transcript {
           this.messages = [...this.messages];
           // It carried `!` output: those parked cards ran before it, same as for a bubble below
           if (own.length < (e.content?.length ?? 0)) this.landParked();
-          this.pushPart(this.assistant(e.ts), { type: "data-notice", data: mb.notice });
+          this.pushNotice(this.assistant(e.ts), mb.notice);
           break;
         }
         // `!` cards parked above it ran before this message (and usually go to the agent with it): they land first,
@@ -1066,7 +1085,7 @@ export class Transcript {
         if (u.content?.type === "text" && said) {
           const mb = machineBlock(said);
           if (mb?.notice) {
-            this.pushPart(this.assistant(ts), { type: "data-notice", data: mb.notice });
+            this.pushNotice(this.assistant(ts), mb.notice);
             break;
           }
           part = { type: "text", text: mb?.text ?? said };
