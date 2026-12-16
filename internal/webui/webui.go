@@ -18,7 +18,9 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
@@ -27,6 +29,13 @@ import (
 var snapshot embed.FS
 
 const manifestName = ".gerdr-ui.json"
+
+// builtName: written into the snapshot by `make ui` (unix seconds), when the App's copy of the UI was taken. Not part
+// of the UI itself (skipFile), so it doesn't change the version hash.
+const builtName = ".gerdr-ui-built"
+
+// syncedName: in the UI directory's .git, when `gerdr ui sync` last brought a UI in (unix seconds).
+const syncedName = "gerdr-synced-at"
 
 type manifest struct {
 	Version string            `json:"version"`
@@ -46,7 +55,7 @@ func skipFile(rel string) bool {
 		return true
 	}
 	// .gitignore 不算：界面目录的那份是 gerdr 自己写的（gitmerge.go）
-	return rel == ".gitkeep" || rel == ".gitignore" || rel == manifestName || strings.HasSuffix(rel, ".tsbuildinfo") || strings.HasSuffix(rel, ".DS_Store")
+	return rel == ".gitkeep" || rel == ".gitignore" || rel == manifestName || rel == builtName || strings.HasSuffix(rel, ".tsbuildinfo") || strings.HasSuffix(rel, ".DS_Store")
 }
 
 func snapFiles() (map[string][]byte, error) {
@@ -93,6 +102,12 @@ func installFiles(dst string, files map[string][]byte) (string, error) {
 		// that as the newer change — happened: a synced fix vanished when the service restarted on the same binary).
 		if mergedBefore(dst, manifestOf(files).Version) {
 			return "", nil
+		}
+		// A UI synced in after this App's copy was taken is newer than it: merging the App's copy on top rolled the
+		// synced change back (happened: `make install`, then a fix synced, then the service restarted on the new binary
+		// and its older snapshot won). The next App built after the sync carries it and merges as usual.
+		if synced, built := syncedAt(dst), builtAt(); built > 0 && synced > built {
+			return fmt.Sprintf(i18n.S("%s 里同步过比 App 自带的更新的界面，没有合入 App 自带的那份", "%s has a UI synced in that is newer than the App's own copy, so the App's copy wasn't merged"), dst), nil
 		}
 		res, err := upgradeGit(dst, files, i18n.S("随 Gerdr 发布", "shipped with Gerdr"), false)
 		if err != nil {
@@ -228,7 +243,32 @@ func SyncFrom(src, dst string) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	return upgradeGit(dst, files, fmt.Sprintf(i18n.S("从 %s 同步", "synced from %s"), src), false)
+	res, err := upgradeGit(dst, files, fmt.Sprintf(i18n.S("从 %s 同步", "synced from %s"), src), false)
+	if err == nil && (res.Status == "merged" || res.Status == "installed" || res.Status == "up_to_date") {
+		_ = os.WriteFile(filepath.Join(dst, ".git", syncedName), []byte(strconv.FormatInt(time.Now().Unix(), 10)), 0o644)
+	}
+	return res, err
+}
+
+// builtAt: when the embedded snapshot was taken (builtName); 0 when it doesn't say (a build before the stamp).
+// A variable so tests can stand in for the embedded snapshot.
+var builtAt = func() int64 {
+	b, err := snapshot.ReadFile("ui/" + builtName)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	return n
+}
+
+// syncedAt: when `gerdr ui sync` last brought a UI into dst (syncedName); 0 when never.
+func syncedAt(dst string) int64 {
+	b, err := os.ReadFile(filepath.Join(dst, ".git", syncedName))
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	return n
 }
 
 func write(dst string, files map[string][]byte, m manifest) error {

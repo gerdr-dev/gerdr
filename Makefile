@@ -14,6 +14,7 @@ ui:
 	rm -rf $(UISNAP) && mkdir -p $(UISNAP)
 	rsync -a --exclude node_modules --exclude '.git' --exclude '*.tsbuildinfo' --exclude '.gerdr-ui.json' --exclude .DS_Store --exclude 'packages/**/dist' ui/ $(UISNAP)/
 	touch $(UISNAP)/.gitkeep
+	date +%s > $(UISNAP)/.gerdr-ui-built
 
 # 把仓库的 ui/ 同步到正在用的界面目录（默认 ~/.gerdr/ui）：开着的 gerdr 窗口直接热更新，不用重新打包、重启。
 # 清单一起更新，下次升级不会把它当成被人改过；那边被人改过就拒绝覆盖（要覆盖：go run ./cmd/gerdr ui sync ui --force）。

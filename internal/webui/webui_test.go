@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func w(t *testing.T, dir, rel, s string) {
@@ -135,6 +136,43 @@ func TestRestartKeepsSync(t *testing.T) {
 	files, _ = ReadDir(shipped)
 	if _, err := installFiles(dst, files); err != nil || r(t, dst, "src/b.tsx") != "b\n" {
 		t.Fatalf("%v %q", err, r(t, dst, "src/b.tsx"))
+	}
+}
+
+// An App built before a `gerdr ui sync` must not merge its older snapshot over the synced UI when its backend starts
+// (happened: make install, then a fix synced, then the service restarted on the new binary and rolled the fix back).
+// An App built after the sync merges as usual.
+func TestOlderAppKeepsNewerSync(t *testing.T) {
+	if !hasGit() {
+		t.Skip("no git")
+	}
+	defer func(f func() int64) { builtAt = f }(builtAt)
+	shipped, dev, dst := t.TempDir(), t.TempDir(), t.TempDir()
+	w(t, shipped, "package.json", "{}")
+	w(t, shipped, "src/a.tsx", "old\n")
+	w(t, dev, "package.json", "{}")
+	w(t, dev, "src/a.tsx", "synced\n")
+	builtAt = func() int64 { return time.Now().Unix() - 3600 }
+	files, _ := ReadDir(shipped)
+	if _, err := installFiles(dst, files); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := SyncFrom(dev, dst); err != nil || res.Status != "merged" {
+		t.Fatalf("%+v %v", res, err)
+	}
+	// The App's copy changed too (another older build), still taken before the sync
+	w(t, shipped, "src/a.tsx", "older build\n")
+	files, _ = ReadDir(shipped)
+	if _, err := installFiles(dst, files); err != nil || r(t, dst, "src/a.tsx") != "synced\n" {
+		t.Fatalf("%v %q", err, r(t, dst, "src/a.tsx"))
+	}
+	// Built after the sync: comes in
+	builtAt = func() int64 { return time.Now().Unix() + 60 }
+	w(t, shipped, "src/a.tsx", "synced\n")
+	w(t, shipped, "src/b.tsx", "b\n")
+	files, _ = ReadDir(shipped)
+	if _, err := installFiles(dst, files); err != nil || r(t, dst, "src/b.tsx") != "b\n" || r(t, dst, "src/a.tsx") != "synced\n" {
+		t.Fatalf("%v %q %q", err, r(t, dst, "src/a.tsx"), r(t, dst, "src/b.tsx"))
 	}
 }
 
