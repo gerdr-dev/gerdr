@@ -56,7 +56,11 @@ export type PaneLeaf = {
  * title: what the page itself calls what it shows (core usePageTitle: an article's name), for the pane's head, its row
  * and its tab; the panel's name and part are the fallback. Dropped when the page moves to another path.
  */
-export type PanelView = { key: string; path?: string; chat?: string; assistant?: boolean; home?: string; title?: string };
+/**
+ * session: a conversation the panel's list shows in this pane in place of the list (core CodeView in another panel's
+ * split, docs/dev/OWNERSHIP.md rule 3). Part of where the pane is, like path: a step for back / forward (actions/nav.ts).
+ */
+export type PanelView = { key: string; path?: string; chat?: string; assistant?: boolean; home?: string; title?: string; session?: string };
 /**
  * The state of a piece a panel's code puts on the screen (core Section, Tile, PanelPart, Browser; the right column),
  * by its slot id (core useSlotId: the panel and the piece's id): path, the page of a panel's part after its own router

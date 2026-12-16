@@ -1,6 +1,6 @@
-import { currentSpace } from "./layout";
+import { allLeaves, currentSpace, setPane } from "./layout";
 import { api } from "./api";
-import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, set, setMode, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
+import { codeLayout, codeShown, get, hasPanelLayout, panelsApart, setLayout, setMode, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
 import { panelOfKey, spaceOfKey } from "./work";
 
 // Code mode and each panel drawing its own Code list (core CodeView list="replace") have panes of their own, stored and
@@ -91,12 +91,15 @@ export function startHostViews() {
   sync(get());
 }
 
-/** Show conversation `id` in pane `pane` in place of the panel list there; undefined goes back to the list. */
+/**
+ * Show conversation `id` in pane `pane` (a panel's page in the layout on screen) in place of the panel's list there;
+ * undefined goes back to the list. Kept in the pane's PanelView like its path, so back / forward step through it.
+ */
 export function setPaneChat(pane: string, id: string | undefined) {
-  const cur = get().paneChats;
-  if (cur[pane] === id) return;
-  const next = { ...cur };
-  if (id) next[pane] = id;
-  else delete next[pane];
-  set({ paneChats: next });
+  setLayout((l) => {
+    const v = allLeaves(l).find((x) => x.pane.id === pane)?.pane.panel;
+    if (!v || v.session === id) return l;
+    const { session: _, ...rest } = v;
+    return setPane(l, pane, { panel: id ? { ...rest, session: id } : rest });
+  });
 }

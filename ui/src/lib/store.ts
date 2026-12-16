@@ -193,11 +193,6 @@ export type State = {
   panelUpdates: number;
   /** Where a hosting panel's sidebar part is drawn: an element at the top of Code's list (UnifiedSidebar), while it shows. */
   codeSlot: HTMLElement | null;
-  /**
-   * A conversation a panel's list shows in its own pane, in place of the list (core CodeView in another panel's split),
-   * by pane id: that pane's title bar then names the conversation, with its tag and menu (Panes.tsx). This device's only.
-   */
-  paneChats: Record<string, string>;
   /** The all-agents overview (lib/overview.ts): covers the sidebar and the tabs while on. Per device, in localStorage. */
   overview: Overview;
   /**
@@ -360,7 +355,6 @@ export const useStore = create<State>(() => ({
   codeOverviews: loadCodeOverviews(),
   panelUpdates: 0,
   codeSlot: null,
-  paneChats: {},
   overview: loadOverview(),
   localFont: loadLocalFont(),
   drawer: false,

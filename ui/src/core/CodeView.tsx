@@ -1,5 +1,6 @@
 import { type ReactNode, useContext, useEffect, useMemo, useRef } from "react";
 import { SessionChat } from "./SessionChat";
+import { cn } from "@/lib/utils";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
 import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
@@ -84,7 +85,7 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   const inPane = useContext(PanelPaneContext);
   // Dragged whole into another panel's split: what it opens is shown in that pane, in place of the list (paneLists)
   const paneId = inPane?.place === "pane" ? inPane.id : undefined;
-  const chat = useStore((s) => (paneId ? s.paneChats[paneId] : undefined));
+  const chat = useStore((s) => (paneId ? allLeaves(s.layout).find((x) => x.pane.id === paneId)?.pane.panel?.session : undefined));
   useEffect(() => {
     if (!key || !paneId) return;
     const me = { pane: paneId, open: (id: string) => setPaneChat(paneId, id) };
@@ -115,12 +116,14 @@ export function CodeView({ sidebar, list = "add" }: { sidebar?: ReactNode; list?
   // In another panel's split (the panel dragged there whole): the list itself, in the pane, and a conversation picked
   // there in its place, with the way back to the list. It never enters the screen's layout: a conversation lives in
   // its own panel's layout only (docs/dev/HOSTED-CODE.md)
+  // The list stays mounted under the conversation, only hidden, so going back finds it scrolled where it was
   if (paneId)
-    return chat ? (
-      <SessionChat id={chat} className="h-full" />
-    ) : sidebar ? (
-      <div className="h-full min-h-0 overflow-y-auto overscroll-y-contain px-1.5">{sidebar}</div>
-    ) : null;
+    return (
+      <div className="relative h-full min-h-0">
+        <div className={cn("absolute inset-0 overflow-y-auto overscroll-y-contain px-1.5", chat && "invisible")}>{sidebar}</div>
+        {chat && <SessionChat key={chat} id={chat} className="absolute inset-0" />}
+      </div>
+    );
   return slot && sidebar ? createPortal(<CodeSideContext.Provider value>{sidebar}</CodeSideContext.Provider>, slot) : null;
 }
 

@@ -32,7 +32,7 @@ or a way of opening a conversation.
    opened) decides which shared layout a pane is written into.
 3. **A panel in another panel's split stays inside its pane.** Its list is drawn in that pane, and a conversation
    picked there opens in that same pane, and the pane's title bar becomes that conversation's (title, status, the
-   panel's tag and ⋯ menu) with a way back to the list (core `CodeView` in a pane, `paneLists`, store `paneChats`,
+   panel's tag and ⋯ menu) with a way back to the list (core `CodeView` in a pane, `paneLists`, `PanelView.session`,
    `PanelPaneView` in Panes.tsx). It never splits the host screen or adds a pane to the host's layout, and it never switches the
    person to the panel's own screen (2026-12-16, the person chose this over opening beside it).
 4. **Behaviour comes from the thing in the pane, not from the screen.** A conversation's menu items, status tag and
@@ -50,12 +50,21 @@ or a way of opening a conversation.
    happens to sit in its layout. Where a pane is decides what a click on its row does, not whether the row is there.
 7. **Drops go to what can take them.** A panel's row-drop group (a task status, a person) only takes a conversation
    (`TabDrag.tsx`), and should only take one the panel owns; a drop target never takes the pane it is inside.
-8. **"Which panel is shown" is one function.** (Target: today it is computed in a dozen places that only agree
+8. **Moving inside a pane is a place: back / forward and scroll come with it.** Anything that changes what one pane
+   shows without opening another (a panel page going to a child page, a list showing a conversation in its place)
+   must be (a) recorded where the history reads it — the pane's `PanelView` (`path`, `session`), which
+   `actions/nav.ts` turns into a place's `page`, so ⌘[ / ⌘] / the mouse's side buttons / ⌘E / the phone's back step
+   through it — and (b) come back scrolled where it was: a panel page's own routes get that from the generated
+   entry's ScrollKeep (`internal/uisite/routes.go`, per path); a view that swaps content in place keeps the old
+   content mounted and hidden (`invisible`, not unmounted or `display:none`, which loses scrollTop), as CodeView keeps
+   the list under a conversation. Both were missed once each (the 内容 panel's pages 2026-12-14 / 12-15, the
+   Superagent's list in a split 2026-12-16); a new in-pane view is not done until both work.
+9. **"Which panel is shown" is one function.** (Target: today it is computed in a dozen places that only agree
    because panel workspaces are forced into their project.)
 
 ## Where the code stands (2026-12-16)
 
-In place: rules 2–3 for a panel's list in a split, 4 for menu and tag, 5, 7 (conversations only).
+In place: rules 2–3 for a panel's list in a split, 4 for menu and tag, 5, 7 (conversations only), 8.
 
 Not yet, known gaps, fix by the rules above rather than by patches:
 
@@ -67,5 +76,5 @@ Not yet, known gaps, fix by the rules above rather than by patches:
   `UnifiedSidebar.tsx`); a bot chat in Code mode gets neither its menu items nor its close.
 - Rule 6: the 内容 panel lists every conversation pane in its layout (it skips only those a shown piece leads back
   to); Code's list hides tagged panes by `panelOwned`, so a panel without its own layout has panes listed nowhere.
-- Rule 8.
+- Rule 9.
 

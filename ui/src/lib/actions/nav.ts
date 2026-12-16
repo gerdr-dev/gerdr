@@ -31,6 +31,12 @@ type Mode = "agents" | "work";
  * pane before (the person, 2026-12-14). Its query and hash aren't a step (pageOf), only kept to come back to.
  */
 type Place = { mode: Mode; owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean; page: string };
+/**
+ * In a place's page, before the conversation a panel's list shows in that pane in place of itself (PanelView.session,
+ * core CodeView in another panel's split): opening one there and going back to the list are steps, as moving between
+ * pages is (docs/dev/OWNERSHIP.md).
+ */
+const CHAT = "\u0000chat:";
 
 const MAX = 100;
 const back: Place[] = [];
@@ -57,12 +63,15 @@ const here = (s: NonNullable<Shown>): Place => {
     space,
     panel: s.mode === "work" ? (s.workPanels[space] ?? "") : "",
     panes: codeShown(s),
-    page: view ? (view.path ?? "/") : "",
+    page: view ? (view.path ?? "/") + (view.session ? `${CHAT}${view.session}` : "") : "",
   };
 };
 // In a Work page that covers the panes, the pane under it isn't seen, so moving it isn't going anywhere; only the
 // project and its panel are
-const pageOf = (path: string) => path.replace(/[?#].*$/, "");
+const pageOf = (path: string) => {
+  const [p, chat] = path.split(CHAT);
+  return p.replace(/[?#].*$/, "") + (chat ? CHAT + chat : "");
+};
 const key = (p: Place) => (p.panes ? `a:${p.mode}:${p.owner}:${p.panel}:${p.pane}:${pageOf(p.page)}` : `w:${p.space}:${p.panel}`);
 let cur = here(get());
 
@@ -141,9 +150,10 @@ function go(p: Place) {
   if (p.panes && p.page)
     setLayoutOf(p.owner, (l) => {
       const v = allLeaves(l).find((x) => x.pane.id === p.pane)?.pane.panel;
-      if (!v || (v.path ?? "/") === p.page) return l;
-      const { title: _, ...rest } = v;
-      return setPane(l, p.pane, { panel: { ...rest, path: p.page } });
+      const [path, session] = p.page.split(CHAT);
+      if (!v || ((v.path ?? "/") === path && v.session === (session || undefined))) return l;
+      const { title: _, session: __, ...rest } = v;
+      return setPane(l, p.pane, { panel: { ...rest, path, ...(session ? { session } : {}) } });
     });
   if (currentSpace(codeLayout()) !== p.space) switchSpace(p.space);
   if (p.mode === "work" && (get().workPanels[p.space] ?? "") !== p.panel) setWorkPanel(p.space, p.panel);

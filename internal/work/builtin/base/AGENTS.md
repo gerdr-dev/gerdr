@@ -54,6 +54,9 @@ Gerdr decides these the same way for every panel; build on them, don't work arou
 - Inside another panel's split, what your list opens stays in your pane (CodeView shows it there with a way back).
   Don't open things beside it into the other panel's layout, and don't switch the person to your screen.
 - A row-drop group of yours only takes conversations, and only ones that are yours.
+- A step inside your page (list → item, a child page) must be a route of your page, not state in a component:
+  Gerdr's back / forward and the scroll kept per page both follow your router's path. A view you swap in place
+  without a route keeps the old content mounted and hidden (`invisible`), or going back lands at the top.
 
 ## Work from elsewhere: intakes
 

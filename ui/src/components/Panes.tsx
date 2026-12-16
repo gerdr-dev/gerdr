@@ -1500,7 +1500,7 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   // A conversation the panel's list shows in this pane, in place of the list (core CodeView in another panel's split):
   // the bar is that conversation's, as a conversation's pane has it — its title, status, the panel's tag and menu
   // (docs/dev/OWNERSHIP.md rule 3) — with the way back to the list first
-  const chatId = useStore((s) => s.paneChats[pane.id]);
+  const chatId = v.session;
   const chat = useStore((s) => (chatId ? s.sessions[chatId] : undefined));
   const chatUnread = useStore((s) => (chatId ? !!s.unread[chatId] : false));
   if (chatId) {
