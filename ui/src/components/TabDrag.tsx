@@ -320,8 +320,10 @@ function startDrag(
     // A sidebar row dragged between two others (UnifiedSidebar): list it there, in this group or another one
     // A pane's title bar dropped there too (rowPane): a pane of a split leaves as a new tab listed there (detach)
     const rowPane = sideRow ?? paneId ?? (srcTab.length === 1 ? srcTab[0].pane.id : undefined);
-    // Onto a place a part of the list offers (a panel's own group): that part decides what it means
-    const dropEl = rowPane ? hit?.closest<HTMLElement>("[data-row-drop]") : null;
+    // Onto a place a part of the list offers (a panel's own group): that part decides what it means. Only a
+    // conversation: the groups are a task's status, a person, and a panel's page, a terminal or a file means nothing
+    // there. The Superagent's pane dragged by its own title bar lit its 进行中 group under the pointer (2026-12-16)
+    const dropEl = rowPane && session ? hit?.closest<HTMLElement>("[data-row-drop]") : null;
     if (dropEl && rowPane) return { kind: "drop", el: dropEl, pane: rowPane, session, rect: box(dropEl.getBoundingClientRect()) };
     const list = rowPane ? hit?.closest<HTMLElement>("[data-side-rows]") : null;
     const rows = list ? [...list.querySelectorAll<HTMLElement>("[data-side-row]")] : [];
