@@ -68,6 +68,15 @@ doesn't move the original. Nothing moves panes between the sides.
   (内容) conversations close as in Code. Panel pages count as the list's things because counting only conversations
   made a conversation beside an article impossible to close (2026-12-10).
 
+- **The whole panel in another panel's split** (the panel dragged from the rail into a split: its page `/` in a pane):
+  `CodeView` there draws its `sidebar` in the pane, the list with everything it does. Its own panes stay on its own
+  screen, so `CodeRow` goes by conversation there (a pane of the screen's layout when it has one, else a loose row),
+  and `showInCodeView` opens the panel's conversations beside that pane (`hostPaneOnScreen`), in the pane already
+  holding one of them when there is one, instead of switching to the panel's screen. The hooks that register for the
+  hosted Code (`useCodeRowMenu`, `useCodeCloseFallback`, `useCodeOrder`…) do nothing in a pane (`useHostKey`): the copy's
+  unmounting, when the split closed, took away what the panel's own screen had registered. A panel opting in renders
+  its `CodeView` in the pane too (the Superagent's layout.tsx); one that draws its page there instead is unaffected.
+
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.
 
