@@ -5,7 +5,7 @@ import { Message, MessageContent } from "../ai/message";
 import { Markdown } from "./Markdown";
 import { Reasoning, ReasoningContent, ReasoningTrigger } from "../ai/reasoning";
 import { Shimmer } from "../ai/shimmer";
-import { LOCAL_FILE, type GMessage, type GPart, type ToolPart } from "../transcript";
+import { continueText, LOCAL_FILE, type GMessage, type GPart, type ToolPart } from "../transcript";
 import { cn } from "../utils";
 import { useKept } from "../kept";
 import { thinkingMode, useChatHost, useChatSettings } from "../host";
@@ -611,7 +611,8 @@ function TurnStat({
 }
 
 /**
- * After a turn that was cut off: one click sends "continue", what people otherwise type by hand after every interrupt.
+ * After a turn that was cut off: one click tells the agent to carry on (continueText, drawn as a notice line, not as
+ * the user's bubble), what people otherwise type by hand after every interrupt.
  * Disabled once clicked, so the click shows at once; the row loses the button when the message lands (no longer last).
  */
 function ContinueButton({ onPick }: { onPick: (s: string) => void }) {
@@ -623,7 +624,7 @@ function ContinueButton({ onPick }: { onPick: (s: string) => void }) {
       title={t("turn.continueTitle")}
       onClick={() => {
         setSent(true);
-        onPick(t("turn.continue"));
+        onPick(continueText());
       }}
       className="-my-0.5 ml-1 flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-brand hover:bg-muted disabled:opacity-50"
     >

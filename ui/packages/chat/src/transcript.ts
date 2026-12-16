@@ -132,6 +132,8 @@ const ALLOWED = /^\s*<gerdr-allowed>([\s\S]*?)<\/gerdr-allowed>/;
 const ALLOWED_OLD = /^\s*我已经允许了刚才被拦下的操作，请重试。\s*$/;
 // claude 写进去的打断记号（`[Request interrupted by user]` / `…for tool use]`），也不是人打的
 const INTERRUPT = /^\s*\[Request interrupted by user[^\]]*\]\s*$/;
+// What the Continue button sends after an interrupt (continueText): drawn as a notice line, not as the user's bubble
+const CONTINUE = /^\s*<gerdr-continue>[\s\S]*?<\/gerdr-continue>\s*$/;
 // A late answer to a question withdrawn by an interrupt (lateAnswerText): drawn on that question's card, not as a bubble
 const LATE_ANSWER = /^\s*<gerdr-answer req="([^"]*)">([\s\S]*?)<\/gerdr-answer>\s*$/;
 // Skill files changed since the last message (hub/skillnote.go): rides in front of a message, "- <name>: <path>" lines
@@ -183,6 +185,7 @@ export function machineBlock(text: string): { notice?: { level: string; text: st
   // 人在 claude 里敲的 `!命令`：这是人的动作，照旧是气泡，写成 `! 命令`（和 TUI 里一样）
   if ((m = BASH_IN.exec(text))) return { text: "! " + squash(m[1]) };
   if (BASH_OUT.test(text)) return { notice: { level: "info", text: squash(text.replace(ANY_TAG, " ")) } };
+  if (CONTINUE.test(text)) return { notice: { level: "info", text: t("notice.continued") } };
   if (INTERRUPT.test(text)) return { notice: { level: "info", text: t("notice.interrupted"), resumable: true } };
   if ((m = SKILLS_CHANGED.exec(text))) {
     const names = m[1].split("\n").flatMap((l) => {
@@ -213,6 +216,19 @@ export function lateAnswerText(reqId: string, qs: { question: string }[], answer
     "The user has now answered the question(s) you asked before the turn was interrupted. Continue with that answer.",
     ...qs.flatMap((q, i) => ["Q: " + squash(q.question, 2000), "A: " + squash(answers[i]?.join(", ") || "(empty)", 2000)]),
     "</gerdr-answer>",
+  ].join("\n");
+}
+
+/**
+ * What the Continue button after a cut-off turn sends: in English for the agent (it still answers in the conversation's
+ * language), wrapped so the UI draws it as a notice (machineBlock). Says where to pick up, since a bare "continue"
+ * sometimes made the agent start the task over.
+ */
+export function continueText() {
+  return [
+    "<gerdr-continue>",
+    "Your previous turn was cut off before it finished. Continue from where you stopped; don't redo what is already done.",
+    "</gerdr-continue>",
   ].join("\n");
 }
 
