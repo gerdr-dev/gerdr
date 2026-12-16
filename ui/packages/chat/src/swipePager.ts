@@ -50,7 +50,7 @@ export function useSwipePager(
   tile: string | undefined,
   index: number,
   neighbour: (step: number) => string | undefined,
-  progress: (x: number | null) => void,
+  progress: (x: number | null, width: number) => void,
   go: (id: string) => void,
 ) {
   const pick = useRef(neighbour);
@@ -67,41 +67,55 @@ export function useSwipePager(
   // The track's own width, fractional: what pageX's 100% is. clientWidth is rounded, and the rounding piled up page by
   // page (index × the fraction), so a dozen pages on the page sat a few px off and its right edge, scrollbar and all,
   // was cut off (user report: Settings → Resources on a phone). The computed width also ignores transforms (the
-  // dialog's open zoom), which getBoundingClientRect wouldn't.
-  const width = () => {
+  // dialog's open zoom), which getBoundingClientRect wouldn't. Cached across a gesture so touchmove and the per-frame
+  // progress loop don't force style/layout reads on every frame.
+  const pageW = useRef(0);
+  const measure = () => {
     const el = track.current ?? body.current;
     const w = el ? parseFloat(getComputedStyle(el).width) : NaN;
-    return (Number.isFinite(w) ? w : (body.current?.clientWidth ?? 0)) + GAP;
+    const v = (Number.isFinite(w) && w > 0 ? w : (body.current?.clientWidth ?? 0)) + GAP;
+    if (v > GAP) pageW.current = v;
+    return v;
   };
+  const width = () => pageW.current || measure();
   // Where the track rests for the shown page (none: the pager is off, Settings on a wider screen, the track untouched)
   const homeAt = (i: number) => (shown.current === undefined ? 0 : -i * width());
-  // A turn on its way: the page the track is heading for, and when the slide gets there. The tile switches to it a frame
-  // later (WebKit: once the slide has ended), so until then the track can be ahead of the tile shown; a finger landing
-  // meanwhile carries on from that page (quick swipes in a row, asked for).
+  // A turn on its way: the page the track is heading for, and when the slide gets there. The tile switches to it once
+  // the slide has ended, so until then the track can be ahead of the tile shown; a finger landing meanwhile carries on
+  // from that page (quick swipes in a row, asked for).
   const goal = useRef<{ i: number; end: number } | null>(null);
   const home = () => homeAt(goal.current?.i ?? idx.current);
   // The page `step` away from where the track is heading
   const next = (step: number) => pick.current((goal.current?.i ?? idx.current) - idx.current + step);
-  // The track's position now (mid-transition too)
+  // The track's position now (mid-transition too). During a drag or rAF slide we already know the exact x we wrote,
+  // avoiding a forced getComputedStyle read every frame; only a running CSS transition needs the live matrix readback.
+  const curX = useRef(0);
+  const cssAnim = useRef(false);
   const offset = () => {
+    if (!cssAnim.current) return curX.current;
     const m = track.current && getComputedStyle(track.current).transform;
-    return m && m !== "none" ? new DOMMatrix(m).m41 : 0;
+    return m && m !== "none" ? new DOMMatrix(m).m41 : curX.current;
   };
   // A slide WebKit runs as a CSS transition (place below): the frame loop moving the track, if one runs
   const anim = useRef(0);
-  const set = (el: HTMLElement, x: number) => void (el.style.transform = x ? `translateX(${x}px)` : "");
+  const set = (el: HTMLElement, x: number) => {
+    curX.current = x;
+    el.style.transform = x ? `translateX(${x}px)` : "";
+  };
   const place = (x: number, ms = 0) => {
     const el = track.current;
     if (!el) return;
     if (anim.current) cancelAnimationFrame(anim.current);
     anim.current = 0;
     if (!WEBKIT || !ms) {
+      cssAnim.current = ms > 0;
       el.style.transition = ms ? `transform ${ms}ms ${EASE}` : "";
       return set(el, x);
     }
     // WebKit (iOS): moved frame by frame like the drag, on the same curve. Its CSS transition made two long frames
     // (~50 and ~100ms on an iPhone X) as it started, every release (it prepares the layer along the whole path), while a
     // drag moving the track each frame holds 60fps there.
+    cssAnim.current = false;
     el.style.transition = "";
     const from = offset();
     const t0 = performance.now();
@@ -121,7 +135,8 @@ export function useSwipePager(
   const follow = () => {
     if (raf.current) return;
     const tick = () => {
-      report.current(offset() - homeAt(idx.current));
+      const w = width();
+      report.current(offset() - (shown.current === undefined ? 0 : -idx.current * w), w);
       raf.current = requestAnimationFrame(tick);
     };
     raf.current = requestAnimationFrame(tick);
@@ -131,7 +146,8 @@ export function useSwipePager(
     clearTimeout(timer.current);
     if (raf.current) cancelAnimationFrame(raf.current);
     raf.current = 0;
-    report.current(null);
+    cssAnim.current = false;
+    report.current(null, width());
     rested.current?.();
   };
   const timer = useRef(0);
@@ -142,9 +158,10 @@ export function useSwipePager(
     timer.current = window.setTimeout(rest, ms + 20);
   };
 
-  // Switching the tile to the page a turn heads for: a frame after the release, WebKit once the slide has ended (its
-  // ~250ms of render would otherwise hold back the slide: it ran as a CSS transition, handed to the compositor late,
-  // and the page jumped there with no slide; user report). A finger landing first puts it off to its own release.
+  // Switching the tile to the page a turn heads for: once the slide has ended, on every engine. Switching a frame after
+  // release on Android Chromium froze the screen for 3–5 frames (50–80ms) on every release (re-rendering both tabs,
+  // toggling `inert` on the chat DOM, jumping PhoneBar's title ahead of the body, and triggering ChatView's scroll
+  // restore mid-slide). A finger landing first cancels this timer and carries on from `goal`.
   const switchT = useRef(0);
   const scheduleSwitch = (ms: number) => {
     const gl = goal.current;
@@ -164,14 +181,14 @@ export function useSwipePager(
       timer.current = window.setTimeout(rest, Math.max(0, gl.end - performance.now()) + 20);
     };
     clearTimeout(switchT.current);
-    if (WEBKIT) switchT.current = window.setTimeout(run, ms + 30);
-    else requestAnimationFrame(() => setTimeout(run));
+    switchT.current = window.setTimeout(run, ms + 30);
   };
   useEffect(() => () => clearTimeout(switchT.current), []);
   useLayoutEffect(() => {
     // Going wide mid-slide disables the pager but keeps its track mounted. Drop the
     // pending turn so the track resets and its delayed switch cannot fire later.
     if (tile === undefined) goal.current = null;
+    else measure();
     const gl = goal.current;
     if (!gl) {
       // Switched some other way (a chip, the list), or the pages moved under it: there, no slide
@@ -191,7 +208,10 @@ export function useSwipePager(
     if (!enabled) return;
     const el = body.current;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => !raf.current && !goal.current && place(home()));
+    const ro = new ResizeObserver(() => {
+      measure();
+      if (!raf.current && !goal.current) place(home());
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, [body, enabled]);
@@ -247,6 +267,7 @@ export function useSwipePager(
       if (p.clientX < EDGE || p.clientX > window.innerWidth - EDGE) return;
       if (!(e.target instanceof Element) || skip(e.target, el)) return;
       if (String(window.getSelection() ?? "")) return;
+      measure();
       // Mid-slide: catch the track where it is (the touch may turn out a tap or a scroll: then it slides on, below)
       const caught = !!raf.current;
       const base = caught ? offset() : home();
@@ -312,6 +333,7 @@ export function useSwipePager(
     /** Turn `step` pages with a slide, as a swipe would (keys, buttons). Turns in a row go on from where the last heads. */
     turn(step: number) {
       if (!shown.current || !next(step)) return;
+      measure();
       follow();
       slideTo((goal.current?.i ?? idx.current) + step, 300);
     },

@@ -13,6 +13,7 @@ const subs = new Set<() => void>();
 export function setSwipePages(p: SwipePages) {
   if (p.shown === pages.shown && p.prev === pages.prev && p.next === pages.next && p.commitPick === pages.commitPick) return;
   pages = p;
+  titles = null;
   for (const f of subs) f();
 }
 
@@ -22,17 +23,27 @@ export const useSwipePages = () =>
     () => pages,
   );
 
+let titles: { cur: HTMLElement | null; prev: HTMLElement | null; next: HTMLElement | null } | null = null;
+function titleEls() {
+  if (titles && titles.cur?.isConnected && (!titles.prev || titles.prev.isConnected) && (!titles.next || titles.next.isConnected)) return titles;
+  titles = {
+    cur: document.querySelector<HTMLElement>("[data-swipe-title='0']"),
+    prev: document.querySelector<HTMLElement>("[data-swipe-title='-1']"),
+    next: document.querySelector<HTMLElement>("[data-swipe-title='1']"),
+  };
+  return titles;
+}
+
 /**
  * Where the drag is, from the pager every frame: `k` pages towards the next (negative: the previous), null at rest.
  * The bar's title slides and fades out as the neighbour's slides and fades in.
  */
 export function followSwipe(k: number | null) {
-  const cur = document.querySelector<HTMLElement>("[data-swipe-title='0']");
-  const prev = document.querySelector<HTMLElement>("[data-swipe-title='-1']");
-  const next = document.querySelector<HTMLElement>("[data-swipe-title='1']");
+  const { cur, prev, next } = titleEls();
   if (!cur) return;
   if (k === null || k === 0) {
     for (const el of [cur, prev, next]) if (el) el.style.opacity = el.style.transform = "";
+    if (k === null) titles = null;
     return;
   }
   const a = Math.min(1, Math.abs(k));

@@ -4,7 +4,7 @@ import { setOverview } from "@/lib/overview";
 import { overviewIds, panelTiles, phoneOrder } from "@/lib/overviewState";
 import { get, set, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
-import { GAP, pageX, useSwipePager } from "@/lib/swipePager";
+import { pageX, useSwipePager } from "@/lib/swipePager";
 import { followSwipe, markSwipeCommit, setSwipePages } from "@/lib/phoneSwipe";
 import { show } from "@/lib/actions/hosted";
 import { focusPane } from "@/lib/actions/panes";
@@ -116,7 +116,7 @@ export function PhonePager({
 
   // The top bar's title follows the drag (PhoneBar, followSwipe): fed every frame from the track's real position, so the
   // release slide and a spring back are followed too
-  const progress = (x: number | null) => followSwipe(x === null ? null : -x / ((body.current?.clientWidth ?? 1) + GAP));
+  const progress = (x: number | null, w: number) => followSwipe(x === null ? null : -x / (w || 1));
   const pager = useSwipePager(body, track, phone ? front : undefined, cur, (step) => keys[cur + step], progress, go);
   const prevKey = keys[cur - 1];
   const nextKey = keys[cur + 1];

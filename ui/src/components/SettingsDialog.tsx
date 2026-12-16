@@ -32,7 +32,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { androidCan, isApp, isIOSApp } from "@/lib/android";
 import { api } from "@/lib/api";
 import { usePhone } from "@/lib/phone";
-import { GAP, pageX, useSwipePager } from "@/lib/swipePager";
+import { pageX, useSwipePager } from "@/lib/swipePager";
 import { closeDialog, fontSizeOf, set, setConfig, setFontSize, setPref, useStore, type Theme } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { LoaderSelect } from "./LoaderSelect";
@@ -874,7 +874,7 @@ function SwipePages({
     cur,
     Math.max(0, at),
     (step) => PAGES[at + step],
-    (x) => progress(x, (body.current?.clientWidth ?? 1) + GAP),
+    (x, w) => progress(x, w || 1),
     (p) => go(p as Page),
   );
   return (
