@@ -178,7 +178,9 @@ export function useSwipePager(
       // Back on the page drawn: no tile switch will come to end the turn (layout effect below), so rest once the slide does
       goal.current = null;
       clearTimeout(timer.current);
-      timer.current = window.setTimeout(rest, Math.max(0, gl.end - performance.now()) + 20);
+      const left = gl.end - performance.now();
+      if (left <= 0) rest();
+      else timer.current = window.setTimeout(rest, left + 20);
     };
     clearTimeout(switchT.current);
     switchT.current = window.setTimeout(run, ms + 30);
@@ -197,10 +199,13 @@ export function useSwipePager(
     }
     // A switch on the way to a page further on (quick swipes in a row): the slide is heading there, let it go on
     if (gl.i !== idx.current) return;
-    // The tile is the page the slide heads for: nothing to move, rest once it arrives
+    // The tile is the page the slide heads for: nothing to move, rest right away if the slide already ended (so the
+    // bar's inline drag styles clear in the same commit as the new title, with no flicker), else once it arrives
     goal.current = null;
     clearTimeout(timer.current);
-    timer.current = window.setTimeout(rest, Math.max(0, gl.end - performance.now()) + 20);
+    const left = gl.end - performance.now();
+    if (left <= 0) rest();
+    else timer.current = window.setTimeout(rest, left + 20);
   }, [tile, index]);
 
   // A resize at rest (rotation, the keyboard's width on a tablet): the shown page's place moves with the width
@@ -225,9 +230,10 @@ export function useSwipePager(
     const turn = !!id && off !== 0 && (Math.abs(off) > w * TURN || (Math.abs(v) > FLICK && Math.sign(v) === Math.sign(off)));
     if (!turn || !id) {
       const ms = slideMs(off, v);
-      settle(home(), ms);
-      // Caught mid-turn and let go short of another: the turn still ends where it was heading
-      return scheduleSwitch(ms);
+      // Caught mid-turn and let go short of another: finish the pending turn where it was heading without calling
+      // settle() (which scheduled rest() at ms + 20, before scheduleSwitch() fired goTo at ms + 30, flashing the old title).
+      if (goal.current) return slideTo(goal.current.i, ms);
+      return settle(home(), ms);
     }
     // Slide on to the next page's place; once the tile has switched (lib/catchup may hold it until loaded) that is its
     // rest and the layout effect above only waits for the slide to end
