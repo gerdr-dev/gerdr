@@ -51,7 +51,8 @@ export type GData = {
     late?: boolean;
   };
   /** level：info / warn / error / clear / auto / retry（「N 秒后重试」，done = 重试成功后收起了） */
-  notice: { level: string; text: string; done?: boolean; until?: number };
+  /** resumable: the turn was cut off here (an interrupt), so the latest one gets a "continue" button */
+  notice: { level: string; text: string; done?: boolean; until?: number; resumable?: boolean };
   /** woke: the agent started a turn by itself right after this task ended (turn_start auto); keeps the row out of tool-call groups */
   /** command: the command of the tool call that started it, so the card can tell whether its description is that command (monospace) or prose */
   task: { task: AgentTask; woke?: boolean; command?: string };
@@ -163,7 +164,7 @@ function squash(s: string, max = 300) {
  * 认出注入的块：notice = 画成一行系统小字（level 决定颜色），text = 还是人的气泡、只换个写法。
  * 不是这几种就返回 undefined，照常当人话。
  */
-export function machineBlock(text: string): { notice?: { level: string; text: string }; text?: string } | undefined {
+export function machineBlock(text: string): { notice?: { level: string; text: string; resumable?: boolean }; text?: string } | undefined {
   let m = NOTE_WRAP.exec(text);
   if (m) {
     const body = m[1];
@@ -182,7 +183,7 @@ export function machineBlock(text: string): { notice?: { level: string; text: st
   // 人在 claude 里敲的 `!命令`：这是人的动作，照旧是气泡，写成 `! 命令`（和 TUI 里一样）
   if ((m = BASH_IN.exec(text))) return { text: "! " + squash(m[1]) };
   if (BASH_OUT.test(text)) return { notice: { level: "info", text: squash(text.replace(ANY_TAG, " ")) } };
-  if (INTERRUPT.test(text)) return { notice: { level: "info", text: t("notice.interrupted") } };
+  if (INTERRUPT.test(text)) return { notice: { level: "info", text: t("notice.interrupted"), resumable: true } };
   if ((m = SKILLS_CHANGED.exec(text))) {
     const names = m[1].split("\n").flatMap((l) => {
       if (!l.startsWith("- ")) return [];

@@ -41,6 +41,8 @@ export type Row =
        * instead of a new turn's).
        */
       voice?: { prev: boolean; next: boolean; after: boolean };
+      /** The turn was cut off here and nothing came after it: the line gets a "continue" button (resumable) */
+      resume?: boolean;
     }
   /** idle: a blank stand-in of the same height, held under a user message nothing has answered yet (see buildRows) */
   | { key: string; kind: "working"; empty: boolean; first: boolean; idle?: boolean }
@@ -51,6 +53,15 @@ export type Row =
  * last one) its answer. Text parts with nothing but bookkeeping between them (a step boundary, a status line) are one
  * stretch.
  */
+/**
+ * A turn that stopped before it was done and can simply be picked up again: interrupted (Esc, a restart), cut off at
+ * its token / request limit, or ended by an error. A refusal isn't: saying "continue" to it only asks again.
+ */
+function resumable(p: GPart): boolean {
+  if (p.type === "data-turnEnd") return p.data.stopReason !== "refusal";
+  return p.type === "data-notice" && !!p.data.resumable;
+}
+
 function textBlocks(parts: GPart[]): string[] {
   const out: string[] = [];
   let cur: string[] = [];
@@ -281,6 +292,10 @@ export function buildRows(
         turnId: turnOf[i],
       });
     });
+    // Only the very last thing of the latest reply: an interrupt with anything after it (a background task's turn,
+    // the user's next message) is history, and a stale button there would send "continue" to a turn long moved on
+    const tail = parts[parts.length - 1];
+    if (live && tail && resumable(tail.part)) parts[parts.length - 1] = { ...tail, resume: true };
     let first = true;
     const push = (r: Extract<Row, { kind: "part" }>) => {
       rows.push({ ...r, first });
@@ -459,6 +474,7 @@ export const RowView = memo(
             turnId: row.turnId,
             stackPrev: v?.prev,
             stackNext: v?.next,
+            resume: row.resume,
           })}
         </div>
       </Frame>
@@ -494,6 +510,7 @@ export const RowView = memo(
         x.tight === y.tight &&
         x.peek === y.peek &&
         x.latest === y.latest &&
+        x.resume === y.resume &&
         x.voice?.prev === y.voice?.prev &&
         x.voice?.next === y.voice?.next &&
         x.voice?.after === y.voice?.after &&

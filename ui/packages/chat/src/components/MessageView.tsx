@@ -1,4 +1,4 @@
-import { Bot, Brain, ChevronDown, CircleAlert, File as FileIcon, FoldVertical, Info, Loader2, CornerDownRight } from "lucide-react";
+import { Bot, Brain, ChevronDown, CircleAlert, File as FileIcon, FoldVertical, Info, Loader2, CornerDownRight, Play } from "lucide-react";
 import { RewindButton } from "./RewindButton";
 import { memo, useEffect, useState, type ReactNode } from "react";
 import { Message, MessageContent } from "../ai/message";
@@ -383,6 +383,8 @@ export type PartCtx = {
   /** A call line (data-voice): the same speaker's line right above / below (buildRows' voice) */
   stackPrev?: boolean;
   stackNext?: boolean;
+  /** The turn was cut off at this line and nothing came after it: draw a "continue" button (Rows' resumable) */
+  resume?: boolean;
 };
 
 /** Extract the last non-empty line of a reasoning block, stripped of basic Markdown markers for one-line preview. */
@@ -608,6 +610,29 @@ function TurnStat({
   );
 }
 
+/**
+ * After a turn that was cut off: one click sends "continue", what people otherwise type by hand after every interrupt.
+ * Disabled once clicked, so the click shows at once; the row loses the button when the message lands (no longer last).
+ */
+function ContinueButton({ onPick }: { onPick: (s: string) => void }) {
+  const [sent, setSent] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={sent}
+      title={t("turn.continueTitle")}
+      onClick={() => {
+        setSent(true);
+        onPick(t("turn.continue"));
+      }}
+      className="-my-0.5 ml-1 flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-brand hover:bg-muted disabled:opacity-50"
+    >
+      {sent ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+      <span>{t("turn.continue")}</span>
+    </button>
+  );
+}
+
 export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
   switch (p.type) {
     case "text":
@@ -707,6 +732,7 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
         >
           <Info className="mt-0.5 size-3.5 shrink-0" />
           <span className="min-w-0">{p.data.level === "retry" && p.data.until ? <RetryText text={p.data.text} until={p.data.until} /> : p.data.text}</span>
+          {ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}
         </div>
       );
     case "data-turnEnd":
@@ -718,6 +744,7 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
           <span className="min-w-0 whitespace-pre-wrap break-words">
             {p.data.error || (STOP_TEXT[p.data.stopReason] ? t(STOP_TEXT[p.data.stopReason]) : p.data.stopReason)}
           </span>
+          {ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}
         </div>
       );
     case "file":
