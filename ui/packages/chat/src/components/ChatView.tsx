@@ -449,7 +449,12 @@ export function ChatView({
         : // Not awaited: it may keep retrying in the background, and the row's buttons (withdraw) stay usable meanwhile
           () => void latest.current.sendQueuedNow(),
       cuttingIn,
-      onQuickReply: (s) => host.send(latest.current.sessionId, [{ type: "text", text: s }]).catch((e) => toast.error(e.message)),
+      onQuickReply: (s) => {
+        // The clicked button goes away with the reply (Continue, a quick reply), leaving focus on the page: the composer
+        // wasn't active and Esc, which only the composer handles, did nothing on the turn just started (user report)
+        if (!sub && !isCoarse()) composer.current?.focus();
+        host.send(latest.current.sessionId, [{ type: "text", text: s }]).catch((e) => toast.error(e.message));
+      },
       onToggleGroup: (key) => {
         const { openGroups: g, setOpenGroups: set } = latest.current;
         hold();
