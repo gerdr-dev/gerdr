@@ -909,8 +909,8 @@ const WIN_DRAG = { WebkitAppRegion: "drag" } as React.CSSProperties;
 /**
  * A pane title bar at the window's top in the desktop App (no tab bar above it: the unified list, or a panel's own
  * Code view) is all the title bar there is beside the list, and with nothing else up there the window couldn't be
- * moved (asked for). So its quiet stretch (the path / branch, the gap before the buttons: `win`) drags the window;
- * the title and icon keep dragging the pane (startPaneDrag), the buttons stay clickable. Measured, not guessed from
+ * moved (asked for). So its quiet stretch (the path / branch, the gap before the buttons, the gaps between its pieces:
+ * `win`) drags the window; only the icon and title keep dragging the pane (startPaneDrag), the buttons stay clickable. Measured, not guessed from
  * the layout: whether a tab bar is above depends on App / the hosting panel. Re-measured when the tab's layout or
  * the window changes; a pane lower down or floating never drags the window.
  */
@@ -1040,6 +1040,9 @@ function PaneBar({
     <div
       ref={drag.head}
       data-pane-bar
+      // At the window's top the bar drags the window from all of it but what's on it (index.css): the gaps around a tag
+      // or between the title and the path looked empty and moved the pane instead (the person, 2026-12-16)
+      style={drag.win}
       onPointerDown={drag.onPointerDown}
       onAuxClick={drag.onAuxClick}
       className={cn(PANE_BAR, f.headH, f.dim && DIM_HEAD, hidden && "hidden", className)}

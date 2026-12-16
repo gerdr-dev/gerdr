@@ -283,6 +283,11 @@
   .native-titlebar [data-pane-bar] :is(button, a, input, [role="button"]) {
     -webkit-app-region: no-drag;
   }
+  /* The bar itself drags the window there (its padding, the gaps between its pieces); what's on it doesn't: the icon
+     and the title drag the pane (startPaneDrag), the buttons click. The path / the gap say drag inline, which wins. */
+  .native-titlebar [data-pane-bar] > * {
+    -webkit-app-region: no-drag;
+  }
   /* A drag region takes the clicks whatever is drawn over it: a sheet / dialog / menu over a title bar (a panel's
      settings sheet over a pane's title bar, Panes.tsx usePaneHeadAtTop) couldn't be clicked there. While a Radix modal
      is open (it sets body's pointer-events: none) nothing drags the window, so its backdrop's click-to-close works too;
