@@ -355,7 +355,8 @@ function CodePaneList({ pane }: { pane: string }) {
 async function newCodeChatInPane(ws: Workspace, pane: string) {
   const s0 = get();
   try {
-    const s = await api.createSession({ agent: s0.config.defaultAgent || "claude", cwd: ws.cwd ?? "~", project: spaceOf(ws) });
+    // A workspace without a directory starts at home: the backend takes a real path, not "~"
+    const s = await api.createSession({ agent: s0.config.defaultAgent || "claude", cwd: ws.cwd || s0.home, project: spaceOf(ws) });
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
     setLayoutOf("", (l) => updateWs(l, ws.id, (w) => ({ ...w, tabs: [...w.tabs, newTab(undefined, s.id)] })));
     setPaneChat(pane, s.id);
