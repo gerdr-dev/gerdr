@@ -1,7 +1,7 @@
 // Back / forward through where you've been, like a browser's history: the mouse's side buttons (watchNavButtons) and
-// the navBack / navForward commands. A place is a pane in Code mode (it carries its tab and workspace with it, so
+// the navBack / navForward commands, plus ⌘E (navLast): one step back, then forward again. A place is a pane in Code mode (it carries its tab and workspace with it, so
 // jumping there brings back the workspace, tab and split you were looking at) or a project's Work view. Kept in memory
-// per window, like lastTab: it's "where I just was", not layout, and another device moving its own focus doesn't touch
+// per window: it's "where I just was", not layout, and another device moving its own focus doesn't touch
 // it (that's its view, not ours). Places span panels: Code's panes and a panel's own (HOSTED-CODE.md) are separate
 // layouts, so each place says whose layout its pane is in, and a jump brings that layout back on screen.
 import { activeTab, allLeaves, currentSpace, setPane, spaceList, type Layout } from "../layout";
@@ -208,6 +208,24 @@ export function navBackInPane(): boolean {
   return true;
 }
 export const navForward = () => step(forward, back);
+
+/**
+ * ⌘E: back one step and, pressed again, forward to where you were, as ⌘[ then ⌘] would. Only those two moves on the
+ * same history (the person, 2026-12-15: ⌘E 要和前进后退共用同一个历史栈，做到和前进后退一样), so it reaches whatever
+ * back does (a pane in a split, a panel's page, Work, another panel's panes) and leaves both stacks as back / forward
+ * would. It used to keep its own "previous tab" (and a panel hosting Code its own "previous conversation", hosted.ts),
+ * which knew only tabs or conversations and disagreed with back. The next press goes forward only while the step it
+ * left is still the top of forward: any other move since (a new place, ⌘[ / ⌘]) makes it a back again.
+ */
+let lastStepped: Place | undefined;
+export function navLast() {
+  if (lastStepped && forward[forward.length - 1] === lastStepped) {
+    lastStepped = undefined;
+    return navForward();
+  }
+  navBack();
+  lastStepped = forward[forward.length - 1];
+}
 
 /**
  * The mouse's back / forward buttons (MouseEvent.button 3 / 4). Caught on window in the capture phase so a terminal pane

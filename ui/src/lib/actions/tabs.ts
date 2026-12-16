@@ -1,5 +1,4 @@
 import {
-  activeTab,
   activeWs,
   allLeaves,
   attach,
@@ -21,7 +20,7 @@ import {
   type Tab,
   type Workspace,
 } from "../layout";
-import { get, markRead, setLayout, useStore } from "../store";
+import { get, markRead, setLayout } from "../store";
 import { onlyBlank, remember } from "./reopen";
 import { createInPane } from "./sessions";
 import { inheritDraft, inSpace, killTerms, removeTab, selectTabIn, shutdownGone } from "./shared";
@@ -105,27 +104,6 @@ export function stepTab(delta: number) {
     const i = ws.tabs.findIndex((t) => t.id === ws.activeTab);
     const t = ws.tabs[(i + delta + ws.tabs.length) % ws.tabs.length];
     return selectTabIn(l, ws.id, t.id);
-  });
-}
-
-// The tab focused before the current one, across workspaces (and sessions). Workspace.lastTab only knows its own
-// workspace, so jumping between two tabs in different workspaces had no shortcut. Kept in memory per window: it's
-// "where I just was", not layout. A tab that was closed doesn't become the previous one (it can't be returned to).
-let curTab = activeTab(get().layout).id;
-let prevTab = "";
-useStore.subscribe((s, p) => {
-  if (s.layout === p.layout) return;
-  const id = activeTab(s.layout).id;
-  if (id === curTab) return;
-  if (curTab && s.layout.workspaces.some((w) => w.tabs.some((t) => t.id === curTab))) prevTab = curTab;
-  curTab = id;
-});
-
-/** Back to the previously focused tab, in whatever workspace it is; focus lands on the pane it had when you left. */
-export function lastTab() {
-  setLayout((l) => {
-    const ws = l.workspaces.find((w) => w.tabs.some((t) => t.id === prevTab));
-    return ws ? selectTabIn(l, ws.id, prevTab) : l;
   });
 }
 

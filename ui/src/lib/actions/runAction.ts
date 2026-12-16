@@ -20,8 +20,8 @@ import {
 import { reopenClosed } from "./reopen";
 import { attentionList, focusSession, focusedSessionId, stashDraft, stepAttention, stopFocused } from "./sessions";
 import { stepSpace } from "./spaces";
-import { addTab, closeTab, lastTab, selectTab, stepTab } from "./tabs";
-import { navBack, navForward } from "./nav";
+import { addTab, closeTab, selectTab, stepTab } from "./tabs";
+import { navBack, navForward, navLast } from "./nav";
 import { openTerminal } from "./terminal";
 import { openBrowserPane } from "./browser";
 import { closeWorkspace, selectWorkspaceN, stepWorkspace } from "./workspaces";
@@ -109,7 +109,7 @@ const CODE: Record<Exclude<KeyAction, keyof typeof APP>, Run> = {
   newTab: () => addTab(),
   nextTab: () => stepTab(1),
   prevTab: () => stepTab(-1),
-  lastTab: () => lastTab(),
+  lastTab: () => navLast(),
   closeTab: () => closeTab(),
   reopenClosed: () => reopenClosed(),
   renameTab: () => {
@@ -161,6 +161,7 @@ const WORK: Partial<Record<KeyAction, Run>> = {
   prevSpace: CODE.prevSpace,
   navBack: CODE.navBack,
   navForward: CODE.navForward,
+  lastTab: CODE.lastTab,
   // The phone's drawer (projects, Code / Work) opens over Work too; the desktop's session list is Code's
   toggleSidebar: () => (isPhone() ? toggleSidebar() : showCodePanel()),
 };

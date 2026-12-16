@@ -7,7 +7,7 @@
 import type { KeyAction } from "../keys";
 import { codeCloseFallback } from "../codeMenu";
 import { activeTab, allLeaves, leaves, locateSession, type Tab } from "../layout";
-import { focusedSession, get, hostOrder, hostTasks, markRead, useStore } from "../store";
+import { focusedSession, get, hostOrder, hostTasks, markRead } from "../store";
 import { toggleOverview } from "../overview";
 import { closePaneAt, focusPane } from "./panes";
 import { addTabForSession, closeTab } from "./tabs";
@@ -34,18 +34,6 @@ function step(d: 1 | -1) {
   if (!ids.length) return;
   const i = ids.indexOf(here() ?? "\0");
   show(ids[i < 0 ? (d > 0 ? 0 : ids.length - 1) : (i + d + ids.length) % ids.length]);
-}
-
-// ⌘E: the conversation shown before this one, and back again (as Code's last tab)
-let shown: { now?: string; before?: string } = {};
-useStore.subscribe((s) => {
-  if (!hostOrder(s)) return;
-  const id = focusedSession(s.layout);
-  if (id && id !== shown.now) shown = { now: id, before: shown.now };
-});
-function previous() {
-  const id = shown.before;
-  if (id && get().sessions[id]) show(id);
 }
 
 /**
@@ -132,7 +120,6 @@ export function hostedKeys(nth: (i: number) => void): Partial<Record<KeyAction, 
   return {
     nextTab: () => step(1),
     prevTab: () => step(-1),
-    lastTab: previous,
     ...digits("tab", nth),
     closePane: close(false),
     closeTab: close(true),
