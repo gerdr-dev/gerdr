@@ -14,9 +14,9 @@ import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 
 /**
- * The inbox button and its panel: on a phone in the top bar's right corner, on wider screens in the rail (Rail.tsx).
- * Red dot = something came in since it was last opened; items stay until their × is clicked.
- * `rail`: drawn like the rail's other buttons (size-9, 16px icon, tooltip to the right), not the sidebar header's small one.
+ * The inbox button and its panel: on a phone in the drawer's bottom row (SidebarChrome.tsx), on wider screens in the
+ * rail (Rail.tsx). Red dot = something came in since it was last opened; items stay until their × is clicked.
+ * `rail`: drawn like the rail's other buttons (size-9, 16px icon, tooltip to the right), not the sidebar footer's small one.
  */
 export function InboxButton({ phone, rail }: { phone?: boolean; rail?: boolean }) {
   const fresh = useInbox((s) => s.fresh);
@@ -28,9 +28,6 @@ export function InboxButton({ phone, rail }: { phone?: boolean; rail?: boolean }
     setOpen(v);
     if (v) markSeen();
   };
-  // The phone's top bar is short on room: an empty inbox's button only leads to an empty list. Kept while open, so the
-  // popover's anchor doesn't vanish under it (emptying the list closes the panel anyway).
-  if (phone && !count && !open) return null;
   // The rail's buttons are plain ones (Rail.tsx railBtn): Button's ghost hover is fainter in dark mode and stood out there
   const trigger = rail ? (
     <button
@@ -44,14 +41,9 @@ export function InboxButton({ phone, rail }: { phone?: boolean; rail?: boolean }
       {fresh && <span className="absolute top-1.5 right-1.5 size-1.5 rounded-full bg-bad" />}
     </button>
   ) : (
-    <Button
-      variant={open ? "secondary" : "ghost"}
-      size="icon"
-      className={cn("relative", phone ? "size-9" : "size-7 text-muted-foreground")}
-      aria-label={t("inbox.title")}
-    >
-      <InboxIcon className={phone ? "size-[18px]" : "size-3.5"} />
-      {fresh && <span className={cn("absolute rounded-full bg-bad", phone ? "top-1.5 right-1.5 size-2" : "top-1 right-1 size-1.5")} />}
+    <Button variant={open ? "secondary" : "ghost"} size="icon" className="relative size-7 text-muted-foreground" aria-label={t("inbox.title")}>
+      <InboxIcon className="size-3.5" />
+      {fresh && <span className="absolute top-1 right-1 size-1.5 rounded-full bg-bad" />}
     </Button>
   );
   return (
@@ -67,8 +59,8 @@ export function InboxButton({ phone, rail }: { phone?: boolean; rail?: boolean }
         </Tooltip>
       )}
       <PopoverContent
-        side={phone ? "bottom" : "right"}
-        align={phone ? "end" : "end"}
+        side={phone ? "top" : "right"}
+        align="end"
         collisionPadding={8}
         className="flex max-h-[min(70vh,calc(var(--vvh,100vh)-80px))] w-[min(380px,calc(100vw-16px))] flex-col gap-0 overflow-hidden p-0"
         style={vvh}
@@ -151,6 +143,7 @@ function Item({ it, close }: { it: InboxItem; close: () => void }) {
     it.sessionId || it.panel
       ? () => {
           close();
+          set({ drawer: false });
           openInboxItem(it);
         }
       : undefined;

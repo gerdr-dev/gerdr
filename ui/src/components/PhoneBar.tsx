@@ -17,7 +17,6 @@ import { FadeText } from "./FadeText";
 import { AgentIcon, StatusDot } from "./AgentIcon";
 import { PanelIcon } from "./PanelIcon";
 import { paneLabel } from "./UnifiedSidebar";
-import { InboxButton } from "./Inbox";
 import { DrawerButton } from "./DrawerButton";
 import { tabStatus } from "./TabBar";
 import { t } from "@/lib/i18n";
@@ -122,7 +121,6 @@ export function PhoneBar() {
       </button>
       {/* Square 36px buttons with no gap between them (narrower boxes were tried and felt cramped) */}
       <div className="flex shrink-0 items-center">
-        <InboxButton phone />
         {all.length > 1 && at >= 0 && <PaneStep all={all} at={at} />}
         {closable && (
           <Button variant="ghost" size="icon" className="size-9" aria-label={t("common.close")} onClick={() => closeAt(lonePane!.id)}>

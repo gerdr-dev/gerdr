@@ -116,8 +116,7 @@ export function SidebarFooter({ sidebarToggle }: { sidebarToggle?: boolean }) {
         {connected && lanRoute && <RouteLabel />}
       </div>
       <PhoneAddonButtons />
-      {/* On a phone the inbox is in the top bar (PhoneBar); this row is in the drawer there */}
-      {!phone && <InboxButton />}
+      <InboxButton phone={phone} />
       {/* The command palette (⌘K), not a shortcut list: the list is one of its commands, and on a phone (no ⌘K) this is
           the only way to add-on commands. The drawer closes so the palette isn't under it on the way back. */}
       <Tooltip>
