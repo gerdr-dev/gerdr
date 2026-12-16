@@ -243,12 +243,7 @@ export function patchPanel(key: string, patch: Partial<Panel>) {
  * one the panel offers (its ui.json "parts"): "Superagent · 去向". The pane's title bar and the tab's name (the phone's
  * top bar, the tab list, the window title) say the same.
  */
-export function panelViewTitle(
-  key: string,
-  path: string | undefined,
-  info: Panel | undefined = panelsOf(key.split("/")[0] || "default")?.find((p) => p.key === key),
-  own?: string,
-) {
+export function panelViewTitle(key: string, path: string | undefined, info: Panel | undefined = panelOfKeyCached(key), own?: string) {
   // The page named what it shows (core usePageTitle): an article's tab reads as the article, not "内容 · 内容列表"
   if (own) return own;
   const part = info?.parts?.find((x) => x.path === (path ?? "/"));
@@ -257,6 +252,13 @@ export function panelViewTitle(
 
 /** One panel's entry (title, icon) by its key, from its project's list (usePanels): a pane or a block showing it. */
 export function usePanelInfo(key: string): Panel | undefined {
-  const { panels } = usePanels(key.split("/")[0] || "default");
-  return panels.find((p) => p.key === key);
+  const { panels, code } = usePanels(key.split("/")[0] || "default");
+  // Code is kept apart from the list (Cached.code): without it Code in a split read "." with no icon
+  return code.key === key ? code : panels.find((p) => p.key === key);
+}
+
+function panelOfKeyCached(key: string): Panel | undefined {
+  const space = key.split("/")[0] || "default";
+  if (key === codeKey(space)) return cache[space]?.code ?? codePanel(space);
+  return panelsOf(space)?.find((p) => p.key === key);
 }
