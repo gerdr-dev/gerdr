@@ -137,6 +137,13 @@ func (r *Runner) panelsDir(project string) (string, error) {
 func (r *Runner) Dir(key string) (string, error) {
 	key = r.Canon(key) // an old name of a renamed panel (rename.go)
 	project, panel := SplitKey(key)
+	if panel == CodeName {
+		d, err := r.panelsDir(project)
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(d, codeDir), nil
+	}
 	if panel != "" {
 		if !validProject(panel) {
 			return "", fmt.Errorf("bad panel name %q", panel)
@@ -194,6 +201,9 @@ func (r *Runner) Projects() []string {
 	for _, p := range projects {
 		if has(p) {
 			out = append(out, p)
+		}
+		if k := PanelKey(p, CodeName); has(k) {
+			out = append(out, k)
 		}
 		for _, n := range r.Panels(p) {
 			if k := PanelKey(p, n); has(k) {
@@ -295,9 +305,11 @@ func (r *Runner) Ensure(project string) (string, error) {
 	if _, err := os.Stat(removedMark(dir)); err == nil {
 		return "", ErrWorkRemoved
 	}
-	// Only a project's own Work is made on demand. A panel is added on purpose (Install / NewPanel): one that isn't
-	// there was removed, and a request still on its way for it (the page that showed it) mustn't bring it back blank.
-	if _, panel := SplitKey(project); panel != "" {
+	// Only a project's own Work and its Code are made on demand. A panel is added on purpose (Install / NewPanel): one
+	// that isn't there was removed, and a request still on its way for it (the page that showed it) mustn't bring it
+	// back blank.
+	_, panel := SplitKey(project)
+	if panel != "" && panel != CodeName {
 		if _, err := os.Stat(dir); err != nil {
 			return "", fmt.Errorf("no panel %q (removed?)", panel)
 		}
@@ -306,7 +318,7 @@ func (r *Runner) Ensure(project string) (string, error) {
 	done := r.installed[dir]
 	r.mu.Unlock()
 	if !done {
-		if err := r.install(dir); err != nil {
+		if err := r.install(dir, panel == CodeName); err != nil {
 			return "", err
 		}
 		r.mu.Lock()
@@ -316,23 +328,29 @@ func (r *Runner) Ensure(project string) (string, error) {
 	return dir, nil
 }
 
-// bundled is the files a Work directory gets: rel path → content.
-func bundled() map[string][]byte {
+// bundled is the files a Work directory gets: rel path → content. Code's (code.go) is the same with builtin/code over
+// it: its page draws Gerdr's own Code instead of a blank panel's start.
+func bundled(code bool) map[string][]byte {
 	out := map[string][]byte{}
-	const root = "builtin/base"
-	_ = fs.WalkDir(builtin, root, func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			out[strings.TrimPrefix(p, root+"/")], _ = builtin.ReadFile(p)
-		}
-		return nil
-	})
+	walk := func(root string) {
+		_ = fs.WalkDir(builtin, root, func(p string, d fs.DirEntry, err error) error {
+			if err == nil && !d.IsDir() {
+				out[strings.TrimPrefix(p, root+"/")], _ = builtin.ReadFile(p)
+			}
+			return nil
+		})
+	}
+	walk("builtin/base")
+	if code {
+		walk("builtin/code")
+	}
 	return out
 }
 
 // install copies the bundled files into dir. A file the user edited is left alone; one still identical
 // to what an older gerdr installed is upgraded, or removed when gerdr no longer ships it (hashes of what
 // was installed are kept in .builtin.json).
-func (r *Runner) install(dir string) error {
+func (r *Runner) install(dir string, code bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := os.MkdirAll(filepath.Join(dir, "local"), 0o755); err != nil {
@@ -346,7 +364,7 @@ func (r *Runner) install(dir string) error {
 	if b, err := os.ReadFile(markFile); err == nil {
 		_ = json.Unmarshal(b, &marks)
 	}
-	files := bundled()
+	files := bundled(code)
 	for rel, want := range files {
 		dst := filepath.Join(dir, filepath.FromSlash(rel))
 		cur, err := os.ReadFile(dst)

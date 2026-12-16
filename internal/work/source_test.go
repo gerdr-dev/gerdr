@@ -112,7 +112,7 @@ func TestPanels(t *testing.T) {
 		t.Fatal(blank, err)
 	}
 	bd, _ := r.Dir(blank)
-	if b, _ := os.ReadFile(filepath.Join(bd, "ui", "src", "pages", "index.tsx")); string(b) != string(bundled()["ui/src/pages/index.tsx"]) {
+	if b, _ := os.ReadFile(filepath.Join(bd, "ui", "src", "pages", "index.tsx")); string(b) != string(bundled(false)["ui/src/pages/index.tsx"]) {
 		t.Error("a blank panel isn't the built-in Work")
 	}
 	// The project's own Work can go too, and stays away until restored

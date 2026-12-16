@@ -124,7 +124,7 @@ func TestInstallRemovesStale(t *testing.T) {
 	if _, err := r.Ensure(""); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(filepath.Join(d, "ui/src/pages/index.tsx")); string(b) != string(bundled()["ui/src/pages/index.tsx"]) {
+	if b, _ := os.ReadFile(filepath.Join(d, "ui/src/pages/index.tsx")); string(b) != string(bundled(false)["ui/src/pages/index.tsx"]) {
 		t.Fatal("untouched OKR page should become the blank home page")
 	}
 	if _, err := os.Stat(filepath.Join(d, "local", "okr.ts")); err == nil {

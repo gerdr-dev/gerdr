@@ -108,6 +108,9 @@ func (r *Runner) RenamePanel(key, name string) (string, error) {
 	if old == "" {
 		return "", fmt.Errorf("a project's own panel has no directory name to change")
 	}
+	if old == CodeName {
+		return "", errCodeFixed()
+	}
 	name = strings.TrimSpace(name)
 	if !validProject(name) {
 		return "", fmt.Errorf("bad panel name %q: no / \\ . or control characters", name)

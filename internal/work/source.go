@@ -190,6 +190,9 @@ func (r *Runner) RestoreWork(project string) error {
 func (r *Runner) RemovePanel(key string) (string, error) {
 	key = r.Canon(key) // an old name of a renamed panel (rename.go)
 	project, panel := SplitKey(key)
+	if panel == CodeName {
+		return "", errCodeFixed()
+	}
 	label := panel
 	if panel == "" {
 		label = "work"

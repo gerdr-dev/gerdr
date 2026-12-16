@@ -178,30 +178,41 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 			Dir string `json:"dir"`
 		}
 		list := []panel{}
-		add := func(key, name string) {
+		entry := func(key, name string) (panel, bool) {
 			dir, err := s.Work.Dir(key)
 			if err != nil {
-				return
+				return panel{}, false
 			}
 			p := panel{Key: key, Name: name, Dir: dir}
 			// Its ui.json with this person's rename / icon over it (work/uiprefs.go)
 			p.Config, _ = s.Work.UIConfig(key)
 			p.Source, _ = s.Work.Source(key)
-			list = append(list, p)
+			return p, true
 		}
 		// In the person's order (work/order.go): its own first and the rest by name until they drag one
-		// Code is in the same order (dragged like a panel): codeAt is its place among these panels, 0 = before them all
+		// Code is a panel too (work/code.go), in the same order: codeAt is its place among these panels, 0 = before them
+		// all, and code its entry. Apart from panels, so a page from before Code was a panel doesn't show it twice.
 		codeAt := 0
+		var code *panel
 		for _, n := range s.Work.RailOrder(project) {
+			key := work.PanelKey(project, n)
 			if n == work.CodeName {
 				codeAt = len(list)
+				// Made on demand, like a project's own Work, and mounted so its page and screen.tsx load
+				if _, err := s.mountWork(key); err != nil {
+					s.Log.Warn("work: code panel", "project", project, "err", err)
+				} else if p, ok := entry(key, n); ok {
+					code = &p
+				}
 				continue
 			}
-			add(work.PanelKey(project, n), n)
+			if p, ok := entry(key, n); ok {
+				list = append(list, p)
+			}
 		}
 		// renamed: old name → current name of panels whose directory was renamed (work/rename.go). The page moves
 		// what it keeps per panel key on this device (lib/panels.ts) and finds old chat cards' panel by it
-		writeJSON(w, map[string]any{"panels": list, "codeAt": codeAt, "ownRemoved": s.Work.WorkRemoved(project), "renamed": s.Work.Renamed(project)})
+		writeJSON(w, map[string]any{"panels": list, "codeAt": codeAt, "code": code, "ownRemoved": s.Work.WorkRemoved(project), "renamed": s.Work.Renamed(project)})
 	})
 	// Panels whose repository has commits they don't have yet (as of the last fetch, panelupdates.go), every project's:
 	// the rail's settings button and Settings → Panels tell of them. Nothing is updated by itself.

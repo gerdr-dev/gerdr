@@ -33,7 +33,7 @@ func TestBasedPanel(t *testing.T) {
 		t.Fatalf("no starting screen.tsx: %s", screen)
 	}
 	layout, _ := os.ReadFile(filepath.Join(dir, "ui", "src", "layout.tsx"))
-	if want := bundled()["ui/src/layout.tsx"]; string(layout) != string(want) {
+	if want := bundled(false)["ui/src/layout.tsx"]; string(layout) != string(want) {
 		t.Fatalf("its layout isn't the template's: %s", layout)
 	}
 	if key, _ = r.NewBasedPanel("p", "plain", "", ""); key != "" {
