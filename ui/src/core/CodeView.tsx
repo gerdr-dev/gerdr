@@ -312,7 +312,9 @@ function CodePaneList({ pane }: { pane: string }) {
   const sessions = useStore((s) => s.sessions);
   // Code's workspaces of this panel's project, empty ones too: they are where a new conversation starts
   const project = key ? key.slice(0, key.lastIndexOf("/")) : undefined;
-  const wss = useStore((s) => spaceWorkspaces(codeLayout(s), project || undefined));
+  // Select the layout, not the filtered list: a new array on every read would re-render forever (React #185)
+  const code = useStore((s) => codeLayout(s));
+  const wss = useMemo(() => spaceWorkspaces(code, project || undefined), [code, project]);
   const ids = new Map<string, string[]>(wss.map((w) => [w.id, []]));
   for (const r of rows) {
     if (r.kind !== "session" || !r.session || sessions[r.session]?.tags?.panel) continue;
