@@ -21,6 +21,7 @@ export const zh = {
   "forkSession.asText": "文字转交",
   "forkSession.text": "同一种引擎也用文字转交：不复制会话，把之前的对话整理成文字交过去（换引擎本来就是文字转交）",
   "forkSession.failed": "没能 Fork：{error}",
+  "forkSession.go": "Fork",
   "hostTag.on": "在 {name} 上跑",
   "hostTag.offline": "在 {name} 上跑，现在连不上 {error}",
   "newSession.hostUnreachable": "连不上那台电脑：{error}",
@@ -220,6 +221,7 @@ export const en: Record<keyof typeof zh, string> = {
   "forkSession.text":
     "Hand over as text with the same engine too: instead of copying the session, pass the conversation on as text (another engine always gets text)",
   "forkSession.failed": "Couldn't fork: {error}",
+  "forkSession.go": "Fork",
   "hostTag.on": "Runs on {name}",
   "hostTag.offline": "Runs on {name}, unreachable right now {error}",
   "newSession.hostUnreachable": "Can't reach that computer: {error}",

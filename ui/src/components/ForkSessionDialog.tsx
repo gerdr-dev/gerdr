@@ -1,6 +1,7 @@
 import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { focusSession, openSessionNear } from "@/lib/actions";
@@ -16,7 +17,8 @@ import { AgentIcon } from "./AgentIcon";
  * Fork a conversation: a new session carrying it so far, with the same agent or another, named "Fork: <title>"
  * (hub CreateOptions.Fork). The same engine copies its own session (hub/fork.go), unless "hand over as text" is
  * ticked; another engine always gets the history as text (hub/handoff.go). It opens beside the original, which stays
- * as it was. One click on an agent forks. Forked from a panel, it opens in Code (openSessionNear) and the view goes there.
+ * as it was. Clicking an agent only picks it (the conversation's own is picked to start with); the Fork button forks,
+ * so a stray click on the grid doesn't start a conversation. Forked from a panel, it opens in Code (openSessionNear) and the view goes there.
  * Opened from a reply's "Fork from here" (dialog.before), the fork ends at that reply: what was said after stays behind.
  */
 export function ForkSessionDialog() {
@@ -26,11 +28,13 @@ export function ForkSessionDialog() {
   const agents = useStore((s) => s.agents);
   const [busy, setBusy] = useState("");
   const [text, setText] = useState(false);
+  const [picked, setPicked] = useState("");
   if (!session) return null;
   const engine = (id: string) => agents.find((a) => a.id === id)?.base || id;
   const same = (id: string) => engine(id) === (session.base || engine(session.agent));
   // The conversation's own agent first: forking to try another direction with it is the usual case
   const list = [...agents.filter((a) => a.id === session.agent), ...agents.filter((a) => a.id !== session.agent)];
+  const chosen = list.find((a) => a.id === picked && a.available)?.id || list.find((a) => a.available)?.id || "";
 
   const fork = async (agent: string) => {
     if (busy) return;
@@ -76,10 +80,11 @@ export function ForkSessionDialog() {
               key={a.id}
               disabled={!a.available || !!busy}
               title={a.error}
-              onClick={() => fork(a.id)}
+              onClick={() => setPicked(a.id)}
+              onDoubleClick={() => fork(a.id)}
               className={cn(
                 "flex items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left transition-colors",
-                a.id === session.agent ? "border-brand bg-brand/8" : "hover:bg-accent",
+                a.id === chosen ? "border-brand bg-brand/8" : "hover:bg-accent",
                 (!a.available || (busy && busy !== a.id)) && "cursor-not-allowed opacity-50",
               )}
             >
@@ -98,6 +103,10 @@ export function ForkSessionDialog() {
           <Checkbox className="mt-0.5" checked={text} onCheckedChange={(v) => setText(v === true)} />
           <span>{t("forkSession.text")}</span>
         </label>
+        <Button disabled={!chosen || !!busy} onClick={() => fork(chosen)}>
+          {busy && <Loader2 className="size-4 animate-spin" />}
+          {t("forkSession.go")}
+        </Button>
       </DialogContent>
     </Dialog>
   );
