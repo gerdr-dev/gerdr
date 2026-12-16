@@ -652,6 +652,13 @@ interface Session {
    * look for sessions whose parent is this one to draw who handed what to whom, any number of levels deep.
    */
   parent?: string;
+  /**
+   * The conversation this one carries on with another agent (the person switched agents in its pane's menu; the old
+   * one stays). It keeps the old one's tags (but `task`), skills and instructions, so it stays in your panel; a panel
+   * that keeps a conversation's id (a page's chat) should move to this one. Also in the `gerdr/session.*` trigger
+   * event's data as `continues`. Not set for a fork.
+   */
+  continues?: string;
   /** ms */
   createdAt: number;
   /** ms: the last thing that happened in it (a message, agent output, an approval). */

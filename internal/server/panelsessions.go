@@ -74,7 +74,11 @@ func (s *Server) panelSessionChanged(sum hub.Summary, prev seenSession) {
 	if panel == "" {
 		return
 	}
-	data, _ := json.Marshal(map[string]any{"id": sum.ID, "status": sum.Status, "prev": prev.status, "title": sum.Title, "prevTitle": prev.title, "waiting": sum.Waiting})
+	d := map[string]any{"id": sum.ID, "status": sum.Status, "prev": prev.status, "title": sum.Title, "prevTitle": prev.title, "waiting": sum.Waiting}
+	if c := continues(sum); c != "" {
+		d["continues"] = c // a switch of agents: the panel's record of the old conversation can follow (workhost.go)
+	}
+	data, _ := json.Marshal(d)
 	now := time.Now().UnixMilli()
 	s.Work.DispatchSession(panel, ev.Event{
 		ID:     fmt.Sprintf("session:%s:%d", sum.ID, now),

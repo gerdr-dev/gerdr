@@ -1947,7 +1947,11 @@ function PanelMenuItems({
   const panelItems = codeMenuItems(pane, session?.id);
   // The panel switches its own secretary so its settings and tracked session move together.
   const panelSwitch = panelItems.find((it) => it.id === "agent" && it.children?.length);
-  const canSwitch = session && !session.tags?.panel && !workProjectOf(session.id) && !panelSwitch;
+  // A panel's conversation switches too: the new one keeps its tags and instructions, so it stays in the panel (hub
+  // handoff.go). Not a task's worker (a task has one, and its tag doesn't come along), a bot's chat (its own switch,
+  // the bots' chat menu) or a panel's own agent column (workProjectOf).
+  const tags = session?.tags;
+  const canSwitch = session && !tags?.task && !tags?.bot && !workProjectOf(session.id) && !panelSwitch;
   const host = canSwitch ? session.host?.id : undefined;
   const agents = useStore((s) => s.agents);
   const [remote, setRemote] = useState<AgentInfo[]>();

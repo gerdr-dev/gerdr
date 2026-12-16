@@ -496,6 +496,9 @@ func (h workHost) view(x hub.Summary, reply *hub.ReplySummary) map[string]any {
 	if x.Parent != "" {
 		v["parent"] = x.Parent
 	}
+	if c := continues(x); c != "" {
+		v["continues"] = c
+	}
 	if x.ByPerson {
 		v["byPerson"] = true // the last turn was a person typing in its chat: they saw the reply (hub.Summary.ByPerson)
 	}
@@ -817,4 +820,14 @@ func (h workHost) SessionsChanged(ctx context.Context, ids []string, timeout tim
 			}
 		}
 	}
+}
+
+// continues: the conversation x took over with another agent (a switch from the pane menu, hub handoff.go), for a
+// panel that keeps a conversation's id (a page's chat) to follow it to the new one. A fork is a new conversation of
+// its own, so not this.
+func continues(x hub.Summary) string {
+	if x.Handoff == nil || x.Handoff.Fork {
+		return ""
+	}
+	return x.Handoff.Session
 }

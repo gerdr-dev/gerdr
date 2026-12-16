@@ -55,6 +55,22 @@ type Handoff struct {
 	Fork bool `json:"fork,omitempty"`
 }
 
+// switchTags: the tags a switch of agents carries over from the source (all but a task's, which names the one worker
+// of a task), under the ones given.
+func switchTags(src, given map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range src {
+		if k != "task" {
+			out[k] = v
+		}
+	}
+	maps.Copy(out, given)
+	if len(out) == 0 {
+		return given
+	}
+	return out
+}
+
 // forkPrefix starts every fork's title, so the list shows it's a fork both before and after it is renamed by topic.
 const forkPrefix = "Fork: "
 
@@ -99,13 +115,27 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 	running, turnMsg := src.running, src.turnMsg
 	srcRec := src.rec
 	o.pluginsResolved = true
-	// A fork or agent switch carries the source conversation's plugins, never panel/task tags.
+	// A fork or agent switch carries the source conversation's plugins.
 	if ids := srcRec.Tags[ext.PluginTag]; ids != "" {
 		if o.Tags == nil {
 			o.Tags = map[string]string{}
 		}
 		o.Tags = maps.Clone(o.Tags)
 		o.Tags[ext.PluginTag] = ids
+	}
+	// A switch is the same conversation going on with another agent, so it stays where it was: in the panel that
+	// started it (tags.panel and the panel's own labels, e.g. which page it is about), with that panel's skills and
+	// instructions. Without this a panel's conversation switched from the pane menu fell out of its panel. Not a
+	// task's tag: a task has one worker, and a second one carrying the tag would be two (switchTags). A fork goes its
+	// own way and takes none of it; tags / skills / instructions given here win (a panel switching its own).
+	if !o.Fork {
+		o.Tags = switchTags(srcRec.Tags, o.Tags)
+		if o.SkillDirs == nil {
+			o.SkillDirs = srcRec.SkillDirs
+		}
+		if o.SystemFile == "" {
+			o.SystemFile = srcRec.SystemFile
+		}
 	}
 	src.loadLocked()
 	// A fork while a turn runs takes what is settled: everything before the running turn (forkCut). A switch of

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"os"
 	"strings"
 	"testing"
@@ -407,5 +408,18 @@ func TestForkInheritsAgentPluginsOnly(t *testing.T) {
 	}
 	if fork.rec.Tags["agentPlugins"] != "video,game" || fork.rec.Tags["task"] != "target" {
 		t.Fatal(fork.rec.Tags)
+	}
+}
+
+// A switch of agents stays in the panel that started the conversation: its tags come along, but a task's (one worker
+// per task), and the ones given win.
+func TestSwitchTags(t *testing.T) {
+	got := switchTags(map[string]string{"panel": "default/content", "content": "c4", "task": "t1"}, map[string]string{"agentPlugins": "video", "content": "c5"})
+	want := map[string]string{"panel": "default/content", "content": "c5", "agentPlugins": "video"}
+	if !maps.Equal(got, want) {
+		t.Fatal(got)
+	}
+	if switchTags(map[string]string{"task": "t1"}, nil) != nil {
+		t.Fatal("nothing to carry should stay nil")
 	}
 }
