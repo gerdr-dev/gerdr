@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { refocusAfterDialog } from "@/lib/actions";
-import { useStore } from "@/lib/store";
+import { useDialogOf, useStore } from "@/lib/store";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FilePicker, FileViewer } from "./FileViewer";
 import { SessionPluginDialog } from "./AgentPlugins";
@@ -24,6 +24,8 @@ import { ProjectExtDialog } from "./ProjectExtDialog";
 export function Dialogs() {
   const d = useStore((s) => s.dialog);
   const open = !!d;
+  // Held after closing (useDialogOf), so it stays mounted through its closing fade instead of vanishing
+  const plugins = useDialogOf("sessionPlugins");
   // Closing any dialog (palette, settings, …) puts the cursor back in the focused pane's input
   useEffect(() => {
     if (!open) refocusAfterDialog();
@@ -36,7 +38,7 @@ export function Dialogs() {
       <RemoteScreen open={d?.kind === "screen"} />
       <MoveSessionDialog />
       <ForkSessionDialog />
-      {d?.kind === "sessionPlugins" && <SessionPluginDialog key={d.sessionId} id={d.sessionId} />}
+      {plugins.d && <SessionPluginDialog key={plugins.d.sessionId} id={plugins.d.sessionId} open={plugins.open} />}
       <SessionsDialog open={d?.kind === "sessions"} />
       <WorkspacesDialog open={d?.kind === "workspaces"} />
       <Rename />

@@ -12,7 +12,7 @@ import { PluginDefaults } from "./AgentPlugins";
 import { ProjectSkills } from "./ProjectSkills";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { get, set, setConfig, useStore, type ProjectConf } from "@/lib/store";
+import { get, set, setConfig, useDialogOf, useStore, type ProjectConf } from "@/lib/store";
 import type { ExtView, MCPServer } from "@/lib/types";
 import { LayerMCP } from "./LayerMCP";
 
@@ -27,8 +27,7 @@ import { LayerMCP } from "./LayerMCP";
  * backend before each session's next turn (ext.Manager.ForSession).
  */
 export function ProjectExtDialog() {
-  const d = useStore((s) => s.dialog);
-  const ask = d?.kind === "projectExt" || d?.kind === "botExt" ? d : undefined;
+  const { open, d: ask } = useDialogOf("projectExt", "botExt");
   const bot = ask?.kind === "botExt" ? ask.bot : undefined;
   const [skillsOff, setSkillsOff] = useState<string[]>([]);
   const [mcpOff, setMcpOff] = useState<string[]>([]);
@@ -39,7 +38,7 @@ export function ProjectExtDialog() {
   const version = useStore((s) => s.extVersion);
   const projectMcp = useStore((s) => (ask && !bot ? s.config.projects?.[ask.project]?.mcp : undefined));
   useEffect(() => {
-    if (!ask) return;
+    if (!open || !ask) return;
     setTab(ask.tab ?? "skills");
     if (bot) {
       api
@@ -57,17 +56,17 @@ export function ProjectExtDialog() {
     setSkillsOff(cur?.disabledSkills ?? []);
     setMcpOff(cur?.disabledMcp ?? []);
     setShippedMcp([]);
-  }, [ask?.kind, ask?.project, bot, ask?.tab]);
+  }, [open, ask?.kind, ask?.project, bot, ask?.tab]);
   useEffect(() => {
     if (!bot) setOwnMcp(projectMcp ?? []);
   }, [projectMcp, bot]);
   useEffect(() => {
-    if (!ask) return;
+    if (!open) return;
     api
       .ext()
       .then(setView)
       .catch((e) => toast.error(t("agentSettings.extLoadFailed", { error: e.message })));
-  }, [!!ask, version]);
+  }, [open, version]);
   // Writes the layer: a bot's layer.json whole, a project's entry in config.json
   const write = async (c: { off?: [string[], string[]]; mcp?: MCPServer[] }) => {
     if (!ask) return;
@@ -96,7 +95,7 @@ export function ProjectExtDialog() {
   const c = view ? candidates(view, "project") : null;
   const close = () => set({ dialog: null });
   return (
-    <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
       {/* Taller than a phone's screen with both lists: scroll inside instead of losing the title and buttons */}
       <DialogContent data-settings-form className="max-h-[calc(100%-2rem)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>

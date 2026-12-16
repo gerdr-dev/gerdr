@@ -6,7 +6,7 @@ import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, C
 import { continueInPane, resumeInPane } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { locateSession, paneSpace } from "@/lib/layout";
-import { get, set, useStore } from "@/lib/store";
+import { get, set, useDialogOf, useStore, useStoreWhile } from "@/lib/store";
 import { t } from "@/lib/i18n";
 
 // /resume (like Claude Code): switch this pane to an earlier conversation in the same directory.
@@ -23,12 +23,13 @@ type Native = { sessionId: string; cwd: string; title?: string; updatedAt?: stri
 type Entry = { key: string; agent: string; search: string; title: string; at: number; open?: boolean; pick: () => void };
 
 export function ResumeDialog() {
-  const d = useStore((s) => s.dialog);
-  const open = d?.kind === "resume";
-  const cur = useStore((s) => (open ? s.sessions[d.sessionId] : undefined));
-  const sessions = useStore((s) => s.sessions);
+  const { open, d } = useDialogOf("resume");
+  // Held while closed (useStoreWhile): the dialog stays drawn after its first opening so it can fade out, and must not
+  // rebuild its list on every session update meanwhile
+  const cur = useStoreWhile(open, (s) => (d ? s.sessions[d.sessionId] : undefined));
+  const sessions = useStoreWhile(open, (s) => s.sessions);
   const agents = useStore((s) => s.agents);
-  const layout = useStore((s) => s.layout);
+  const layout = useStoreWhile(open, (s) => s.layout);
   const [native, setNative] = useState<Native[] | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -38,7 +39,7 @@ export function ResumeDialog() {
     api.importable(cur.agent, cur.cwd).then(setNative, () => setNative([]));
   }, [open, cur?.id]);
 
-  if (!open || !cur) return null;
+  if (!d || !cur) return null;
   const agentName = agents.find((a) => a.id === cur.agent)?.name ?? cur.agent;
   const paneId = d.paneId;
   const close = () => set({ dialog: null });
@@ -99,7 +100,7 @@ export function ResumeDialog() {
 
   return (
     <CommandDialog
-      open
+      open={open}
       onOpenChange={(o) => !o && !busy && close()}
       title={t("resumeDialog.title")}
       description={t("resumeDialog.description")}

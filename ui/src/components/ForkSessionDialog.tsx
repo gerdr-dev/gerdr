@@ -1,5 +1,5 @@
 import { Loader2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,7 +9,7 @@ import { ownerOf } from "@/lib/panelRoute";
 import { workProjectOf } from "@/lib/work";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { closeDialog, hostStart, useStore } from "@/lib/store";
+import { closeDialog, hostStart, useDialogOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AgentIcon } from "./AgentIcon";
 
@@ -22,13 +22,16 @@ import { AgentIcon } from "./AgentIcon";
  * Opened from a reply's "Fork from here" (dialog.before), the fork ends at that reply: what was said after stays behind.
  */
 export function ForkSessionDialog() {
-  const d = useStore((s) => s.dialog);
-  const fk = d?.kind === "forkSession" ? d : null;
+  const { open, d: fk } = useDialogOf("forkSession");
   const session = useStore((s) => (fk ? s.sessions[fk.sessionId] : undefined));
   const agents = useStore((s) => s.agents);
   const [busy, setBusy] = useState("");
   const [text, setText] = useState(false);
   const [picked, setPicked] = useState("");
+  // Each opening starts on the conversation's own agent, not on what was picked the last time
+  useEffect(() => {
+    if (open) setPicked("");
+  }, [open, fk?.sessionId]);
   if (!session) return null;
   const engine = (id: string) => agents.find((a) => a.id === id)?.base || id;
   const same = (id: string) => engine(id) === (session.base || engine(session.agent));
@@ -70,7 +73,7 @@ export function ForkSessionDialog() {
   };
 
   return (
-    <Dialog open={!!fk} onOpenChange={(o) => !o && closeDialog()}>
+    <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent className="max-w-md gap-3">
         <DialogTitle className="text-[14px]">{t("forkSession.title")}</DialogTitle>
         <DialogDescription className="text-[12px]">{t(fk?.before ? "forkSession.descHere" : "forkSession.desc")}</DialogDescription>

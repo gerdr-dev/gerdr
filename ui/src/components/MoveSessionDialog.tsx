@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { resumeInPane } from "@/lib/actions";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { closeDialog, useStore } from "@/lib/store";
+import { closeDialog, useDialogOf, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { DirPicker, ensureDir } from "./NewSession";
 
@@ -16,8 +16,7 @@ import { DirPicker, ensureDir } from "./NewSession";
  * takes this pane's place. The original stays where it was, like switching agents.
  */
 export function MoveSessionDialog() {
-  const d = useStore((s) => s.dialog);
-  const mv = d?.kind === "moveSession" ? d : null;
+  const { open, d: mv } = useDialogOf("moveSession");
   const session = useStore((s) => (mv ? s.sessions[mv.sessionId] : undefined));
   const hosts = useStore((s) => s.hosts);
   const localHome = useStore((s) => s.home);
@@ -32,13 +31,13 @@ export function MoveSessionDialog() {
   const home = target === "" ? localHome : target ? (homes[target] ?? "") : "";
 
   useEffect(() => {
-    if (!mv) return setTo(null);
+    if (!open || !mv) return setTo(null);
     // Start from the same place under the home there: projects tend to sit at the same spot on each machine
     const srcHome = from ? "" : localHome;
     const c = session?.cwd ?? "";
     setCwd(srcHome && c.startsWith(srcHome) ? "~" + c.slice(srcHome.length) : "~");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mv?.sessionId]);
+  }, [open, mv?.sessionId]);
   useEffect(() => {
     if (!target || homes[target] !== undefined) return;
     api.dirs("", target).then(
@@ -65,7 +64,7 @@ export function MoveSessionDialog() {
   };
 
   return (
-    <Dialog open={!!mv} onOpenChange={(o) => !o && closeDialog()}>
+    <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent className="max-w-md gap-3">
         <DialogTitle className="text-[14px]">{t("moveSession.title")}</DialogTitle>
         <DialogDescription className="text-[12px]">{t("moveSession.desc", { title: session?.title || session?.cwd || "" })}</DialogDescription>

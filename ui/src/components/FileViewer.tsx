@@ -11,7 +11,7 @@ import { isApp, postAndroid } from "@/lib/android";
 import { api, fileRawURL, type FileStat } from "@/lib/api";
 import { IS_MAC } from "@/lib/keys";
 import { isNative, nativeOpenPath, nativeOpenURL } from "@/lib/native";
-import { get, set, useStore } from "@/lib/store";
+import { get, set, useDialogOf } from "@/lib/store";
 import { HostTag } from "./HostTag";
 import { t } from "@/lib/i18n";
 import { useCopied } from "@/lib/useCopied";
@@ -32,11 +32,11 @@ const shortPath = (p: string) => p.replace(/^\/(?:Users|home)\/[^/]+/, "~");
  * 只读：改文件是 agent 的事，这里多一个编辑器就多一份「两边同时改」的麻烦。
  */
 export function FileViewer() {
-  const d = useStore((s) => s.dialog);
-  const stat = d?.kind === "file" ? d.stat : null;
+  const { open, d } = useDialogOf("file");
+  const stat = d?.stat ?? null;
   const close = () => set({ dialog: null });
   return (
-    <Dialog open={!!stat} onOpenChange={(o) => !o && close()}>
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
       {/* Its own close button sits in the header row (Body) so it lines up with the action buttons; the dialog's absolute one didn't. */}
       <DialogContent
         showCloseButton={false}
@@ -53,12 +53,11 @@ export function FileViewer() {
  * 前缀淡、对上的那截正常色 —— 几条长得差不多，要一眼看出差在哪段目录。
  */
 export function FilePicker() {
-  const d = useStore((s) => s.dialog);
-  const pick = d?.kind === "pickFile" ? d : null;
+  const { open: picking, d: pick } = useDialogOf("pickFile");
   // the path sits mid-sentence, in its own <code>: split the message around it
   const matches = t("fileViewer.matches", { n: pick?.candidates.length ?? 0, path: "\u0000" }).split("\u0000");
   return (
-    <Dialog open={!!pick} onOpenChange={(o) => !o && set({ dialog: null })}>
+    <Dialog open={picking} onOpenChange={(o) => !o && set({ dialog: null })}>
       <DialogContent className="max-w-lg gap-3">
         <DialogTitle className="text-[14px]">{t("fileViewer.whichOne")}</DialogTitle>
         <DialogDescription className="text-[12px]">

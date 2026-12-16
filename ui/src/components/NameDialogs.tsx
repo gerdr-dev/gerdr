@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { addSpace, addWorkspace, basename, editWorkspace, renameSpace, renameTab } from "@/lib/actions";
 import { panelsChanged } from "@/lib/panels";
 import { api } from "@/lib/api";
-import { closeDialog, useStore } from "@/lib/store";
+import { closeDialog, useDialogOf, useStore } from "@/lib/store";
 import { DirPicker, ensureDir } from "./NewSession";
 import { t } from "@/lib/i18n";
 
@@ -23,14 +23,13 @@ const RENAME_TITLE = {
 } as const;
 
 export function Rename() {
-  const d = useStore((s) => s.dialog);
-  const r = d?.kind === "rename" ? d : null;
+  const { open, d: r } = useDialogOf("rename");
   const [v, setV] = useState("");
   const [err, setErr] = useState("");
   useEffect(() => {
-    if (r) setV(r.value);
+    if (open && r) setV(r.value);
     setErr("");
-  }, [r?.id, r?.target]);
+  }, [open, r?.id, r?.target]);
   const save = async () => {
     if (!r) return;
     if (r.target === "tab") renameTab(r.id, v);
@@ -54,7 +53,7 @@ export function Rename() {
     closeDialog();
   };
   return (
-    <Dialog open={!!r} onOpenChange={(o) => !o && closeDialog()}>
+    <Dialog open={open} onOpenChange={(o) => !o && closeDialog()}>
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>{r ? t(RENAME_TITLE[r.target]) : ""}</DialogTitle>

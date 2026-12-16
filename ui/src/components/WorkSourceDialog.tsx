@@ -7,7 +7,7 @@ import { switchSpace } from "@/lib/actions";
 import { api, type PanelCatalog, type PanelOffer } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { loadPanels } from "@/lib/panels";
-import { set, setWorkPanel, useStore } from "@/lib/store";
+import { set, setWorkPanel, useDialogOf } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /**
@@ -27,8 +27,7 @@ const PANEL_TOPIC = "https://github.com/topics/gerdr-panel";
 const RECOMMENDED = [{ name: "Superagent", url: "https://github.com/gerdr-dev/gerdr-panel-superagent", desc: "workSource.recSuperagent" }] as const;
 
 export function WorkSourceDialog() {
-  const d = useStore((s) => s.dialog);
-  const ask = d?.kind === "workSource" ? d : undefined;
+  const { open, d: ask } = useDialogOf("workSource");
   // The ways to add one, switchable in the dialog (the rail's + opens it on "install")
   const [action, setAction] = useState<"install" | "new">("install");
   const install = action === "install";
@@ -39,7 +38,7 @@ export function WorkSourceDialog() {
   useEffect(() => {
     setCatalog(undefined);
     setChoice(undefined);
-    if (!ask || !install) return;
+    if (!open || !ask || !install) return;
     let live = true;
     // Older hosts still have the Git form.
     void api.panelCatalog(ask.project).then(
@@ -57,7 +56,7 @@ export function WorkSourceDialog() {
     return () => {
       live = false;
     };
-  }, [ask?.project, ask?.bundle, install]);
+  }, [open, ask?.project, ask?.bundle, install]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
@@ -65,8 +64,8 @@ export function WorkSourceDialog() {
     setName("");
     setErr("");
     setBusy(false);
-    if (ask) setAction(ask.action);
-  }, [ask?.project, ask?.action]);
+    if (open && ask) setAction(ask.action);
+  }, [open, ask?.project, ask?.action]);
   const ready = install ? !!choice || !!url.trim() : !!name.trim();
   const close = () => !busy && set({ dialog: null });
   const go = async () => {
@@ -93,7 +92,7 @@ export function WorkSourceDialog() {
     }
   };
   return (
-    <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent data-settings-form className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{t("workSource.add")}</DialogTitle>

@@ -453,6 +453,19 @@ export const set = useStore.setState;
  */
 export const restartingNow = (s: Pick<State, "restarting">) => (s.restarting && Date.now() - s.restarting.at < 60_000 ? s.restarting : null);
 
+/**
+ * The store.dialog of one of these kinds, for the dialog that draws it: `open` is whether it is the one open now, `d`
+ * is it, or after it closed the one it last was. closeDialog() sets store.dialog to null at once, while the Dialog
+ * plays its closing fade for ~200ms more: a dialog that read store.dialog directly drew that fade empty (title, text
+ * and buttons gone) or returned null and was cut off with no animation at all. So draw from `d` and gate on `open`.
+ */
+export function useDialogOf<K extends NonNullable<Dialog>["kind"]>(...kinds: K[]): { open: boolean; d: Extract<NonNullable<Dialog>, { kind: K }> | null } {
+  const cur = useStore((s) => (s.dialog && (kinds as string[]).includes(s.dialog.kind) ? (s.dialog as Extract<NonNullable<Dialog>, { kind: K }>) : null));
+  const last = useRef(cur);
+  if (cur) last.current = cur;
+  return { open: !!cur, d: cur ?? last.current };
+}
+
 /** Close whatever store.dialog overlay is open (the dialogs rendered by components/Dialogs.tsx). */
 export const closeDialog = () => set({ dialog: null });
 

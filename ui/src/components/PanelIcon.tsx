@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { panelsChanged } from "@/lib/panels";
-import { set, useStore } from "@/lib/store";
+import { set, useDialogOf } from "@/lib/store";
 import { setSpaceIcon } from "@/lib/actions";
 import { spaceInitials } from "@/lib/layout";
 import { cn } from "@/lib/utils";
@@ -43,8 +43,7 @@ export const hasProjectIcon = (sp: { icon?: string; color?: string }) => !!(sp.i
  * kinds, text and an uploaded picture.
  */
 export function PanelIconDialog() {
-  const d = useStore((s) => s.dialog);
-  const ask = d?.kind === "panelIcon" || d?.kind === "projectIcon" ? d : undefined;
+  const { open, d: ask } = useDialogOf("panelIcon", "projectIcon");
   const isProject = ask?.kind === "projectIcon";
   const name = ask?.kind === "projectIcon" ? ask.name : (ask?.title ?? "");
   const [icon, setIcon] = useState("");
@@ -56,7 +55,7 @@ export function PanelIconDialog() {
     setIcon(ask?.icon ?? "");
     setColor(ask?.color ?? "");
     setErr("");
-  }, [id]);
+  }, [id, open]);
   // Back to Settings when it came from there, else just closed
   const close = () => set({ dialog: ask?.back === "settings" ? { kind: "settings", tab: "panels" } : null });
   const save = async () => {
@@ -76,7 +75,7 @@ export function PanelIconDialog() {
     }
   };
   return (
-    <Dialog open={!!ask} onOpenChange={(o) => !o && close()}>
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t(isProject ? "projectIcon.title" : "panelIcon.title", { name })}</DialogTitle>

@@ -604,7 +604,7 @@ export function AgentPluginSettings({ open }: { open: boolean }) {
 
 // Edit the effective selection. Recomputing today's defaults here could silently
 // enable a plugin on a conversation that predates the default.
-export function SessionPluginDialog({ id }: { id: string }) {
+export function SessionPluginDialog({ id, open }: { id: string; open: boolean }) {
   const session = useStore((s) => s.sessions[id]);
   const host = session?.host?.id ?? "";
   const { list, error, loaded } = usePlugins(host, true);
@@ -632,7 +632,7 @@ export function SessionPluginDialog({ id }: { id: string }) {
   };
   return (
     <Dialog
-      open
+      open={open}
       onOpenChange={(v) => {
         if (!v && !saving) closeDialog();
       }}

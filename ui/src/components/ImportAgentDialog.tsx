@@ -5,7 +5,7 @@ import { AgentIcon } from "@/components/AgentIcon";
 import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { createInPane } from "@/lib/actions";
 import { api } from "@/lib/api";
-import { set, useStore } from "@/lib/store";
+import { set, useDialogOf, useStore } from "@/lib/store";
 import { ago } from "./NewSession";
 import { t } from "@/lib/i18n";
 
@@ -17,21 +17,21 @@ import { t } from "@/lib/i18n";
 type Native = { sessionId: string; cwd: string; title?: string; updatedAt?: string };
 
 export function ImportAgentDialog() {
-  const d = useStore((s) => s.dialog);
-  const open = d?.kind === "importAgent";
-  const agentName = useStore((s) => (open ? (s.agents.find((a) => a.id === d.agent)?.name ?? d.agent) : ""));
+  const { open, d } = useDialogOf("importAgent");
+  const agentName = useStore((s) => (d ? (s.agents.find((a) => a.id === d.agent)?.name ?? d.agent) : ""));
   const [list, setList] = useState<Native[] | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !d) return;
     setList(null);
     setErr("");
     api.importable(d.agent, d.cwd, d.host).then(setList, (e) => setErr(e.message ?? String(e)));
-  }, [open, open && d.agent, open && d.cwd, open && d.host]);
+  }, [open, d?.agent, d?.cwd, d?.host]);
 
-  if (!open) return null;
+  // Kept after closing (useDialogOf) so it fades out instead of vanishing
+  if (!d) return null;
   const close = () => set({ dialog: null });
   const pick = async (n: Native) => {
     setBusy(true);
@@ -47,7 +47,7 @@ export function ImportAgentDialog() {
   };
 
   return (
-    <CommandDialog open onOpenChange={(o) => !o && close()} title={t("importAgentDialog.title", { agent: agentName })} description={d.cwd}>
+    <CommandDialog open={open} onOpenChange={(o) => !o && close()} title={t("importAgentDialog.title", { agent: agentName })} description={d.cwd}>
       <CommandInput placeholder={t("importAgentDialog.placeholder", { agent: agentName })} />
       <CommandList>
         {list && <CommandEmpty>{t("importAgentDialog.empty", { agent: agentName })}</CommandEmpty>}
