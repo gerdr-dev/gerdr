@@ -640,6 +640,10 @@ If someone can answer, put the address in each event: `"reply": { "kind": "slack
 "threadTs": "…" } }`, and list `"*/slack.send"` in `service.events`. A panel answers with `ctx.events.reply(event, text)`
 and your service gets `{ "kind": "slack.send", "data": { "channel": "D1", "threadTs": "…", "text": "…" } }`.
 
+A panel may add `"footer"` to that data: a line like "Sent by Claude" that says an agent wrote the message. `text` already
+ends with it as its last paragraph, so a service that ignores the field still sends it; one that can draw small print
+(Slack's context block) takes it off the end of `text` and draws it there.
+
 When one add-on's events come from several places a subscriber may want apart — the email add-on's several mailboxes,
 a project taking only the personal one — start every event's `key` with the place (`me@example.com/<thread>`) and say
 what the places are, so a panel offers them as choices instead of asking for a key pattern:
