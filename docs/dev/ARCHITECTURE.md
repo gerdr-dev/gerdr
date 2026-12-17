@@ -279,7 +279,10 @@ config.json (example in the README), read fresh every turn.
     另一个引擎的配置走（用户定的改法）。升级后头一回启动 `ext.MigrateNativeMCP` 把以前借着用的用户级那些拷进 Gerdr 那份一次
     （`<dir>/native-mcp-migrated` 记着；项目 .mcp.json 里的不拷）。skill 还是借 Claude Code 的（~/.claude/skills），没改。
     同一份配置整个 agent 只起一个、各会话共用；起不来的 1 分钟内不重试；每轮最多等 30 秒，没起完的这轮先不带。
-    工具名 `mcp__<服务器>__<工具>`，最长 64（两家接口的限制），标了 readOnlyHint 的不审批。**不支持 OAuth**：要登录的服务器（401）给一行提示。
+    工具名 `mcp__<服务器>__<工具>`，最长 64（两家接口的限制），标了 readOnlyHint 的不审批。**不支持 OAuth**：要登录的服务器（401）算没连上。
+    **A server that doesn't connect is not announced in the chat** (2026-12-17: ten broken servers opened every session with ten
+    notices). Why it failed: the user has `/mcp`, the agent `gerdr mcp status` (the gerdr-setup skill tells it). Not a tool
+    for the model: every request would carry it, and engines other than this one would go without.
     设置里不单独列它连了哪些、连没连上（以前有一块「在用的」+「检查连接」，用户觉得没必要，删了）：要连的就是「Gerdr 的 MCP」里开着的。
 13. web_fetch 按域名审批（`fetch:<host>`）：联网能把数据带出去，不算只读。HTML 自己转成 Markdown 风格的文字（x/net/html），不另调模型总结。
 14. **Long-term memory** is Gerdr's, not this agent's (docs/dev/MEMORY.md, 2026-12-14): the three layers come in through

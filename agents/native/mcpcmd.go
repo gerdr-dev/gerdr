@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 	"time"
@@ -14,9 +15,9 @@ import (
 	"github.com/google/uuid"
 )
 
-// /mcp: the user's view of this session's MCP servers. The agent connects them itself, so without this a server that
-// fails shows up once as a notice and then its tools are just missing. Answered here without a model call, and kept
-// out of the history: the model has nothing to do with it, and the next turn's tool list already reflects any reconnect.
+// /mcp: the user's view of this session's MCP servers. The agent connects them itself and says nothing about one that
+// fails, whose tools are then just missing (the agent's way to see why: CheckMCP, `gerdr mcp status`). Answered here
+// without a model call, and kept out of the history: the model has nothing to do with it, and the next turn's tool list already reflects any reconnect.
 //
 //	/mcp                    every server: transport, connected or the error, its tools
 //	/mcp <name>             one server's tools with their descriptions
@@ -40,12 +41,6 @@ func (a *Agent) mcpCommand(ctx context.Context, s *session, args string) (acp.Pr
 		for _, m := range target {
 			a.mcp.forget(m.Name)
 		}
-		// Warn again on the next turn if it still fails: the user just asked about it.
-		s.mu.Lock()
-		for _, m := range target {
-			delete(s.mcpWarned, m.Name)
-		}
-		s.mu.Unlock()
 		b.WriteString(i18n.S("已重连。", "Reconnected."))
 		a.mcpReport(ctx, &b, target, false)
 	case len(fields) == 1:
@@ -85,7 +80,7 @@ func (a *Agent) mcpReport(ctx context.Context, b *strings.Builder, servers []MCP
 			if errors.Is(err, context.DeadlineExceeded) {
 				msg = i18n.S("30 秒内没连上（可能还在启动，过一会儿再看）", "Didn't connect within 30 seconds (it may still be starting; check again in a moment)")
 			} else if err != nil {
-				msg = i18n.S("没连上：", "Not connected: ") + oneLine(err.Error(), 400)
+				msg = i18n.S("没连上：", "Not connected: ") + oneLine(mcpErrText(err), 400)
 			}
 			b.WriteString("- " + msg + "\n")
 			continue
@@ -117,15 +112,37 @@ func (a *Agent) mcpReport(ctx context.Context, b *strings.Builder, servers []MCP
 	}
 }
 
+// mcpErrText: a failed HTTP request's error quotes the whole expanded URL, and some servers take their key in it.
+func mcpErrText(err error) string {
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.URL != "" {
+		return strings.ReplaceAll(err.Error(), ue.URL, bareURL(ue.URL))
+	}
+	return err.Error()
+}
+
+// bareURL drops the query, fragment and user info, where keys go.
+func bareURL(s string) string {
+	s, _, _ = strings.Cut(s, "#")
+	s, _, _ = strings.Cut(s, "?")
+	if scheme, rest, ok := strings.Cut(s, "://"); ok {
+		host, path, _ := strings.Cut(rest, "/")
+		if i := strings.LastIndex(host, "@"); i >= 0 {
+			return scheme + "://" + strings.TrimSuffix(host[i+1:]+"/"+path, "/")
+		}
+	}
+	return s
+}
+
 // mcpWhere: how the server is reached, as configured (${VAR} left unexpanded so secrets in the environment don't
-// show; headers and env are never shown).
+// show; a URL's query, headers and env are never shown).
 func mcpWhere(m MCPServer) string {
 	if m.remote() || m.Type == "sse" {
 		t := m.Type
 		if t == "" {
 			t = "http"
 		}
-		return t + " `" + m.URL + "`"
+		return t + " `" + bareURL(m.URL) + "`"
 	}
 	return "stdio `" + oneLine(strings.Join(append([]string{m.Command}, m.Args...), " "), 200) + "`"
 }

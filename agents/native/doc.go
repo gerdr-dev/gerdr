@@ -27,7 +27,8 @@
 //     the turn's token usage (all model calls, compaction and sub-agents included).
 //   - _meta on session/new (and load / resume) is kept per session and handed to Options.SystemPrompt,
 //     Options.BashEnv and caller tools (ToolCall.Meta). Its "gerdr" key holds gerdr's own settings (mode, model).
-//   - mcpServers on session/new (and load / resume) are connected next to Options.MCP's.
+//   - mcpServers on session/new (and load / resume) are connected next to Options.MCP's. One that doesn't connect is
+//     not announced: its tools are missing, and "/mcp" (or CheckMCP) says why.
 //
 // # Extension methods (package github.com/gerdr-dev/gerdr/acpx has the request / response types)
 //

@@ -327,6 +327,25 @@ func (p *mcpPool) forget(name string) {
 	}
 }
 
+// CheckMCP connects to one server on a connection of its own, closed again, and returns its tools' names or why it
+// failed. Sessions' connections and remembered failures stay as they are.
+func CheckMCP(ctx context.Context, s MCPServer) ([]string, error) {
+	sharedPool.mu.Lock()
+	auth, env := sharedPool.auth, sharedPool.env
+	sharedPool.mu.Unlock()
+	c, err := startMCP(ctx, s, auth, env)
+	if err != nil {
+		return nil, errors.New(mcpErrText(err))
+	}
+	c.conn.close()
+	names := make([]string, len(c.tools))
+	for i, t := range c.tools {
+		names[i] = t.Name
+	}
+	sort.Strings(names)
+	return names, nil
+}
+
 // CallTool calls one MCP tool outside any agent session and returns the raw tools/call result.
 // Same transports, OAuth and connection reuse as the agent's own MCP tools.
 func CallTool(ctx context.Context, s MCPServer, tool string, args map[string]any) (json.RawMessage, error) {

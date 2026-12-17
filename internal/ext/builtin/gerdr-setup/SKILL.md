@@ -1,6 +1,6 @@
 ---
 name: gerdr-setup
-description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills and MCP. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores, CLI dependencies and settings. Also covers theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), memory in three layers — global, project, repository (`gerdr memory add --scope`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout, what is open beside you and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
+description: "Configure Gerdr from the CLI. Import a skill link as a plugin (`gerdr plugin import-skill URL`). Install, create or enable Agent Plugins (Agent 插件, `gerdr plugin`) for chat skills and MCP. Manage Add-ons (扩展, `gerdr addon`) for Gerdr UI, commands and services, including stores and settings. Also theme, default agent / mode / model, shortcuts, providers (`gerdr config`), standalone skills and MCP by layer (`gerdr skill / mcp`, `--project`, `--bot`), why an MCP fails (`gerdr mcp status`), agents and process restarts (`gerdr agent`), legacy bots (`gerdr bot`), projects (`gerdr project list / new / icon / pause / resume`), memory in three layers — global, project, repository (`gerdr memory add --scope`), panels (`gerdr panel` catalog, install from add-ons or git, create, compose, assistants, browsers, update, icon, order, badge, remove), layout, what is open beside you and moved project folders (`gerdr workspace / tab / pane`), phone access (`gerdr remote`). For UI code use gerdr-ui. Requires GERDR_ENV=1."
 ---
 
 # Gerdr settings, agents, plugins, add-ons, panels and layout
@@ -147,6 +147,14 @@ gerdr skill list --bot default/superagent:jokes   # its own, and what it switche
 
 A skill or server meant for one project or one bot goes there, not in the global pool or `~/.claude/skills`: nothing
 to hide from everyone else. Running sessions pick a change up before their next turn.
+
+### An MCP server doesn't work
+
+Gerdr doesn't announce a server that fails to connect; its tools are just missing. When the user asks why one doesn't
+work (or you need one that isn't there), run `gerdr mcp status [name]` first: it connects now and prints each server's
+tools or the actual error. Add `--project <id>` for what your project's sessions get, its own servers included. Explain
+from that error, not from a guess. Once it's fixed, Settings → Agent → MCP → Reconnect, or `/mcp reconnect` in a
+Gerdr Agent conversation, connects it again; one that wants signing in (HTTP 401) is authorized on that same page.
 
 ## Setting up an agent
 

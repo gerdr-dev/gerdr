@@ -122,6 +122,30 @@ func (l layer) ownMCP() ([]ext.MCPServer, error) {
 	return own, nil
 }
 
+// givenMCP is the gerdr servers the layer's sessions get: the global ones that are on and it doesn't switch off, then
+// its own (which replace a global one of the same name). No layer: the global ones.
+func (l layer) givenMCP() ([]ext.MCPServer, error) {
+	var own []ext.MCPServer
+	var off []string
+	if l.set() {
+		var err error
+		if own, err = l.ownMCP(); err != nil {
+			return nil, err
+		}
+		if l.bot != "" { // with what its panel ships for it
+			own = work.New(config.FromEnv().Dir, nil).BotExtLayer(l.bot).MCP
+		}
+		off = l.offNames("mcp")
+	}
+	out := []ext.MCPServer{}
+	for _, s := range openExt().Settings().MCP {
+		if s.Enabled && !slices.Contains(off, s.Name) && findMCP(own, s.Name) < 0 {
+			out = append(out, s)
+		}
+	}
+	return append(out, own...), nil
+}
+
 func (l layer) saveMCP(list []ext.MCPServer) error {
 	if l.bot != "" {
 		r := work.New(config.FromEnv().Dir, nil)

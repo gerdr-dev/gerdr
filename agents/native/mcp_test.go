@@ -147,6 +147,50 @@ func TestMCPCommand(t *testing.T) {
 	}
 }
 
+// A server that doesn't connect is not announced, and the request says nothing of it; CheckMCP has the reason.
+func TestMCPFailureQuiet(t *testing.T) {
+	dead := httptest.NewServer(http.NotFoundHandler())
+	dead.Close()
+	broken := MCPServer{Name: "broken", Command: "/nonexistent/mcp-server"}
+	web := MCPServer{Name: "web", Type: "http", URL: dead.URL + "/mcp?key=s3cret"}
+	fake := MCPServer{Name: "fake", Command: os.Args[0], Env: map[string]string{"FAKE_MCP": "1"}}
+	e := setup(t, func(int, []any) reply { return reply{text: "ok"} })
+	useMCP(t, e, fake, broken, web)
+	if _, err := e.prompt(e.newSession(modeDefault), uuid.NewString(), "hello"); err != nil {
+		t.Fatal(err)
+	}
+	e.h.mu.Lock()
+	b, _ := json.Marshal(e.h.updates)
+	e.h.mu.Unlock()
+	for _, bad := range []string{"没连上", "nonexistent", "refused"} {
+		if strings.Contains(string(b), bad) {
+			t.Fatalf("the chat mentions the failed server (%q):\n%s", bad, b)
+		}
+	}
+	if _, err := CheckMCP(t.Context(), broken); err == nil || !strings.Contains(err.Error(), "no such file") {
+		t.Fatalf("broken: %v", err)
+	}
+	if _, err := CheckMCP(t.Context(), web); err == nil || !strings.Contains(err.Error(), "refused") || strings.Contains(err.Error(), "s3cret") {
+		t.Fatalf("web: %v", err)
+	}
+	if tools, err := CheckMCP(t.Context(), fake); err != nil || len(tools) != 1 || tools[0] != "echo" {
+		t.Fatalf("fake: %v %v", tools, err)
+	}
+}
+
+func TestBareURL(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://a.com/mcp?key=x#y":   "https://a.com/mcp",
+		"https://u:p@a.com:81/mcp/v1": "https://a.com:81/mcp/v1",
+		"https://u:p@a.com":           "https://a.com",
+		"${BASE}/mcp":                 "${BASE}/mcp",
+	} {
+		if got := bareURL(in); got != want {
+			t.Errorf("bareURL(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestMCPHTTP(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var msg map[string]any

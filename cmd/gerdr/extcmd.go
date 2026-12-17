@@ -9,17 +9,22 @@ package main
 // to reload. Claude Code's / Codex's own skills and MCP are only read here, never written (same rule as the UI).
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/spf13/cobra"
 
+	"github.com/gerdr-dev/gerdr/agents/native"
+	"github.com/gerdr-dev/gerdr/internal/agentwire"
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/ext"
+	"github.com/gerdr-dev/gerdr/internal/mcpauth"
 	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
@@ -114,6 +119,30 @@ func givenTo(engines map[string][]string, name string) []string {
 	return out
 }
 
+type mcpStatus struct {
+	Name      string   `json:"name"`
+	Connected bool     `json:"connected"`
+	Error     string   `json:"error,omitempty"`
+	Tools     []string `json:"tools,omitempty"`
+}
+
+// checkMCP tries every server at once. One that is merely slow (npx downloading it) is given the minute startMCP allows.
+func checkMCP(ctx context.Context, list []ext.MCPServer) []mcpStatus {
+	out := make([]mcpStatus, len(list))
+	var wg sync.WaitGroup
+	for i, s := range list {
+		wg.Go(func() {
+			tools, err := native.CheckMCP(ctx, agentwire.MCPServer(s))
+			out[i] = mcpStatus{Name: s.Name, Connected: err == nil, Tools: tools}
+			if err != nil {
+				out[i].Error = err.Error()
+			}
+		})
+	}
+	wg.Wait()
+	return out
+}
+
 func findMCP(list []ext.MCPServer, name string) int {
 	return slices.IndexFunc(list, func(s ext.MCPServer) bool { return s.Name == name })
 }
@@ -149,6 +178,7 @@ For a server only one bot should have: gerdr mcp add <name> --bot <key> -- <comm
 ` + sourceHelp + `
 
   gerdr mcp list
+  gerdr mcp status                # does each one connect, and if not, why
   gerdr mcp add github --url https://api.githubcopilot.com/mcp/ --header "Authorization=Bearer $TOKEN"
   gerdr mcp add fs -- npx -y @modelcontextprotocol/server-filesystem /tmp
   gerdr mcp import linear          # copy one from Claude Code's / Codex's own config
@@ -185,6 +215,33 @@ For a server only one bot should have: gerdr mcp add <name> --bot <key> -- <comm
 				"codex":   viewMCP(ext.CodexMCP()),
 				"default": mcpEngines(st),
 			})
+			return nil
+		},
+	})
+
+	cmd.AddCommand(&cobra.Command{
+		Use:   "status [name]",
+		Short: "Try connecting to gerdr's switched-on MCP servers and print each one's tools, or the error it failed with",
+		Long: `Try connecting to gerdr's switched-on MCP servers now (or just the one named) and print each one's tools, or the
+error it failed with: how to find out why a server doesn't work or its tools are missing. Each is tried on a
+connection of its own; running sessions keep theirs. With --project / --bot: what that layer's sessions get, its own
+servers included. Claude Code's and Codex's own servers are not tried (claude mcp list, codex mcp list).`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(c *cobra.Command, a []string) error {
+			list, err := ly.givenMCP()
+			if err != nil {
+				return err
+			}
+			if len(a) > 0 {
+				i := findMCP(list, a[0])
+				if i < 0 {
+					return fmt.Errorf("no switched-on MCP server named %q here (there are: %s); gerdr mcp list shows all of them, and a project's or bot's own need --project / --bot", a[0], strings.Join(mcpNames(list, false), ", "))
+				}
+				list = list[i : i+1]
+			}
+			mcpauth.Default = mcpauth.New(config.FromEnv().Dir)
+			native.SetSharedMCP(agentwire.Auth{}, agentwire.ChildEnv)
+			printJSON(checkMCP(c.Context(), list))
 			return nil
 		},
 	})
@@ -302,7 +359,7 @@ For a server only one bot should have: gerdr mcp add <name> --bot <key> -- <comm
 	}
 	cmd.AddCommand(sourceCmd("MCP", func(st *ext.Settings) *ext.Source { return &st.MCPSource }))
 	for _, c := range cmd.Commands() {
-		if n := c.Name(); n == "list" || n == "add" || n == "import" || n == "rm" || n == "enable" || n == "disable" {
+		if n := c.Name(); n == "list" || n == "status" || n == "add" || n == "import" || n == "rm" || n == "enable" || n == "disable" {
 			ly.flags(c)
 		}
 	}

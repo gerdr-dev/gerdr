@@ -12,8 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gerdr-dev/gerdr/internal/i18n"
-
 	"github.com/coder/acp-go-sdk"
 	"github.com/google/uuid"
 
@@ -52,8 +50,6 @@ type session struct {
 	closed bool                     // CloseSession / Close: its background tasks were stopped, nothing may start a turn
 	fg     map[string]chan struct{} // 前台跑着、可以「转到后台」的工具调用
 	bgOut  map[string]*lockedBuf    // 后台命令的输出（task_output）
-
-	mcpWarned map[string]bool // 连不上的 MCP 服务器已经提示过了
 
 	// What the client sent with session/new (or the last resume / load): the raw _meta (handed to the
 	// SystemPrompt / BashEnv hooks and caller tools) and ACP mcpServers. In memory only: clients send them again
@@ -487,21 +483,11 @@ func (s *session) newRun(ctx context.Context) *run {
 	}
 	if servers := s.mcpServers(cwd); len(servers) > 0 {
 		// 第一次要起服务器（npx 下载之类）可能很慢：最多等 30 秒，没起完的这一轮先不带，起完了下一轮就有
-		clients, errs := s.a.mcp.get(ctx, servers, 30*time.Second)
+		// One that fails is not announced: with ten down, every new session opened with ten lines nobody asked for. /mcp
+		// shows the user why, `gerdr mcp status` the agent.
+		clients, _ := s.a.mcp.get(ctx, servers, 30*time.Second)
 		for _, c := range clients {
 			r.tools = append(r.tools, s.a.mcpTools(c)...)
-		}
-		for name, err := range errs {
-			s.mu.Lock()
-			warned := s.mcpWarned[name]
-			if s.mcpWarned == nil {
-				s.mcpWarned = map[string]bool{}
-			}
-			s.mcpWarned[name] = true
-			s.mu.Unlock()
-			if !warned {
-				r.notice(fmt.Sprintf(i18n.S("MCP 服务器 %s 没连上：%s", "MCP server %s didn't connect: %s"), name, oneLine(err.Error(), 200)))
-			}
 		}
 	}
 	r.system = s.a.systemPrompt(s, cwd)
