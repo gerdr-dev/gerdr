@@ -107,6 +107,11 @@ group, and closing a window keeps its saved group in the bookmarks bar, so every
 there. Ungrouping before Gerdr's own `close` fixes only that path; a window the user closes is gone before the
 extension hears of it, and no extension API deletes a saved group.
 
+Without the group the user couldn't tell an agent's tab from their own, so since 0.3.8 (2026-12-17) a Gerdr tab's title
+starts with a robot (overlay.js `markTitle`, put back when the page changes its title, taken off by `remove()`) and the
+toolbar icon shows an "AI" badge while such a tab is active (`badgeTab`). The page can read the prefixed title; the Go
+side strips it (`pageTitle`) so agents and the Browser pane see the page's own.
+
 Stale code (0.3.6, 2026-12-10): Chrome reads an unpacked extension's manifest and runs its service worker separately,
 so after the files changed it kept running the 0.3.4 worker under the 0.3.5 manifest for days. The old code still
 grouped every tab, and without the `tabGroups` permission the group stayed untitled. `background.js` therefore writes

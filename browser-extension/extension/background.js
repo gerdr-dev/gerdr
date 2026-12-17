@@ -76,7 +76,8 @@ async function sites() {
 }
 
 // ---------- showing which tab is Gerdr's ----------
-// The page gets a glowing frame plus a cursor that moves to each click (overlay.js). No tab group: Chrome saves
+// The tab's title starts with a robot and the toolbar icon says "AI" on it; while an agent works, the page gets a
+// glowing frame plus a cursor that moves to each click (overlay.js). No tab group: Chrome saves
 // every group, so each closed window left a "Gerdr" group in the bookmarks bar, and an extension can't delete one
 // (2026-12-05). Nothing here may make an action fail: every call swallows its errors, and the page-side ones give up
 // after a moment because a page paused on an alert never answers.
@@ -84,7 +85,16 @@ async function sites() {
 const BRAND = '#3b7be0' // Gerdr's brand blue (ui/src/index.css --brand)
 const OVERLAY = `(${overlay})(${JSON.stringify(BRAND)})`
 
+// The toolbar icon says "AI" while one of Gerdr's tabs is the active one: a second sign besides the title, outside the
+// page. Set again on each load (tabs.onUpdated) in case Chrome drops a tab's badge when it navigates.
+function badgeTab(tabId) {
+  chrome.action.setBadgeBackgroundColor({ tabId, color: BRAND }).catch(() => {})
+  chrome.action.setBadgeText({ tabId, text: 'AI' }).catch(() => {})
+  chrome.action.setTitle({ tabId, title: chrome.i18n.getMessage('agentTab') || 'Gerdr' }).catch(() => {})
+}
+
 async function markTab(tabId) {
+  badgeTab(tabId)
   const target = { tabId }
   await chrome.debugger.sendCommand(target, 'Page.addScriptToEvaluateOnNewDocument', { source: OVERLAY }).catch(() => {})
   await chrome.debugger.sendCommand(target, 'Runtime.evaluate', { expression: OVERLAY }).catch(() => {})
@@ -93,6 +103,8 @@ async function markTab(tabId) {
 // After the debugger is gone (released, or the user cancelled it) its new-document script goes with it, but the
 // current page keeps the overlay: take it off with a plain content script (works on the sites the user allowed).
 function unmarkTab(tabId) {
+  chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {})
+  chrome.action.setTitle({ tabId, title: 'Gerdr' }).catch(() => {}) // the manifest's default_title
   chrome.scripting
     .executeScript({ target: { tabId }, world: 'MAIN', func: () => window.__gerdrOverlay?.remove() })
     .catch(() => {})
@@ -251,6 +263,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 chrome.tabs.onUpdated.addListener(async (tabId, change) => {
   const info = owned.get(tabId)
+  if (info && !info.blocked && change.status === 'complete') badgeTab(tabId)
   if (!info || !change.url) return
   if (await siteAllowed(change.url)) {
     if (info.blocked) {

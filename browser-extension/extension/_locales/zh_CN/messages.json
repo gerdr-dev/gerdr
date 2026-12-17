@@ -1,5 +1,8 @@
 {
   "description": {
     "message": "让这台电脑上 Gerdr 里的 agent 在你允许的网站上替你操作网页，只用它们自己打开的标签页。"
+  },
+  "agentTab": {
+    "message": "Gerdr：这个标签页是 agent 打开的"
   }
 }

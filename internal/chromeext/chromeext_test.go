@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 )
@@ -112,5 +113,19 @@ func TestDocFailure(t *testing.T) {
 	}
 	if got := l.docFailure("https://other/"); got != "net::ERR_CONNECTION_CLOSED" {
 		t.Fatalf("newest document: %q", got)
+	}
+}
+
+// overlay.js marks the extension's tabs with this prefix; agents and the Browser pane must not see it.
+func TestPageTitleDropsMark(t *testing.T) {
+	src, err := os.ReadFile("../../browser-extension/extension/overlay.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), `const TAG = '\u{1F916} '`) {
+		t.Fatal("overlay.js's title tag changed: keep titleMark in step")
+	}
+	if got := pageTitle(titleMark + "Zhihu"); got != "Zhihu" {
+		t.Fatalf("pageTitle = %q", got)
 	}
 }

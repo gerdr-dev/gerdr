@@ -17,6 +17,13 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
+// titleMark: the extension puts it at the start of its tabs' titles so the user tells them from their own (overlay.js
+// markTitle). It is a sign for the person in Chrome, not part of the page: agents and the Browser pane get the title
+// without it.
+const titleMark = "\U0001F916 "
+
+func pageTitle(s string) string { return strings.TrimPrefix(s, titleMark) }
+
 // Tab is a window Gerdr drives: one it opened in the user's Chrome through the extension, or a page of a project's own
 // browser (internal/projbrowser, Adopt). It stays open until closed (`gerdr browser close`, the user closing it, the
 // extension stopping it). An extension tab's endpoint takes one CDP client at a time.
@@ -156,7 +163,7 @@ func (t *Tab) readTitle() {
 		cancel()
 		var s string
 		if err == nil && json.Unmarshal(raw, &s) == nil {
-			t.title.Store(s)
+			t.title.Store(pageTitle(s))
 		}
 	}
 }

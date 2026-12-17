@@ -132,7 +132,7 @@ func (t *Tab) act(ctx context.Context, action string, a ActArgs) (*ActResult, er
 		if err := t.page(ctx, &r, "text", max); err != nil {
 			return nil, err
 		}
-		s := r.URL + "\n" + r.Title + "\n\n" + r.Text
+		s := r.URL + "\n" + pageTitle(r.Title) + "\n\n" + r.Text
 		if r.Total > len(r.Text) {
 			s += fmt.Sprintf("\n\n… (%d of %d characters; --max for more)", len(r.Text), r.Total)
 		}
@@ -467,7 +467,7 @@ func (t *Tab) settled(ctx context.Context, before string, nav bool) (*ActResult,
 	if before != "" && m.URL == before {
 		return &ActResult{}, nil
 	}
-	return &ActResult{Text: fmt.Sprintf("now at %s — %s", m.URL, m.Title)}, nil
+	return &ActResult{Text: fmt.Sprintf("now at %s — %s", m.URL, pageTitle(m.Title))}, nil
 }
 
 // target resolves "e12" or "x,y" to viewport coordinates.
@@ -554,7 +554,7 @@ func (t *Tab) snapshot(ctx context.Context, a ActArgs) (*ActResult, error) {
 		return nil, err
 	}
 	var sb strings.Builder
-	fmt.Fprintf(&sb, "%s — %s\nviewport %dx%d, scrolled to %d,%d of %dx%d\n\n", r.URL, r.Title, r.Viewport.W, r.Viewport.H, r.Scroll.X, r.Scroll.Y, r.Scroll.W, r.Scroll.H)
+	fmt.Fprintf(&sb, "%s — %s\nviewport %dx%d, scrolled to %d,%d of %dx%d\n\n", r.URL, pageTitle(r.Title), r.Viewport.W, r.Viewport.H, r.Scroll.X, r.Scroll.Y, r.Scroll.W, r.Scroll.H)
 	sb.WriteString(strings.Join(r.Lines, "\n"))
 	if len(r.Lines) == 0 {
 		sb.WriteString("(nothing matched)")

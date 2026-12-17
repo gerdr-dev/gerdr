@@ -431,6 +431,7 @@ func (v *View) pageLoop() {
 		}
 		cancel()
 		p.Loading = ready != "" && ready != "complete"
+		p.Title = pageTitle(p.Title)
 		if p.Title != "" {
 			v.t.title.Store(p.Title)
 		}
