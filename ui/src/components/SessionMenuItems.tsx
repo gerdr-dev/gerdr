@@ -9,6 +9,7 @@ import { t } from "@/lib/i18n";
 import { set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { AgentIcon } from "./AgentIcon";
+import { DirMenuSub } from "./DirMenu";
 import { ActionKeys } from "./KeyCaps";
 
 /**
@@ -24,8 +25,10 @@ export function SessionMenuItems({ session, paneId }: { session: SessionSummary;
   const base = session.base ?? session.agent;
   const resumable = ["claude", "codex"].includes(base);
   const movable = hasHosts && !!paneId;
+  const dir = session.workdir ?? session.cwd;
   return (
     <>
+      {dir && <DirMenuSub dir={dir} host={session.host?.id} paneId={paneId} />}
       <DropdownMenuItem onSelect={() => set({ dialog: { kind: "sessionPlugins", sessionId: session.id } })}>
         <Blocks />
         {t("agentPlugins.title")}

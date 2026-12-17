@@ -33,7 +33,7 @@ import { flushSync } from "react-dom";
 import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { nativeTitleBar } from "@/lib/native";
 import { Button } from "@/components/ui/button";
-import { api, type FileStat } from "@/lib/api";
+import { api, hostOfId, type FileStat } from "@/lib/api";
 import { FileContent, FileMenuItems } from "./FileViewer";
 import { Folder } from "./folder/Folder";
 import { BrowserScreen } from "./browser/BrowserScreen";
@@ -127,6 +127,7 @@ import { ChipGrow, type PullEdge } from "@/components/ChipGrow";
 import { chipStyle, useChipDrag, type ChipSpot } from "@/lib/chipDrag";
 import { FRAME_MOVE, PAST_LIMIT, useChipPull, type PullMode } from "@/lib/chipPull";
 import { FadeText } from "./FadeText";
+import { DirPathTrigger } from "./DirMenu";
 import { ActionKeys, keyText } from "./KeyCaps";
 import { SessionMenuItems } from "./SessionMenuItems";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
@@ -1703,9 +1704,7 @@ function TermPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; ta
         {/* The 60% cap leaves room for the path, which a phone hides: there it only left a gap before the ⋯ */}
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
         <PanePath title={cwd}>
-          <FadeText start className="min-w-0">
-            {cwd}
-          </FadeText>
+          <DirPathTrigger dir={cwd} host={hostOfId(term.id)} paneId={pane.id} />
         </PanePath>
         <PaneGap className="md:hidden" />
         <AddonSlot name="paneTitle" props={{ pane: paneSnapshot(pane), tab: tabSnapshot(tab) }} />
@@ -1890,9 +1889,12 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
         {session ? (
           <PanePath>
             {/* Where the agent works now (it can move itself, e.g. Claude's EnterWorktree); the branch below is that place's */}
-            <FadeText start className="min-w-0" title={session.workdir ? t("panes.workdir", { cwd: session.cwd }) : session.cwd}>
-              {session.workdir ?? session.cwd}
-            </FadeText>
+            <DirPathTrigger
+              dir={session.workdir ?? session.cwd}
+              host={session.host?.id}
+              paneId={pane.id}
+              title={session.workdir ? t("panes.workdir", { cwd: session.cwd }) : session.cwd}
+            />
             {/* 分支不许被截：窄的时候宁可截路径（路径的末段在标题里多半已经看得出来） */}
             {session.branch && (
               <span className="flex shrink-0 items-center gap-1" title={t("panes.branch", { branch: session.branch })}>

@@ -775,6 +775,9 @@ export const api = {
   fileLink: (path: string, host?: string) => req<{ url: string; origin?: string }>("POST", `/api/fs/link${hostQ(host)}`, { path }),
   fileExists: (paths: string[], cwd?: string, host?: string) =>
     req<{ exists: Record<string, boolean> }>("POST", `/api/fs/exists${hostQ(host)}`, { paths, cwd: cwd ?? "" }),
+  /** IDEs installed on this computer (empty when accessed remotely) */
+  editors: () => req<{ editors: { id: string; name: string }[] }>("GET", "/api/system/editors"),
+  openInEditor: (editor: string, path: string) => req<{ ok: boolean }>("POST", "/api/system/open-editor", { editor, path }),
 
   // Gerdr Connect (docs/dev/CONNECT.md), local only. paired: account device id → the host id this computer has for it
   connectStatus: () => req<{ status: ConnectStatus; paired: Record<string, string> }>("GET", "/api/connect"),

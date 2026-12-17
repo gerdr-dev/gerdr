@@ -326,6 +326,8 @@ func (s *Server) Handler() http.Handler {
 		s.rescueRoutes(mux)
 	}
 	mux.HandleFunc("GET /api/system/stats", s.stats)
+	mux.HandleFunc("GET /api/system/editors", s.listEditors)
+	mux.HandleFunc("POST /api/system/open-editor", s.openInEditor)
 	mux.HandleFunc("GET /api/fs/dirs", s.dirs)
 	mux.HandleFunc("POST /api/fs/mkdir", s.mkdir)
 	mux.HandleFunc("GET /api/fs/stat", s.fileStat)
