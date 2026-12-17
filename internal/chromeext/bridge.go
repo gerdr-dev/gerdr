@@ -224,13 +224,29 @@ func (b *Bridge) Serve(ctx context.Context, ws *websocket.Conn) {
 		ws.Close()
 		<-c.done
 	}
+	// Its windows go with it: their commands and close are bound to this connection, and the extension hands them to
+	// the user when Gerdr connects again (its hello), so they could never be driven or closed from here again.
+	why := i18n.S("和浏览器插件的连接断了，这个窗口已交还给你", "The connection to the browser extension was lost; the window is yours again")
+	var lost []*Tab
 	b.mu.Lock()
 	if b.conns[c.ID] == c {
 		delete(b.conns, c.ID)
 	}
+	for _, t := range b.tabs {
+		if t.via == c && t.Gone == "" {
+			t.Gone = why
+			lost = append(lost, t)
+		}
+	}
 	b.mu.Unlock()
+	for _, t := range lost {
+		t.ep.Close()
+	}
+	if len(lost) > 0 {
+		b.tabsChanged()
+	}
 	b.changed()
-	b.Log.Info("chromeext: extension disconnected", "id", c.ID)
+	b.Log.Info("chromeext: extension disconnected", "id", c.ID, "tabs", len(lost))
 }
 
 func (c *Conn) read() {

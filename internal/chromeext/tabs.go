@@ -55,6 +55,7 @@ type Tab struct {
 	// resize the window itself (the Browser pane's size); nil where the window isn't ours to size (the user's Chrome)
 	resize func(ctx context.Context, width, height int) error
 	ep     *Endpoint
+	via    *Conn   // the extension connection that opened it (extension tabs only): it dies with it (Serve)
 	log    *tabLog // console, network, the open dialog (actions.go)
 	watch  *watchers
 	cast   *caster       // the screencast its viewers share (view.go)
@@ -233,6 +234,7 @@ func (b *Bridge) Open(ctx context.Context, o OpenOptions) (*Tab, error) {
 	t := newTab(tabID, o.URL)
 	t.onNav = b.tabsChanged
 	t.Profile = conn.ID
+	t.via = conn
 	t.send = func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
 		return cdp(ctx, conn, tabID, method, params)
 	}

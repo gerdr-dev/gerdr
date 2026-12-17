@@ -37,6 +37,10 @@ gerdr browser … (CLI) → /api/browser/* (internal/server/browserapi.go)
 - Protocol: requests `{id, op, args}` → `{id, ok, result | error, code}`; ops `hello`, `grant` (the extension's Allow
   window, can take minutes), `cancel_grant`, `open`, `cdp` (`{tab, method, params}`), `close`, `release`, `focus`,
   `revoke`; events `hello`, `name`, `sites`, `active`, `cdp`, `closed`, `detached`, `blocked`.
+- Gerdr keeps no windows across a restart (an update) or a lost connection, and a window's commands are bound to the
+  connection that opened it. So the extension releases every window it still holds when it answers `hello` (detach,
+  which also takes Chrome's "started debugging this browser" bar away), and the bridge marks a dead connection's windows
+  gone. Before extension 0.3.8 such windows stayed attached, with the bar up, until Chrome restarted (2026-12-17).
 
 ## When a profile shows "Not connected"
 

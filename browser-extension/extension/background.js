@@ -20,7 +20,7 @@ const HOST = 'com.gerdr.browser'
 // after the files change it can keep running the old worker while the manifest already says the new version: that
 // left untitled tab groups on every window for days (2026-12-10). hello reports both, and Gerdr asks for a reload
 // when they differ.
-const VERSION = '0.3.7'
+const VERSION = '0.3.8'
 
 let port = null
 // Gerdr has spoken on this port (its hello came through the host): the port alone only says Chrome started a host,
@@ -197,6 +197,19 @@ async function restore() {
   for (const [tab, info] of Object.entries(saved || {})) owned.set(Number(tab), info)
 }
 
+// Stop debugging every window we hold and forget it: it stays open as an ordinary window of the user's.
+async function releaseAll() {
+  await restored // the alarm can connect before the saved list is read
+  const tabs = [...owned.keys()]
+  if (!tabs.length) return
+  owned.clear()
+  persist()
+  for (const tab of tabs) {
+    await chrome.debugger.detach({ tabId: tab }).catch(() => {})
+    unmarkTab(tab)
+  }
+}
+
 function persist() {
   chrome.storage.session.set({ owned: Object.fromEntries(owned) })
 }
@@ -205,7 +218,8 @@ chrome.runtime.onStartup.addListener(connect)
 chrome.runtime.onInstalled.addListener(connect)
 chrome.alarms.create('connect', { periodInMinutes: 0.5 })
 chrome.alarms.onAlarm.addListener((a) => a.name === 'connect' && connect())
-restore().then(connect)
+const restored = restore()
+restored.then(connect)
 
 // ---------- events ----------
 
@@ -311,6 +325,10 @@ async function ownedTab(tab) {
 async function handle(op, a) {
   switch (op) {
     case 'hello':
+      // Gerdr asks this at the start of every connection. It keeps no pages across its own restart (an update) or a
+      // lost connection, so windows still attached from before could never be driven or closed again, and Chrome's
+      // "started debugging this browser" bar stayed up for good (2026-12-17). Hand them to the user first.
+      await releaseAll()
       return hello()
 
     case 'sites':
