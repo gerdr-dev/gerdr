@@ -1,4 +1,5 @@
 import { useContext, useSyncExternalStore } from "react";
+import remarkCjkFriendly from "remark-cjk-friendly";
 import { defaultComponents, defaultRehypePlugins, defaultRemarkPlugins, type Components, type StreamdownProps } from "streamdown";
 import { MessageResponse } from "../ai/message";
 import { hostFor, useChatHost } from "../host";
@@ -19,7 +20,12 @@ const rehypePlugins = [...Object.values(defaultRehypePlugins), rehypePaths, rehy
 
 // GFM by default also reads a pair of single tildes as strikethrough, so a sentence naming two home paths
 // (`~/.claude.json、~/.codex/config.toml`) came out crossed through. Only `~~text~~` strikes now.
+//
+// CommonMark won't close `**` that follows punctuation when a letter comes right after it, so the common
+// `**还在处理中。**SG 生产里…` (Chinese puts no space after 。) showed its asterisks as text. remark-cjk-friendly relaxes
+// that rule next to CJK characters; it changes how emphasis is tokenized, so it goes before GFM.
 const remarkPlugins = [
+  remarkCjkFriendly,
   ...Object.values({
     ...defaultRemarkPlugins,
     gfm: [(defaultRemarkPlugins.gfm as [any, object])[0], { singleTilde: false }],
