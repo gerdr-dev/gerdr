@@ -20,7 +20,7 @@ const HOST = 'com.gerdr.browser'
 // after the files change it can keep running the old worker while the manifest already says the new version: that
 // left untitled tab groups on every window for days (2026-12-10). hello reports both, and Gerdr asks for a reload
 // when they differ.
-const VERSION = '0.3.8'
+const VERSION = '0.3.9'
 
 let port = null
 // Gerdr has spoken on this port (its hello came through the host): the port alone only says Chrome started a host,
@@ -33,6 +33,10 @@ let lastActive = 0
 const owned = new Map()
 // grant request key -> { resolve, tab }
 const grants = new Map()
+// The one window Gerdr's pages open in, each a tab (0.3.9). A window per page left the user with a pile of windows
+// to close one by one; tabs in one window are closed together. A separate window rather than tabs in the user's own:
+// their tabs stay theirs, and closing it clears every agent page. Kept in storage.session like owned.
+let gerdrWindow = null
 
 // ---------- DevTools allow-list ----------
 
@@ -205,8 +209,9 @@ function connect() {
 }
 
 async function restore() {
-  const { owned: saved } = await chrome.storage.session.get('owned')
+  const { owned: saved, gerdrWindow: win } = await chrome.storage.session.get(['owned', 'gerdrWindow'])
   for (const [tab, info] of Object.entries(saved || {})) owned.set(Number(tab), info)
+  gerdrWindow = win ?? null
 }
 
 // Stop debugging every window we hold and forget it: it stays open as an ordinary window of the user's.
@@ -250,6 +255,12 @@ chrome.debugger.onDetach.addListener((source, reason) => {
   unmarkTab(source.tabId)
   // canceled_by_user: the user clicked "Cancel" on Chrome's debugging bar
   send({ event: 'detached', tab: source.tabId, reason })
+})
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  if (windowId !== gerdrWindow) return
+  gerdrWindow = null
+  chrome.storage.session.set({ gerdrWindow: null })
 })
 
 chrome.tabs.onRemoved.addListener((tabId) => {
@@ -297,6 +308,23 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
     return true
   }
 })
+
+// A new tab for a Gerdr page: in Gerdr's window while it is open (a normal window; the user may have turned it into
+// something else), else in a new one. The new tab is made the window's front tab, so the page an agent opened last
+// is the one showing there (a background tab gets no frames for the Browser pane and its animations stop); not
+// focused unless asked, so it doesn't take the user's keyboard.
+async function openTab(a) {
+  const win = gerdrWindow != null ? await chrome.windows.get(gerdrWindow).catch(() => null) : null
+  if (win && win.type === 'normal') {
+    const t = await chrome.tabs.create({ windowId: win.id, url: 'about:blank', active: true })
+    if (a.focused) await chrome.windows.update(win.id, { focused: true })
+    return { tab: t.id, window: win.id }
+  }
+  const w = await chrome.windows.create({ url: 'about:blank', type: 'normal', focused: !!a.focused, width: a.width || 1280, height: a.height || 900 })
+  gerdrWindow = w.id
+  chrome.storage.session.set({ gerdrWindow })
+  return { tab: w.tabs[0].id, window: w.id }
+}
 
 function finishGrant(key, granted) {
   const g = grants.get(key)
@@ -368,21 +396,20 @@ async function handle(op, a) {
 
     case 'open': {
       if (!(await siteAllowed(a.url))) throw fail('Gerdr is not allowed on ' + new URL(a.url).hostname + ' yet', 'not_granted')
-      const win = await chrome.windows.create({ url: 'about:blank', type: 'normal', focused: !!a.focused, width: a.width || 1280, height: a.height || 900 })
-      const tab = win.tabs[0].id
-      owned.set(tab, { window: win.id, blocked: null })
+      const { tab, window } = await openTab(a)
+      owned.set(tab, { window, blocked: null })
       persist()
       try {
         await chrome.debugger.attach({ tabId: tab }, '1.3')
       } catch (e) {
         owned.delete(tab)
         persist()
-        chrome.windows.remove(win.id).catch(() => {})
+        chrome.tabs.remove(tab).catch(() => {})
         throw e
       }
       await markTab(tab)
       if (a.url && a.url !== 'about:blank') await chrome.tabs.update(tab, { url: a.url })
-      return { tab, window: win.id }
+      return { tab, window }
     }
 
     case 'close': {
@@ -393,10 +420,8 @@ async function handle(op, a) {
       await chrome.debugger.detach({ tabId: a.tab }).catch(() => {})
       const t = await chrome.tabs.get(a.tab).catch(() => null)
       if (!t) return null
-      // close the window we opened; if the user dragged other tabs into it, close only ours
-      const tabs = await chrome.tabs.query({ windowId: t.windowId })
-      if (tabs.length <= 1) await chrome.windows.remove(t.windowId).catch(() => {})
-      else await chrome.tabs.remove(a.tab).catch(() => {})
+      // only our tab: the window goes with its last tab
+      await chrome.tabs.remove(a.tab).catch(() => {})
       return null
     }
 

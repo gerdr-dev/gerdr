@@ -579,7 +579,7 @@ func Grant(ctx context.Context, conns []*Conn, raw, why string) (*Conn, error) {
 	return nil, nil
 }
 
-// Open a new window (one tab) in this Chrome; returns the tab and window.
+// Open a new tab in this Chrome's Gerdr window (a new window when there is none); returns the tab and window.
 func (c *Conn) Open(ctx context.Context, raw string, focused bool, width, height int) (tab, window int, err error) {
 	args := map[string]any{"url": raw, "focused": focused}
 	if width > 0 && height > 0 {
@@ -605,7 +605,7 @@ func (c *Conn) call5s(op string, args any) {
 	c.Call(ctx, op, args)
 }
 
-// Close the tab (and its window when it is the only tab there).
+// Close the tab (its window goes with its last tab).
 func (c *Conn) Close(tab int) { c.call5s("close", map[string]any{"tab": tab}) }
 
 // Release hands the window to the user: no longer debugged or tracked, it becomes theirs.

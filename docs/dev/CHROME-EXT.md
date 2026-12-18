@@ -112,6 +112,15 @@ starts with a robot (overlay.js `markTitle`, put back when the page changes its 
 toolbar icon shows an "AI" badge while such a tab is active (`badgeTab`). The page can read the prefixed title; the Go
 side strips it (`pageTitle`) so agents and the Browser pane see the page's own.
 
+One window, a tab per page (0.3.9, 2026-12-18): `open` used to make a new window for every page, and a user whose
+agents worked all day ended up with a pile of windows to close one by one. Now the pages go into one "Gerdr" window
+(`gerdrWindow`, kept in storage.session; a new one when the user closed it), each a tab, the newest the front tab,
+not focused unless asked. Not tabs in the user's own window: their tabs stay theirs, and closing the Gerdr window
+clears every agent page. A window bought nothing in visibility: measured on macOS, an unfocused window behind Gerdr
+was `hidden` from the start (rAF 0, timers 1/s) just like a background tab, and in both screenshot, click and eval
+worked as usual. What a background tab does lose is the Browser pane's frames (Chrome sends none for it, view.go) and
+the page's own animations.
+
 Stale code (0.3.6, 2026-12-10): Chrome reads an unpacked extension's manifest and runs its service worker separately,
 so after the files changed it kept running the 0.3.4 worker under the 0.3.5 manifest for days. The old code still
 grouped every tab, and without the `tabGroups` permission the group stayed untitled. `background.js` therefore writes

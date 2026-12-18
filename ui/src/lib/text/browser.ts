@@ -51,7 +51,7 @@ export const zh = {
   "browserSettings.chromeEx1": "用我的 Chrome 打开公司后台，看看订单 20930 为什么支付失败",
   "browserSettings.chromeEx2": "用「工作」那个 Chrome 去 GitHub 看看这个 PR 下面的评论",
   "browserSettings.chromeFirst":
-    "agent 第一次用某个网站时，Chrome 里会弹出一个窗口问你，点「允许」它才继续。它打开的标签页在 Chrome 里归在「Gerdr」组、页面带蓝色边框，你能看着它操作。",
+    "agent 第一次用某个网站时，Chrome 里会弹出一个窗口问你，点「允许」它才继续。它打开的页面都在 Chrome 里一个单独的窗口里，一页一个标签，标题前有 🤖，操作时页面带发光边框，你能看着它操作。",
   "browserSettings.projectUse": "在对话里跟 agent 说要看哪个网页就行，默认用项目浏览器：",
   "browserSettings.projectEx": "打开 localhost:5173 看看登录页有没有报错",
   "browserSettings.projectSelf": "页面会出现在对话旁边，你能看着它操作，要登录、过验证码时自己在里面点。自己开一个：pane 的「⋯」→「右边开浏览器」。",
@@ -113,7 +113,7 @@ export const en: Record<keyof typeof zh, string> = {
   "browserSettings.chromeEx1": "Use my Chrome to open the company admin and see why order 20930's payment failed",
   "browserSettings.chromeEx2": "Use the Work Chrome to read the comments on this PR on GitHub",
   "browserSettings.chromeFirst":
-    'The first time an agent uses a site, Chrome shows a window asking you; it only goes on after you click Allow. Its tabs sit in a "Gerdr" group in Chrome with a blue frame on the page, so you can watch it work.',
+    "The first time an agent uses a site, Chrome shows a window asking you; it only goes on after you click Allow. Its pages open as tabs in one window of their own in Chrome, each title starting with 🤖 and the page glowing while it works, so you can watch.",
   "browserSettings.projectUse": "Just tell the agent in the chat which page to look at; it uses the project browser by default:",
   "browserSettings.projectEx": "Open localhost:5173 and check the login page for errors",
   "browserSettings.projectSelf":

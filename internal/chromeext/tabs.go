@@ -182,7 +182,7 @@ type OpenOptions struct {
 	Profile string // the extension's id in one Chrome profile; "" picks by site
 	Why     string // shown on the extension's "allow this site" window
 	Focused bool
-	Width   int // window size; 0 = the extension's default (1280 x 900)
+	Width   int // window size when a new Gerdr window opens; 0 = the extension's default (1280 x 900)
 	Height  int
 }
 
