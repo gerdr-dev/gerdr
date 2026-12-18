@@ -562,8 +562,9 @@ func (it *Item) Validate() error {
 			return fmt.Errorf("a path record needs an absolute path: %q", it.Path)
 		}
 	case KindText:
-		if strings.TrimSpace(it.Text) == "" {
-			return errors.New("empty text")
+		// A title alone is a record too (the UI shows a text record as a title and a body, and either can be cleared)
+		if strings.TrimSpace(it.Text) == "" && strings.TrimSpace(it.Label) == "" {
+			return errors.New("a text record needs a title (label) or a body (text)")
 		}
 		if len(it.Text) > TextMax {
 			return fmt.Errorf("text over %d bytes: write it to a .md file in the folder instead (and pin it)", TextMax)

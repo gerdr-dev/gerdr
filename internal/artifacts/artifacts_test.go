@@ -102,6 +102,21 @@ func TestRecords(t *testing.T) {
 	if items[0].Label != "PRD v2" || items[0].URL == bad {
 		t.Fatalf("edit: %+v", items)
 	}
+	// A text record may lose its body while it keeps a title, not both
+	note, err := Record(dir, Item{Kind: KindText, Label: "account", Text: "a / b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := ""
+	if _, err := Edit(dir, note.ID, Patch{Text: &empty}); err != nil {
+		t.Fatalf("body cleared under a title refused: %v", err)
+	}
+	if _, err := Edit(dir, note.ID, Patch{Label: &empty}); err == nil {
+		t.Fatal("text record with neither title nor body accepted")
+	}
+	if err := Remove(dir, note.ID); err != nil {
+		t.Fatal(err)
+	}
 	if err := Remove(dir, items[0].ID, "nope"); err == nil {
 		t.Fatal("unknown id removed")
 	}

@@ -109,7 +109,9 @@ export function RecordDetail({
   onOpenFile: (rel: string) => void;
   onRemove: () => void;
 }) {
-  const field = it.kind === "link" ? "url" : it.kind === "text" ? "text" : "path";
+  const field = it.kind === "link" ? "url" : "path";
+  // Said, then the field goes back to what was saved (EditField puts it back when the save fails)
+  const refuse = (why: string) => (toast(why), Promise.reject(new Error(why)));
   const save = (patch: { label?: string; url?: string; path?: string; text?: string }) =>
     api.editArtifact(by, it.id, patch, host).then(onChanged, (e) => {
       toast.error(e.message);
@@ -170,12 +172,24 @@ export function RecordDetail({
         </Button>
       </div>
       <div className="mx-auto flex w-full max-w-[860px] flex-col py-4 pr-4 pl-14 leading-[1.7] pointer-coarse:px-3">
-        <EditField value={it.label ?? ""} placeholder={t("folder.labelPh")} className="font-semibold" onSave={(v) => save({ label: v })} />
+        {/* A title and a body, as a short document: the title at the editor's H2 size */}
+        <EditField
+          value={it.label ?? ""}
+          placeholder={t("folder.titlePh")}
+          className="mb-1 text-[1.3em] leading-[1.35] font-semibold"
+          onSave={(v) => (it.kind === "text" && !v.trim() && !it.text?.trim() ? refuse(t("folder.needOne")) : save({ label: v }))}
+        />
         <EditField
           value={value}
+          placeholder={t(`folder.valuePh.${it.kind === "file" ? "path" : it.kind}`)}
           multiline={it.kind === "text"}
           className={cn(it.kind !== "text" && "font-mono text-[0.9em] break-all")}
-          onSave={(v) => (v.trim() ? save({ [field]: v.replace(/\n/g, " ").trim() }) : Promise.reject())}
+          onSave={(v) => {
+            // A text keeps its lines and may be emptied while it has a title; a link or a path is one line, never empty
+            if (it.kind === "text") return v.trim() || it.label?.trim() ? save({ text: v }) : refuse(t("folder.needOne"));
+            const one = v.replace(/\n/g, " ").trim();
+            return one ? save({ [field]: one }) : refuse(t(`folder.needValue.${it.kind === "link" ? "link" : "path"}`));
+          }}
         />
       </div>
     </div>
@@ -236,7 +250,7 @@ function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: stri
   const [label, setLabel] = useState("");
   const [busy, setBusy] = useState(false);
   const save = () => {
-    if (!value.trim() || busy) return;
+    if (busy || !(value.trim() || (kind === "text" && label.trim()))) return;
     setBusy(true);
     const v = value.trim();
     api
@@ -261,24 +275,24 @@ function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: stri
       </div>
       <input
         autoFocus
-        value={value}
-        onChange={(e) => setValue(e.target.value)}
-        onKeyDown={(e) => e.key === "Enter" && save()}
-        placeholder={t(`folder.valuePh.${kind}`)}
-        className="h-7 rounded-sm border bg-background px-2 text-[12px] outline-none focus:border-brand"
-      />
-      <input
         value={label}
         onChange={(e) => setLabel(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && save()}
         placeholder={t("folder.labelPh")}
         className="h-7 rounded-sm border bg-background px-2 text-[12px] outline-none focus:border-brand"
       />
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && save()}
+        placeholder={t(`folder.valuePh.${kind}`)}
+        className="h-7 rounded-sm border bg-background px-2 text-[12px] outline-none focus:border-brand"
+      />
       <div className="flex justify-end gap-1">
         <Button variant="ghost" size="sm" className="h-6 px-2 text-[12px]" onClick={onDone}>
           {t("folder.cancel")}
         </Button>
-        <Button size="sm" className="h-6 px-2 text-[12px]" disabled={!value.trim() || busy} onClick={save}>
+        <Button size="sm" className="h-6 px-2 text-[12px]" disabled={busy || !(value.trim() || (kind === "text" && label.trim()))} onClick={save}>
           {t("folder.save")}
         </Button>
       </div>
