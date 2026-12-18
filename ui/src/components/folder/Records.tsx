@@ -127,16 +127,19 @@ export function RecordDetail({
       () => toast.error(t("common.copyFailed")),
     );
   const openLink = () => (isNative() ? nativeOpenURL(it.url!) : window.open(it.url, "_blank", "noopener"));
-  const btn = "h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5";
+  const btn = "mr-1 h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5";
+  const sq = "size-7 shrink-0 [&_svg]:size-3.5"; // Folder.tsx's Tool
   return (
     // Laid out as a Markdown file is (MdFile + MarkdownEditor): the same bar on top, the text in the editor's column
     // at its size, no boxes — the label its first line in bold, the value the body, both edited where they are
     <div className="flex min-h-full flex-col">
       {/* 35px: MdFile's bar (its mode switch sets that height), so switching between a file and a record nothing jumps */}
-      <div className="sticky top-0 z-20 flex h-[35px] shrink-0 items-center gap-1.5 border-b bg-background px-4 text-[12px] text-muted-foreground">
-        <Icon className="size-3.5 shrink-0" />
+      {/* Right edge as the folder's toolbar above (px-3, 28px square buttons, gap-0.5): copy and delete stand right
+          under its "+" and reveal */}
+      <div className="sticky top-0 z-20 flex h-[35px] shrink-0 items-center gap-0.5 border-b bg-background pr-3 pl-4 text-[12px] text-muted-foreground">
+        <Icon className="mr-1.5 size-3.5 shrink-0" />
         <span>{t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}</span>
-        <span className="tabular-nums">· {when(it.at)}</span>
+        <span className="ml-1.5 tabular-nums">· {when(it.at)}</span>
         <div className="flex-1" />
         {it.kind === "link" && (
           <Button size="sm" variant="ghost" className={btn} onClick={openLink}>
@@ -158,10 +161,11 @@ export function RecordDetail({
             <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
           </Button>
         )}
-        <Button size="sm" variant="ghost" className={btn} onClick={copy}>
-          {copied ? <Check className="text-ok" /> : <Copy />} {copied ? t("folder.copied") : t("folder.copy")}
+        {/* Copies the value (the text, the link, the path), not the label: the tooltip says which */}
+        <Button variant="ghost" size="icon" className={sq} title={t(`folder.copy.${it.kind === "file" ? "path" : it.kind}`)} onClick={copy}>
+          {copied ? <Check className="text-ok" /> : <Copy />}
         </Button>
-        <Button size="sm" variant="ghost" className={cn(btn, "hover:text-bad")} title={t("folder.remove")} onClick={onRemove}>
+        <Button variant="ghost" size="icon" className={cn(sq, "hover:text-bad")} title={t("folder.remove")} onClick={onRemove}>
           <Trash2 />
         </Button>
       </div>
