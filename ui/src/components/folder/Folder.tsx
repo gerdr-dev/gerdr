@@ -640,16 +640,38 @@ function EntryMenu({ onRename, onTrash, onPin, onReveal }: { onRename: () => voi
 function NameInput({ depth, folder, initial = "", onDone }: { depth: number; folder?: boolean; initial?: string; onDone: (name: string) => void }) {
   const [v, setV] = useState(initial);
   const done = useRef(false);
+  const box = useRef<HTMLInputElement>(null);
+  const val = useRef(v);
+  val.current = v;
   const finish = (name: string) => {
     if (done.current) return;
     done.current = true;
     onDone(name);
   };
+  const finishRef = useRef(finish);
+  finishRef.current = finish;
+  useEffect(() => {
+    // Opened from a menu, the menu's closing takes the focus back after this mounts (in the App it landed after
+    // autoFocus, and a blur that ended the box made it flash and vanish): take it again once the menu is gone.
+    // Ended by a press outside it, not by a blur, for the same reason.
+    const el = box.current;
+    const grab = () => document.activeElement !== el && el?.focus();
+    grab();
+    const raf = requestAnimationFrame(grab);
+    const late = setTimeout(grab, 200);
+    const outside = (e: PointerEvent) => !el?.contains(e.target as Node) && finishRef.current(val.current);
+    document.addEventListener("pointerdown", outside, true);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearTimeout(late);
+      document.removeEventListener("pointerdown", outside, true);
+    };
+  }, []);
   return (
     <div className="flex items-center gap-1.5 px-2 py-0.5" style={{ paddingLeft: 12 + depth * 14 + 14 }}>
       {folder ? <FolderIcon className="size-4 shrink-0 text-brand" /> : <File className="size-4 shrink-0 text-muted-foreground" />}
       <input
-        autoFocus
+        ref={box}
         value={v}
         placeholder={t("folder.namePh")}
         onFocus={(e) => {
@@ -661,7 +683,6 @@ function NameInput({ depth, folder, initial = "", onDone }: { depth: number; fol
           if (e.key === "Enter") finish(v);
           if (e.key === "Escape") finish("");
         }}
-        onBlur={() => finish(v)}
         className="h-6 min-w-0 flex-1 rounded-sm border bg-background px-1.5 text-[12px] outline-none focus:border-brand"
       />
     </div>
