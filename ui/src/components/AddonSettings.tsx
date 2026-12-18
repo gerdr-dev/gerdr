@@ -65,10 +65,13 @@ export function AddonSettings({ open }: { open: boolean }) {
   return (
     <ShowSettings.Provider value={{ focus, show: showSettings }}>
       <Tabs value={tab} onValueChange={setTab} className="gap-3">
-        <TabsList>
-          <TabsTrigger value="installed">{t("addonSettings.tab.installed")}</TabsTrigger>
-          <TabsTrigger value="store">{t("addonSettings.tab.store")}</TabsTrigger>
-        </TabsList>
+        {/* Stays at the top while the lists scroll (both are long): switching no longer means scrolling back up */}
+        <div className="sticky top-0 z-10 bg-background py-1">
+          <TabsList>
+            <TabsTrigger value="installed">{t("addonSettings.tab.installed")}</TabsTrigger>
+            <TabsTrigger value="store">{t("addonSettings.tab.store")}</TabsTrigger>
+          </TabsList>
+        </div>
         <TabsContent value="installed">
           <Installed stores={stores} />
         </TabsContent>
@@ -157,25 +160,29 @@ function Installed({ stores }: { stores: AddonStore[] }) {
   useStore((s) => s.addonVersion);
   return (
     <div className="space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <div className="text-[13px]">
-          {rich(t("addonSettings.where"), {
-            dir: <code className="rounded-sm bg-muted px-1 font-mono text-[12px]">{dir}</code>,
-            dts: <code className="font-mono text-[12px]">gerdr.d.ts</code>,
-          })}
-        </div>
-        {/* Only the App can open a folder on this machine; a browser (maybe a remote one) can't, so no button there */}
-        {isNative() && (
-          <Button size="sm" variant="outline" className="shrink-0" disabled={!dir} title={dir} onClick={() => nativeOpenPath(dir, undefined, false)}>
-            <FolderOpen className="size-3.5" /> {t("addonSettings.openFolder")}
-          </Button>
-        )}
-      </div>
       <div className="divide-y">
         {addonStatus.length === 0 && <div className="py-3 text-[13px] text-muted-foreground">{t("addonSettings.empty")}</div>}
         {addonStatus.map((a) => (
           <InstalledRow key={a.id} a={a} newer={newer(a, storeAddon(stores, a))} />
         ))}
+      </div>
+      {/* For people writing their own add-on, so it sits under the list, small: at the top it was the first thing
+          everyone read, and meant nothing to someone who only installs from the store */}
+      <div className="border-t pt-3 text-[12px] text-muted-foreground">
+        {rich(t("addonSettings.where"), {
+          dir: <code className="font-mono text-[11px]">{dir}</code>,
+          guide: <code className="font-mono text-[11px]">GUIDE.md</code>,
+        })}
+        {/* Only the App can open a folder on this machine; a browser (maybe a remote one) can't, so no link there */}
+        {isNative() && dir && (
+          <button
+            type="button"
+            className="ml-1.5 inline-flex items-center gap-1 text-brand hover:underline"
+            onClick={() => nativeOpenPath(dir, undefined, false)}
+          >
+            <FolderOpen className="size-3" /> {t("addonSettings.openFolder")}
+          </button>
+        )}
       </div>
     </div>
   );
