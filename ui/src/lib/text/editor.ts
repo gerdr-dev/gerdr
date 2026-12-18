@@ -32,6 +32,7 @@ export const zh = {
   "editor.pasteFailed": "图片没粘贴上：{error}",
   "editor.badImage": "不支持 {type}",
   "editor.zoom": "放大查看（也可以双击图片）",
+  "editor.resizeImage": "拖动调整大小（拖到最宽恢复原样）",
 };
 
 export const en: Record<keyof typeof zh, string> = {
@@ -67,4 +68,5 @@ export const en: Record<keyof typeof zh, string> = {
   "editor.pasteFailed": "The image wasn't pasted: {error}",
   "editor.badImage": "{type} isn't supported",
   "editor.zoom": "View larger (or double-click the image)",
+  "editor.resizeImage": "Drag to resize (drag out to full width to reset)",
 };

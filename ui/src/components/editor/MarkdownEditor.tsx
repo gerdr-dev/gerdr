@@ -288,8 +288,16 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
       } as never).configure({ openOnClick: false, autolink: true }),
       Markdown.configure({ markedOptions: { gfm: true } }),
       mdTweaks,
-      // Shown through Gerdr's file URL; copying a block and saving Markdown both keep the src as written
+      // Shown through Gerdr's file URL; copying a block and saving Markdown both keep the src as written. A resized one
+      // (ImageZoom's handle) has a width, which Markdown's ![]() can't say: it is written as <img width>, the form
+      // GitHub and most Markdown viewers honour, and read back by tiptap/markdown's HTML parsing.
       Image.extend({
+        renderMarkdown: (node: Json) => {
+          const { src, alt, title, width } = (node.attrs ?? {}) as Record<string, string | number | null>;
+          if (!width) return title ? `![${alt ?? ""}](${src ?? ""} "${title}")` : `![${alt ?? ""}](${src ?? ""})`;
+          const attr = (v: unknown) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+          return `<img src="${attr(src ?? "")}"${alt ? ` alt="${attr(alt)}"` : ""}${title ? ` title="${attr(title)}"` : ""} width="${attr(width)}">`;
+        },
         addNodeView:
           () =>
           ({ HTMLAttributes }) => {

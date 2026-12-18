@@ -543,21 +543,27 @@ export function BlockHandle({ editor }: { editor: Editor }) {
 }
 
 /**
- * The ⤢ button at an image's top-right corner, opening the lightbox: shown on the image under the mouse, and on the
- * selected one (a phone has no hover: a tap selects the image, then the button is there).
+ * What an image under the mouse (or the selected one: a phone has no hover, a tap selects it) gets: the ⤢ button at its
+ * top-right corner, opening the lightbox, and a handle on its right edge that drags its width. The width is the node's
+ * `width` attribute (saved as <img width>, MarkdownEditor's renderMarkdown); dragged back out to full size it is cleared,
+ * so an image nobody shrank stays a plain ![]().
  */
 export function ImageZoom({ editor, onZoom }: { editor: Editor; onZoom: (img: HTMLImageElement) => void }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [hovered, setHovered] = useState<HTMLImageElement | null>(null);
+  // The drag in progress: the image is resized live through its style, the document only on release
+  const drag = useRef<{ img: HTMLImageElement; x: number; width: number; max: number } | null>(null);
+  const [, redraw] = useState(0);
   useEffect(() => {
     const host = wrap.current?.parentElement;
     if (!host) return;
     const move = (e: MouseEvent) => {
+      if (drag.current) return;
       const t = e.target as HTMLElement;
-      if (t.closest?.("[data-image-zoom]")) return; // on the button: keep it
+      if (t.closest?.("[data-image-zoom]")) return; // on the button / handle: keep it
       setHovered(t instanceof HTMLImageElement && editor.view.dom.contains(t) ? t : null);
     };
-    const leave = () => setHovered(null);
+    const leave = () => !drag.current && setHovered(null);
     host.addEventListener("mousemove", move);
     host.addEventListener("mouseleave", leave);
     return () => {
@@ -575,28 +581,75 @@ export function ImageZoom({ editor, onZoom }: { editor: Editor; onZoom: (img: HT
       // the view isn't mounted yet
     }
   }
-  const img = hovered?.isConnected ? hovered : selected;
+  const img = drag.current?.img ?? (hovered?.isConnected ? hovered : selected);
   const host = wrap.current?.parentElement;
-  let pos: { top: number; left: number } | null = null;
+  let r: { top: number; left: number; right: number; height: number } | null = null;
   if (img && host) {
     const hr = host.getBoundingClientRect();
-    const r = img.getBoundingClientRect();
-    pos = { top: r.top - hr.top + 8, left: r.right - hr.left - 8 - 28 };
+    const ir = img.getBoundingClientRect();
+    r = { top: ir.top - hr.top, left: ir.left - hr.left, right: ir.right - hr.left, height: ir.height };
   }
+
+  const start = (e: React.PointerEvent) => {
+    if (!img || e.button !== 0) return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    drag.current = { img, x: e.clientX, width: img.getBoundingClientRect().width, max: editor.view.dom.clientWidth };
+  };
+  const resize = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    d.img.style.width = `${Math.round(Math.min(d.max, Math.max(48, d.width + e.clientX - d.x)))}px`;
+    redraw((n) => n + 1);
+  };
+  const end = () => {
+    const d = drag.current;
+    if (!d) return;
+    drag.current = null;
+    const width = Math.round(d.img.getBoundingClientRect().width);
+    const view = editor.view;
+    const at = view.posAtDOM(d.img, 0);
+    const pos = [at, at - 1].find((p) => p >= 0 && view.nodeDOM(p) === d.img);
+    const node = pos === undefined ? null : view.state.doc.nodeAt(pos);
+    if (pos === undefined || !node || node.type.name !== "image") {
+      d.img.style.width = "";
+      return redraw((n) => n + 1);
+    }
+    // As wide as it can show (its own size, or the column): no width, the image just fills what it can
+    const full = width >= Math.min(d.img.naturalWidth || Infinity, d.max) - 4;
+    d.img.style.width = "";
+    view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...node.attrs, width: full ? null : width, height: null }));
+    setHovered(null);
+  };
+
   return (
     <div ref={wrap}>
-      {img && pos && (
-        <button
-          type="button"
-          data-image-zoom
-          title={t("editor.zoom")}
-          onMouseDown={(e) => e.preventDefault()} // keep the selection
-          onClick={() => onZoom(img)}
-          style={pos}
-          className="absolute z-10 flex size-7 items-center justify-center rounded-md bg-background/80 text-foreground shadow-sm backdrop-blur hover:bg-background"
-        >
-          <Maximize2 className="size-4" />
-        </button>
+      {img && r && (
+        <>
+          <button
+            type="button"
+            data-image-zoom
+            title={t("editor.zoom")}
+            onMouseDown={(e) => e.preventDefault()} // keep the selection
+            onClick={() => onZoom(img)}
+            style={{ top: r.top + 8, left: r.right - 8 - 28 }}
+            className="absolute z-10 flex size-7 items-center justify-center rounded-md bg-background/80 text-foreground shadow-sm backdrop-blur hover:bg-background"
+          >
+            <Maximize2 className="size-4" />
+          </button>
+          <div
+            data-image-zoom
+            title={t("editor.resizeImage")}
+            onPointerDown={start}
+            onPointerMove={resize}
+            onPointerUp={end}
+            onPointerCancel={end}
+            style={{ top: r.top + r.height / 2 - 24, left: r.right - 10 }}
+            className="absolute z-10 flex h-12 w-5 cursor-ew-resize touch-none items-center justify-center"
+          >
+            <div className="h-10 w-1.5 rounded-full border border-background bg-foreground/60 shadow-sm" />
+          </div>
+        </>
       )}
     </div>
   );

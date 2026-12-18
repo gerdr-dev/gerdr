@@ -150,6 +150,7 @@
   background: var(--muted);
 }
 .gerdr-editor .ProseMirror img {
+  height: auto;
   max-width: 100%;
   border-radius: var(--radius);
 }
