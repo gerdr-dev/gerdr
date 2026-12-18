@@ -375,6 +375,10 @@ function blockPos(editor: Editor, el: HTMLElement): number | null {
  */
 export function BlockHandle({ editor }: { editor: Editor }) {
   const [hover, setHover] = useState<{ el: HTMLElement; top: number } | null>(null);
+  // Where the text starts inside the box this is placed in: 0 when the host's box is the text's (the content panel),
+  // 56px under MarkdownEditor's `toolbar` (its pl-14 gutter, the room for this handle). Placed from the box's edge, the
+  // handle sat 52px left of the gutter, outside the pane, and never showed in the task folder (user report).
+  const [inset, setInset] = useState(0);
   const [menuAt, setMenuAt] = useState<{ pos: number; top: number } | null>(null);
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -386,6 +390,7 @@ export function BlockHandle({ editor }: { editor: Editor }) {
       if (!el) return setHover(null);
       const hr = host.getBoundingClientRect();
       const r = el.getBoundingClientRect();
+      setInset(editor.view.dom.getBoundingClientRect().left - hr.left);
       const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
       setHover({ el, top: r.top - hr.top + Math.max(0, (Math.min(lh, r.height) - 24) / 2) });
     };
@@ -505,9 +510,9 @@ export function BlockHandle({ editor }: { editor: Editor }) {
     <div ref={wrap}>
       {/* The margin left of the text counts as the editor: the pointer on its way to + / ⋮⋮ (outside the text's box)
           crossed a gap there and the handle hid before it could be clicked (the person, 2026-12-14) */}
-      <div className="absolute top-0 bottom-0 -left-[60px] w-[60px]" />
+      <div className="absolute top-0 bottom-0 w-[60px]" style={{ left: inset - 60 }} />
       {hover && (
-        <div className="absolute -left-[52px] z-10 flex items-center" style={{ top: hover.top }}>
+        <div className="absolute z-10 flex items-center" style={{ top: hover.top, left: inset - 52 }}>
           <button
             type="button"
             title={t("editor.addBelow")}
@@ -532,7 +537,7 @@ export function BlockHandle({ editor }: { editor: Editor }) {
         </div>
       )}
       {line != null && <div className="pointer-events-none absolute right-0 left-0 z-10 h-0.5 rounded-full bg-brand" style={{ top: line }} />}
-      {menuAt && <BlockMenu editor={editor} pos={menuAt.pos} top={menuAt.top} onClose={() => (setMenuAt(null), setHover(null))} />}
+      {menuAt && <BlockMenu editor={editor} pos={menuAt.pos} top={menuAt.top} left={inset - 32} onClose={() => (setMenuAt(null), setHover(null))} />}
     </div>
   );
 }
@@ -604,7 +609,7 @@ const LEAVE_MS = 160;
  * A block's menu (a click on its ⋮⋮): Gerdr's dropdown menu, hanging from the handle. Mounted while open; closed, it
  * plays its closing animation before telling onClose.
  */
-function BlockMenu({ editor, pos, top, onClose }: { editor: Editor; pos: number; top: number; onClose: () => void }) {
+function BlockMenu({ editor, pos, top, left, onClose }: { editor: Editor; pos: number; top: number; left: number; onClose: () => void }) {
   const [open, setOpen] = useState(true);
   const close = () => {
     setOpen(false);
@@ -628,7 +633,7 @@ function BlockMenu({ editor, pos, top, onClose }: { editor: Editor; pos: number;
   return (
     <DropdownMenu open={open} onOpenChange={(o) => !o && close()} modal={false}>
       <DropdownMenuTrigger asChild>
-        <span aria-hidden className="pointer-events-none absolute -left-[32px] size-0" style={{ top: top - 2 }} />
+        <span aria-hidden className="pointer-events-none absolute size-0" style={{ top: top - 2, left }} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52" onCloseAutoFocus={(e) => e.preventDefault()}>
         {row(t("editor.delete"), <Trash2 className={ic} />, () => editor.chain().focus().setNodeSelection(pos).deleteSelection().run(), true)}
