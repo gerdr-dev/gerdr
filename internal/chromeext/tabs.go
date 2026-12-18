@@ -17,9 +17,9 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
-// titleMark: the extension puts it at the start of its tabs' titles so the user tells them from their own (overlay.js
-// markTitle). It is a sign for the person in Chrome, not part of the page: agents and the Browser pane get the title
-// without it.
+// titleMark: extensions 0.3.8–0.3.9 put it at the start of their tabs' titles so the user told them from their own
+// (0.3.10 went back to a "Gerdr" tab group). A sign for the person in Chrome, not part of the page: agents and the
+// Browser pane get the title without it, for as long as someone still runs those versions.
 const titleMark = "\U0001F916 "
 
 func pageTitle(s string) string { return strings.TrimPrefix(s, titleMark) }

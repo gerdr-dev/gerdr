@@ -20,7 +20,7 @@ const HOST = 'com.gerdr.browser'
 // after the files change it can keep running the old worker while the manifest already says the new version: that
 // left untitled tab groups on every window for days (2026-12-10). hello reports both, and Gerdr asks for a reload
 // when they differ.
-const VERSION = '0.3.9'
+const VERSION = '0.3.10'
 
 let port = null
 // Gerdr has spoken on this port (its hello came through the host): the port alone only says Chrome started a host,
@@ -80,10 +80,11 @@ async function sites() {
 }
 
 // ---------- showing which tab is Gerdr's ----------
-// The tab's title starts with a robot and the toolbar icon says "AI" on it; while an agent works, the page gets a
-// glowing frame plus a cursor that moves to each click (overlay.js). No tab group: Chrome saves
-// every group, so each closed window left a "Gerdr" group in the bookmarks bar, and an extension can't delete one
-// (2026-12-05). Nothing here may make an action fail: every call swallows its errors, and the page-side ones give up
+// The tab sits in a blue "Gerdr" tab group and the toolbar icon says "AI" on it; while an agent works, the page gets a
+// glowing frame plus a cursor that moves to each click (overlay.js). The group came back in 0.3.10 in place of a robot
+// in the tab's title, which the user didn't want (2026-12-18): with every page in the one Gerdr window there is one
+// group per window, and Gerdr's own close ungroups first, so only a window the user closes leaves a saved group behind.
+// Nothing here may make an action fail: every call swallows its errors, and the page-side ones give up
 // after a moment because a page paused on an alert never answers.
 
 const BRAND = '#3b7be0' // Gerdr's brand blue (ui/src/index.css --brand)
@@ -97,8 +98,27 @@ function badgeTab(tabId) {
   chrome.action.setTitle({ tabId, title: chrome.i18n.getMessage('agentTab') || 'Gerdr' }).catch(() => {})
 }
 
+const GROUP = 'Gerdr'
+
+// Put the tab in its window's "Gerdr" group, making the group if the window has none yet.
+async function groupTab(tabId) {
+  try {
+    const t = await chrome.tabs.get(tabId)
+    const [g] = await chrome.tabGroups.query({ windowId: t.windowId, title: GROUP })
+    if (g) {
+      await chrome.tabs.group({ tabIds: [tabId], groupId: g.id })
+      return
+    }
+    const id = await chrome.tabs.group({ tabIds: [tabId], createProperties: { windowId: t.windowId } })
+    await chrome.tabGroups.update(id, { title: GROUP, color: 'blue' })
+  } catch (e) {
+    console.warn('gerdr: tab group', e)
+  }
+}
+
 async function markTab(tabId) {
   badgeTab(tabId)
+  await groupTab(tabId)
   const target = { tabId }
   await chrome.debugger.sendCommand(target, 'Page.addScriptToEvaluateOnNewDocument', { source: OVERLAY }).catch(() => {})
   await chrome.debugger.sendCommand(target, 'Runtime.evaluate', { expression: OVERLAY }).catch(() => {})
@@ -107,6 +127,7 @@ async function markTab(tabId) {
 // After the debugger is gone (released, or the user cancelled it) its new-document script goes with it, but the
 // current page keeps the overlay: take it off with a plain content script (works on the sites the user allowed).
 function unmarkTab(tabId) {
+  chrome.tabs.ungroup(tabId).catch(() => {})
   chrome.action.setBadgeText({ tabId, text: '' }).catch(() => {})
   chrome.action.setTitle({ tabId, title: 'Gerdr' }).catch(() => {}) // the manifest's default_title
   chrome.scripting
@@ -420,6 +441,8 @@ async function handle(op, a) {
       await chrome.debugger.detach({ tabId: a.tab }).catch(() => {})
       const t = await chrome.tabs.get(a.tab).catch(() => null)
       if (!t) return null
+      // ungrouped first: a group that loses its last tab to tabs.remove is kept as a saved group in the bookmarks bar
+      await chrome.tabs.ungroup(a.tab).catch(() => {})
       // only our tab: the window goes with its last tab
       await chrome.tabs.remove(a.tab).catch(() => {})
       return null

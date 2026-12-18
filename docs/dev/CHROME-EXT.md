@@ -107,10 +107,12 @@ group, and closing a window keeps its saved group in the bookmarks bar, so every
 there. Ungrouping before Gerdr's own `close` fixes only that path; a window the user closes is gone before the
 extension hears of it, and no extension API deletes a saved group.
 
-Without the group the user couldn't tell an agent's tab from their own, so since 0.3.8 (2026-12-17) a Gerdr tab's title
-starts with a robot (overlay.js `markTitle`, put back when the page changes its title, taken off by `remove()`) and the
-toolbar icon shows an "AI" badge while such a tab is active (`badgeTab`). The page can read the prefixed title; the Go
-side strips it (`pageTitle`) so agents and the Browser pane see the page's own.
+Without the group the user couldn't tell an agent's tab from their own, so 0.3.8 (2026-12-17) started each Gerdr tab's
+title with a robot, and the toolbar icon shows an "AI" badge while such a tab is active (`badgeTab`, kept). The user
+didn't want the robot in the title, so 0.3.10 (2026-12-18) dropped it and brought the group back (`groupTab`): with the
+one Gerdr window below there is one group per window instead of one per page, `close` ungroups before removing the
+tab, and a released tab is ungrouped, so only a Gerdr window the user closes themselves leaves a saved group behind.
+The Go side still strips the robot (`pageTitle`) for profiles running 0.3.8–0.3.9.
 
 One window, a tab per page (0.3.9, 2026-12-18): `open` used to make a new window for every page, and a user whose
 agents worked all day ended up with a pile of windows to close one by one. Now the pages go into one "Gerdr" window

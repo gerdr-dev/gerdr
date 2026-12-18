@@ -1,4 +1,4 @@
-// What the user sees on a page Gerdr is driving: a robot at the start of the tab's title (markTitle), a glowing frame round the viewport while an agent is at work on it
+// What the user sees on a page Gerdr is driving: a glowing frame round the viewport while an agent is at work on it
 // and a cursor that glides to each point the agent clicks, with a ripple on the press. Like Claude in Chrome's.
 //
 // The frame means "an agent is driving this right now", not "Gerdr has this tab": it lights on each command an agent
@@ -130,36 +130,10 @@ export function overlay(color) {
     if (host) host.style.visibility = on ? 'hidden' : 'visible'
   }
 
-  // The tab's title starts with TAG, so the user tells Gerdr's tabs from their own in the tab strip, the window list
-  // and ⌘Tab. It took the place of a "Gerdr" tab group, which Chrome saves to the bookmarks bar for good (2026-12-17).
-  // Pages read document.title too; few care, and remove() gives the page its own title back. The <title> element is
-  // watched for the page's own changes, and a 1 s check catches a framework swapping the element for a new one.
-  const TAG = '\u{1F916} '
-  let titleEl = null, filled = false
-  const titleObserver = new MutationObserver(markTitle)
-  function markTitle() {
-    const el = document.querySelector('title')
-    if (el !== titleEl) {
-      titleObserver.disconnect()
-      titleEl = el
-      if (el) titleObserver.observe(el, { childList: true, characterData: true, subtree: true })
-    }
-    const t = document.title
-    if (t.startsWith(TAG) || !document.head) return
-    filled = !t // a page with no title: Chrome would show its address, so say whose it is with the host
-    document.title = TAG + (t || location.hostname)
-  }
-  const titleTimer = setInterval(markTitle, 1000)
-  document.addEventListener('DOMContentLoaded', markTitle)
-
   function remove() {
     observer.disconnect()
-    titleObserver.disconnect()
-    clearInterval(titleTimer)
     clearTimeout(idle)
     host?.remove()
-    const t = document.title
-    if (t.startsWith(TAG)) document.title = filled && t === TAG + location.hostname ? '' : t.slice(TAG.length)
     delete window.__gerdrOverlay
   }
 
@@ -173,7 +147,6 @@ export function overlay(color) {
   observer.observe(document, { childList: true })
   if (document.documentElement) observer.observe(document.documentElement, { childList: true })
   ensure()
-  markTitle()
 
   Object.defineProperty(window, '__gerdrOverlay', { value: { move, press, active, hide, remove }, configurable: true, enumerable: false })
 }
