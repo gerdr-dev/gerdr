@@ -11,13 +11,11 @@ import {
   FolderPlus,
   FilePlus,
   Image as ImageIcon,
-  LayoutGrid,
-  List,
   MoreHorizontal,
   Music,
   Pencil,
+  Plus,
   ListPlus,
-  RefreshCw,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -123,7 +121,6 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const [lists, setLists] = useState<Record<string, FsEntry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [sel, setSel] = useState<string | null>(null); // a file's or folder's path; null = the root
-  const [view, setView] = useState<"list" | "grid">(() => (localStorage.getItem("gerdr.folder.view") === "grid" ? "grid" : "list"));
   const [width, setWidth] = useState(1000);
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -376,33 +373,29 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} onPick={(p) => setSel(p)} />}
       {root && (
         <>
-          <Tool title={t("folder.newFile")} onClick={() => setCreating("file")}>
-            <FilePlus />
-          </Tool>
-          <Tool title={t("folder.newFolder")} onClick={() => setCreating("folder")}>
-            <FolderPlus />
-          </Tool>
-          <Tool title={t("folder.upload")} onClick={() => upload.current?.click()}>
-            <Upload />
-          </Tool>
+          {/* One "+" for what adds to the folder (refresh is the 3 s poll; list / grid went: the tree is the list) */}
+          {/* Not modal: a modal menu keeps the focus while it closes, and the name box it opens lost its autofocus */}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5" title={t("folder.add")}>
+                <Plus />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+              <DropdownMenuItem onClick={() => setCreating("file")}>
+                <FilePlus /> {t("folder.newFile")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => setCreating("folder")}>
+                <FolderPlus /> {t("folder.newFolder")}
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => upload.current?.click()}>
+                <Upload /> {t("folder.upload")}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {isNative() && !host && (
             <Tool title={IS_MAC ? t("folder.reveal") : t("folder.revealOther")} onClick={() => nativeOpenPath(selPath ?? root, undefined, true)}>
               <FolderOpen />
-            </Tool>
-          )}
-          <Tool title={t("folder.refresh")} onClick={() => void reload()}>
-            <RefreshCw />
-          </Tool>
-          {!narrow && (
-            <Tool
-              title={view === "list" ? t("folder.grid") : t("folder.list")}
-              onClick={() => {
-                const v = view === "list" ? "grid" : "list";
-                setView(v);
-                localStorage.setItem("gerdr.folder.view", v);
-              }}
-            >
-              {view === "list" ? <LayoutGrid /> : <List />}
             </Tool>
           )}
         </>
@@ -477,18 +470,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   if (root && selPath) {
     if (!selIsDir && selEntry)
       right = <FileView key={selPath} path={selPath} entry={selEntry} siblings={lists[parentOf(selPath)]} host={host} lead={mdLead ? back : undefined} />;
-    else if (selIsDir)
-      right = (
-        <Listing
-          dir={selPath}
-          entries={lists[selPath]}
-          view={narrow ? "list" : view}
-          host={host}
-          onOpen={(p, d) => pick(p, d)}
-          actions={actions}
-          fresh={fresh}
-        />
-      );
+    else if (selIsDir) right = <Listing dir={selPath} entries={lists[selPath]} host={host} onOpen={(p, d) => pick(p, d)} actions={actions} fresh={fresh} />;
   }
 
   return (
@@ -761,7 +743,6 @@ function Tree(props: {
 function Listing({
   dir,
   entries,
-  view,
   host,
   onOpen,
   actions,
@@ -769,7 +750,6 @@ function Listing({
 }: {
   dir: string;
   entries?: FsEntry[];
-  view: "list" | "grid";
   host?: string;
   onOpen: (p: string, dir: boolean) => void;
   actions: (p: string, e: FsEntry) => ReactNode;
@@ -778,37 +758,6 @@ function Listing({
   const shown = useMemo(() => entries && arrange([...entries]), [entries]);
   if (!shown) return null;
   if (!shown.length) return <div className="py-16 text-center text-[13px] text-muted-foreground">{t("folder.empty")}</div>;
-  if (view === "grid")
-    return (
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3 p-4">
-        {shown.map((e) => {
-          const p = join(dir, e.name);
-          const img = e.mime?.startsWith("image/");
-          return (
-            <div
-              key={p}
-              onClick={() => onOpen(p, e.dir)}
-              draggable={!e.dir}
-              onDragStart={(ev) => dragOut(ev, p, e, host)}
-              className={cn("group flex cursor-default flex-col overflow-hidden rounded-md border hover:border-brand/60", isDrafts(e) && "opacity-60")}
-            >
-              <div className="flex aspect-[4/3] items-center justify-center bg-muted/40">
-                {img ? (
-                  <img src={`${fileRawURL(p, false, host)}&v=${e.mtime}-${e.size}`} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />
-                ) : (
-                  <EntryIcon e={e} className="size-8" />
-                )}
-              </div>
-              <div className="flex items-center gap-1 px-2 py-1 text-[12px]">
-                {fresh(p, e) && <span className="size-1.5 shrink-0 rounded-full bg-brand" />}
-                <span className="min-w-0 flex-1 truncate">{e.name}</span>
-                {actions(p, e)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
   return (
     <div className="py-1">
       {shown.map((e) => {
