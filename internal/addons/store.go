@@ -68,6 +68,8 @@ type StoreView struct {
 	FetchedAt int64        `json:"fetchedAt,omitempty"` // unix ms; 0 = never downloaded
 	Error     string       `json:"error,omitempty"`     // why the last refresh failed (what was fetched before stays)
 	Addons    []StoreAddon `json:"addons"`
+	// Categories: the store's store.json, if it has one (in its order; Addons already follow it)
+	Categories []StoreCategory `json:"categories,omitempty"`
 }
 
 var ghRE = regexp.MustCompile(`^([A-Za-z0-9][A-Za-z0-9-]*)/([A-Za-z0-9._-]+?)(?:\.git)?(?:#([A-Za-z0-9._/-]+))?$`)
@@ -170,7 +172,10 @@ func (m *Manager) Stores() []StoreView {
 		if v.Local {
 			v.FetchedAt = time.Now().UnixMilli()
 		}
-		v.Addons = scanStore(m.storeRoot(src))
+		root := m.storeRoot(src)
+		v.Addons = scanStore(root)
+		v.Categories = readCatalog(root)
+		sortByCatalog(v.Addons, v.Categories)
 		out = append(out, v)
 	}
 	return out
@@ -672,4 +677,56 @@ func CompareVersions(x, y string) int {
 		}
 	}
 	return 0
+}
+
+// StoreCategory is one group of a store's store.json: a store says how its add-ons are grouped and ordered, as its
+// maintainer wants them shown (the most useful first), rather than by folder name. Without store.json a store is one
+// list by id, as before.
+//
+//	{"categories": [{"id": "messages", "name": "消息来源", "i18n": {"en": {"name": "Message sources"}},
+//	                 "addons": ["slack-me", "slack", "email"]}]}
+//
+// Add-ons it doesn't list come after, by id; ids it lists that the store doesn't have are ignored.
+type StoreCategory struct {
+	ID     string                           `json:"id"`
+	Name   string                           `json:"name"`
+	I18n   map[string]struct{ Name string } `json:"i18n,omitempty"`
+	Addons []string                         `json:"addons"`
+}
+
+// readCatalog reads a store's store.json; nil when there is none or it can't be read (the store still shows, unsorted).
+func readCatalog(root string) []StoreCategory {
+	b, err := os.ReadFile(filepath.Join(root, "store.json"))
+	if err != nil || len(b) > 1<<20 {
+		return nil
+	}
+	var c struct {
+		Categories []StoreCategory `json:"categories"`
+	}
+	if json.Unmarshal(b, &c) != nil {
+		return nil
+	}
+	return c.Categories
+}
+
+// sortByCatalog puts add-ons in store.json's order: by category, then by place in it; the rest after, by id.
+func sortByCatalog(list []StoreAddon, cats []StoreCategory) {
+	if len(cats) == 0 {
+		return
+	}
+	rank := map[string]int{}
+	for _, c := range cats {
+		for _, id := range c.Addons {
+			if _, ok := rank[id]; !ok {
+				rank[id] = len(rank)
+			}
+		}
+	}
+	at := func(id string) int {
+		if r, ok := rank[id]; ok {
+			return r
+		}
+		return len(rank)
+	}
+	sort.SliceStable(list, func(i, j int) bool { return at(list[i].ID) < at(list[j].ID) })
 }

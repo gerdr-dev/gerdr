@@ -484,3 +484,33 @@ func TestEmitsTexts(t *testing.T) {
 		t.Fatalf("zh = %+v", zh)
 	}
 }
+
+func TestStoreCatalogOrder(t *testing.T) {
+	store := t.TempDir()
+	for _, id := range []string{"alpha", "beta", "gamma", "delta"} {
+		write(t, filepath.Join(store, id, "addon.json"), `{}`)
+		write(t, filepath.Join(store, id, "index.ts"), `export default defineAddon({ setup() {} });`)
+	}
+	write(t, filepath.Join(store, "store.json"), `{"categories":[
+		{"id":"b","name":"B","addons":["gamma","missing"]},
+		{"id":"a","name":"A","i18n":{"en":{"name":"A en"}},"addons":["beta"]}]}`)
+	m := New(t.TempDir(), slog.Default())
+	src, err := m.AddStore(context.Background(), store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range m.Stores() {
+		if v.Source != src {
+			continue
+		}
+		var ids []string
+		for _, a := range v.Addons {
+			ids = append(ids, a.ID)
+		}
+		if strings.Join(ids, ",") != "gamma,beta,alpha,delta" || len(v.Categories) != 2 || v.Categories[1].I18n["en"].Name != "A en" {
+			t.Fatalf("order = %v, categories = %+v", ids, v.Categories)
+		}
+		return
+	}
+	t.Fatal("store not listed")
+}

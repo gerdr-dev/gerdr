@@ -642,6 +642,7 @@ func storeCmd() *cobra.Command {
 		Name        string `json:"name"`
 		Version     string `json:"version,omitempty"`
 		Description string `json:"description,omitempty"`
+		Category    string `json:"category,omitempty"` // the store.json category it is listed in (its name)
 		HasService  bool   `json:"hasService,omitempty"`
 		Installed   string `json:"installed,omitempty"` // the installed version ("yes" without one)
 		Update      bool   `json:"update,omitempty"`    // installed from this store, and the store's copy differs
@@ -665,8 +666,16 @@ func storeCmd() *cobra.Command {
 			if s.FetchedAt > 0 && !s.Local {
 				v.FetchedAt = time.UnixMilli(s.FetchedAt).Format(time.RFC3339)
 			}
+			cat := map[string]string{}
+			for _, c := range s.Categories {
+				for _, id := range c.Addons {
+					if _, ok := cat[id]; !ok {
+						cat[id] = c.Name
+					}
+				}
+			}
 			for _, a := range s.Addons {
-				o := offer{ID: a.ID, Name: a.Name, Version: a.Version, Description: a.Description, HasService: a.HasService}
+				o := offer{ID: a.ID, Name: a.Name, Version: a.Version, Description: a.Description, Category: cat[a.ID], HasService: a.HasService}
 				if in, ok := installed[a.ID]; ok {
 					o.Installed = in.Version
 					if o.Installed == "" {

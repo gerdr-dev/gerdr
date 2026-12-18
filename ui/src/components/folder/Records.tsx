@@ -44,8 +44,10 @@ export function Records({
       .catch((e) => toast.error(e.message));
   if (!items.length && !adding) return null;
   return (
-    <div className="border-b px-4 py-2">
-      <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("folder.records")}</div>
+    // On the folder's two lines (Folder.tsx): the heading on the 16px one with the path and the tree's chevrons, each
+    // record's icon on the 32px one with the tree's icons, so the names below line up with the labels here
+    <div className="border-b px-3 py-2">
+      <div className="mb-1 px-1 text-[11px] font-medium text-muted-foreground">{t("folder.records")}</div>
       {adding && <AddRecord by={by} host={host} onDone={() => (onAdding(false), onChanged())} />}
       <div className="flex flex-col gap-1">
         {live.map((it) => (
@@ -89,8 +91,8 @@ function Row({
     else if (it.kind === "file") onOpenFile(it.path!);
   };
   return (
-    <div className="group flex items-start gap-2 rounded-md px-1.5 py-1 text-[12px] hover:bg-accent/60">
-      <Icon className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" />
+    <div className="group flex items-start gap-1.5 rounded-md py-1 pr-1.5 pl-5 text-[12px] hover:bg-accent/60">
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
       <div className="min-w-0 flex-1">
         {it.kind === "text" ? (
           <>
