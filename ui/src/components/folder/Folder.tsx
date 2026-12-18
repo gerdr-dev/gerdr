@@ -44,7 +44,7 @@ import { canNativeDragOut, isNative, nativeFilePath, nativeOpenPath, nativeStart
 import { cn } from "@/lib/utils";
 import { FileContent } from "../FileViewer";
 import { openLightbox } from "@gerdr/chat";
-import { Records } from "./Records";
+import { RecordDetail, Records } from "./Records";
 import { PanelKeyContext } from "@/core/visible";
 import { setScreenFile } from "@/core/screen";
 
@@ -124,6 +124,9 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const [width, setWidth] = useState(1000);
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
   const [addingRecord, setAddingRecord] = useState(false);
+  // A record picked in the list: shown on the right in full, in place of the selected file (a record is one line on the
+  // left, too short to read)
+  const [recSel, setRecSel] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -250,6 +253,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       return n;
     });
   const pick = (p: string, dir: boolean) => {
+    setRecSel(null);
     setSel(p);
     if (dir) setExpanded((s) => new Set(s).add(p));
   };
@@ -260,6 +264,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
     const open = new Set(expanded);
     while (d.length > root.length) (open.add(d), (d = parentOf(d)));
     setExpanded(open);
+    setRecSel(null);
     setSel(p);
   };
 
@@ -371,7 +376,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
-      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} onPick={(p) => setSel(p)} />}
+      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} onPick={(p) => (setRecSel(null), setSel(p))} />}
       {info && (
         // One "+" for everything that adds here: files, folders, uploads and a record (refresh is the 3 s poll; list /
         // grid went: the tree is the list). Not modal: a modal menu keeps the focus while it closes, and the name box it
@@ -430,7 +435,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
         depth={0}
         lists={lists}
         expanded={expanded}
-        sel={sel}
+        sel={recSel ? null : sel}
         renaming={renaming}
         creatingIn={creating ? targetDir : null}
         creatingFolder={creating === "folder"}
@@ -447,37 +452,54 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   // On a narrow box an open file takes the whole height: the path bar and records step aside, and the way back
   // sits in the file's own bar (Markdown) or a slim row above it, so a phone isn't left half a screen of chrome.
-  const fileOpenNarrow = narrow && !!root && !!sel && !selIsDir;
-  const back = sel && (
+  const recItem = recSel ? info?.items.find((it) => it.id === recSel) : undefined;
+  const fileOpenNarrow = narrow && !!root && ((!!sel && !selIsDir) || !!recItem);
+  const back = (recItem || sel) && (
     <button
       type="button"
-      onClick={() => setSel(parentOf(sel) === root ? null : parentOf(sel))}
+      onClick={() => (recItem ? setRecSel(null) : sel && setSel(parentOf(sel) === root ? null : parentOf(sel)))}
       className="flex min-w-0 items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
       title={t("folder.back")}
     >
       <ArrowLeft className="size-3.5 shrink-0" />
-      <span className="truncate font-medium text-foreground">{baseName(sel)}</span>
+      <span className="truncate font-medium text-foreground">{recItem ? recItem.label || t("folder.records") : baseName(sel!)}</span>
     </button>
   );
-  const mdLead = fileOpenNarrow && selEntry && isMd(selEntry.name);
+  const mdLead = fileOpenNarrow && !recItem && selEntry && isMd(selEntry.name);
 
   const records = info && !fileOpenNarrow && (
     <Records
+      selected={recItem?.id}
+      onSelect={setRecSel}
       adding={addingRecord}
       onAdding={setAddingRecord}
       items={info.items}
       by={by}
       host={host}
       onChanged={() => void reload()}
-      onOpenFile={openRel}
-      onBrowse={(p) =>
-        root && p.startsWith(root + "/") ? openRel(p.slice(root.length + 1)) : import("@/lib/actions").then((a) => a.openFolderPane({ dir: p }, host))
-      }
     />
   );
 
   let right: ReactNode = null;
-  if (root && selPath) {
+  if (recItem && info)
+    right = (
+      <RecordDetail
+        key={recItem.id}
+        it={recItem}
+        host={host}
+        onOpenFile={openRel}
+        onBrowse={(p) =>
+          root && p.startsWith(root + "/") ? openRel(p.slice(root.length + 1)) : import("@/lib/actions").then((a) => a.openFolderPane({ dir: p }, host))
+        }
+        onRemove={() =>
+          api
+            .removeArtifacts(by, [recItem.id], host)
+            .then(() => (setRecSel(null), reload()))
+            .catch((e) => toast.error(e.message))
+        }
+      />
+    );
+  else if (root && selPath) {
     if (!selIsDir && selEntry)
       right = <FileView key={selPath} path={selPath} entry={selEntry} siblings={lists[parentOf(selPath)]} host={host} lead={mdLead ? back : undefined} />;
     else if (selIsDir) right = <Listing dir={selPath} entries={lists[selPath]} host={host} onOpen={(p, d) => pick(p, d)} actions={actions} fresh={fresh} />;
@@ -513,7 +535,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       {root &&
         (narrow ? (
           <div className="flex min-h-0 flex-1 flex-col">
-            {sel && !selIsDir ? (
+            {recItem || (sel && !selIsDir) ? (
               <>
                 {!mdLead && <div className="flex shrink-0 border-b px-4 py-1.5">{back}</div>}
                 <div className="min-h-0 flex-1 overflow-auto">{right}</div>

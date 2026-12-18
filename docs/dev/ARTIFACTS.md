@@ -101,8 +101,8 @@ artifacts folder unless there is such output.
 
 `<Folder path>` in `@gerdr/core` (panels) and in the app (Code):
 
-- **Records** (2026-12-18: a collapsible group heading the tree's column, one line per record, the whole value in its
-  tooltip; as a strip across the top it grew with every record and squeezed the open file into a strip): links as cards (an MR / PR shows its state through the existing waits / MR add-on), paths
+- **Records** (2026-12-18: a collapsible group heading the tree's column, one line per record to pick it, shown in full
+  on the right where a file would be (label, the whole value, when, open / copy / delete); as a strip across the top it grew with every record and squeezed the open file into a strip): links as cards (an MR / PR shows its state through the existing waits / MR add-on), paths
   as rows (browse beside, reveal, open a session there), text as copyable blocks, recorded files as rows that open the file. One list, newest first: an earlier separate
   strip of "pinned" file chips was one concept too many (files and records are the only two).
 - **Files** below: tree + listing, preview in place reusing FileViewer's renderers (image, video with Range, audio,

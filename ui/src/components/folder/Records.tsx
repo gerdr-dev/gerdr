@@ -1,8 +1,7 @@
-import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Trash2, Type } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, Trash2, Type } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, type ArtifactItem } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { t } from "@/lib/i18n";
@@ -21,11 +20,14 @@ export function Records({
   by,
   host,
   onChanged,
-  onOpenFile,
-  onBrowse,
   adding,
   onAdding,
+  selected,
+  onSelect,
 }: {
+  /** The record shown in full on the right (Folder's RecordDetail); a click on a row picks it */
+  selected?: string;
+  onSelect: (id: string) => void;
   /** The form for a new record is open: it is started from the folder's "+" menu, not a button of its own here */
   adding: boolean;
   onAdding: (on: boolean) => void;
@@ -33,16 +35,9 @@ export function Records({
   by: { session: string } | { dir: string };
   host?: string;
   onChanged: () => void;
-  onOpenFile: (rel: string) => void;
-  onBrowse: (path: string) => void;
 }) {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== "0");
   const live = [...items].reverse(); // newest first
-  const remove = (it: ArtifactItem) =>
-    api
-      .removeArtifacts(by, [it.id], host)
-      .then(onChanged)
-      .catch((e) => toast.error(e.message));
   if (!items.length && !adding) return null;
   const shown = open || adding;
   return (
@@ -69,14 +64,35 @@ export function Records({
           <AddRecord by={by} host={host} onDone={() => (onAdding(false), onChanged())} />
         </div>
       )}
-      {shown && live.map((it) => <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onOpenFile={onOpenFile} onRemove={() => remove(it)} />)}
+      {shown && live.map((it) => <Row key={it.id} it={it} on={it.id === selected} onPick={() => onSelect(it.id)} />)}
     </div>
   );
 }
 
 const OPEN_KEY = "gerdr.folder.records.open";
 
-function Row({
+/** One line of the group: what it is, to pick it; everything else (the whole value, copy, open, delete) is RecordDetail's. */
+function Row({ it, on, onPick }: { it: ArtifactItem; on: boolean; onPick: () => void }) {
+  const Icon = iconOf(it);
+  const value = it.url ?? it.path ?? it.text ?? "";
+  return (
+    <div
+      onClick={onPick}
+      className={cn("flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60", on && "bg-accent text-foreground")}
+      style={{ paddingLeft: 12 + 14 + 14 + 6 }} // one level in, as a file in an open folder of the tree
+    >
+      <Icon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">
+        {it.label || (it.kind === "link" ? shortURL(value) : it.kind === "text" ? value : value.replace(/^\/(?:Users|home)\/[^/]+/, "~"))}
+      </span>
+    </div>
+  );
+}
+
+const iconOf = (it: ArtifactItem) => (it.kind === "link" ? Link2 : it.kind === "path" ? FolderOpen : it.kind === "file" ? FileText : Type);
+
+/** A record in full, on the right of the folder where a file would show: its label, the whole value, when, and what can be done with it. */
+export function RecordDetail({
   it,
   host,
   onBrowse,
@@ -87,12 +103,12 @@ function Row({
   host?: string;
   onBrowse: (path: string) => void;
   onOpenFile: (rel: string) => void;
-  onRemove?: () => void;
+  onRemove: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-  const Icon = it.kind === "link" ? Link2 : it.kind === "path" ? FolderOpen : it.kind === "file" ? FileText : Type;
+  const Icon = iconOf(it);
   const value = it.url ?? it.path ?? it.text ?? "";
-  const copy = () => {
+  const copy = () =>
     copyText(value).then(
       () => {
         setCopied(true);
@@ -100,71 +116,51 @@ function Row({
       },
       () => toast.error(t("common.copyFailed")),
     );
-  };
-  const open = () => {
-    if (it.kind === "link") {
-      if (isNative()) nativeOpenURL(it.url!);
-      else window.open(it.url, "_blank", "noopener");
-    } else if (it.kind === "path") onBrowse(it.path!);
-    else if (it.kind === "file") onOpenFile(it.path!);
-  };
+  const openLink = () => (isNative() ? nativeOpenURL(it.url!) : window.open(it.url, "_blank", "noopener"));
+  const btn = "h-7 gap-1.5 px-2.5 text-[12px] [&_svg]:size-3.5";
   return (
-    <div
-      className="group flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60"
-      style={{ paddingLeft: 12 + 14 + 14 + 6 }} // one level in, as a file in an open folder of the tree
-      title={`${it.label ? it.label + "\n" : ""}${value}\n${when(it.at)}`}
-    >
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <button type="button" onClick={it.kind === "text" ? copy : open} className="flex min-w-0 flex-1 cursor-default items-baseline gap-2 text-left">
-        {it.kind === "text" ? (
-          <>
-            {it.label && <span className="shrink-0">{it.label}</span>}
-            <span className={cn("min-w-0 truncate", it.label && "text-[12px] text-muted-foreground")}>{it.text}</span>
-          </>
-        ) : (
-          <>
-            {it.label && <span className="max-w-[60%] shrink-0 truncate">{it.label}</span>}
-            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
-              {it.kind === "link" ? shortURL(value) : value.replace(/^\/(?:Users|home)\/[^/]+/, "~")}
-            </span>
-          </>
+    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
+      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+        <Icon className="size-4" />
+        {t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}
+        <span className="tabular-nums">· {when(it.at)}</span>
+      </div>
+      {it.label && <div className="text-[16px] font-medium">{it.label}</div>}
+      {it.kind === "text" ? (
+        <div className="rounded-md border bg-muted/30 px-3 py-2.5 text-[13px] leading-relaxed break-words whitespace-pre-wrap select-text">{value}</div>
+      ) : (
+        <div className="rounded-md border bg-muted/30 px-3 py-2.5 font-mono text-[12px] break-all select-text">
+          {it.kind === "path" ? value.replace(/^\/(?:Users|home)\/[^/]+/, "~") : value}
+        </div>
+      )}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {it.kind === "link" && (
+          <Button size="sm" className={btn} onClick={openLink}>
+            <ExternalLink /> {t("folder.openLink")}
+          </Button>
         )}
-      </button>
-      <div className="flex shrink-0 items-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
-        <button type="button" title={t("folder.copy")} onClick={copy} className="flex size-5 items-center justify-center rounded-sm hover:bg-accent">
-          {copied ? <Check className="size-3 text-ok" /> : <Copy className="size-3" />}
-        </button>
-        {(it.kind === "link" || (it.kind === "path" && isNative() && !host) || onRemove) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" className="flex size-5 items-center justify-center rounded-sm hover:bg-accent">
-                <MoreHorizontal className="size-3" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-              {it.kind === "link" && (
-                <DropdownMenuItem onClick={open}>
-                  <ExternalLink /> {it.url && shortURL(it.url)}
-                </DropdownMenuItem>
-              )}
-              {it.kind === "path" && (
-                <DropdownMenuItem onClick={() => onBrowse(it.path!)}>
-                  <FolderOpen /> {t("folder.browse")}
-                </DropdownMenuItem>
-              )}
-              {it.kind === "path" && isNative() && !host && (
-                <DropdownMenuItem onClick={() => nativeOpenPath(it.path!, undefined, true)}>
-                  <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
-                </DropdownMenuItem>
-              )}
-              {onRemove && (
-                <DropdownMenuItem variant="destructive" onClick={onRemove}>
-                  <Trash2 /> {t("folder.remove")}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuContent>
-          </DropdownMenu>
+        {it.kind === "file" && (
+          <Button size="sm" className={btn} onClick={() => onOpenFile(it.path!)}>
+            <FileText /> {t("folder.openFile")}
+          </Button>
         )}
+        {it.kind === "path" && (
+          <Button size="sm" variant="outline" className={btn} onClick={() => onBrowse(it.path!)}>
+            <FolderOpen /> {t("folder.browse")}
+          </Button>
+        )}
+        {it.kind === "path" && isNative() && !host && (
+          <Button size="sm" variant="outline" className={btn} onClick={() => nativeOpenPath(it.path!, undefined, true)}>
+            <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
+          </Button>
+        )}
+        <Button size="sm" variant="outline" className={btn} onClick={copy}>
+          {copied ? <Check className="text-ok" /> : <Copy />} {copied ? t("folder.copied") : t("folder.copy")}
+        </Button>
+        <div className="flex-1" />
+        <Button size="sm" variant="ghost" className={cn(btn, "text-bad hover:text-bad")} onClick={onRemove}>
+          <Trash2 /> {t("folder.remove")}
+        </Button>
       </div>
     </div>
   );
