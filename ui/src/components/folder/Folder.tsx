@@ -486,7 +486,9 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       <RecordDetail
         key={recItem.id}
         it={recItem}
+        by={by}
         host={host}
+        onChanged={() => void reload()}
         onOpenFile={openRel}
         onBrowse={(p) =>
           root && p.startsWith(root + "/") ? openRel(p.slice(root.length + 1)) : import("@/lib/actions").then((a) => a.openFolderPane({ dir: p }, host))

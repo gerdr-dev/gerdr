@@ -609,6 +609,9 @@ export const api = {
     req<{ dir: string; item: ArtifactItem }>("POST", `/api/artifacts${hostQ(host)}`, { ...by, ...item }),
   removeArtifacts: (by: { session: string } | { dir: string }, ids: string[], host?: string) =>
     req("POST", `/api/artifacts/remove${hostQ(host)}`, { ...by, ids }),
+  /** Change a record in place (same id, same place in the list); fields left out stay as they are */
+  editArtifact: (by: { session: string } | { dir: string }, id: string, patch: { label?: string; url?: string; path?: string; text?: string }, host?: string) =>
+    req<ArtifactItem>("POST", `/api/artifacts/edit${hostQ(host)}`, { ...by, id, ...patch }),
   /** One level of a directory, Gerdr's own files left out */
   fsList: (path: string, host?: string) => req<{ path: string; entries: FsEntry[] }>("GET", `/api/fs/list?path=${encodeURIComponent(path)}${hostQ(host, "&")}`),
   fsMkdir: (path: string, host?: string) => req<{ path: string }>("POST", `/api/fs/mkdir${hostQ(host)}`, { path }),

@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, Trash2, Type } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { api, type ArtifactItem } from "@/lib/api";
@@ -94,17 +94,27 @@ const iconOf = (it: ArtifactItem) => (it.kind === "link" ? Link2 : it.kind === "
 /** A record in full, on the right of the folder where a file would show: its label, the whole value, when, and what can be done with it. */
 export function RecordDetail({
   it,
+  by,
   host,
+  onChanged,
   onBrowse,
   onOpenFile,
   onRemove,
 }: {
   it: ArtifactItem;
+  by: { session: string } | { dir: string };
   host?: string;
+  onChanged: () => void;
   onBrowse: (path: string) => void;
   onOpenFile: (rel: string) => void;
   onRemove: () => void;
 }) {
+  const field = it.kind === "link" ? "url" : it.kind === "text" ? "text" : "path";
+  const save = (patch: { label?: string; url?: string; path?: string; text?: string }) =>
+    api.editArtifact(by, it.id, patch, host).then(onChanged, (e) => {
+      toast.error(e.message);
+      throw e;
+    });
   const [copied, setCopied] = useState(false);
   const Icon = iconOf(it);
   const value = it.url ?? it.path ?? it.text ?? "";
@@ -125,14 +135,19 @@ export function RecordDetail({
         {t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}
         <span className="tabular-nums">· {when(it.at)}</span>
       </div>
-      {it.label && <div className="text-[16px] font-medium">{it.label}</div>}
-      {it.kind === "text" ? (
-        <div className="rounded-md border bg-muted/30 px-3 py-2.5 text-[13px] leading-relaxed break-words whitespace-pre-wrap select-text">{value}</div>
-      ) : (
-        <div className="rounded-md border bg-muted/30 px-3 py-2.5 font-mono text-[12px] break-all select-text">
-          {it.kind === "path" ? value.replace(/^\/(?:Users|home)\/[^/]+/, "~") : value}
-        </div>
-      )}
+      {/* Both edited in place, saved when the focus leaves (or Enter on one line) */}
+      <EditField
+        value={it.label ?? ""}
+        placeholder={t("folder.labelPh")}
+        className="-mx-2 rounded-md px-2 py-1 text-[16px] font-medium"
+        onSave={(v) => save({ label: v })}
+      />
+      <EditField
+        value={value}
+        multiline={it.kind === "text"}
+        className={cn("rounded-md border-border bg-muted/30 px-3 py-2.5", it.kind === "text" ? "text-[13px] leading-relaxed" : "font-mono text-[12px]")}
+        onSave={(v) => (v.trim() ? save({ [field]: v }) : Promise.reject())}
+      />
       <div className="flex flex-wrap items-center gap-1.5">
         {it.kind === "link" && (
           <Button size="sm" className={btn} onClick={openLink}>
@@ -164,6 +179,56 @@ export function RecordDetail({
       </div>
     </div>
   );
+}
+
+/**
+ * Text that is edited where it is shown: looks like the text, a border on hover / focus. Saved when the focus leaves or
+ * on Enter (⌘Enter in several lines); Escape puts it back. Follows the record while not being edited (the agent may
+ * change it meanwhile).
+ */
+function EditField({
+  value,
+  onSave,
+  multiline,
+  placeholder,
+  className,
+}: {
+  value: string;
+  onSave: (v: string) => Promise<unknown>;
+  multiline?: boolean;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [v, setV] = useState(value);
+  const [editing, setEditing] = useState(false);
+  useEffect(() => {
+    if (!editing) setV(value);
+  }, [value, editing]);
+  const commit = () => {
+    setEditing(false);
+    if (v === value) return;
+    onSave(v).catch(() => setV(value));
+  };
+  const props = {
+    value: v,
+    placeholder,
+    onFocus: () => setEditing(true),
+    onChange: (e: { target: { value: string } }) => setV(e.target.value),
+    onBlur: commit,
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.key === "Enter" && (!multiline || e.metaKey || e.ctrlKey)) (e.preventDefault(), e.currentTarget.blur());
+      if (e.key === "Escape") {
+        setV(value);
+        setEditing(false);
+        requestAnimationFrame(() => (e.target as HTMLElement).blur());
+      }
+    },
+    className: cn(
+      "w-full border border-transparent bg-transparent outline-none placeholder:text-muted-foreground/60 hover:border-border focus:border-brand",
+      className,
+    ),
+  };
+  return multiline ? <textarea {...props} rows={1} className={cn(props.className, "resize-none [field-sizing:content]")} /> : <input {...props} />;
 }
 
 function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: string }; host?: string; onDone: () => void }) {
