@@ -1,6 +1,22 @@
 import { Markdown } from "@gerdr/chat";
 import { openLightbox } from "@/components/Lightbox";
-import { Check, ChevronRight, CircleAlert, ExternalLink, Eye, EyeOff, FolderOpen, Loader2, Play, Puzzle, RefreshCw, Square, Trash2, X } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  CircleAlert,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  FolderOpen,
+  Loader2,
+  Play,
+  Puzzle,
+  RefreshCw,
+  Search,
+  Square,
+  Trash2,
+  X,
+} from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +29,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { addonStatus, assetURL, hereProject, settingActions, settingValue, slots, type AddonStatus } from "@/lib/addons";
 import { AddonGuard } from "@/components/AddonSlot";
+import { ago } from "@/components/NewSession";
 import { AddonIcon as StoredAddonIcon, IconPicker } from "@/components/IconPicker";
 import { unlockAudio, watchSignal } from "@/lib/audio";
 import { api, ApiError } from "@/lib/api";
@@ -63,8 +80,12 @@ export function AddonSettings({ open }: { open: boolean }) {
   );
 }
 
-// The stores, fetched while Settings is open and again on every "addon_stores" push. A store never downloaded is
-// downloaded once by itself (an empty default store would look broken); after that, only the refresh button does.
+// The stores, fetched while Settings is open and again on every "addon_stores" push. A remote store is downloaded
+// again by itself when Add-ons is opened and its copy is older than STALE_MS: with only the refresh button, people
+// never saw that an add-on had an update (the copy was days old). Tried at most once per STALE_MS per store, so a
+// store that fails doesn't retry on every push.
+const STALE_MS = 5 * 60_000;
+const autoTried = new Map<string, number>();
 function useStores(open: boolean) {
   const [stores, setStores] = useState<AddonStore[]>([]);
   const v = useStore((s) => s.addonStoresVersion);
@@ -76,7 +97,12 @@ function useStores(open: boolean) {
       .then((list) => {
         if (!live) return;
         setStores(list);
-        for (const s of list) if (!s.local && !s.fetchedAt && !s.error && !fetching.has(s.source)) void refresh(s.source, true);
+        const now = Date.now();
+        for (const s of list) {
+          if (s.local || fetching.has(s.source) || now - (s.fetchedAt ?? 0) < STALE_MS || now - (autoTried.get(s.source) ?? 0) < STALE_MS) continue;
+          autoTried.set(s.source, now);
+          void refresh(s.source, true);
+        }
       })
       .catch(() => {});
     return () => {
@@ -613,6 +639,7 @@ function ColorField({ value, onSave }: { value: string; onSave: (v: string) => v
 }
 
 function Stores({ stores }: { stores: AddonStore[] }) {
+  const [query, setQuery] = useState("");
   const [source, setSource] = useState("");
   const [adding, setAdding] = useState(false);
   const add = async () => {
@@ -627,11 +654,21 @@ function Stores({ stores }: { stores: AddonStore[] }) {
       setAdding(false);
     }
   };
+  const q = query.trim().toLowerCase();
+  const match = (a: StoreAddon) => !q || [a.name, a.id, a.description].some((x) => x?.toLowerCase().includes(q));
+  const shown = q ? stores.filter((s) => s.addons.some(match)) : stores;
   return (
     <div className="space-y-4">
+      {stores.some((s) => s.addons.length > 0) && (
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={query} placeholder={t("addonSettings.search")} className="h-8 pl-8 text-[13px]" onChange={(e) => setQuery(e.target.value)} />
+        </div>
+      )}
       {stores.length === 0 && <div className="text-[13px] text-muted-foreground">{t("addonSettings.noStores")}</div>}
-      {stores.map((s) => (
-        <StoreSection key={s.source} store={s} />
+      {q && shown.length === 0 && <div className="text-[13px] text-muted-foreground">{t("addonSettings.noMatch", { q: query.trim() })}</div>}
+      {shown.map((s) => (
+        <StoreSection key={s.source} store={s} match={match} />
       ))}
       <div className="space-y-1.5">
         <div className="flex gap-2">
@@ -652,7 +689,7 @@ function Stores({ stores }: { stores: AddonStore[] }) {
   );
 }
 
-function StoreSection({ store }: { store: AddonStore }) {
+function StoreSection({ store, match }: { store: AddonStore; match: (a: StoreAddon) => boolean }) {
   const [busy, setBusy] = useState(false);
   useStore((s) => s.addonVersion);
   const doRefresh = async () => {
@@ -683,13 +720,16 @@ function StoreSection({ store }: { store: AddonStore }) {
         )}
         {store.default && <Tag>{t("common.default")}</Tag>}
         {store.local && <Tag>{t("addonSettings.tag.localFolder")}</Tag>}
-        <span className="ml-auto shrink-0 text-[11px] text-muted-foreground max-md:order-last max-md:ml-0 max-md:basis-full">
+        <span
+          className="ml-auto shrink-0 text-[11px] text-muted-foreground max-md:order-last max-md:ml-0 max-md:basis-full"
+          title={store.fetchedAt ? new Date(store.fetchedAt).toLocaleString() : undefined}
+        >
           {busy || fetching.has(store.source)
             ? t("addonSettings.downloading")
             : store.local
               ? ""
               : store.fetchedAt
-                ? t("addonSettings.refreshedAt", { time: new Date(store.fetchedAt).toLocaleString() })
+                ? t("addonSettings.refreshedAt", { time: ago(store.fetchedAt) })
                 : t("addonSettings.notDownloaded")}
         </span>
         <Button size="icon-sm" variant="ghost" title={t("common.refresh")} className="max-md:ml-auto" disabled={busy} onClick={doRefresh}>
@@ -704,7 +744,7 @@ function StoreSection({ store }: { store: AddonStore }) {
         {store.addons.length === 0 && (
           <div className="py-3 text-[13px] text-muted-foreground">{store.fetchedAt ? t("addonSettings.storeEmpty") : t("addonSettings.storeNotFetched")}</div>
         )}
-        {store.addons.map((a) => (
+        {store.addons.filter(match).map((a) => (
           <StoreRow key={a.id} source={store.source} a={a} />
         ))}
       </div>
