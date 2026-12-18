@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -137,6 +140,7 @@ func fileParts(dir string) []map[string]any {
 		if err != nil {
 			return
 		}
+		var these []map[string]any
 		for _, e := range ents {
 			name := e.Name()
 			ext := filepath.Ext(name)
@@ -148,8 +152,21 @@ func fileParts(dir string) []map[string]any {
 			src, _ := os.ReadFile(filepath.Join(dir, sub, name))
 			part := partDoc(string(src), base)
 			part["path"] = path(name, base)
-			out = append(out, part)
+			these = append(these, part)
 		}
+		// @order first, lowest first; the rest after, by file name (ReadDir's order). Without it a panel's tray read
+		// in the alphabet's order, not the one its author meant (目录 after 对话列表 because chats < contents)
+		rank := func(p map[string]any) int {
+			if n, ok := p["order"].(int); ok {
+				return n
+			}
+			return math.MaxInt
+		}
+		sort.SliceStable(these, func(i, j int) bool { return rank(these[i]) < rank(these[j]) })
+		for _, p := range these {
+			delete(p, "order")
+		}
+		out = append(out, these...)
 	}
 	add(filepath.Join("ui", "src", "pages", "part"), func(_, base string) string {
 		if base == "index" {
@@ -170,6 +187,7 @@ func fileParts(dir string) []map[string]any {
 //	 * @en Stats — page count and recent edits     ← English: the title, then " — " and the description
 //	 * @page                                       ← a whole page: offered as a Tile, an entry, not a block
 //	 * @icon chart                                 ← its own icon, else the panel's
+//	 * @order 1                                     ← its place in the tray, lowest first; without, after those, by name
 //	 */
 //
 // Read as text, never run: the tray lists parts before any of them is loaded.
@@ -205,6 +223,10 @@ func partDoc(src, name string) map[string]any {
 			}
 		case "page":
 			part["page"] = true
+		case "order":
+			if n, err := strconv.Atoi(val); err == nil {
+				part["order"] = n
+			}
 		case "icon":
 			if val != "" {
 				part["icon"] = val

@@ -281,7 +281,7 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
 - **Parts are files** (`work.fileParts`): every page in a panel's `ui/src/pages/part/` and every component in its
   `user/ui/parts/` (the person's own, drawn at `/_user/parts/<file>` by core `UserView`, internal/uisite). The `/** */`
   comment heading the file says how it shows (`partDoc`): first line the tray's description, `@title`, `@en Title —
-  line`, `@page` for a whole page, `@icon`; read as text, as the tray lists parts before any is loaded. Edit mode offers
+  line`, `@page` for a whole page, `@icon`, `@order` (the tray's order; by file name without); read as text, as the tray lists parts before any is loaded. Edit mode offers
   them, and a section takes its title and icon from there. Why files and not a ui.json list (2026-12-18): the person's
   own blocks have no ui.json to be listed in, and a list beside the files was one more thing to keep in step; a page
   outside `part/` is offered by a one-line re-export there. ui.json `"parts"` still works for older panels: a path it

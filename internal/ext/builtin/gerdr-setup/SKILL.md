@@ -385,7 +385,7 @@ panel's repository, never touched by an update.
 A block's page is one of its panel's parts (`gerdr panel list`: `config.parts`; none = its home page): each file in the
 panel's `ui/src/pages/part/` and the user's own in its `user/ui/parts/` (a block the user asks for goes there: their
 own, never in the panel's git; a `/** */` comment heading it: first line the description, `@title`, `@en Title — line`,
-`@page`); a part marked page (a whole page, e.g. 内容's 资料库 / 写法) goes in as a `<Tile>`, not a block.
+`@page`, `@order`); a part marked page (a whole page, e.g. 内容's 资料库 / 写法) goes in as a `<Tile>`, not a block.
 `<Assistant />` follows the panel the main area is on (`panel="content"` pins one): the page its ui.json names in
 `"assistant"` (the Superagent: `/part/secretary`), else its Work agent. `<Browser follow />` shows the page of what
 the main area is on; `url="…"` starts its own. Write it, or hand it to that panel's agent (its folder is the panel's):

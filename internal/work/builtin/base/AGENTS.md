@@ -199,7 +199,7 @@ panel's own code: ask before changing it.
     a ResizeObserver). Every file in `ui/src/pages/part/` is a part (the page `/part/<name>`),
     shown by the `/** */` comment heading it (before the first export): its first line says what it shows (the line under
     its title in the edit tray; a title alone doesn't), `@title 去向` its title (else the file's name), `@en Log — where
-    each message went` the English title and line, `@icon route` a line icon. The person's edit mode offers them, and a
+    each message went` the English title and line, `@icon route` a line icon, `@order 1` its place in the tray (lowest first; without, after those, by file name). The person's edit mode offers them, and a
     block of one takes its title and icon from there. A whole page that isn't made for a list's width but should be
     reachable (settings, a library) is a part too, marked `@page`: offered as a small entry (a Tile) that opens it in a
     split; for a page outside `part/`, add a one-line file there, `export { default } from "../library";`. The person's

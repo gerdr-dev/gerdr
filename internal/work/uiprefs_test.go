@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -90,8 +91,8 @@ func TestFileParts(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("ui/src/pages/part/log.tsx", "import x from \"y\";\n/**\n * Where messages went\n * @title 去向\n * @en Log — where messages went\n * @icon route\n */\nexport default function Log() {}\n")
-	write("ui/src/pages/part/home.tsx", "/** @page */\nexport { default } from \"../index\";\n")
+	write("ui/src/pages/part/log.tsx", "import x from \"y\";\n/**\n * Where messages went\n * @title 去向\n * @en Log — where messages went\n * @icon route\n * @order 1\n */\nexport default function Log() {}\n")
+	write("ui/src/pages/part/home.tsx", "/**\n * @page\n * @order 2\n */\nexport { default } from \"../index\";\n")
 	write("ui/src/pages/part/plain.tsx", "export default function P() {}\n/** not about the part */\n")
 	write("ui/src/pages/part/[id].tsx", "export default function X() {}\n")
 	write("ui/src/pages/part/old.tsx", "/** from the file */\nexport default function O() {}\n")
@@ -115,6 +116,17 @@ func TestFileParts(t *testing.T) {
 	}
 	if p := byPath["/part/plain"]; p["description"] != nil {
 		t.Errorf("plain: %v", p)
+	}
+	// @order first, then by name; the person's own after the panel's
+	var paths []string
+	for _, p := range fileParts(dir) {
+		paths = append(paths, p["path"].(string))
+		if _, ok := p["order"]; ok {
+			t.Errorf("order left in: %v", p)
+		}
+	}
+	if want := "/part/log /part/home /part/old /part/plain /_user/parts/状态统计.tsx"; strings.Join(paths, " ") != want {
+		t.Errorf("order: %v, want %s", paths, want)
 	}
 	if u := byPath["/_user/parts/状态统计.tsx"]; u["title"] != "状态统计" || u["description"] != "页数和最近改过的页面" {
 		t.Errorf("user part: %v", u)
