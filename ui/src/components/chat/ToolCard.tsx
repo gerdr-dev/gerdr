@@ -192,6 +192,7 @@ export function BuiltinCard({
   onSent,
   sentNote,
   openCorner,
+  doneCorner,
 }: {
   card: Card;
   done?: CardDone;
@@ -205,6 +206,9 @@ export function BuiltinCard({
   /** Buttons in `corner`'s place only while the card can be answered (an ✕ to ignore it): gone on the click, not once
    * the wrapper's state comes back, which left the ✕ in the top line a beat after the rest of the card had answered */
   openCorner?: ReactNode;
+  /** Buttons in `corner`'s place once it's answered (a pick made here, or `done`), the other half of `openCorner`: a
+   * 改答案 taking 不改了's place on the click, not when the wrapper's state comes back */
+  doneCorner?: ReactNode;
 }) {
   const ms = undoMs != null && Number.isFinite(undoMs) && undoMs >= 0 ? undoMs : UNDO_MS;
   const key = card.ref ?? card.title;
@@ -292,10 +296,19 @@ export function BuiltinCard({
         <Kicker
           text={card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))}
           corner={
-            (ch ? open : !settled) && openCorner ? (
+            (ch ? open : !settled) ? (
+              openCorner ? (
+                <>
+                  {corner}
+                  {openCorner}
+                </>
+              ) : (
+                corner
+              )
+            ) : doneCorner ? (
               <>
                 {corner}
-                {openCorner}
+                {doneCorner}
               </>
             ) : (
               corner
