@@ -107,8 +107,8 @@ artifacts folder unless there is such output.
 - **Files** below: tree + list / grid, preview in place reusing FileViewer's renderers (image, video with Range, audio,
   PDF, text). Toolbar: new file, new folder, upload / drop, reveal in Finder, refresh; rename, move, delete (to trash).
 - **Opened on what changed** (2026-12-18): people open the folder to see what the agent just made, so a wide box opens
-  on the newest file instead of a listing that repeated the tree. Listings go newest first with a short age, the
-  drafts folder (`草稿` / `drafts`) last and dimmed, dotfiles (`.gerdrignore`) hidden. A dot marks files changed since
+  on the newest file instead of a listing that repeated the tree. Listings go newest first (the age only in the right-hand listing: in the tree it took the names' width), the
+  drafts folder (`草稿` / `drafts`) last and dimmed, dotfiles (`.gerdrignore`) hidden. A dot at the row's end (not under the drafts folder, whose scratch buried the rest) marks files changed since
   the folder was last opened on this device (or since the file was opened here), measured in the folder's own mtimes
   (localStorage `gerdr.folder.seen:<host>:<dir>`) so another computer's clock doesn't matter. The path is a
   breadcrumb from the task folder down (the levels above it are the same for every task and crowded the bar), the

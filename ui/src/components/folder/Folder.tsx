@@ -177,7 +177,15 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   useEffect(() => {
     if (openFile && selEntry) setOpenedAt((m) => (m[openFile] === selEntry.mtime ? m : { ...m, [openFile]: selEntry.mtime }));
   }, [openFile, selEntry]);
-  const fresh = (p: string, e: FsEntry) => !e.dir && p !== sel && e.mtime > Math.max(seen, openedAt[p] ?? 0);
+  // Not under the drafts folder: the agent's scratch, which only buried the dots that mattered under dozens more
+  const inDrafts = (p: string) =>
+    !!root &&
+    p
+      .slice(root.length + 1)
+      .split("/")
+      .slice(0, -1)
+      .some((n) => isDrafts({ name: n, dir: true } as FsEntry));
+  const fresh = (p: string, e: FsEntry) => !e.dir && p !== sel && !inDrafts(p) && e.mtime > Math.max(seen, openedAt[p] ?? 0);
 
   const reload = useCallback(async () => {
     try {
@@ -731,10 +739,10 @@ function Tree(props: {
               ) : (
                 <span className="w-3.5 shrink-0" />
               )}
-              {props.fresh(p, e) && <span className="absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand" style={{ left: 3 + depth * 14 }} />}
               <EntryIcon e={e} open={open} className={isDrafts(e) ? "text-muted-foreground" : undefined} />
               <span className="min-w-0 flex-1 truncate">{e.name}</span>
-              {!e.dir && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
+              {/* New since last look: a dot at the row's end, not a column of ages (the names need the width) */}
+              {props.fresh(p, e) && <span className="mx-1 size-1.5 shrink-0 rounded-full bg-brand" />}
               {props.actions(p, e)}
             </div>
             {open && (
@@ -816,10 +824,10 @@ function Listing({
               isDrafts(e) && "text-muted-foreground",
             )}
           >
-            {fresh(p, e) && <span className="absolute top-1/2 left-1.5 size-1.5 -translate-y-1/2 rounded-full bg-brand" />}
             <EntryIcon e={e} />
             <span className="min-w-0 flex-1 truncate">{e.name}</span>
-            {!e.dir && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
+            {fresh(p, e) && <span className="size-1.5 shrink-0 rounded-full bg-brand" />}
+            {!e.dir && <span className="w-10 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
             {!e.dir && <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{fmtSize(e.size)}</span>}
             {actions(p, e)}
           </div>
