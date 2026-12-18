@@ -724,6 +724,12 @@ declare module "@gerdr/core" {
   export function useCodeNumber(session?: string): number | undefined;
   export function useCodeStart(fn: (o: { agent: string; cwd: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>): void;
   /**
+   * With CodeView: what your Code opens with when there is nothing in it. Each time your panes come on screen, a
+   * layout holding only the blank new-conversation pane gets your page `fn` answers there instead (null: keep it).
+   * A Gerdr before 2026-12-18 doesn't have it: reach it through the namespace.
+   */
+  export function useCodeHome(fn: () => string | null | Promise<string | null>): void;
+  /**
    * With CodeView: a tag after a pane's title, what you know about the conversation in it (a task's number and
    * status); with `items`, a menu on it (move it). Data, drawn by Gerdr. Asked again whenever your component renders.
    */

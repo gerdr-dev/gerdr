@@ -33,6 +33,7 @@ export {
   useCodeDirs,
   useCodeNoun,
   useCodeStart,
+  useCodeHome,
   useCodeOrder,
   useCodeOverview,
   useCodeNumber,

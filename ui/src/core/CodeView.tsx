@@ -7,7 +7,20 @@ import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
 import type { CodeMenuItem } from "@/lib/codeMenu";
-import { activeTab, allLeaves, currentSpace, leaves, locateSession, newTab, sideRows, spaceOf, updateWs, type Layout, type Workspace } from "@/lib/layout";
+import {
+  activeTab,
+  allLeaves,
+  currentSpace,
+  leaves,
+  locateSession,
+  newTab,
+  setPane,
+  sideRows,
+  spaceOf,
+  updateWs,
+  type Layout,
+  type Workspace,
+} from "@/lib/layout";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
@@ -40,6 +53,7 @@ import {
   setCodeDirs,
   setCodeNoun,
   setCodeHost,
+  setLayout,
   setLayoutOf,
   setCodeOrder,
   setCodeOverview,
@@ -591,6 +605,42 @@ export function useCodeStart(fn: CodeStartFn) {
     setCodeStart(key, (o) => f.current(o));
     return () => setCodeStart(key, null);
   }, [key]);
+}
+
+/**
+ * What this panel's Code opens with when there is nothing in it: on coming up (its first time, or with everything
+ * closed) a layout that holds only one blank pane (the new-conversation page) gets one of the panel's pages there
+ * instead, the path `fn` answers (null: keep the blank). Asked once each time the panel's panes come on screen, so a
+ * new conversation the person opens later stays: the 内容 panel opened on the new-conversation page, where a new page
+ * is what one comes for (the person, 2026-12-18: 「一进来…打开的是新建 agent…需要换成新内容」).
+ */
+export function useCodeHome(fn: () => string | null | Promise<string | null>) {
+  const key = useHostKey();
+  const f = useRef(fn);
+  f.current = fn;
+  const shown = useStore((s) => !!key && s.layoutOwner === key);
+  useEffect(() => {
+    if (!key || !shown) return;
+    const blank = loneBlank(get().layout);
+    if (!blank) return;
+    let off = false;
+    Promise.resolve(f.current())
+      .then((path) => {
+        // Still that blank, still on screen: the person may have started something meanwhile
+        if (off || !path || get().layoutOwner !== key || loneBlank(get().layout) !== blank) return;
+        setLayout((l) => setPane(l, blank, { draft: undefined, panel: { key, ...(path !== "/" ? { path, home: path } : {}) } }));
+      })
+      .catch((e) => console.error("the panel's home page", e));
+    return () => void (off = true);
+  }, [key, shown]);
+}
+
+/** The id of the layout's only pane when it is a blank one (the new-conversation page), else undefined. */
+function loneBlank(l: Layout): string | undefined {
+  const all = allLeaves(l);
+  if (all.length !== 1) return undefined;
+  const p = all[0].pane;
+  return p.sessionId || p.sub || p.term || p.file || p.browser || p.panel ? undefined : p.id;
 }
 
 /**
