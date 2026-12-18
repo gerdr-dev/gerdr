@@ -1,7 +1,8 @@
-import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, Trash2, Type } from "lucide-react";
+import { Check, ChevronDown, Plus, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, Trash2, Type } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api, type ArtifactItem } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
 import { t } from "@/lib/i18n";
@@ -20,50 +21,67 @@ export function Records({
   by,
   host,
   onChanged,
-  adding,
-  onAdding,
   selected,
   onSelect,
 }: {
   /** The record shown in full on the right (Folder's RecordDetail); a click on a row picks it */
   selected?: string;
   onSelect: (id: string) => void;
-  /** The form for a new record is open: it is started from the folder's "+" menu, not a button of its own here */
-  adding: boolean;
-  onAdding: (on: boolean) => void;
   items: ArtifactItem[];
   by: { session: string } | { dir: string };
   host?: string;
   onChanged: () => void;
 }) {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== "0");
+  const [adding, setAdding] = useState(false);
   const live = [...items].reverse(); // newest first
-  if (!items.length && !adding) return null;
-  const shown = open || adding;
+  const shown = open && items.length > 0;
   return (
     // A group at the top of the tree, drawn like one of its folders: the chevron on the tree's 16px line, each record a
     // one-line row one level in, its icon on the tree's icon column for that depth. One line each so the group stays
     // short; the whole value is in its tooltip and the copy button.
     <div className="border-b py-1">
-      <button
-        type="button"
-        onClick={() => {
-          localStorage.setItem(OPEN_KEY, shown ? "0" : "1");
-          setOpen(!shown);
-        }}
-        className="flex w-full cursor-default items-center gap-1.5 py-[3px] pr-3 pl-3 text-left text-[13px] text-muted-foreground hover:bg-accent/60"
-      >
-        <span className="flex size-3.5 shrink-0 items-center justify-center">
-          {shown ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        </span>
-        <span>{t("folder.records")}</span>
-        {!!items.length && <span className="text-[11px] tabular-nums">{items.length}</span>}
-      </button>
-      {adding && (
-        <div className="px-3 py-1">
-          <AddRecord by={by} host={host} onDone={() => (onAdding(false), onChanged())} />
-        </div>
-      )}
+      {/* Always there (even with no records), so its "+" is: a new record is written in a bubble off it, not a form
+          that pushed the list down */}
+      <div className="group/rec flex items-center pr-3 hover:bg-accent/60">
+        <button
+          type="button"
+          onClick={() => {
+            localStorage.setItem(OPEN_KEY, open ? "0" : "1");
+            setOpen(!open);
+          }}
+          className="flex min-w-0 flex-1 cursor-default items-center gap-1.5 py-[3px] pl-3 text-left text-[13px] text-muted-foreground"
+        >
+          <span className="flex size-3.5 shrink-0 items-center justify-center">
+            {shown ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+          </span>
+          <span>{t("folder.records")}</span>
+          {!!items.length && <span className="text-[11px] tabular-nums">{items.length}</span>}
+        </button>
+        <Popover open={adding} onOpenChange={setAdding}>
+          <PopoverTrigger asChild>
+            <button
+              type="button"
+              title={t("folder.addRecord")}
+              className="flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="start" side="right" className="w-80 p-2">
+            <AddRecord
+              by={by}
+              host={host}
+              onDone={(saved) => {
+                setAdding(false);
+                if (!saved) return;
+                if (!open) (localStorage.setItem(OPEN_KEY, "1"), setOpen(true));
+                onChanged();
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+      </div>
       {shown && live.map((it) => <Row key={it.id} it={it} on={it.id === selected} onPick={() => onSelect(it.id)} />)}
     </div>
   );
@@ -132,8 +150,9 @@ export function RecordDetail({
   const btn = "mr-1 h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5";
   const sq = "size-7 shrink-0 [&_svg]:size-3.5"; // Folder.tsx's Tool
   return (
-    // Laid out as a Markdown file is (MdFile + MarkdownEditor): the same bar on top, the text in the editor's column
-    // at its size, no boxes — the label its first line in bold, the value the body, both edited where they are
+    // Laid out as a Markdown file is (MdFile + MarkdownEditor): the same bar on top, the text at the editor's size, no
+    // boxes; but from the bar's 16px edge, not the editor's 56px (that room is for its block handles, which a record
+    // hasn't: it read as a blank strip) — the label its first line in bold, the value the body, both edited where they are
     <div className="flex min-h-full flex-col">
       {/* 35px: MdFile's bar (its mode switch sets that height), so switching between a file and a record nothing jumps */}
       {/* Right edge as the folder's toolbar above (px-3, 28px square buttons, gap-0.5): copy and delete stand right
@@ -171,7 +190,7 @@ export function RecordDetail({
           <Trash2 />
         </Button>
       </div>
-      <div className="mx-auto flex w-full max-w-[860px] flex-col py-4 pr-4 pl-14 leading-[1.7] pointer-coarse:px-3">
+      <div className="flex w-full max-w-[860px] flex-col px-4 py-4 leading-[1.7]">
         {/* A title and a body, as a short document: the title at the editor's H2 size */}
         <EditField
           value={it.label ?? ""}
@@ -244,7 +263,7 @@ function EditField({
   return <textarea {...props} rows={1} className={cn(props.className, "resize-none [field-sizing:content]")} />;
 }
 
-function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: string }; host?: string; onDone: () => void }) {
+function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: string }; host?: string; onDone: (saved: boolean) => void }) {
   const [kind, setKind] = useState<"link" | "path" | "text">("link");
   const [value, setValue] = useState("");
   const [label, setLabel] = useState("");
@@ -255,12 +274,12 @@ function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: stri
     const v = value.trim();
     api
       .recordArtifact(by, { kind, label: label.trim() || undefined, ...(kind === "link" ? { url: v } : kind === "path" ? { path: v } : { text: v }) }, host)
-      .then(onDone)
+      .then(() => onDone(true))
       .catch((e) => toast.error(e.message))
       .finally(() => setBusy(false));
   };
   return (
-    <div className="mb-2 flex flex-col gap-1.5 rounded-md border bg-muted/30 p-2">
+    <div className="flex flex-col gap-1.5">
       <div className="flex gap-1">
         {(["link", "path", "text"] as const).map((k) => (
           <button
@@ -289,7 +308,7 @@ function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: stri
         className="h-7 rounded-sm border bg-background px-2 text-[12px] outline-none focus:border-brand"
       />
       <div className="flex justify-end gap-1">
-        <Button variant="ghost" size="sm" className="h-6 px-2 text-[12px]" onClick={onDone}>
+        <Button variant="ghost" size="sm" className="h-6 px-2 text-[12px]" onClick={() => onDone(false)}>
           {t("folder.cancel")}
         </Button>
         <Button size="sm" className="h-6 px-2 text-[12px]" disabled={busy || !(value.trim() || (kind === "text" && label.trim()))} onClick={save}>

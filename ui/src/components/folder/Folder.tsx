@@ -123,7 +123,6 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const [sel, setSel] = useState<string | null>(null); // a file's or folder's path; null = the root
   const [width, setWidth] = useState(1000);
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
-  const [addingRecord, setAddingRecord] = useState(false);
   // A record picked in the list: shown on the right in full, in place of the selected file (a record is one line on the
   // left, too short to read)
   const [recSel, setRecSel] = useState<string | null>(null);
@@ -379,10 +378,10 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
       {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} record={recCrumb} onPick={(p) => (setRecSel(null), setSel(p))} />}
-      {info && (
-        // One "+" for everything that adds here: files, folders, uploads and a record (refresh is the 3 s poll; list /
-        // grid went: the tree is the list). Not modal: a modal menu keeps the focus while it closes, and the name box it
-        // opens lost its autofocus.
+      {root && (
+        // One "+" for what adds to the folder (a record is added from the records' own "+"; refresh is the 3 s poll;
+        // list / grid went: the tree is the list). Not modal: a modal menu keeps the focus while it closes, and the
+        // name box it opens lost its autofocus.
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5" title={t("folder.add")}>
@@ -390,22 +389,14 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-            {root && (
-              <>
-                <DropdownMenuItem onClick={() => setCreating("file")}>
-                  <FilePlus /> {t("folder.newFile")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCreating("folder")}>
-                  <FolderPlus /> {t("folder.newFolder")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => upload.current?.click()}>
-                  <Upload /> {t("folder.upload")}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem onClick={() => setAddingRecord(true)}>
-              <ListPlus /> {t("folder.addRecord")}
+            <DropdownMenuItem onClick={() => setCreating("file")}>
+              <FilePlus /> {t("folder.newFile")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setCreating("folder")}>
+              <FolderPlus /> {t("folder.newFolder")}
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => upload.current?.click()}>
+              <Upload /> {t("folder.upload")}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -470,16 +461,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const mdLead = fileOpenNarrow && !recItem && selEntry && isMd(selEntry.name);
 
   const records = info && !fileOpenNarrow && (
-    <Records
-      selected={recItem?.id}
-      onSelect={setRecSel}
-      adding={addingRecord}
-      onAdding={setAddingRecord}
-      items={info.items}
-      by={by}
-      host={host}
-      onChanged={() => void reload()}
-    />
+    <Records selected={recItem?.id} onSelect={setRecSel} items={info.items} by={by} host={host} onChanged={() => void reload()} />
   );
 
   let right: ReactNode = null;
