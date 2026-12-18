@@ -67,6 +67,22 @@ export function nativeBadge(count: number) {
   bridge()?.postMessage({ type: "badge", count });
 }
 
+/**
+ * Desktop App: whether this shell can drag a local file out of the page as a real file (shell/main.js
+ * "gerdr:drag-out"; a shell whose main.js predates it says no). Asked once; until it answers, no.
+ */
+let dragOut = false;
+(window as any).gerdrNative
+  ?.invoke?.("drag-out")
+  .then((ok: unknown) => (dragOut = ok === true))
+  .catch(() => {});
+export const canNativeDragOut = () => dragOut;
+
+/** Hand a drag that just started to the OS, carrying the local file at path (call from dragstart, after preventDefault). */
+export function nativeStartDrag(path: string) {
+  (window as any).gerdrNative?.invoke?.("start-drag", path).catch(() => {});
+}
+
 /** App 里：用系统默认程序打开本机文件（reveal = 在访达 / 资源管理器里显示）。相对路径按 cwd 算。 */
 export function nativeOpenPath(path: string, cwd: string | undefined, reveal: boolean) {
   bridge()?.postMessage({ type: "openPath", path, cwd, reveal });

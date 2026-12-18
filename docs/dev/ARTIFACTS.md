@@ -106,6 +106,16 @@ artifacts folder unless there is such output.
   strip of "pinned" file chips was one concept too many (files and records are the only two).
 - **Files** below: tree + list / grid, preview in place reusing FileViewer's renderers (image, video with Range, audio,
   PDF, text). Toolbar: new file, new folder, upload / drop, reveal in Finder, refresh; rename, move, delete (to trash).
+- **Opened on what changed** (2026-12-18): people open the folder to see what the agent just made, so a wide box opens
+  on the newest file instead of a listing that repeated the tree. Listings go newest first with a short age, the
+  drafts folder (`草稿` / `drafts`) last and dimmed, dotfiles (`.gerdrignore`) hidden. A dot marks files changed since
+  the folder was last opened on this device (or since the file was opened here), measured in the folder's own mtimes
+  (localStorage `gerdr.folder.seen:<host>:<dir>`) so another computer's clock doesn't matter. The path is a
+  breadcrumb: levels above the folder open beside it, levels inside select, a button copies the path.
+- **Dragging a file out**: in the desktop App the drag goes to the OS (`gerdr:start-drag` in shell/main.js,
+  `webContents.startDrag`), so it lands in Finder / other apps as a file and in a composer as an attachment with its
+  path. A page's own drag can only carry text, so elsewhere it carries the path (a composer takes it as typed) and a
+  `DownloadURL`. A file dropped back on the folder it came from is skipped (it would come back as `name 2`).
 - **Markdown is editable in place**, like Annulo (rich text with a source toggle; tiptap + @tiptap/markdown, with
   Annulo's `mdExtensions` tweaks so reading and saving back doesn't rewrite the file: compact tables etc.). Saves use
   the existing `PUT /api/fs/file?ifMatch=`; when the agent changed the file meanwhile: unedited → reload silently,

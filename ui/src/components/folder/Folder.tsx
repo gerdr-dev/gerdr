@@ -2,6 +2,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronRight,
+  Copy,
   File,
   FileText,
   Film,
@@ -41,7 +42,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { api, ApiError, fileRawURL, type ArtifactsInfo, type FileStat, type FsEntry } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
-import { isNative, nativeOpenPath } from "@/lib/native";
+import { canNativeDragOut, isNative, nativeFilePath, nativeOpenPath, nativeStartDrag } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { FileContent } from "../FileViewer";
 import { openLightbox } from "@gerdr/chat";
@@ -58,6 +59,39 @@ const join = (a: string, b: string) => (a.endsWith("/") ? a + b : `${a}/${b}`);
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 const isMd = (name: string) => /\.(md|markdown)$/i.test(name);
+/** The scratch folder a task folder keeps (drafts/): listed last and dimmed, it is the agent's, not the result. */
+const isDrafts = (e: FsEntry) => e.dir && /^(草稿|drafts?)$/i.test(e.name);
+/**
+ * What a listing shows, in its order: the newest first (an agent writes into the folder while the person looks: what
+ * they open it for is what changed), the drafts folder last, dotfiles (.gerdrignore) left out.
+ */
+const arrange = (es: FsEntry[]) => es.filter((e) => !e.name.startsWith(".")).sort((a, b) => Number(isDrafts(a)) - Number(isDrafts(b)) || b.mtime - a.mtime);
+
+/**
+ * Drag a file out of the folder. In the desktop App the OS carries the file itself (into Finder, another app, or the
+ * composer, which then attaches it by its path); elsewhere the page can only carry text: its path, which a composer
+ * takes as typed, and a DownloadURL Chrome turns into a file when it lands on the desktop.
+ */
+function dragOut(ev: DragEvent, path: string, e: FsEntry, host?: string) {
+  if (e.dir) return ev.preventDefault();
+  if (!host && canNativeDragOut()) {
+    ev.preventDefault();
+    nativeStartDrag(path);
+    return;
+  }
+  ev.dataTransfer.effectAllowed = "copy";
+  ev.dataTransfer.setData("text/plain", path);
+  ev.dataTransfer.setData("DownloadURL", `${e.mime || "application/octet-stream"}:${e.name}:${new URL(fileRawURL(path, true, host), location.href)}`);
+}
+
+/** How long ago, short enough for the tree's column (5 分 / 5m). */
+const ago = (ms: number) => {
+  const m = Math.floor((Date.now() - ms) / 60000);
+  if (m < 1) return t("folder.ago.now");
+  if (m < 60) return t("folder.ago.min", { n: m });
+  if (m < 60 * 24) return t("folder.ago.hour", { n: Math.floor(m / 60) });
+  return t("folder.ago.day", { n: Math.floor(m / 1440) });
+};
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
 function EntryIcon({ e, open, className }: { e: FsEntry; open?: boolean; className?: string }) {
@@ -120,6 +154,31 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const want = useRef<string[]>([]);
   want.current = root ? [root, ...expanded, ...(sel && selIsDir ? [sel] : [])] : [];
 
+  // New since the person last looked (a dot on the row): files changed after the newest one listed when they last
+  // opened this folder, or after they opened the file itself here. In the folder's own mtimes, not this clock, as the
+  // folder may be on another computer.
+  const [seen, setSeen] = useState<number>(Infinity);
+  const [openedAt, setOpenedAt] = useState<Record<string, number>>({});
+  const rootList = root ? lists[root] : undefined;
+  const firstLook = useRef<string | null>(null);
+  useEffect(() => {
+    if (!root || !rootList || firstLook.current === root) return;
+    firstLook.current = root;
+    const key = `gerdr.folder.seen:${host ?? ""}:${root}`;
+    const now = Math.max(0, ...rootList.map((e) => e.mtime));
+    const before = Number(localStorage.getItem(key));
+    setSeen(before > 0 ? before : now); // never opened here: only what arrives while it is open is "new"
+    localStorage.setItem(key, String(now));
+    // Open on what the agent wrote last, not on a copy of the tree: that file is what the person came to see. Not on
+    // a narrow box, where an open file takes the whole height and the list would be one tap away.
+    const newest = arrange(rootList).find((e) => !e.dir);
+    if (newest && sel === null && (box.current?.clientWidth ?? 0) >= 640) setSel(join(root, newest.name));
+  }, [root, rootList, host, sel]);
+  useEffect(() => {
+    if (openFile && selEntry) setOpenedAt((m) => (m[openFile] === selEntry.mtime ? m : { ...m, [openFile]: selEntry.mtime }));
+  }, [openFile, selEntry]);
+  const fresh = (p: string, e: FsEntry) => !e.dir && p !== sel && e.mtime > Math.max(seen, openedAt[p] ?? 0);
+
   const reload = useCallback(async () => {
     try {
       const i = await api.artifacts(JSON.parse(byKey), host);
@@ -157,6 +216,9 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
     setLists({});
     setSel(null);
     setExpanded(new Set());
+    setSeen(Infinity);
+    setOpenedAt({});
+    firstLook.current = null;
   }, [byKey, host]);
   useEffect(() => {
     void reload();
@@ -235,7 +297,12 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const onDrop = (e: DragEvent) => {
     e.preventDefault();
     setDropping(false);
-    const files = [...e.dataTransfer.files];
+    // A file dragged out of this folder and let go over it again: nothing to copy (it would come back as "name 2")
+    const into = targetDir ?? info?.dir;
+    const files = [...e.dataTransfer.files].filter((f) => {
+      const from = nativeFilePath(f);
+      return !from || parentOf(from) !== into;
+    });
     if (!files.length) return;
     void (async () => {
       if (!root && info) await api.fsMkdir(info.dir, host).catch(() => {});
@@ -298,9 +365,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
-      <span className="min-w-0 flex-1 truncate px-1 font-mono text-[11px] text-muted-foreground" title={info?.dir}>
-        {info?.dir.replace(/^\/(?:Users|home)\/[^/]+/, "~")}
-      </span>
+      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} host={host} onPick={(p) => setSel(p)} />}
       {root && (
         <>
           <Tool title={t("folder.newFile")} onClick={() => setCreating("file")}>
@@ -365,6 +430,8 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
         onCreate={create}
         onRename={rename}
         actions={actions}
+        fresh={fresh}
+        host={host}
       />
     </div>
   );
@@ -403,7 +470,17 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
     if (!selIsDir && selEntry)
       right = <FileView key={selPath} path={selPath} entry={selEntry} siblings={lists[parentOf(selPath)]} host={host} lead={mdLead ? back : undefined} />;
     else if (selIsDir)
-      right = <Listing dir={selPath} entries={lists[selPath]} view={narrow ? "list" : view} host={host} onOpen={(p, d) => pick(p, d)} actions={actions} />;
+      right = (
+        <Listing
+          dir={selPath}
+          entries={lists[selPath]}
+          view={narrow ? "list" : view}
+          host={host}
+          onOpen={(p, d) => pick(p, d)}
+          actions={actions}
+          fresh={fresh}
+        />
+      );
   }
 
   return (
@@ -464,6 +541,84 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
           {t("folder.dropHere", { dir: baseName(targetDir ?? info?.dir ?? "") })}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * The folder's path as a breadcrumb: the levels above the task folder open beside it, the task folder and the folders
+ * under it select (the task folder: its listing), and the copy button takes the path of what is selected.
+ */
+function Crumbs({
+  dir,
+  root,
+  sel,
+  selIsDir,
+  host,
+  onPick,
+}: {
+  dir: string;
+  root: string | null;
+  sel: string | null;
+  selIsDir: boolean;
+  host?: string;
+  onPick: (p: string | null) => void;
+}) {
+  const home = dir.match(/^\/(?:Users|home)\/[^/]+/)?.[0];
+  const above: { label: string; path: string }[] = [];
+  const parts = dir.split("/").filter(Boolean);
+  let acc = "";
+  for (const part of parts.slice(0, -1)) {
+    acc += "/" + part;
+    if (home && acc.length < home.length) continue;
+    above.push({ label: acc === home ? "~" : part, path: acc });
+  }
+  const below = root && sel && sel.startsWith(root + "/") ? sel.slice(root.length + 1).split("/") : [];
+  const copy = () => {
+    void navigator.clipboard.writeText(sel ?? dir);
+    toast(t("folder.copied"));
+  };
+  const seg = "shrink-0 rounded-sm px-1 py-0.5 hover:bg-accent hover:text-foreground";
+  const sep = <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />;
+  return (
+    <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden text-[12px] text-muted-foreground">
+      <div className="flex min-w-0 shrink items-center gap-0.5 overflow-hidden">
+        {above.map((a) => (
+          <span key={a.path} className="flex shrink-0 items-center gap-0.5">
+            <button
+              type="button"
+              className={seg}
+              title={a.path}
+              onClick={() => void import("@/lib/actions").then((m) => m.openFolderPane({ dir: a.path }, host))}
+            >
+              {a.label}
+            </button>
+            {sep}
+          </span>
+        ))}
+      </div>
+      <button type="button" className={cn(seg, "max-w-[18rem] truncate", !below.length && "text-foreground")} disabled={!root} onClick={() => onPick(null)}>
+        {baseName(dir)}
+      </button>
+      {below.map((name, i) => {
+        const p = join(root!, below.slice(0, i + 1).join("/"));
+        const last = i === below.length - 1;
+        return (
+          <span key={p} className="flex min-w-0 shrink-0 items-center gap-0.5">
+            {sep}
+            {last && !selIsDir ? (
+              <span className="max-w-[16rem] truncate px-1 text-foreground">{name}</span>
+            ) : (
+              <button type="button" className={cn(seg, "max-w-[12rem] truncate", last && "text-foreground")} onClick={() => onPick(p)}>
+                {name}
+              </button>
+            )}
+          </span>
+        );
+      })}
+      <button type="button" className="ml-0.5 shrink-0 rounded-sm p-1 hover:bg-accent hover:text-foreground" title={t("folder.copyPath")} onClick={copy}>
+        <Copy className="size-3" />
+      </button>
     </div>
   );
 }
@@ -556,9 +711,12 @@ function Tree(props: {
   onCreate: (name: string) => void;
   onRename: (p: string, name: string) => void;
   actions: (p: string, e: FsEntry) => ReactNode;
+  fresh: (p: string, e: FsEntry) => boolean;
+  host?: string;
 }) {
   const { dir, depth, lists, expanded, sel } = props;
-  const es = lists[dir];
+  const listed = lists[dir];
+  const es = useMemo(() => listed && arrange([...listed]), [listed]);
   if (!es) return null;
   if (!es.length && depth === 0 && props.creatingIn !== dir)
     return <div className="px-4 py-6 text-center text-[12px] text-muted-foreground">{t("folder.empty")}</div>;
@@ -572,9 +730,12 @@ function Tree(props: {
           <div key={p}>
             <div
               onClick={() => (e.dir && sel === p ? props.onToggle(p) : props.onPick(p, e.dir))}
+              draggable={!e.dir}
+              onDragStart={(ev) => dragOut(ev, p, e, props.host)}
               className={cn(
-                "group flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60",
+                "group relative flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60",
                 sel === p && "bg-accent text-foreground",
+                isDrafts(e) && "text-muted-foreground",
               )}
               style={{ paddingLeft: 12 + depth * 14 }} // the chevron's stroke lands on the 16px line the rest of the view uses
             >
@@ -589,8 +750,10 @@ function Tree(props: {
               ) : (
                 <span className="w-3.5 shrink-0" />
               )}
-              <EntryIcon e={e} open={open} />
+              {props.fresh(p, e) && <span className="absolute top-1/2 size-1.5 -translate-y-1/2 rounded-full bg-brand" style={{ left: 3 + depth * 14 }} />}
+              <EntryIcon e={e} open={open} className={isDrafts(e) ? "text-muted-foreground" : undefined} />
               <span className="min-w-0 flex-1 truncate">{e.name}</span>
+              {!e.dir && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
               {props.actions(p, e)}
             </div>
             {open && (
@@ -613,6 +776,7 @@ function Listing({
   host,
   onOpen,
   actions,
+  fresh,
 }: {
   dir: string;
   entries?: FsEntry[];
@@ -620,20 +784,24 @@ function Listing({
   host?: string;
   onOpen: (p: string, dir: boolean) => void;
   actions: (p: string, e: FsEntry) => ReactNode;
+  fresh: (p: string, e: FsEntry) => boolean;
 }) {
-  if (!entries) return null;
-  if (!entries.length) return <div className="py-16 text-center text-[13px] text-muted-foreground">{t("folder.empty")}</div>;
+  const shown = useMemo(() => entries && arrange([...entries]), [entries]);
+  if (!shown) return null;
+  if (!shown.length) return <div className="py-16 text-center text-[13px] text-muted-foreground">{t("folder.empty")}</div>;
   if (view === "grid")
     return (
       <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3 p-4">
-        {entries.map((e) => {
+        {shown.map((e) => {
           const p = join(dir, e.name);
           const img = e.mime?.startsWith("image/");
           return (
             <div
               key={p}
               onClick={() => onOpen(p, e.dir)}
-              className="group flex cursor-default flex-col overflow-hidden rounded-md border hover:border-brand/60"
+              draggable={!e.dir}
+              onDragStart={(ev) => dragOut(ev, p, e, host)}
+              className={cn("group flex cursor-default flex-col overflow-hidden rounded-md border hover:border-brand/60", isDrafts(e) && "opacity-60")}
             >
               <div className="flex aspect-[4/3] items-center justify-center bg-muted/40">
                 {img ? (
@@ -643,6 +811,7 @@ function Listing({
                 )}
               </div>
               <div className="flex items-center gap-1 px-2 py-1 text-[12px]">
+                {fresh(p, e) && <span className="size-1.5 shrink-0 rounded-full bg-brand" />}
                 <span className="min-w-0 flex-1 truncate">{e.name}</span>
                 {actions(p, e)}
               </div>
@@ -653,13 +822,24 @@ function Listing({
     );
   return (
     <div className="py-1">
-      {entries.map((e) => {
+      {shown.map((e) => {
         const p = join(dir, e.name);
         return (
-          <div key={p} onClick={() => onOpen(p, e.dir)} className="group flex cursor-default items-center gap-2 px-4 py-1.5 text-[13px] hover:bg-accent/60">
+          <div
+            key={p}
+            onClick={() => onOpen(p, e.dir)}
+            draggable={!e.dir}
+            onDragStart={(ev) => dragOut(ev, p, e, host)}
+            className={cn(
+              "group relative flex cursor-default items-center gap-2 px-4 py-1.5 text-[13px] hover:bg-accent/60",
+              isDrafts(e) && "text-muted-foreground",
+            )}
+          >
+            {fresh(p, e) && <span className="absolute top-1/2 left-1.5 size-1.5 -translate-y-1/2 rounded-full bg-brand" />}
             <EntryIcon e={e} />
             <span className="min-w-0 flex-1 truncate">{e.name}</span>
-            {!e.dir && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{fmtSize(e.size)}</span>}
+            {!e.dir && <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
+            {!e.dir && <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{fmtSize(e.size)}</span>}
             {actions(p, e)}
           </div>
         );

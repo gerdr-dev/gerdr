@@ -17,7 +17,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 let ctx;
-let app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog;
+let app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog, nativeImage;
 let isMac, browserOnly, dev, appName, port, pkg;
 const send = (m) => ctx.send(m);
 const log = (...a) => ctx.log(...a);
@@ -25,7 +25,7 @@ const quitting = () => ctx.state.quitting;
 
 exports.start = (c) => {
   ctx = c;
-  ({ app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog } = c.electron);
+  ({ app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog, nativeImage } = c.electron);
   isMac = process.platform === "darwin";
   ({ browserOnly, dev, appName, port, pkg } = c);
   c.onCore(handle);
@@ -672,6 +672,29 @@ function setUp() {
       return { bytes: bytes.buffer.slice(0, offset), svg: path.extname(filePaths[0]).toLowerCase() === ".svg" };
     } finally {
       await file.close();
+    }
+  });
+
+  // Dragging a file out of the page (the task folder) as a real file: into Finder, another app, or back onto our own
+  // composer, where it arrives as a File with its path. A page's own HTML drag can only carry text, so the drag is
+  // handed to the OS here. "gerdr:drag-out" answers whether this shell can (the UI is newer than an old shell's main.js).
+  ipcMain.removeHandler("gerdr:drag-out");
+  ipcMain.handle("gerdr:drag-out", () => true);
+  ipcMain.removeHandler("gerdr:start-drag");
+  ipcMain.handle("gerdr:start-drag", async (e, file) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    if (!w || !wins.has(winId(w)) || typeof file !== "string" || !path.isAbsolute(file)) return false;
+    try {
+      if (!(await fs.promises.stat(file)).isFile()) return false;
+      // macOS refuses a drag without an icon: the picture itself for images, else the system's icon for the file
+      let icon = /\.(png|jpe?g|gif|webp|bmp)$/i.test(file) ? nativeImage.createFromPath(file) : null;
+      if (icon && !icon.isEmpty()) icon = icon.resize({ width: 64 });
+      else icon = await app.getFileIcon(file, { size: "normal" });
+      e.sender.startDrag({ file, icon });
+      return true;
+    } catch (err) {
+      log("start-drag:", err && err.message);
+      return false;
     }
   });
 
