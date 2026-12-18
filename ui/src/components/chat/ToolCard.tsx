@@ -308,9 +308,10 @@ export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?:
                 <div className={cn(row, "col-start-1 row-start-1")}>
                   {/* Wraps rather than truncates: a held answer's note links the questions left, and cut off they can't be read */}
                   <span className={cn("min-w-0 flex-1 text-[12px]", waiting || grey ? "text-muted-foreground" : "text-ok")}>
-                    {waiting ? t("toolCard.sending", { n: left }) : settled ? done!.note : t("toolCard.sent")}
+                    {/* No undo time (a question whose answer is only held, nothing sent yet): no countdown to show */}
+                    {waiting && p.ms > 0 ? t("toolCard.sending", { n: left }) : settled ? done!.note : t("toolCard.sent")}
                   </span>
-                  {waiting && (
+                  {waiting && p.ms > 0 && (
                     <button className="shrink-0 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={undo}>
                       <Undo2 className="mr-1 inline size-3" />
                       {t("toolCard.undo")}
