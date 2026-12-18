@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Plus, Trash2, Type } from "lucide-react";
+import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Trash2, Type } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,12 @@ export function Records({
   onChanged,
   onOpenFile,
   onBrowse,
+  adding,
+  onAdding,
 }: {
+  /** The form for a new record is open: it is started from the folder's "+" menu, not a button of its own here */
+  adding: boolean;
+  onAdding: (on: boolean) => void;
   items: ArtifactItem[];
   by: { session: string } | { dir: string };
   host?: string;
@@ -31,31 +36,17 @@ export function Records({
   onOpenFile: (rel: string) => void;
   onBrowse: (path: string) => void;
 }) {
-  const [adding, setAdding] = useState(false);
   const live = [...items].reverse(); // newest first
   const remove = (it: ArtifactItem) =>
     api
       .removeArtifacts(by, [it.id], host)
       .then(onChanged)
       .catch((e) => toast.error(e.message));
-  if (!items.length && !adding)
-    return (
-      <div className="flex items-center justify-end px-4 pt-2">
-        <Button variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[12px] text-muted-foreground" onClick={() => setAdding(true)}>
-          <Plus className="size-3.5" /> {t("folder.addRecord")}
-        </Button>
-      </div>
-    );
+  if (!items.length && !adding) return null;
   return (
     <div className="border-b px-4 py-2">
-      <div className="mb-1.5 flex items-center gap-2 text-[11px] font-medium text-muted-foreground">
-        {t("folder.records")}
-        <div className="flex-1" />
-        <button type="button" className="flex items-center gap-0.5 hover:text-foreground" onClick={() => setAdding((v) => !v)}>
-          <Plus className="size-3" /> {t("folder.addRecord")}
-        </button>
-      </div>
-      {adding && <AddRecord by={by} host={host} onDone={() => (setAdding(false), onChanged())} />}
+      <div className="mb-1.5 text-[11px] font-medium text-muted-foreground">{t("folder.records")}</div>
+      {adding && <AddRecord by={by} host={host} onDone={() => (onAdding(false), onChanged())} />}
       <div className="flex flex-col gap-1">
         {live.map((it) => (
           <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onOpenFile={onOpenFile} onRemove={() => remove(it)} />

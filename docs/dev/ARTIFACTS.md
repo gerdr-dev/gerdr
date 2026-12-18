@@ -105,7 +105,7 @@ artifacts folder unless there is such output.
   as rows (browse beside, reveal, open a session there), text as copyable blocks, recorded files as rows that open the file. One list, newest first: an earlier separate
   strip of "pinned" file chips was one concept too many (files and records are the only two).
 - **Files** below: tree + listing, preview in place reusing FileViewer's renderers (image, video with Range, audio,
-  PDF, text). Toolbar (2026-12-18, it had six icons): one "+" menu (new file, new folder, upload; drop works too) and
+  PDF, text). Toolbar (2026-12-18, it had six icons): one "+" menu (new file, new folder, upload, add a record; drop works too) and
   reveal in Finder; no refresh button (the 3 s poll) and no list / grid switch; rename, move, delete (to trash).
 - **Opened on what changed** (2026-12-18): people open the folder to see what the agent just made, so a wide box opens
   on the newest file instead of a listing that repeated the tree. Listings go newest first (the age only in the right-hand listing: in the tree it took the names' width), the
