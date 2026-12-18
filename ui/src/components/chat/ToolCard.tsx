@@ -67,12 +67,12 @@ export function cardOf(part: GPart | ToolPart): Card | undefined {
 type Pick = { v: string; at: number; ms: number; sent?: boolean; err?: string; timer?: ReturnType<typeof setTimeout> };
 const picks = new Map<string, Pick>();
 
-function send(key: string, card: Card, v: string, ms: number) {
+function send(key: string, card: Card, v: string, ms: number, onSent?: (v: string) => void) {
   const ch = card.choose!;
   const p: Pick = { v, at: Date.now(), ms };
   p.timer = setTimeout(() => {
     api.workRun(ch.fn, { ...ch.input, [ch.field]: v }, ch.project).then(
-      () => picks.set(key, { ...p, sent: true }),
+      () => (picks.set(key, { ...p, sent: true }), onSent?.(v)),
       (e) => picks.set(key, { ...p, err: String(e?.message ?? e) }),
     );
   }, ms);
@@ -182,7 +182,24 @@ function Kicker({ text, corner }: { text?: ReactNode; corner?: ReactNode }) {
  * the chat under the reader's eyes. `corner`: the wrapping card type's own buttons (an ✕ to ignore, ↗ to open),
  * at the right end of the kicker's line — see Kicker.
  */
-export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?: CardDone; undoMs?: number; corner?: ReactNode }) {
+export function BuiltinCard({
+  card,
+  done,
+  undoMs,
+  corner,
+  onSent,
+  sentNote,
+}: {
+  card: Card;
+  done?: CardDone;
+  undoMs?: number;
+  corner?: ReactNode;
+  /** The pick went out (its run returned): for a wrapping card type to move on, even when the answer is the one it already had and its state shows no change */
+  onSent?: (v: string) => void;
+  /** The line under a pick made here until the card is settled (`done`), instead of the generic 已发送: the wrapping card
+   * type knows what the answer leads to (held for other questions, handled), and a line that changed twice read wrong */
+  sentNote?: ReactNode;
+}) {
   const ms = undoMs != null && Number.isFinite(undoMs) && undoMs >= 0 ? undoMs : UNDO_MS;
   const key = card.ref ?? card.title;
   const { p, rerender } = usePick(key);
@@ -196,7 +213,7 @@ export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?:
   const settled = !!done && !waiting && !p?.err;
   const choose = (v: string) => {
     if (settled || (p && !p.err)) return;
-    send(key, card, v, ms);
+    send(key, card, v, ms, onSent);
     rerender();
   };
   // A multiple choice: a click ticks; the submit button sends the ticked ones (in the options' order) plus what's written
@@ -214,7 +231,8 @@ export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?:
     rerender();
   };
   const open = !!ch && !settled && (!p || !!p.err);
-  const ok = settled ? !done!.dropped : !!p?.sent;
+  // No undo time: drawn answered at once, not yellow until its run returns (one change, not two)
+  const ok = settled ? !done!.dropped : !!p?.sent || (!!waiting && p.ms === 0);
   const grey = settled && !!done!.dropped;
   // tone "info" / "ok" without choices: a record of what was done (a memory saved, a ticket approved), nothing to do
   // for the user, so no yellow edge and no "要你做". "warn" and no tone stay the to-do card.
@@ -307,9 +325,9 @@ export function BuiltinCard({ card, done, undoMs, corner }: { card: Card; done?:
                 <ChoiceOther aria-hidden tabIndex={-1} readOnly className="invisible col-start-1 row-start-1" />
                 <div className={cn(row, "col-start-1 row-start-1")}>
                   {/* Wraps rather than truncates: a held answer's note links the questions left, and cut off they can't be read */}
-                  <span className={cn("min-w-0 flex-1 text-[12px]", waiting || grey ? "text-muted-foreground" : "text-ok")}>
+                  <span className={cn("min-w-0 flex-1 text-[12px]", (waiting && p.ms > 0) || grey ? "text-muted-foreground" : "text-ok")}>
                     {/* No undo time (a question whose answer is only held, nothing sent yet): no countdown to show */}
-                    {waiting && p.ms > 0 ? t("toolCard.sending", { n: left }) : settled ? done!.note : t("toolCard.sent")}
+                    {waiting && p.ms > 0 ? t("toolCard.sending", { n: left }) : settled ? done!.note : (sentNote ?? t("toolCard.sent"))}
                   </span>
                   {waiting && p.ms > 0 && (
                     <button className="shrink-0 rounded-md px-1.5 text-[12px] text-muted-foreground hover:bg-accent hover:text-foreground" onClick={undo}>
