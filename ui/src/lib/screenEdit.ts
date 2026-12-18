@@ -351,9 +351,22 @@ function replace(s: string, e: El, code: string): Splice {
 /** A piece's host: whose code draws it (its slot key's panel). */
 const hostOfPiece = (p: Piece) => p.sid.split("#")[0];
 
-/** A short id for a piece, from what it shows (its path's last part, else the panel). */
-export const slug = (panel: string, path?: string) =>
-  (path && path !== "/" ? path.split("/").filter(Boolean).at(-1)! : panel).replace(/[^a-zA-Z0-9-]/g, "") || panel;
+/**
+ * A short id for a piece, from what it shows (its path's last part without an extension, else the panel). Letters of
+ * any script stay: a person's own part is a file named in their language (`/_user/parts/状态统计.tsx`), and keeping
+ * only ASCII made its id "tsx".
+ */
+export const slug = (panel: string, path?: string) => {
+  const last =
+    path && path !== "/"
+      ? path
+          .split("/")
+          .filter(Boolean)
+          .at(-1)!
+          .replace(/\.[jt]sx?$/, "")
+      : panel;
+  return last.replace(/[^\p{L}\p{N}-]/gu, "") || panel;
+};
 
 /** An id no piece in the file has yet: base, else base2, base3… (two with one id would share their state). */
 function freeId(all: El[], base: string, tile: boolean) {
