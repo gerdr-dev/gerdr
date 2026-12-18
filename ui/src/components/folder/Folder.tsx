@@ -496,11 +496,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       onDrop={onDrop}
     >
       {!fileOpenNarrow && toolbar}
-      {records && !(narrow && root) && (
-        // Wide: the records stay above the tree but never take more than part of the height, scrolling on their own
-        // (a task with many records otherwise pushed the tree out of the box with no way to scroll).
-        <div className="max-h-[40%] shrink-0 overflow-y-auto">{records}</div>
-      )}
+      {records && !root && <div className="max-h-[40%] shrink-0 overflow-y-auto">{records}</div>}
       {err && <div className="px-3 py-2 text-[12px] text-bad">{err}</div>}
       {!info && !err && <div className="py-16 text-center text-[13px] text-muted-foreground">…</div>}
       {info && !info.exists && (
@@ -532,7 +528,12 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
           </div>
         ) : (
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(180px,30%)_1fr]">
-            <div className="flex min-h-0 flex-col border-r">{tree}</div>
+            {/* The records head the left column, scrolling with the tree: across the top they grew with every record and
+                squeezed the open file into a strip (user report) */}
+            <div className="min-h-0 overflow-y-auto border-r">
+              {records}
+              {tree}
+            </div>
             <div className="min-h-0 overflow-auto">{right}</div>
           </div>
         ))}

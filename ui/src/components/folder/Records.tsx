@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Trash2, Type } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, MoreHorizontal, Trash2, Type } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ export function Records({
   onOpenFile: (rel: string) => void;
   onBrowse: (path: string) => void;
 }) {
+  const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== "0");
   const live = [...items].reverse(); // newest first
   const remove = (it: ArtifactItem) =>
     api
@@ -43,20 +44,37 @@ export function Records({
       .then(onChanged)
       .catch((e) => toast.error(e.message));
   if (!items.length && !adding) return null;
+  const shown = open || adding;
   return (
-    // On the folder's two lines (Folder.tsx): the heading on the 16px one with the path and the tree's chevrons, each
-    // record's icon on the 32px one with the tree's icons, so the names below line up with the labels here
-    <div className="border-b px-3 py-2">
-      <div className="mb-1 px-1 text-[11px] font-medium text-muted-foreground">{t("folder.records")}</div>
-      {adding && <AddRecord by={by} host={host} onDone={() => (onAdding(false), onChanged())} />}
-      <div className="flex flex-col gap-1">
-        {live.map((it) => (
-          <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onOpenFile={onOpenFile} onRemove={() => remove(it)} />
-        ))}
-      </div>
+    // A group at the top of the tree, drawn like one of its folders: the chevron on the tree's 16px line, each record a
+    // one-line row one level in, its icon on the tree's icon column for that depth. One line each so the group stays
+    // short; the whole value is in its tooltip and the copy button.
+    <div className="border-b py-1">
+      <button
+        type="button"
+        onClick={() => {
+          localStorage.setItem(OPEN_KEY, shown ? "0" : "1");
+          setOpen(!shown);
+        }}
+        className="flex w-full cursor-default items-center gap-1.5 py-[3px] pr-3 pl-3 text-left text-[13px] text-muted-foreground hover:bg-accent/60"
+      >
+        <span className="flex size-3.5 shrink-0 items-center justify-center">
+          {shown ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        </span>
+        <span>{t("folder.records")}</span>
+        {!!items.length && <span className="text-[11px] tabular-nums">{items.length}</span>}
+      </button>
+      {adding && (
+        <div className="px-3 py-1">
+          <AddRecord by={by} host={host} onDone={() => (onAdding(false), onChanged())} />
+        </div>
+      )}
+      {shown && live.map((it) => <Row key={it.id} it={it} host={host} onBrowse={onBrowse} onOpenFile={onOpenFile} onRemove={() => remove(it)} />)}
     </div>
   );
 }
+
+const OPEN_KEY = "gerdr.folder.records.open";
 
 function Row({
   it,
@@ -91,24 +109,27 @@ function Row({
     else if (it.kind === "file") onOpenFile(it.path!);
   };
   return (
-    <div className="group flex items-start gap-1.5 rounded-md py-1 pr-1.5 pl-5 text-[12px] hover:bg-accent/60">
+    <div
+      className="group flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60"
+      style={{ paddingLeft: 12 + 14 + 14 + 6 }} // one level in, as a file in an open folder of the tree
+      title={`${it.label ? it.label + "\n" : ""}${value}\n${when(it.at)}`}
+    >
       <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <div className="min-w-0 flex-1">
+      <button type="button" onClick={it.kind === "text" ? copy : open} className="flex min-w-0 flex-1 cursor-default items-baseline gap-2 text-left">
         {it.kind === "text" ? (
           <>
-            {it.label && <div className="text-[11px] text-muted-foreground">{it.label}</div>}
-            <div className="break-words whitespace-pre-wrap">{it.text}</div>
+            {it.label && <span className="shrink-0">{it.label}</span>}
+            <span className={cn("min-w-0 truncate", it.label && "text-[12px] text-muted-foreground")}>{it.text}</span>
           </>
         ) : (
-          <button type="button" onClick={open} className="flex w-full min-w-0 items-baseline gap-2 text-left">
-            {it.label && <span className="shrink-0 font-medium">{it.label}</span>}
-            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground" title={value}>
+          <>
+            {it.label && <span className="max-w-[60%] shrink-0 truncate">{it.label}</span>}
+            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
               {it.kind === "link" ? shortURL(value) : value.replace(/^\/(?:Users|home)\/[^/]+/, "~")}
             </span>
-          </button>
+          </>
         )}
-      </div>
-      <span className="shrink-0 text-[11px] text-muted-foreground tabular-nums">{when(it.at)}</span>
+      </button>
       <div className="flex shrink-0 items-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
         <button type="button" title={t("folder.copy")} onClick={copy} className="flex size-5 items-center justify-center rounded-sm hover:bg-accent">
           {copied ? <Check className="size-3 text-ok" /> : <Copy className="size-3" />}
