@@ -147,8 +147,10 @@ export function RecordDetail({
       () => toast.error(t("common.copyFailed")),
     );
   const openLink = () => (isNative() ? nativeOpenURL(it.url!) : window.open(it.url, "_blank", "noopener"));
-  const btn = "mr-1 h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5";
-  const sq = "size-7 shrink-0 [&_svg]:size-3.5"; // Folder.tsx's Tool
+  const btn = "mr-1 h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5!";
+  // Folder.tsx's Tool. The "!" because the Button's own `[&_svg:not([class*='size-'])]:size-4` outranks a plain
+  // `[&_svg]:size-3.5`, and the icons came out 16px beside the pane bar's 14px ones (user report)
+  const sq = "size-7 shrink-0 [&_svg]:size-3.5!";
   return (
     // Laid out as a Markdown file is (MdFile + MarkdownEditor): the same bar on top, the text at the editor's size, no
     // boxes; but from the bar's 16px edge, not the editor's 56px (that room is for its block handles, which a record

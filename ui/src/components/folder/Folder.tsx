@@ -384,7 +384,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
         // name box it opens lost its autofocus.
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5" title={t("folder.add")}>
+            <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5!" title={t("folder.add")}>
               <Plus />
             </Button>
           </DropdownMenuTrigger>
@@ -631,7 +631,7 @@ function Crumbs({
 
 function Tool({ title, onClick, children }: { title: string; onClick: () => void; children: ReactNode }) {
   return (
-    <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5" title={title} onClick={onClick}>
+    <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5!" title={title} onClick={onClick}>
       {children}
     </Button>
   );
