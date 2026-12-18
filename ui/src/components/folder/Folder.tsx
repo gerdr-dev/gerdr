@@ -127,6 +127,8 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   // A record picked in the list: shown on the right in full, in place of the selected file (a record is one line on the
   // left, too short to read)
   const [recSel, setRecSel] = useState<string | null>(null);
+  const recShown = recSel ? info?.items.find((it) => it.id === recSel) : undefined;
+  const recCrumb = recShown ? recShown.label || (recShown.url ?? recShown.path ?? recShown.text ?? "").split("\n")[0] : undefined;
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dropping, setDropping] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -376,7 +378,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
-      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} onPick={(p) => (setRecSel(null), setSel(p))} />}
+      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} record={recCrumb} onPick={(p) => (setRecSel(null), setSel(p))} />}
       {info && (
         // One "+" for everything that adds here: files, folders, uploads and a record (refresh is the 3 s poll; list /
         // grid went: the tree is the list). Not modal: a modal menu keeps the focus while it closes, and the name box it
@@ -452,7 +454,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   // On a narrow box an open file takes the whole height: the path bar and records step aside, and the way back
   // sits in the file's own bar (Markdown) or a slim row above it, so a phone isn't left half a screen of chrome.
-  const recItem = recSel ? info?.items.find((it) => it.id === recSel) : undefined;
+  const recItem = recShown;
   const fileOpenNarrow = narrow && !!root && ((!!sel && !selIsDir) || !!recItem);
   const back = (recItem || sel) && (
     <button
@@ -580,15 +582,18 @@ function Crumbs({
   root,
   sel,
   selIsDir,
+  record,
   onPick,
 }: {
   dir: string;
   root: string | null;
   sel: string | null;
   selIsDir: boolean;
+  /** A record shown on the right: what it is called, in place of the file's path (which is not what is open) */
+  record?: string;
   onPick: (p: string | null) => void;
 }) {
-  const below = root && sel && sel.startsWith(root + "/") ? sel.slice(root.length + 1).split("/") : [];
+  const below = !record && root && sel && sel.startsWith(root + "/") ? sel.slice(root.length + 1).split("/") : [];
   // Fold to the first level and the last one when deeper than two
   const shown = below.map((name, i) => ({ name, path: join(root ?? dir, below.slice(0, i + 1).join("/")), i }));
   const folded = shown.length > 2 ? [shown[0], null, shown[shown.length - 1]] : shown;
@@ -600,7 +605,12 @@ function Crumbs({
   const sep = <ChevronRight className="size-3 shrink-0 text-muted-foreground/50" />;
   return (
     <div className="group/crumbs flex min-w-0 flex-1 items-center gap-0.5 text-[12px] text-muted-foreground" title={sel ?? dir}>
-      <button type="button" className={cn(seg, "max-w-[14rem] shrink-0", !below.length && "text-foreground")} disabled={!root} onClick={() => onPick(null)}>
+      <button
+        type="button"
+        className={cn(seg, "max-w-[14rem] shrink-0", !below.length && !record && "text-foreground")}
+        disabled={!root}
+        onClick={() => onPick(null)}
+      >
         {baseName(dir)}
       </button>
       {folded.map((c) => (
@@ -617,6 +627,14 @@ function Crumbs({
           )}
         </span>
       ))}
+      {record !== undefined && (
+        <>
+          {sep}
+          <span className="shrink-0 px-1">{t("folder.records")}</span>
+          {sep}
+          <span className="max-w-[14rem] min-w-0 truncate px-1 text-foreground">{record}</span>
+        </>
+      )}
       <button
         type="button"
         className="ml-0.5 shrink-0 rounded-sm p-1 opacity-0 group-hover/crumbs:opacity-100 hover:bg-accent hover:text-foreground [@media(hover:none)]:opacity-100"
