@@ -11,6 +11,7 @@ import {
   Loader2,
   Play,
   Puzzle,
+  Plus,
   RefreshCw,
   Search,
   Square,
@@ -649,12 +650,14 @@ function Stores({ stores }: { stores: AddonStore[] }) {
   const [query, setQuery] = useState("");
   const [source, setSource] = useState("");
   const [adding, setAdding] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   const add = async () => {
     if (!source.trim()) return;
     setAdding(true);
     try {
       await api.addAddonStore(source.trim());
       setSource("");
+      setAddOpen(false);
     } catch (e) {
       toast.error(t("addonSettings.addStoreFailed", { error: (e as Error).message }));
     } finally {
@@ -664,12 +667,40 @@ function Stores({ stores }: { stores: AddonStore[] }) {
   const q = query.trim().toLowerCase();
   const match = (a: StoreAddon) => !q || [a.name, a.id, a.description].some((x) => x?.toLowerCase().includes(q));
   const shown = q ? stores.filter((s) => s.addons.some(match)) : stores;
+  // Adding a store sits at the top beside the search, folded behind a button: under the stores it was off the end of
+  // a long list and nobody found it. Open by itself while there is no store at all.
+  const showAdd = addOpen || stores.length === 0;
   return (
     <div className="space-y-4">
-      {stores.some((s) => s.addons.length > 0) && (
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input value={query} placeholder={t("addonSettings.search")} className="h-8 pl-8 text-[13px]" onChange={(e) => setQuery(e.target.value)} />
+      <div className="flex gap-2">
+        {stores.some((s) => s.addons.length > 0) && (
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input value={query} placeholder={t("addonSettings.search")} className="h-8 pl-8 text-[13px]" onChange={(e) => setQuery(e.target.value)} />
+          </div>
+        )}
+        {stores.length > 0 && (
+          <Button size="sm" variant={addOpen ? "secondary" : "outline"} className="ml-auto shrink-0" onClick={() => setAddOpen((o) => !o)}>
+            <Plus className="size-3.5" /> {t("addonSettings.addStore")}
+          </Button>
+        )}
+      </div>
+      {showAdd && (
+        <div className="space-y-1.5 rounded-lg border p-3">
+          <div className="flex gap-2">
+            <Input
+              autoFocus={stores.length > 0}
+              value={source}
+              placeholder={t("addonSettings.storePlaceholder")}
+              className="h-8 text-[13px]"
+              onChange={(e) => setSource(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+            />
+            <Button size="sm" disabled={adding || !source.trim()} onClick={add}>
+              {t("addonSettings.addStore")}
+            </Button>
+          </div>
+          <div className="text-[12px] text-muted-foreground">{rich(t("addonSettings.storeHint"), { file: <code className="font-mono">addon.json</code> })}</div>
         </div>
       )}
       {stores.length === 0 && <div className="text-[13px] text-muted-foreground">{t("addonSettings.noStores")}</div>}
@@ -677,21 +708,6 @@ function Stores({ stores }: { stores: AddonStore[] }) {
       {shown.map((s) => (
         <StoreSection key={s.source} store={s} match={match} />
       ))}
-      <div className="space-y-1.5">
-        <div className="flex gap-2">
-          <Input
-            value={source}
-            placeholder={t("addonSettings.storePlaceholder")}
-            className="h-8 text-[13px]"
-            onChange={(e) => setSource(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && add()}
-          />
-          <Button size="sm" disabled={adding || !source.trim()} onClick={add}>
-            {t("addonSettings.addStore")}
-          </Button>
-        </div>
-        <div className="text-[12px] text-muted-foreground">{rich(t("addonSettings.storeHint"), { file: <code className="font-mono">addon.json</code> })}</div>
-      </div>
     </div>
   );
 }
