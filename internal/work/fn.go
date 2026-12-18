@@ -415,6 +415,7 @@ func (r *runner) ctxObject() jsValue {
 		"sessions":   r.sessionsObject(),
 		"workspaces": r.workspacesObject(),
 		"artifacts":  r.artifactsObject(),
+		"herdr":      r.herdrObject(),
 		// The person's notes per repository (internal/repomem): every session in a repository gets its own (host.go)
 		"repoMemory":    r.repoMemoryObject(),
 		"projectMemory": r.projectMemoryObject(),

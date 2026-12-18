@@ -91,6 +91,10 @@ func (f *fakeHost) Answer(panel, id, reqID string, answer json.RawMessage) error
 	return nil
 }
 
+func (f *fakeHost) HerdrPanes(ctx context.Context) ([]map[string]any, error) { return nil, nil }
+func (f *fakeHost) HerdrImport(ctx context.Context, project string, panes []string) ([]map[string]any, error) {
+	return nil, nil
+}
 func (f *fakeHost) ArtifactsRecord(dir string, item map[string]any) (map[string]any, error) {
 	return item, nil
 }

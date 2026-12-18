@@ -361,3 +361,89 @@ func (s *Server) desktopImportRoutes(mux *http.ServeMux) {
 		writeJSON(w, out)
 	})
 }
+
+// HerdrPanes is ctx.herdr.panes(): herdr's agent panes, flat, for a panel that brings them in its own way (the
+// Superagent panel makes each a task). Plain terminals are left out: a panel has nothing to do with them.
+func (h workHost) HerdrPanes(ctx context.Context) ([]map[string]any, error) {
+	snap, info, err := h.s.herdrScan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []map[string]any{}
+	for _, w := range snap.Workspaces {
+		for _, t := range w.Tabs {
+			for _, p := range t.Panes {
+				if p.Agent == "" {
+					continue
+				}
+				ip := info[p.ID]
+				m := map[string]any{"pane": p.ID, "workspace": w.Label, "tab": t.Label, "agent": p.Agent, "cwd": p.Cwd, "title": p.Title, "status": p.Status}
+				if ip.Existing != "" {
+					m["existing"] = ip.Existing
+				}
+				if ip.Skip != "" {
+					m["skip"] = ip.Skip
+				}
+				out = append(out, m)
+			}
+		}
+	}
+	return out, nil
+}
+
+// HerdrImport is ctx.herdr.import(panes): each pane's agent session resumed as a Gerdr conversation of the project's,
+// with no tab (the panel shows it its own way), a few at a time. A Codex thread still open in herdr comes in as a copy
+// (hub Create), so nobody has to quit it there first.
+func (h workHost) HerdrImport(ctx context.Context, project string, panes []string) ([]map[string]any, error) {
+	_, info, err := h.s.herdrScan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]map[string]any, len(panes))
+	first := map[string]int{} // agent:session → the pane that imports it (one session open in two panes comes once)
+	var twins [][2]int
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, id := range panes {
+		out[i] = map[string]any{"pane": id}
+		p := info[id]
+		switch {
+		case p == nil:
+			out[i]["error"] = i18n.S("herdr 里没有这个 pane 了", "herdr no longer has this pane")
+			continue
+		case p.Skip != "":
+			out[i]["error"] = p.Skip
+			continue
+		case p.Existing != "":
+			out[i]["session"] = p.Existing
+			continue
+		}
+		k := p.Agent + ":" + p.SessionID
+		if j, ok := first[k]; ok {
+			twins = append(twins, [2]int{i, j})
+			continue
+		}
+		first[k] = i
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			sess, err := h.s.Hub.Create(ctx, hub.CreateOptions{Agent: p.Agent, Cwd: p.Cwd, Import: p.SessionID, Title: p.Title, Project: spaceOr(project)})
+			if err != nil {
+				out[i]["error"] = err.Error()
+				return
+			}
+			out[i]["session"] = sess.Summary().ID
+		}()
+	}
+	wg.Wait()
+	for _, t := range twins {
+		for _, f := range []string{"session", "error"} {
+			if v, ok := out[t[1]][f]; ok {
+				out[t[0]][f] = v
+			}
+		}
+	}
+	return out, nil
+}

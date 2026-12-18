@@ -379,6 +379,24 @@ interface Ctx {
       item: { kind: "link" | "path" | "text" | "file" | "retire"; label?: string; url?: string; path?: string; text?: string; supersedes?: string },
     ): ArtifactItem;
   };
+  /**
+   * herdr (a terminal workspace manager) on this computer: its agent panes, to bring them in a panel's own way (Code
+   * has its own 从 herdr 导入, which keeps herdr's layout). Rejects when herdr isn't installed.
+   */
+  herdr: {
+    /**
+     * Its agent panes (plain terminals left out). `existing`: a Gerdr conversation that already is it. `skip`: why it
+     * can't be brought in (no session id: the agent started before herdr's integration was installed, an agent Gerdr
+     * doesn't run…).
+     */
+    panes(): Promise<{ pane: string; workspace: string; tab: string; agent: string; cwd: string; title: string; status: string; existing?: string; skip?: string }[]>;
+    /**
+     * Each pane's agent session resumed as a conversation of this project's, history and all, with no tab in Code
+     * (show it, or carry it on with `ctx.sessions.start({ continueFrom })`). A Codex thread still open in herdr comes
+     * in as a copy, the one there left as it is. One entry per pane, in order: `session`, or `error`.
+     */
+    import(panes: string[]): Promise<{ pane: string; session?: string; error?: string }[]>;
+  };
   workspaces: {
     /** This project's workspaces in their order; `all`: every project's. */
     list(opts?: { all?: boolean }): Workspace[];

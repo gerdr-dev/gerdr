@@ -71,6 +71,13 @@ type Host interface {
 	// ArtifactsItems: a folder's records ([] when it doesn't exist). ArtifactsRecord adds one (creating the folder).
 	ArtifactsItems(dir string) ([]map[string]any, error)
 	ArtifactsRecord(dir string, item map[string]any) (map[string]any, error)
+	// HerdrPanes: the agent panes of herdr on this computer (Gerdr's 从 herdr 导入), one per pane: {pane, workspace,
+	// tab, agent, cwd, title, status, existing?, skip?}. existing: a Gerdr session that already is it; skip: why it
+	// can't be brought in.
+	HerdrPanes(ctx context.Context) ([]map[string]any, error)
+	// HerdrImport brings those panes' agent sessions into Gerdr as conversations of the project's, given no tab:
+	// {pane, session?, error?} each. One already in Gerdr is that one (existing).
+	HerdrImport(ctx context.Context, project string, panes []string) ([]map[string]any, error)
 }
 
 // SendOptions is ctx.sessions.send's third argument.
@@ -158,6 +165,39 @@ func (r *runner) opts(arg jsValue, v any) error {
 	}
 	b, _ := json.Marshal(m)
 	return json.Unmarshal(b, v)
+}
+
+// ctx.herdr: what herdr (the terminal workspace manager) has open on this computer, for a panel's own import.
+func (r *runner) herdrObject() map[string]any {
+	h := r.r.Host
+	return map[string]any{
+		// await ctx.herdr.panes() → [{ pane, workspace, tab, agent, cwd, title, status, existing?, skip? }]
+		"panes": func() *promise {
+			if h == nil {
+				return r.rejected(errNoHost)
+			}
+			ctx, cancel := context.WithTimeout(r.ctx, time.Minute)
+			defer cancel()
+			out, err := h.HerdrPanes(ctx)
+			if err != nil {
+				return r.rejected(err)
+			}
+			return r.resolved(out)
+		},
+		// await ctx.herdr.import([pane…]) → [{ pane, session?, error? }]
+		"import": func(panes []string) *promise {
+			if h == nil {
+				return r.rejected(errNoHost)
+			}
+			ctx, cancel := context.WithTimeout(r.ctx, 5*time.Minute)
+			defer cancel()
+			out, err := h.HerdrImport(ctx, r.project, panes)
+			if err != nil {
+				return r.rejected(err)
+			}
+			return r.resolved(out)
+		},
+	}
 }
 
 func (r *runner) sessionsObject() map[string]any {

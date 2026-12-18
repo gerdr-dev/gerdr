@@ -1359,6 +1359,18 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		h.register(s)
 		s.beginLoading()
 		res, err := c.Conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: acp.SessionId(o.Import), Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(meta)})
+		if err != nil && strings.Contains(errText(err), "active writer") {
+			// Codex refuses a thread another process still holds (a Codex open in herdr or a terminal). Import a copy
+			// (thread/fork, the same as a send to such a session does: Takeover) instead of asking the person to quit
+			// it there first, a step people don't take; the one over there is left as it is.
+			if f, ferr := agenthost.Call[acpx.TakeoverResponse](ctx, c, acpx.MethodTakeover, acpx.TakeoverRequest{SessionId: acp.SessionId(o.Import), Action: "fork"}); ferr == nil && f.SessionId != "" {
+				h.rekey(s, string(f.SessionId))
+				s.mu.Lock()
+				s.rec.GerdrOnly = true
+				s.mu.Unlock()
+				res, err = c.Conn.LoadSession(ctx, acp.LoadSessionRequest{SessionId: f.SessionId, Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(meta)})
+			}
+		}
 		s.endLoading()
 		if err != nil {
 			h.unregister(s)
