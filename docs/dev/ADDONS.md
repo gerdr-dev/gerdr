@@ -291,6 +291,10 @@ set is lost, and services, which have no project, get only shared values.
 - A separate `i18n` object, not `"name": {"en": …}`: every existing addon.json and every reader of `name` as a string
   keeps working, and an add-on is translated by adding one block instead of reshaping every field.
 - README.<locale>.md files are read into `StoreAddon.Readmes`; the store shows the one for the interface's language.
+- A store's `store.json` (`StoreView.Categories`, `readCatalog` in store.go) groups and orders its add-ons: the
+  maintainer decides, in one file of the store, rather than each addon.json naming a category from a list fixed in
+  Gerdr (2026-12-18, picked by the user): a store's grouping is its own, and nothing about it is hard-coded here. The
+  backend sorts `Addons` by it (so the CLI's order matches); the UI draws the headings and puts the unlisted under "Other".
 - `g.locale()` is the interface's language. It never changes under a running add-on: a language change reloads the
   page (lib/i18n.ts says why), so an add-on reads it once in setup.
 

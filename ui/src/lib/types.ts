@@ -237,7 +237,18 @@ export type AddonText = {
   emits?: Record<string, { title?: string; description?: string }>;
 };
 /** A store (internal/addons StoreView): a GitHub repository, or a local folder while writing one. */
-export type AddonStore = { source: string; local?: boolean; default?: boolean; fetchedAt?: number; error?: string; addons: StoreAddon[] };
+export type AddonStore = {
+  source: string;
+  local?: boolean;
+  default?: boolean;
+  fetchedAt?: number;
+  error?: string;
+  addons: StoreAddon[];
+  /** The store's store.json groups, in order (addons already follow it); name already localized by api.ts. */
+  categories?: StoreCategory[];
+};
+/** One group of a store's store.json (internal/addons StoreCategory). */
+export type StoreCategory = { id: string; name: string; i18n?: Record<string, { name?: string }>; addons: string[] };
 /** An add-on's backend process (addon.json "service"; internal/addons/service.go). */
 export type AddonService = {
   state: "starting" | "running" | "exited" | "stopped";

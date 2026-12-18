@@ -44,6 +44,18 @@ registers runs in a try/catch, every component it draws in its own error boundar
 
 All fields optional; a store only lists folders that have one.
 
+A store (the repository holding the add-on folders) may put a `store.json` at its root to group and order them in
+the store, as its maintainer wants them shown; without it the store is one list by id:
+
+```json
+{"categories": [
+  {"id": "messages", "name": "消息来源", "i18n": {"en": {"name": "Message sources"}}, "addons": ["slack-me", "email"]},
+  {"id": "voice", "name": "语音", "i18n": {"en": {"name": "Voice"}}, "addons": ["voice"]}
+]}
+```
+
+Add-ons it doesn't list show last, under "Other". `gerdr addon store` prints each add-on's category.
+
 | field | |
 |---|---|
 | `name` | Shown in Settings and the store. Defaults to the folder name. |

@@ -688,10 +688,15 @@ func CompareVersions(x, y string) int {
 //
 // Add-ons it doesn't list come after, by id; ids it lists that the store doesn't have are ignored.
 type StoreCategory struct {
-	ID     string                           `json:"id"`
-	Name   string                           `json:"name"`
-	I18n   map[string]struct{ Name string } `json:"i18n,omitempty"`
-	Addons []string                         `json:"addons"`
+	ID     string                  `json:"id"`
+	Name   string                  `json:"name"`
+	I18n   map[string]CategoryText `json:"i18n,omitempty"`
+	Addons []string                `json:"addons"`
+}
+
+// CategoryText is a category's name in another language (store.json "i18n").
+type CategoryText struct {
+	Name string `json:"name,omitempty"`
 }
 
 // readCatalog reads a store's store.json; nil when there is none or it can't be read (the store still shows, unsorted).

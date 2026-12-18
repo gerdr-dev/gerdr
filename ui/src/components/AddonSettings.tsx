@@ -696,6 +696,28 @@ function Stores({ stores }: { stores: AddonStore[] }) {
   );
 }
 
+/** A store's add-ons by its store.json categories (each in the order listed there), the rest under "Other" at the
+ * end; a store without store.json is one list with no heading. An add-on listed in two categories shows in the first. */
+function groups(store: AddonStore): { id: string; name: string; addons: StoreAddon[] }[] {
+  const cats = store.categories ?? [];
+  if (cats.length === 0) return [{ id: "", name: "", addons: store.addons }];
+  const byId = new Map(store.addons.map((a) => [a.id, a]));
+  const used = new Set<string>();
+  const out = cats.map((c) => ({
+    id: c.id,
+    name: c.name,
+    addons: c.addons.flatMap((id) => {
+      const a = byId.get(id);
+      if (!a || used.has(id)) return [];
+      used.add(id);
+      return [a];
+    }),
+  }));
+  const rest = store.addons.filter((a) => !used.has(a.id));
+  if (rest.length) out.push({ id: "\0other", name: t("addonSettings.otherCategory"), addons: rest });
+  return out;
+}
+
 function StoreSection({ store, match }: { store: AddonStore; match: (a: StoreAddon) => boolean }) {
   const [busy, setBusy] = useState(false);
   useStore((s) => s.addonVersion);
@@ -747,14 +769,22 @@ function StoreSection({ store, match }: { store: AddonStore; match: (a: StoreAdd
         </Button>
       </div>
       {store.error && <div className="rounded-sm bg-bad/10 p-2 text-[12px] text-bad">{store.error}</div>}
-      <div className="divide-y">
-        {store.addons.length === 0 && (
-          <div className="py-3 text-[13px] text-muted-foreground">{store.fetchedAt ? t("addonSettings.storeEmpty") : t("addonSettings.storeNotFetched")}</div>
-        )}
-        {store.addons.filter(match).map((a) => (
-          <StoreRow key={a.id} source={store.source} a={a} />
+      {store.addons.length === 0 && (
+        <div className="py-3 text-[13px] text-muted-foreground">{store.fetchedAt ? t("addonSettings.storeEmpty") : t("addonSettings.storeNotFetched")}</div>
+      )}
+      {groups(store)
+        .map((g) => ({ ...g, addons: g.addons.filter(match) }))
+        .filter((g) => g.addons.length > 0)
+        .map((g) => (
+          <div key={g.id} className="space-y-1">
+            {g.name && <div className="pt-3 text-[13px] font-semibold">{g.name}</div>}
+            <div className="divide-y">
+              {g.addons.map((a) => (
+                <StoreRow key={a.id} source={store.source} a={a} />
+              ))}
+            </div>
+          </div>
         ))}
-      </div>
     </div>
   );
 }

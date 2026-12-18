@@ -1,5 +1,5 @@
 import type { AppUpdateStatus } from "./native";
-import { localizeAddon } from "./i18n";
+import { localizeAddon, localizeCategory } from "./i18n";
 import type { LLMModel, LLMProvider } from "./store";
 import type { AvailableCommand, ConfigOption, SessionMode } from "@gerdr/chat/types";
 import type {
@@ -451,7 +451,10 @@ export const api = {
       `/api/addons/${encodeURIComponent(id)}/settings?${new URLSearchParams(Object.entries(q).filter(([, v]) => !!v) as [string, string][])}`,
     ),
   uninstallAddon: (id: string) => req("DELETE", `/api/addons/${encodeURIComponent(id)}`),
-  addonStores: () => req<AddonStore[]>("GET", "/api/addon-stores").then((l) => l.map((st) => ({ ...st, addons: st.addons.map(localizeAddon) }))),
+  addonStores: () =>
+    req<AddonStore[]>("GET", "/api/addon-stores").then((l) =>
+      l.map((st) => ({ ...st, addons: st.addons.map(localizeAddon), categories: st.categories?.map(localizeCategory) })),
+    ),
   addAddonStore: (source: string) => req<{ source: string }>("POST", "/api/addon-stores", { source }),
   removeAddonStore: (source: string) => req("DELETE", `/api/addon-stores?source=${encodeURIComponent(source)}`),
   refreshAddonStore: (source: string) => req("POST", "/api/addon-stores/refresh", { source }),

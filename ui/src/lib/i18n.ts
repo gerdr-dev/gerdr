@@ -95,6 +95,12 @@ type Localizable = {
  * texts, and README.<locale>.md in place of README.md. Missing pieces keep the base text, so a half-translated add-on
  * still shows everything.
  */
+/** A store.json category's name in the interface's language. */
+export function localizeCategory<T extends { name: string; i18n?: Record<string, { name?: string }> }>(c: T): T {
+  const n = c.i18n?.[current]?.name;
+  return n ? { ...c, name: n } : c;
+}
+
 export function localizeAddon<T extends Localizable>(a: T): T {
   const tx = a.i18n?.[current];
   const readme = a.readmes?.[current];
