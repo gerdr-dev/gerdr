@@ -783,10 +783,25 @@ declare module "@gerdr/core" {
    * `corner`: your card type's own buttons (an ✕ to ignore, ↗ to open), at the right end of the kicker's line, which
    * wraps before them; keep them 24px or smaller. Don't lay buttons over the card instead: a long kicker runs under them.
    * A Gerdr before 2026-12-11 ignores it: check `cardCorner`.
+   * `undoMs` 0: no countdown or undo, the pick goes at once (an answer only held, nothing sent yet).
+   * `openCorner`: buttons beside `corner` only while the card can be answered (an ✕ to ignore it), gone on the click.
+   * `sentNote`: the status line after a pick made here, until `done` comes (else a generic "sent"): the line `done`
+   * will have, so it changes once. `onSent`: the pick's call returned (also when it chose the answer it already had).
+   * Gerdr before 2026-12-18 ignores these three: check `cardOpenCorner`.
    */
-  export function DefaultCard(props: { card: Card; done?: CardDone; undoMs?: number; corner?: ReactNode }): ReactNode;
+  export function DefaultCard(props: {
+    card: Card;
+    done?: CardDone;
+    undoMs?: number;
+    corner?: ReactNode;
+    openCorner?: ReactNode;
+    sentNote?: ReactNode;
+    onSent?: (value: string) => void;
+  }): ReactNode;
   /** True when DefaultCard takes `corner` (absent in a Gerdr before 2026-12-11). */
   export const cardCorner: boolean | undefined;
+  /** True when DefaultCard takes `openCorner`, `sentNote` and `onSent` (absent in a Gerdr before 2026-12-18). */
+  export const cardOpenCorner: boolean | undefined;
 
   /** gerdr's toasts. */
   export const toast: {

@@ -164,6 +164,8 @@ export type CardDone = { value?: string; dropped?: boolean; note?: ReactNode; ac
  */
 /** Tells a panel that BuiltinCard (core DefaultCard) takes `corner`: one written for an older Gerdr lays its buttons over the card. */
 export const cardCorner = true;
+/** Tells a panel that BuiltinCard takes `openCorner` (buttons gone as soon as the card is answered). */
+export const cardOpenCorner = true;
 
 function Kicker({ text, corner }: { text?: ReactNode; corner?: ReactNode }) {
   if (!corner) return <span>{text}</span>;
@@ -189,6 +191,7 @@ export function BuiltinCard({
   corner,
   onSent,
   sentNote,
+  openCorner,
 }: {
   card: Card;
   done?: CardDone;
@@ -199,6 +202,9 @@ export function BuiltinCard({
   /** The line under a pick made here until the card is settled (`done`), instead of the generic 已发送: the wrapping card
    * type knows what the answer leads to (held for other questions, handled), and a line that changed twice read wrong */
   sentNote?: ReactNode;
+  /** Buttons in `corner`'s place only while the card can be answered (an ✕ to ignore it): gone on the click, not once
+   * the wrapper's state comes back, which left the ✕ in the top line a beat after the rest of the card had answered */
+  openCorner?: ReactNode;
 }) {
   const ms = undoMs != null && Number.isFinite(undoMs) && undoMs >= 0 ? undoMs : UNDO_MS;
   const key = card.ref ?? card.title;
@@ -239,9 +245,21 @@ export function BuiltinCard({
   if (!ch && !done && (card.tone === "info" || card.tone === "ok"))
     return (
       <ChoiceCard className={cn("border-l-2", card.tone === "ok" ? "border-l-ok" : "border-l-border")}>
-        {(card.kicker || corner) && (
+        {(card.kicker || corner || openCorner) && (
           <ChoiceKicker icon={card.tone === "ok" ? <Check className="size-3.5 text-ok" /> : <Info className="size-3.5 text-muted-foreground" />}>
-            <Kicker text={card.kicker} corner={corner} />
+            <Kicker
+              text={card.kicker}
+              corner={
+                openCorner ? (
+                  <>
+                    {corner}
+                    {openCorner}
+                  </>
+                ) : (
+                  corner
+                )
+              }
+            />
           </ChoiceKicker>
         )}
         <ChoiceTitle>{card.title}</ChoiceTitle>
@@ -271,7 +289,19 @@ export function BuiltinCard({
           )
         }
       >
-        <Kicker text={card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))} corner={corner} />
+        <Kicker
+          text={card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))}
+          corner={
+            (ch ? open : !settled) && openCorner ? (
+              <>
+                {corner}
+                {openCorner}
+              </>
+            ) : (
+              corner
+            )
+          }
+        />
       </ChoiceKicker>
       <ChoiceTitle className={cn(grey && "text-muted-foreground line-through")}>{card.title}</ChoiceTitle>
       {card.body && (
