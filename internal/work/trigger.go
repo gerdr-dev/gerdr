@@ -43,6 +43,31 @@ type EventBus interface {
 	Emit(e ev.Event) (ev.Event, bool, error)
 	List(q ev.Query) ([]ev.Event, error)
 	Catalog() []ev.Source
+	// How the add-ons delivering an event took it (events/receipts.go)
+	Receipt(id string) ev.Receipt
+	AwaitReceipt(ctx context.Context, id string, timeout time.Duration) ev.Receipt
+}
+
+// waitOpts: the { wait } of ctx.events.emit / reply — milliseconds to wait for the delivering add-on's receipt.
+type waitOpts struct {
+	Wait int64 `json:"wait"`
+}
+
+// maxReceiptWait caps a wait: a run holds its caller (the page's button, an agent's tool call) while it waits.
+const maxReceiptWait = 5 * time.Minute
+
+// withReceipt adds "receipt" to an emit's result when asked to wait: how the add-on that delivers it took it.
+func (r *runner) withReceipt(res map[string]any, id string, fresh bool, o waitOpts) map[string]any {
+	if o.Wait <= 0 {
+		return res
+	}
+	if !fresh {
+		res["receipt"] = plainJSON(ev.Receipt{State: ev.ReceiptNone})
+		return res
+	}
+	d := min(time.Duration(o.Wait)*time.Millisecond, maxReceiptWait)
+	res["receipt"] = plainJSON(r.r.Events.AwaitReceipt(r.ctx, id, d))
+	return res
 }
 
 // Trigger is one triggers/<id>.json.
@@ -316,8 +341,11 @@ func (r *Runner) runTrigger(project string, t Trigger, e ev.Event) *ScheduleRun 
 }
 
 // eventMap: the event as the function sees it (data parsed, not a JSON string).
-func eventMap(e ev.Event) map[string]any {
-	b, _ := json.Marshal(e)
+func eventMap(e ev.Event) map[string]any { return plainJSON(e) }
+
+// plainJSON: v as the JS side sees it, by its json tags (raw JSON fields as values, not bytes).
+func plainJSON(v any) map[string]any {
+	b, _ := json.Marshal(v)
 	var m map[string]any
 	_ = json.Unmarshal(b, &m)
 	return m
@@ -472,8 +500,8 @@ func depthOf(input any) int {
 func (r *runner) eventsObject() map[string]any {
 	bus := r.r.Events
 	return map[string]any{
-		// ctx.events.emit({ id?, source, kind, key?, title?, text?, url?, data? }) → { event, fresh }
-		"emit": func(arg any) map[string]any {
+		// ctx.events.emit({ id?, source, kind, key?, title?, text?, url?, data? }, { wait? }) → { event, fresh, receipt? }
+		"emit": func(arg any, opt jsValue) map[string]any {
 			if bus == nil {
 				r.throw(errors.New("ctx.events: not available here (needs Gerdr's server)"))
 			}
@@ -485,12 +513,16 @@ func (r *runner) eventsObject() map[string]any {
 			if err := json.Unmarshal(b, &e); err != nil {
 				r.throw(fmt.Errorf("ctx.events.emit: %w", err))
 			}
+			var o waitOpts
+			if err := r.opts(opt, &o); err != nil {
+				r.throw(fmt.Errorf("ctx.events.emit: %w", err))
+			}
 			e.At, e.Depth = 0, r.depth
 			out, fresh, err := bus.Emit(e)
 			if err != nil {
 				r.throw(fmt.Errorf("ctx.events.emit: %w", err))
 			}
-			return map[string]any{"event": eventMap(out), "fresh": fresh}
+			return r.withReceipt(map[string]any{"event": eventMap(out), "fresh": fresh}, out.ID, fresh, o)
 		},
 		// ctx.events.catalog() → what can be subscribed to: add-ons' declared sources, then what came lately
 		"catalog": func() []ev.Source {
@@ -503,9 +535,9 @@ func (r *runner) eventsObject() map[string]any {
 			}
 			return list
 		},
-		// ctx.events.reply(event, text, data?) → { event, fresh }: answers through the event's own reply address, so
-		// a panel answers a Slack DM and a Feishu message the same way. Throws when the event has none.
-		"reply": func(evArg any, text string, extra jsValue) map[string]any {
+		// ctx.events.reply(event, text, data?, { wait? }) → { event, fresh, receipt? }: answers through the event's own
+		// reply address, so a panel answers a Slack DM and a Feishu message the same way. Throws when the event has none.
+		"reply": func(evArg any, text string, extra jsValue, opt jsValue) map[string]any {
 			if bus == nil {
 				r.throw(errors.New("ctx.events: not available here (needs Gerdr's server)"))
 			}
@@ -526,6 +558,10 @@ func (r *runner) eventsObject() map[string]any {
 			for k, v := range more {
 				data[k] = v
 			}
+			var o waitOpts
+			if err := r.opts(opt, &o); err != nil {
+				r.throw(fmt.Errorf("ctx.events.reply: %w", err))
+			}
 			data["text"] = text
 			db, _ := json.Marshal(data)
 			// From this project, about the event answered (key kept, so a source can thread it)
@@ -533,7 +569,14 @@ func (r *runner) eventsObject() map[string]any {
 			if err != nil {
 				r.throw(fmt.Errorf("ctx.events.reply: %w", err))
 			}
-			return map[string]any{"event": eventMap(out), "fresh": fresh}
+			return r.withReceipt(map[string]any{"event": eventMap(out), "fresh": fresh}, out.ID, fresh, o)
+		},
+		// ctx.events.receipt(id) → how an event went so far, without waiting: a wait that timed out, looked at again
+		"receipt": func(id string) map[string]any {
+			if bus == nil {
+				r.throw(errors.New("ctx.events: not available here (needs Gerdr's server)"))
+			}
+			return plainJSON(bus.Receipt(id))
 		},
 		// ctx.events.list({ since?, on?, key?, limit? }) → events, oldest first
 		"list": func(arg jsValue) []map[string]any {

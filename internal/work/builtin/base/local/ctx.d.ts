@@ -33,6 +33,29 @@ interface PendingRequest {
   questions?: { id: string; question: string; header?: string; options?: { label: string; description?: string }[]; multiSelect?: boolean; allowOther?: boolean }[];
 }
 
+/**
+ * `wait` on `ctx.events.emit` / `reply`: hold the run up to this many ms (at most 5 minutes) for the add-on delivering
+ * the event to say how it went — an add-on whose addon.json says "receipts": true (slack-me posting a message). Use it
+ * where "sent" is shown to a person or an agent, so a post that failed doesn't look sent; the run (and the button
+ * that called it) waits meanwhile.
+ */
+interface EventWait {
+  wait?: number;
+}
+
+/**
+ * How the add-ons delivering an event took it. none: nobody that answers took it (no add-on with receipts, or the
+ * event was a duplicate), so there was nothing to wait for — it went out as before. done: delivered (`data`: what the
+ * add-on says about it, slack-me: `{ channel, ts, link }`). failed: `error` says why (`by`: the add-on). timeout: no
+ * answer yet; it may still go out — look later with `ctx.events.receipt(id)` rather than sending it again.
+ */
+interface EventReceipt {
+  state: "none" | "pending" | "done" | "failed" | "timeout";
+  error?: string;
+  by?: string;
+  data?: any;
+}
+
 interface Ctx {
   /** Resolve a commandDependencies entry of this panel's add-on to an absolute path for ctx.exec. */
   commandPath(name: string): string;
@@ -404,7 +427,7 @@ interface Ctx {
        * `ctx.events.reply`, which emits `{ kind, data: data + their fields + text }` for a trigger of yours to take.
        */
       reply?: { kind: string; data?: unknown };
-    }): { event: GerdrEvent; fresh: boolean };
+    }, opts?: EventWait): { event: GerdrEvent; fresh: boolean; receipt?: EventReceipt };
     /** Oldest first. since: unix ms (default: the last 24 hours); on: "source/kind" with * globs; limit: the newest n (100). */
     list(q?: { since?: number; on?: string; key?: string; limit?: number }): GerdrEvent[];
     /**
@@ -430,7 +453,12 @@ interface Ctx {
      * Answers an event through its own reply address (`event.reply`, set by the source: a chat message's thread),
      * the same way for every source. `data` adds fields the source understands. Throws when the event has none.
      */
-    reply(event: GerdrEvent, text: string, data?: Record<string, unknown>): { event: GerdrEvent; fresh: boolean };
+    reply(event: GerdrEvent, text: string, data?: Record<string, unknown>, opts?: EventWait): { event: GerdrEvent; fresh: boolean; receipt?: EventReceipt };
+    /**
+     * How an event went so far, without waiting: after a `wait` that ended in `timeout` (the add-on was still at it),
+     * look again by its id — a status your page polls. Kept an hour; `none` past that, or when nobody answers.
+     */
+    receipt(id: string): EventReceipt;
   };
 
   /**

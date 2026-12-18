@@ -133,6 +133,56 @@ func TestEventsReplyAndCatalog(t *testing.T) {
 	}
 }
 
+// ctx.events.reply with { wait } holds the run until the add-on delivering it answers (events/receipts.go): its
+// receipt comes back with the result; with nobody that answers, at once with state none.
+func TestEventsReplyWaitsForReceipt(t *testing.T) {
+	r, _ := newProject(t, map[string]string{
+		"w.ts": `export async function answer(input: any, ctx: any) {
+  const e = ctx.events.list({ on: "slack/dm" })[0];
+  const out = ctx.events.reply(e, input.text, {}, { wait: 2000 });
+  return { ...out.receipt, later: ctx.events.receipt(out.event.id).state };
+}`,
+	})
+	bus, _ := ev.Open(t.TempDir())
+	r.Events = bus
+	// A stand-in for an add-on with "receipts": true taking slack.send (server/eventsapi.go does this for real)
+	answers := true
+	bus.OnEvent(func(e ev.Event) {
+		if e.Kind != "slack.send" || !answers {
+			return
+		}
+		bus.Expect(e.ID, []string{"slack"})
+		go func() {
+			time.Sleep(30 * time.Millisecond)
+			errText := ""
+			if strings.Contains(e.Text, "bad") {
+				errText = "channel_not_found"
+			}
+			bus.Handled(e.ID, "slack", errText, []byte(`{"ts":"9.9"}`))
+		}()
+	})
+	bus.Emit(ev.Event{ID: "m1", Source: "slack", Kind: "dm", Key: "D1", Reply: &ev.Reply{Kind: "slack.send", Data: []byte(`{"channel":"D1"}`)}})
+	for _, c := range []struct {
+		text, want, err string
+		answers         bool
+	}{{"ok", "done", "", true}, {"bad", "failed", "channel_not_found", true}, {"ok", "none", "", false}} {
+		answers = c.answers
+		res, _, err := run(t, r, "w.answer", map[string]any{"text": c.text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		m, _ := res.(map[string]any)
+		if m["state"] != c.want || (c.err != "" && m["error"] != c.err) || (c.want != "none" && m["later"] != c.want) {
+			t.Errorf("%s: receipt %#v", c.text, m)
+		}
+		if c.want == "done" {
+			if d, _ := m["data"].(map[string]any); d["ts"] != "9.9" {
+				t.Errorf("receipt data: %#v", m["data"])
+			}
+		}
+	}
+}
+
 // A trigger waiting for a state runs once when its condition holds (at once if it already does), not again while
 // it keeps holding; again after it stopped holding, or after the file changed.
 func TestStateTriggers(t *testing.T) {

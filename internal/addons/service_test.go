@@ -121,7 +121,7 @@ func TestService(t *testing.T) {
 	s.Sync()
 	rec.waitMsg(t, `"token":"t1"`)
 	// Events go only to services whose patterns pick them
-	s.SendWhere(func(p []string) bool { return len(p) == 1 && p[0] == "ci/*" }, []byte(`{"type":"event","n":"yes"}`))
+	s.SendWhere(func(p []string) bool { return len(p) == 1 && p[0] == "ci/*" }, []byte(`{"type":"event","n":"yes"}`), nil)
 	rec.waitMsg(t, `"n":"yes"`)
 	waitFor(t, "status text", func() bool {
 		st := s.Status("band")
@@ -319,5 +319,71 @@ func TestScoped(t *testing.T) {
 	}
 	if list[1].Scopes != nil || list[2].Scopes != nil {
 		t.Fatalf("others got scopes: %+v", list)
+	}
+}
+
+// receiptService answers every event it gets: delivered, or (an event whose text says "fail") an error.
+const receiptService = `#!/bin/sh
+while IFS= read -r line; do
+  id=$(printf '%s' "$line" | sed -n 's/.*"id":"\([^"]*\)".*/\1/p')
+  [ -z "$id" ] && continue
+  case "$line" in
+    *fail*) printf '{"type":"handled","event":"%s","error":"refused"}\n' "$id";;
+    *) printf '{"type":"handled","event":"%s","data":{"ts":"1.2"}}\n' "$id";;
+  esac
+done
+`
+
+// A "receipts" service is named before an event reaches it, and its answers come back by event id: the sender of
+// an event can wait to know it went out (events/receipts.go).
+func TestServiceReceipts(t *testing.T) {
+	dir := t.TempDir()
+	for id, spec := range map[string]string{
+		"mailer": `{"service":{"command":"./svc.sh","events":["*/mail.send"],"receipts":true}}`,
+		"quiet":  `{"service":{"command":"./svc.sh","events":["*/mail.send"]}}`, // answers too, but never said it would
+	} {
+		pdir := filepath.Join(dir, "addons", id)
+		_ = os.MkdirAll(pdir, 0o755)
+		_ = os.WriteFile(filepath.Join(pdir, "svc.sh"), []byte(receiptService), 0o755)
+		_ = os.WriteFile(filepath.Join(pdir, "addon.json"), []byte(spec), 0o644)
+	}
+	m := New(dir, slog.Default())
+	if p, err := CheckDir(filepath.Join(dir, "addons", "mailer")); err != nil || len(p) != 0 {
+		t.Fatalf("receipts should be a known field: %+v", p)
+	}
+	s := NewServices(m, slog.Default())
+	var mu sync.Mutex
+	got := map[string]string{}
+	s.OnHandled = func(id, event, errText string, data json.RawMessage) {
+		mu.Lock()
+		got[event] = id + "|" + errText + "|" + string(data)
+		mu.Unlock()
+	}
+	s.Sync()
+	defer s.Close()
+	waitFor(t, "both running", func() bool {
+		a, b := s.Status("mailer"), s.Status("quiet")
+		return a != nil && a.State == "running" && b != nil && b.State == "running"
+	})
+	send := func(id, text string) []string {
+		var named []string
+		line, _ := json.Marshal(map[string]any{"type": "event", "event": map[string]any{"id": id, "kind": "mail.send", "text": text}})
+		s.SendWhere(func(p []string) bool { return p[0] == "*/mail.send" }, line, func(r []string) { named = r })
+		return named
+	}
+	if n := send("e1", "hi"); len(n) != 1 || n[0] != "mailer" {
+		t.Fatalf("receipt services named before sending: %v", n)
+	}
+	send("e2", "please fail")
+	waitFor(t, "both answers", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(got) == 2
+	})
+	time.Sleep(100 * time.Millisecond) // the quiet one's answers, ignored
+	mu.Lock()
+	defer mu.Unlock()
+	if got["e1"] != `mailer||{"ts":"1.2"}` || got["e2"] != "mailer|refused|" || len(got) != 2 {
+		t.Fatalf("answers: %v", got)
 	}
 }

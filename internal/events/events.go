@@ -150,6 +150,7 @@ type Store struct {
 	listeners []func(Event)
 
 	watches *watchFile
+	rc      receipts // how the add-ons that deliver an event took it (receipts.go)
 }
 
 // Open reads the ids of the last two months (for deduplication) and the watches.

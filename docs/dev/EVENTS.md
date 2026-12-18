@@ -204,6 +204,23 @@ Many users have no Slack; others have Feishu. So a panel never lists sources in 
   answered it in Slack, as nothing told the board (2026-12-10). Its own kind, so "a task per DM" subscriptions never
   fire on it; the Superagent subscribes `*/mine` and only tells the tasks following that conversation. slack-me 0.8.0.
 
+### Receipts: knowing a reply went out
+
+An answer is an event, so sending used to be fire-and-forget: `ctx.events.reply` returned at once, the Superagent
+showed "sent", and the add-on posted it in the background. On 2026-12-18 two posts to a Slack channel looked sent: one
+had failed (slackctl gave up awaiting Slack's headers), the other went out over three minutes late (a lookup's fetch
+with no deadline), late enough that the agent posted it again by hand. The add-on's error only reached its status line.
+
+So an add-on whose service says `"receipts": true` answers every event it gets with
+`{"type":"handled","event":"<id>","error"?,"data"?}` once it has delivered it (or given up), and a sender may wait:
+`ctx.events.reply(e, text, data, { wait: ms })` / `emit(e, { wait })` returns `receipt: {state, error?, data?}`
+(done / failed / timeout / none), `ctx.events.receipt(id)` looks again later, `gerdr event emit --wait 60s` for
+agents. `internal/events/receipts.go`; `Services.SendWhere` names the receipt-giving services that took an event
+*before* it reaches them (`Store.Expect`), so an answer can't come first, and the wait ends at once with `none` when
+no such service took it — an add-on without receipts, a panel's own trigger — so a sender can always pass `wait`.
+Kept in memory for an hour: a receipt is about something that just happened. A timeout isn't a failure (the add-on
+may still be retrying): senders show it as "not confirmed yet", not as unsent, so nobody sends it twice.
+
 An agent's approvals and questions can be answered from a chat the same way, without the chat knowing: the
 `remote-answer` add-on gets them from Gerdr (a service with `"pending": true`, docs/dev/ADDONS.md), posts through the
 reply address of the person's last `dm`, and reads the answer from that conversation's next `dm` events.

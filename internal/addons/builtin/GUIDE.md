@@ -549,6 +549,13 @@ can ship one file per platform: `"./bin/proxy-{os}-{arch}"`; on Windows `.exe` i
   `~/.gerdr/logs/addons/<id>.log`.
 - stdin closing means stop: let go of what you hold and exit within 3 seconds.
 
+An add-on that delivers events (posts a reply to a chat, sends a mail) should say how it went: with
+`"service": { …, "receipts": true }`, answer **every** event you get with `{"type":"handled","event":"<its id>"}` once
+it went out — `"data":{…}` may say where (a message link) — or `{"type":"handled","event":"<id>","error":"why"}` when
+you gave up. The sender (the Superagent's 发送 button, an agent's `send_message`, `gerdr event emit --wait`) waits
+for it, so a failed post doesn't show as sent. Retry inside your service before you answer; answer one you ignore too
+(`"data":{"skipped":true}`), or the sender waits until its timeout.
+
 #### Answering for the person
 
 With `"service": { …, "pending": true }` a service also gets `{"type":"pending","pending":[…]}` (right after its

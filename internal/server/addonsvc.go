@@ -139,6 +139,11 @@ func (s *Server) RunAddonServices(ctx context.Context) {
 			s.Log.Warn("addon service: event refused", "addon", id, "err", err)
 		}
 	}
+	ps.OnHandled = func(id, event, errText string, data json.RawMessage) {
+		if s.Events != nil {
+			s.Events.Handled(event, id, errText, data)
+		}
+	}
 	ps.PendingLine = s.pendingLine
 	ps.OnAnswer = s.answerFromAddon
 	s.wireWaits(ctx) // waitsapi.go: add-ons with states get the keys waited on and report their states

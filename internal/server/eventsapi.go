@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/events"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -40,7 +41,7 @@ func (s *Server) RunEvents() {
 					}
 				}
 				return false
-			}, line)
+			}, line, func(by []string) { s.Events.Expect(e.ID, by) })
 		}
 		if s.Work != nil {
 			s.Work.DispatchEvent(e)
@@ -107,7 +108,8 @@ func (s *Server) eventRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"list": l})
 	})
-	// Emit one: { id?, source, kind, key?, title?, text?, url?, data? } → { event, fresh }
+	// Emit one: { id?, source, kind, key?, title?, text?, url?, data? } → { event, fresh }. ?wait=<ms>: also wait that
+	// long for the delivering add-on's receipt (events/receipts.go) → { …, receipt }
 	mux.HandleFunc("POST /api/events", func(w http.ResponseWriter, r *http.Request) {
 		if !need(w) {
 			return
@@ -123,7 +125,16 @@ func (s *Server) eventRoutes(mux *http.ServeMux) {
 			httpError(w, 400, err.Error())
 			return
 		}
-		writeJSON(w, map[string]any{"event": out, "fresh": fresh})
+		res := map[string]any{"event": out, "fresh": fresh}
+		if ms, _ := strconv.ParseInt(r.URL.Query().Get("wait"), 10, 64); ms > 0 {
+			rc := events.Receipt{State: events.ReceiptNone}
+			if fresh {
+				// under the CLI's 3-minute request timeout
+				rc = s.Events.AwaitReceipt(r.Context(), out.ID, min(time.Duration(ms)*time.Millisecond, 150*time.Second))
+			}
+			res["receipt"] = rc
+		}
+		writeJSON(w, res)
 	})
 	// What can be subscribed to: add-ons' declared sources, then source/kinds seen in the last 30 days
 	mux.HandleFunc("GET /api/events/catalog", func(w http.ResponseWriter, r *http.Request) {

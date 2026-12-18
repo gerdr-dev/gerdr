@@ -91,6 +91,10 @@ type ServiceSpec struct {
 	// Routes: the service may take over agents' model API traffic ({"type":"routes"}, routes.go) — it then sees
 	// their API keys. Off unless the add-on says so, for the same reason as Pending.
 	Routes bool `json:"routes,omitempty"`
+	// Receipts: the service answers every event it gets with {"type":"handled","event":"<id>","error"?,"data"?} —
+	// whether it delivered it (posted the message, sent the mail) — so whoever sent the event can wait to know
+	// (events/receipts.go). Without it, nobody waits: an event is delivered and forgotten, as before.
+	Receipts bool `json:"receipts,omitempty"`
 }
 
 // ServiceStatus is what Settings → Add-ons and g.service.status() show.
@@ -127,6 +131,8 @@ type Services struct {
 	OnAnswer func(id string, line json.RawMessage) error
 	// OnState: a service reported a state by itself ({"type":"state"} without an id, the whole line).
 	OnState func(id string, line json.RawMessage)
+	// OnHandled: a "receipts" service answered an event it got ({"type":"handled"}): errText "" = delivered.
+	OnHandled func(id, event, errText string, data json.RawMessage)
 
 	syncMu sync.Mutex // one Sync at a time: an old process must be gone before its replacement starts
 	mu     sync.Mutex
@@ -288,18 +294,33 @@ func (s *Services) Send(id string, line []byte) error {
 }
 
 // SendWhere sends a line to every running service whose addon.json service.events pick says yes to (an event, to
-// the services subscribed to it). A service that is not keeping up loses it (logged).
-func (s *Services) SendWhere(pick func(patterns []string) bool, line []byte) {
+// the services subscribed to it). A service that is not keeping up loses it (logged). before, when not nil, gets the
+// "receipts" services among them first — the ones that will answer — so their answers can't arrive before anyone
+// expects them; one whose stdin is full is left out, as it never gets the line.
+func (s *Services) SendWhere(pick func(patterns []string) bool, line []byte, before func(receipts []string)) {
 	s.mu.Lock()
 	var ins []chan []byte
 	var ids []string
+	var answer []bool
 	for id, p := range s.procs {
 		if p.in != nil && len(p.spec.Events) > 0 && pick(p.spec.Events) {
 			ins = append(ins, p.in)
 			ids = append(ids, id)
+			answer = append(answer, p.spec.Receipts)
 		}
 	}
 	s.mu.Unlock()
+	if before != nil {
+		var r []string
+		for i, in := range ins {
+			if answer[i] && len(in) < cap(in) {
+				r = append(r, ids[i])
+			}
+		}
+		if len(r) > 0 {
+			before(r)
+		}
+	}
 	for i, in := range ins {
 		select {
 		case in <- line:
@@ -660,6 +681,7 @@ func (s *Services) readStdout(p *svcProc, r io.Reader) {
 			ID     string            `json:"id"`
 			Routes []Route           `json:"routes"`
 			Scopes []Scope           `json:"scopes"`
+			Error  string            `json:"error"`
 		}
 		if json.Unmarshal(line, &m) != nil || m.Type == "" {
 			s.log.Info("addon service", "addon", p.id, "stdout", string(line))
@@ -694,6 +716,16 @@ func (s *Services) readStdout(p *svcProc, r io.Reader) {
 		case "event":
 			if s.OnEvent != nil && len(m.Event) > 0 {
 				s.OnEvent(p.id, append(json.RawMessage(nil), m.Event...))
+			}
+		case "handled":
+			// m.Event is the event's id here, a JSON string
+			var evID string
+			if json.Unmarshal(m.Event, &evID) != nil || evID == "" {
+				s.log.Warn("addon service: handled without an event id", "addon", p.id)
+			} else if !p.spec.Receipts {
+				s.log.Warn("addon service: handled ignored, its addon.json service has no \"receipts\": true", "addon", p.id)
+			} else if s.OnHandled != nil {
+				s.OnHandled(p.id, evID, m.Error, append(json.RawMessage(nil), m.Data...))
 			}
 		case "state", "error":
 			// The answer to a get goes to whoever asked; a state without one was noticed by the service itself

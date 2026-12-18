@@ -71,6 +71,10 @@
 //                                                         settings, by key: pages the process serves on a port only it
 //                                                         knows. A status line without "links" keeps the last ones
 //     {"type":"message","data":…}                        to g.service.on("message") in every open window
+//     {"type":"handled","event":"<id>","error"?:"…","data"?:{…}}   only with "service": {…, "receipts": true}: how an
+//                                                         event you got went — delivered (data: where, e.g. a message
+//                                                         link) or not (error). Answer every event you get: whoever
+//                                                         sent it may be waiting (ctx.events.reply's wait)
 //     {"type":"answer","session":"…","reqId":"…","optionId":"…"}               approve / reject (an option's id)
 //     {"type":"answer","session":"…","reqId":"…","answers":{"<question id>":["label"]}}   answer the questions
 //     {"type":"answer","session":"…","reqId":"…","skip":true}                  don't answer a question

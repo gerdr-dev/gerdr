@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"strconv"
 	"time"
 
@@ -72,6 +73,7 @@ alone matches any source.`),
 	list.Flags().StringVar(&lSince, "since", "", i18n.S("多久以内，如 30m、6h、72h", "how far back, e.g. 30m, 6h, 72h"))
 	list.Flags().IntVarP(&lLimit, "limit", "n", 0, i18n.S("最多几条（最新的）", "at most this many (the newest)"))
 
+	var eWait time.Duration
 	emit := &cobra.Command{
 		Use:   "emit <json>",
 		Short: i18n.S(`发出一个事件：'{"source":"ci","kind":"pipeline.failed","key":"g/r","title":"…","id":"可选，用来去重"}'`, `emit an event: '{"source":"ci","kind":"pipeline.failed","key":"g/r","title":"…","id":"optional, for dedup"}'`),
@@ -84,10 +86,21 @@ alone matches any source.`),
 				fail(fmt.Errorf(i18n.S("不是 JSON 对象：%w", "not a JSON object: %w"), err))
 			}
 			var out map[string]any
-			fail(c.do("POST", "/api/events", body, &out))
+			path := "/api/events"
+			if eWait > 0 {
+				path += "?wait=" + strconv.FormatInt(eWait.Milliseconds(), 10)
+			}
+			fail(c.do("POST", path, body, &out))
 			printJSON(out)
+			// A delivery that failed is a failed command, so a script (or an agent) can't take it as sent
+			if rc, _ := out["receipt"].(map[string]any); rc["state"] == "failed" {
+				os.Exit(1)
+			}
 		},
 	}
+	emit.Flags().DurationVar(&eWait, "wait", 0, i18n.S(
+		"等送达结果这么久（如 60s，最多 150s）：接这个事件的扩展声明了会回执时（比如 slack-me 发消息），等它说发出去了还是失败，结果在 receipt 里（done / failed / timeout / none）；失败时退出码 1",
+		"wait this long for the delivery's outcome (e.g. 60s, at most 150s): when the add-on taking the event gives receipts (slack-me sending a message), wait for it to say sent or failed, in receipt (done / failed / timeout / none); exit code 1 when it failed"))
 
 	var wOn, wKey, wSession, wNote string
 	var wOnce, wAnyway bool

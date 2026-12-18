@@ -31,6 +31,11 @@ gerdr event watches                            # yours; gerdr event unwatch <id>
 event, so you remember what you meant to do. Only events someone emits arrive, and only from the moment you watch:
 an event is said once. When nothing at all emits that kind, `watch` fails instead of waiting forever.
 
+Sending something out through an add-on is an event too (`gerdr event emit '{"source":"me","kind":"email.send",…}'`).
+Add `--wait 60s` to know it went out: an add-on that gives receipts (slack-me) answers with `receipt.state` done /
+failed (exit code 1, `receipt.error` says why) / timeout (not confirmed yet — check before sending again); `none` means
+nothing answers for that kind, so there was nothing to wait for.
+
 ## Waiting for a state (an MR, a pipeline): `gerdr wait`
 
 For things that **are** in some state — an MR (open / merged, its pipeline, its review comments), whatever an add-on
