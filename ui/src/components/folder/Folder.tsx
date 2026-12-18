@@ -365,7 +365,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
-      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} host={host} onPick={(p) => setSel(p)} />}
+      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} onPick={(p) => setSel(p)} />}
       {root && (
         <>
           <Tool title={t("folder.newFile")} onClick={() => setCreating("file")}>
@@ -546,77 +546,58 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 }
 
 /**
- * The folder's path as a breadcrumb: the levels above the task folder open beside it, the task folder and the folders
- * under it select (the task folder: its listing), and the copy button takes the path of what is selected.
+ * The path as a breadcrumb from the task folder down (the levels above it are the same for every task and crowded the
+ * bar out; the full path is its tooltip and what the copy button takes). Deep selections fold their middle into "…".
+ * The task folder selects its listing, a folder under it selects that folder.
  */
 function Crumbs({
   dir,
   root,
   sel,
   selIsDir,
-  host,
   onPick,
 }: {
   dir: string;
   root: string | null;
   sel: string | null;
   selIsDir: boolean;
-  host?: string;
   onPick: (p: string | null) => void;
 }) {
-  const home = dir.match(/^\/(?:Users|home)\/[^/]+/)?.[0];
-  const above: { label: string; path: string }[] = [];
-  const parts = dir.split("/").filter(Boolean);
-  let acc = "";
-  for (const part of parts.slice(0, -1)) {
-    acc += "/" + part;
-    if (home && acc.length < home.length) continue;
-    above.push({ label: acc === home ? "~" : part, path: acc });
-  }
   const below = root && sel && sel.startsWith(root + "/") ? sel.slice(root.length + 1).split("/") : [];
+  // Fold to the first level and the last one when deeper than two
+  const shown = below.map((name, i) => ({ name, path: join(root ?? dir, below.slice(0, i + 1).join("/")), i }));
+  const folded = shown.length > 2 ? [shown[0], null, shown[shown.length - 1]] : shown;
   const copy = () => {
     void navigator.clipboard.writeText(sel ?? dir);
     toast(t("folder.copied"));
   };
-  const seg = "shrink-0 rounded-sm px-1 py-0.5 hover:bg-accent hover:text-foreground";
-  const sep = <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />;
+  const seg = "min-w-0 truncate rounded-sm px-1 py-0.5 hover:bg-accent hover:text-foreground";
+  const sep = <ChevronRight className="size-3 shrink-0 text-muted-foreground/50" />;
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden text-[12px] text-muted-foreground">
-      <div className="flex min-w-0 shrink items-center gap-0.5 overflow-hidden">
-        {above.map((a) => (
-          <span key={a.path} className="flex shrink-0 items-center gap-0.5">
-            <button
-              type="button"
-              className={seg}
-              title={a.path}
-              onClick={() => void import("@/lib/actions").then((m) => m.openFolderPane({ dir: a.path }, host))}
-            >
-              {a.label}
-            </button>
-            {sep}
-          </span>
-        ))}
-      </div>
-      <button type="button" className={cn(seg, "max-w-[18rem] truncate", !below.length && "text-foreground")} disabled={!root} onClick={() => onPick(null)}>
+    <div className="group/crumbs flex min-w-0 flex-1 items-center gap-0.5 text-[12px] text-muted-foreground" title={sel ?? dir}>
+      <button type="button" className={cn(seg, "max-w-[14rem] shrink-0", !below.length && "text-foreground")} disabled={!root} onClick={() => onPick(null)}>
         {baseName(dir)}
       </button>
-      {below.map((name, i) => {
-        const p = join(root!, below.slice(0, i + 1).join("/"));
-        const last = i === below.length - 1;
-        return (
-          <span key={p} className="flex min-w-0 shrink-0 items-center gap-0.5">
-            {sep}
-            {last && !selIsDir ? (
-              <span className="max-w-[16rem] truncate px-1 text-foreground">{name}</span>
-            ) : (
-              <button type="button" className={cn(seg, "max-w-[12rem] truncate", last && "text-foreground")} onClick={() => onPick(p)}>
-                {name}
-              </button>
-            )}
-          </span>
-        );
-      })}
-      <button type="button" className="ml-0.5 shrink-0 rounded-sm p-1 hover:bg-accent hover:text-foreground" title={t("folder.copyPath")} onClick={copy}>
+      {folded.map((c) => (
+        <span key={c ? c.path : "fold"} className={cn("flex min-w-0 items-center gap-0.5", c && c.i === below.length - 1 ? "shrink-0" : "shrink")}>
+          {sep}
+          {!c ? (
+            <span className="px-0.5">…</span>
+          ) : c.i === below.length - 1 && !selIsDir ? (
+            <span className="max-w-[14rem] truncate px-1 text-foreground">{c.name}</span>
+          ) : (
+            <button type="button" className={cn(seg, c.i === below.length - 1 && "text-foreground")} onClick={() => onPick(c.path)}>
+              {c.name}
+            </button>
+          )}
+        </span>
+      ))}
+      <button
+        type="button"
+        className="ml-0.5 shrink-0 rounded-sm p-1 opacity-0 group-hover/crumbs:opacity-100 hover:bg-accent hover:text-foreground [@media(hover:none)]:opacity-100"
+        title={t("folder.copyPath")}
+        onClick={copy}
+      >
         <Copy className="size-3" />
       </button>
     </div>

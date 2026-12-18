@@ -111,7 +111,8 @@ artifacts folder unless there is such output.
   drafts folder (`草稿` / `drafts`) last and dimmed, dotfiles (`.gerdrignore`) hidden. A dot marks files changed since
   the folder was last opened on this device (or since the file was opened here), measured in the folder's own mtimes
   (localStorage `gerdr.folder.seen:<host>:<dir>`) so another computer's clock doesn't matter. The path is a
-  breadcrumb: levels above the folder open beside it, levels inside select, a button copies the path.
+  breadcrumb from the task folder down (the levels above it are the same for every task and crowded the bar), the
+  middle folded into "…" past two levels, the full path in its tooltip and a copy button shown on hover.
 - **Dragging a file out**: in the desktop App the drag goes to the OS (`gerdr:start-drag` in shell/main.js,
   `webContents.startDrag`), so it lands in Finder / other apps as a file and in a composer as an attachment with its
   path. A page's own drag can only carry text, so elsewhere it carries the path (a composer takes it as typed) and a
