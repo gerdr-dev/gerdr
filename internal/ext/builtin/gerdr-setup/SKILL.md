@@ -391,10 +391,11 @@ own, never in the panel's git; a `/** */` comment heading it: first line the des
 the main area is on; `url="…"` starts its own. Write it, or hand it to that panel's agent (its folder is the panel's):
 the components and how to use them are in its `ui/src/gerdr-core.d.ts` and AGENTS.md "Other panels' pages in yours".
 Heights, folding, the page a block moved to and the right column's width are the user's, kept by Gerdr per block `id`,
-never in the code. The user rearranges any panel's screen too: holding Alt (⌥) shows a tray of everything that can be
-added and lets blocks be dragged in, moved or taken out (×); letting go, Gerdr writes the change into the panel's
+never in the code. The user rearranges any panel's screen too: holding Ctrl+Alt (⌃⌥) for 2s, or ⌘K → 编辑布局
+(Edit layout), shows a tray of everything that can be
+added and lets blocks be dragged in, moved or taken out (×); letting go (or 完成), Gerdr writes the change into the panel's
 `screen.tsx` itself (undoable: the toast, or the tray's 撤销上次改动), and a step it can't place in the code opens the
-panel's AI window with it typed into the input box, for the panel's agent. Tell the user about the 2s Alt hold when
+panel's AI window with it typed into the input box, for the panel's agent. Tell the user about the 2s ⌃⌥ hold or ⌘K → 编辑布局 when
 they ask how to change the layout themselves.
 The right column hides (more room for splits) by the button at the right end of its top row, and comes back by
 the same at the right end of the top-right pane's title bar; ⌥⌘B does both.

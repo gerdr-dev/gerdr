@@ -17,7 +17,7 @@ import { rankSearch, searchWorkspace } from "@/lib/workspaceSearch";
 const TEXT = { brand: "text-brand", ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 const PILL = { brand: "bg-brand", ok: "bg-ok", warn: "bg-warn", bad: "bg-bad" } as const;
 
-// The command palette (prefix+: / ⌘K): the shown panel's own rows (useSearchItems in @gerdr/core), the conversations
+// The command palette (prefix+: / ⌘K; a query starting with "/" lists only commands): the shown panel's own rows (useSearchItems in @gerdr/core), the conversations
 // open in a pane, the project's other panels' rows, then commands. Conversations before commands: jumping to one is what ⌘K is mostly for (the person,
 // 2026-11-26).
 export function Palette({ open }: { open: boolean }) {
@@ -46,13 +46,15 @@ export function Palette({ open }: { open: boolean }) {
         })
         .sort((a, b) => b.updatedAt - a.updatedAt)
     : [];
-  const { panels: groups, panes: conversationHits } = searchWorkspace(query, panelEntries, conversations, (s) => ({
+  // "/" first: commands only, the rest of the query searches them (the person, 2026-12-18: "输入 / 就表示搜索的是命令，就不要出现对话")
+  const commandMode = query.startsWith("/");
+  const { panels: groups, panes: conversationHits } = searchWorkspace(commandMode ? "" : query, panelEntries, conversations, (s) => ({
     sessionId: s.id,
     text: `${s.title ?? ""} ${s.cwd} ${s.id}`,
   }));
-  const commandHits = rankSearch(cmds, query, (c) => `${c.title} ${c.id}`);
-  const here = groups.find(([k]) => k === panelKey);
-  const others = groups.filter((g) => g !== here);
+  const commandHits = rankSearch(cmds, commandMode ? query.slice(1).trim() : query, (c) => `${c.title} ${c.id}`);
+  const here = commandMode ? undefined : groups.find(([k]) => k === panelKey);
+  const others = commandMode ? [] : groups.filter((g) => g !== here);
   // A row of a panel not on screen: show that panel first, then let it open the row as it would its own
   const pick = (key: string, x: SearchItem, shown: boolean) => {
     closeDialog();
@@ -104,7 +106,7 @@ export function Palette({ open }: { open: boolean }) {
       <CommandList className="max-h-[min(65vh,600px)]">
         <CommandEmpty>{t("palette.empty")}</CommandEmpty>
         {here && panelGroup(here, true)}
-        {conversationHits.length > 0 && (
+        {!commandMode && conversationHits.length > 0 && (
           <CommandGroup heading={t("palette.sessions")}>
             {conversationHits.map((s) => (
               <CommandItem

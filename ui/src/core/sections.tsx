@@ -41,7 +41,7 @@ const MIN_W = 200;
 export const DEFAULT_HEIGHT = 300;
 const ROW_EDGE = COL_EDGE.replace("cursor-col-resize", "cursor-row-resize");
 /** The key that holds edit mode, as it is printed on the keyboard */
-const ALT = IS_MAC ? "⌥" : "Alt";
+const ALT = IS_MAC ? "⌃⌥" : "Ctrl+Alt";
 // Edit mode's buttons on a piece: solid and high-contrast, seen at a glance over any page (grey outlined ones were missed)
 const EDIT_BTN = "absolute flex size-5 items-center justify-center rounded-full bg-foreground text-background shadow-md ring-2 ring-background";
 const TILE_BTN = EDIT_BTN.replace("size-5", "size-4");

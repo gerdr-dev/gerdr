@@ -51,7 +51,7 @@ import { AgentSwitchItems, SessionMenuItems } from "./SessionMenuItems";
 // mount of a panel whose screen is another's, and edit mode (lib/layoutEdit.ts): the tray of what can be added, the
 // steps made on the panel's screen.tsx once Alt is let go (lib/screenEdit.ts) and those handed to its agent.
 
-const ALT = IS_MAC ? "⌥" : "Alt";
+const ALT = IS_MAC ? "⌃⌥" : "Ctrl+Alt";
 const TRAY_ROOM = { paddingBottom: "var(--compose-tray-h, 0px)" };
 
 /**

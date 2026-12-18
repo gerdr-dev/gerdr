@@ -2,10 +2,10 @@ import { useSyncExternalStore } from "react";
 import { type SlotState } from "./layout";
 
 /**
- * Arranging a screen, like widgets on a phone's home screen: hold Alt (⌥) for two seconds and the pieces a panel's code
+ * Arranging a screen, like widgets on a phone's home screen: hold Ctrl+Alt (⌃⌥) for two seconds, or ⌘K → 编辑布局, and the pieces a panel's code
  * put on the screen (core Section, Tile, Assistant, Browser in UnderList / RightColumn / Stack) can be dragged where they
  * should go or taken out, and a tray of everything that can be added comes up at the bottom (components/LayoutEdit.tsx). Let
- * go of Alt and it is over. On a touch screen a long press on a header starts it and it stays until 完成.
+ * go of ⌃⌥ and it is over (from ⌘K it stays until 完成 / Esc). On a touch screen a long press on a header starts it and it stays until 完成.
  *
  * The screen is code (the panel's ui/src/screen.tsx, the person's own file), not a layout these drags write: the
  * person, 2026-12-10, "我们的 alt 可以保留，但是只是告知 ai 怎么改，而不是让 json 驱动" — a JSON layout the drags wrote
@@ -311,12 +311,13 @@ if (typeof window !== "undefined") {
     "keydown",
     (e) => {
       if (e.key === "Escape" && state.on) return leaveEdit();
-      // Alt with another key is a shortcut (or a character on a mac): not a hold
-      if (e.key !== "Alt") return cancel();
-      if (e.repeat || e.shiftKey || e.ctrlKey || e.metaKey) return;
+      // ⌃⌥ with another key is a shortcut (⌃⌥← for a window manager): not a hold
+      if (e.key !== "Alt" && e.key !== "Control") return cancel();
+      if (e.repeat || !e.altKey || !e.ctrlKey || e.shiftKey || e.metaKey) return;
       cancel();
-      // Two seconds, not a moment: the person, 2026-12-11, "改成 alt 按住 2s 才出现". At 200ms an Alt pressed for
-      // anything else (the start of a shortcut, a pause while thinking) brought the tray up over their work.
+      // Both ⌃ and ⌥, for two seconds: the person, 2026-12-11, "改成 alt 按住 2s 才出现" (at 200ms an Alt pressed for
+      // anything else brought the tray up over their work), then 2026-12-18, "默认是 alt+ctrl 一起按住 2s": Alt alone
+      // is half of too many shortcuts. ⌘K → 编辑布局 (the editLayout action) is the other way in.
       timer = setTimeout(() => enterEdit(), HOLD_MS);
     },
     true,
@@ -324,7 +325,7 @@ if (typeof window !== "undefined") {
   window.addEventListener(
     "keyup",
     (e) => {
-      if (e.key !== "Alt") return;
+      if (e.key !== "Alt" && e.key !== "Control") return;
       cancel();
       if (state.on && !state.sticky) leaveEdit();
     },

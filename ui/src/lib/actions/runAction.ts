@@ -29,6 +29,7 @@ import { currentView, type ViewName } from "./views";
 import { t } from "../i18n";
 import { dialogOver, isPhone } from "../phone";
 import { toggleRightColumn } from "../compose";
+import { enterEdit } from "../layoutEdit";
 
 // ---- 快捷键动作 ----
 //
@@ -58,6 +59,7 @@ const APP = {
   toggleRight: () => toggleRightColumn(),
   help: () => set({ dialog: { kind: "help" } }),
   settings: () => set({ dialog: { kind: "settings" } }),
+  editLayout: () => enterEdit(true),
   importHerdr: () => set({ dialog: { kind: "importHerdr" } }),
   importClaudeDesktop: () => set({ dialog: { kind: "importClaudeDesktop" } }),
   palette: () => set({ dialog: { kind: "palette" } }),

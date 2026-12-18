@@ -1,4 +1,4 @@
-// Edit mode (Alt held, lib/layoutEdit.ts): the tray, the marks on pieces, the steps handed to the panel's agent
+// Edit mode (⌃⌥ held or ⌘K, lib/layoutEdit.ts): the tray, the marks on pieces, the steps handed to the panel's agent
 // (components/LayoutEdit.tsx). en is typed against zh.
 export const zh = {
   "layoutEdit.mark.remove": "拿掉",
@@ -36,7 +36,7 @@ export const zh = {
   "layoutEdit.agentDraft": "待发送",
   "layoutEdit.agentFold": "收起",
   "layoutEdit.agentClose": "关掉",
-  "layoutEdit.prompt.head": "我按住 ⌥ 改了这个面板的布局，照着改 `ui/src/screen.tsx`（组件从 `@gerdr/core` 导入，照下面写就行）：",
+  "layoutEdit.prompt.head": "我在编辑布局里改了这个面板的布局，照着改 `ui/src/screen.tsx`（组件从 `@gerdr/core` 导入，照下面写就行）：",
   "layoutEdit.prompt.remove": "拿掉「{title}」：{code}",
   "layoutEdit.prompt.move": "把「{title}」{code} 挪到 {where}",
   "layoutEdit.prompt.add": "加上「{title}」：{code}，放在 {where}",
@@ -89,7 +89,7 @@ export const en: Record<keyof typeof zh, string> = {
   "layoutEdit.agentFold": "Fold",
   "layoutEdit.agentClose": "Close",
   "layoutEdit.prompt.head":
-    "I rearranged this panel's screen with ⌥; change `ui/src/screen.tsx` to match (components come from `@gerdr/core`, written as below):",
+    "I rearranged this panel's screen in edit mode; change `ui/src/screen.tsx` to match (components come from `@gerdr/core`, written as below):",
   "layoutEdit.prompt.remove": "Remove “{title}”: {code}",
   "layoutEdit.prompt.move": "Move “{title}” {code} to {where}",
   "layoutEdit.prompt.add": "Add “{title}”: {code}, at {where}",

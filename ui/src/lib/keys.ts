@@ -78,6 +78,7 @@ export type KeyAction =
   | "overview"
   | "help"
   | "settings"
+  | "editLayout"
   | "importHerdr"
   | "importClaudeDesktop"
   | "palette"
@@ -162,6 +163,7 @@ export const ACTION_TITLES: Record<KeyAction, string> = {
   overview: t("keys.overview"),
   help: t("keys.help"),
   settings: t("keys.settings"),
+  editLayout: t("keys.editLayout"),
   importHerdr: t("keys.importHerdr"),
   importClaudeDesktop: t("keys.importClaudeDesktop"),
   palette: t("keys.palette"),
@@ -267,6 +269,8 @@ const MAC_KEYS: Record<KeyAction, string[]> = {
   overview: ["prefix+a"],
   help: ["prefix+?", "meta+/"],
   settings: ["prefix+s", "meta+,"],
+  // No key: holding ⌃⌥ for 2s is its gesture (lib/layoutEdit.ts); this is the way in from ⌘K
+  editLayout: [],
   importHerdr: [],
   importClaudeDesktop: [],
   palette: ["prefix+:", "meta+k", "ctrl+shift+p"],
@@ -355,7 +359,7 @@ export const KEY_GROUPS: [string, KeyAction[]][] = [
   [t("keys.group.workspace"), ["newWorkspace", "workspaces", "nextWorkspace", "prevWorkspace", "ws1", "renameWorkspace", "closeWorkspace"]],
   [t("keys.group.project"), ["newSpace", "nextSpace", "prevSpace"]],
   [t("keys.group.session"), ["active1", "sessions", "nextAttention", "prevAttention", "focusAttention", "renamePane", "stop", "stash"]],
-  [t("keys.group.other"), ["palette", "overview", "toggleSidebar", "toggleRight", "settings", "help", "importHerdr", "importClaudeDesktop"]],
+  [t("keys.group.other"), ["palette", "overview", "toggleSidebar", "toggleRight", "editLayout", "settings", "help", "importHerdr", "importClaudeDesktop"]],
 ];
 
 /**

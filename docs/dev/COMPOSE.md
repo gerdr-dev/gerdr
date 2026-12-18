@@ -186,8 +186,10 @@ badge, rename, removal and `gerdr panel` work unchanged.
 
 ## Edit mode (⌥)
 
-- Holding Alt (⌥) alone for 2s turns it on (200ms brought it up on an Alt meant for something else), letting go turns it
-  off (after a drag in hand lands; Esc and leaving the window too). On a touch screen a long press on a section's header
+- Holding Ctrl+Alt (⌃⌥) together, nothing else, for 2s turns it on (200ms brought it up on an Alt meant for something
+  else; Alt alone, 2s, was still half of too many shortcuts, 2026-12-18), letting go of either turns it off (after a drag
+  in hand lands; Esc and leaving the window too). ⌘K → 编辑布局 (the `editLayout` action, bindable in Settings → keys)
+  turns it on until 完成 / Esc. On a touch screen a long press on a section's header
   turns it on until 完成. On any panel's screen, Code's too (what it writes goes to the person's screen.tsx), not
   under 768px.
 - In it every piece is a handle with a ×, a tile has a button to become a section and a section of a panel's page one

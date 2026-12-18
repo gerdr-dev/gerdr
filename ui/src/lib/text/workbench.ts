@@ -49,6 +49,7 @@ export const zh = {
   "keys.overview": "进行中网格（打开 / 退出）",
   "keys.help": "快捷键帮助",
   "keys.settings": "设置",
+  "keys.editLayout": "编辑布局（拖动、增删面板上的块）",
   "keys.importHerdr": "从 Herdr 导入（工作空间、Tab、会话）",
   "keys.importClaudeDesktop": "从 Claude Desktop 导入（Code 标签页的对话）",
   "keys.palette": "命令面板",
@@ -84,7 +85,7 @@ export const zh = {
   // Palette
   "palette.title": "命令面板",
   "palette.description": "搜索命令或会话",
-  "palette.placeholder": "命令、会话…",
+  "palette.placeholder": "会话、任务… 输入 / 只搜命令",
   "palette.empty": "没有匹配的",
   "palette.commands": "命令",
   "palette.sessions": "会话",
@@ -291,6 +292,7 @@ export const en: Record<keyof typeof zh, string> = {
   "keys.overview": "Active grid (open / close)",
   "keys.help": "Keyboard shortcuts",
   "keys.settings": "Settings",
+  "keys.editLayout": "Edit layout (drag, add or remove blocks on the screen)",
   "keys.importHerdr": "Import from Herdr (workspaces, tabs, sessions)",
   "keys.importClaudeDesktop": "Import from Claude Desktop (Code-tab conversations)",
   "keys.palette": "Command palette",
@@ -324,7 +326,7 @@ export const en: Record<keyof typeof zh, string> = {
 
   "palette.title": "Command palette",
   "palette.description": "Search commands or sessions",
-  "palette.placeholder": "Commands, sessions…",
+  "palette.placeholder": "Sessions, tasks… type / for commands",
   "palette.empty": "No matches",
   "palette.commands": "Commands",
   "palette.sessions": "Sessions",
