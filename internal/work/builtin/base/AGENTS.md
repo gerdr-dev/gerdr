@@ -240,7 +240,7 @@ panel's own code: ask before changing it.
     (`ctx.sessions.start`) in Code, `showSession(id, { label, actions, items })` shows it in a panel over the page instead (its whole
     chat, an input box that takes images and files, the page's own short line and buttons above it, heard with
     `onSessionPanel`, and `items`: one line each for what waits on the user, jumping to its card): open a worker's task there rather than copying its reply into the page, the user decides
-    by reading the whole conversation, `openSettings(tab)` opens Gerdr's settings, `secret(name, { label, note })` asks
+    by reading the whole conversation, `openSettings(tab)` opens Gerdr's settings (`"store"`: Add-ons on its Store tab), `secret(name, { label, note })` asks
     the user for a password / token in Gerdr's own dialog and saves it for `ctx.secrets.get` (the page never sees
     it; never ask for one in a page input or in chat). Light / dark follows Gerdr through it.
     **Don't edit it**: an edited copy stops being upgraded and misses later parts. Put helpers in a file

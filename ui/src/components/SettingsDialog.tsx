@@ -121,7 +121,8 @@ const itemOf = (p: Page) => ITEMS.find((i) => i.id === p)!;
 
 // Where an opener's tab lands (store dialog.tab: the rail, the inbox's 设置, a panel's openSettings, ?settings=remote).
 // The old names stay valid: "agents" was the page holding roles / Skill / MCP / memory, "inbox" a section of General.
-const ALIAS: Record<string, Page> = { agents: "roles", inbox: "notify" };
+// "store" is Add-ons opened on its Store tab (a panel pointing people at add-ons to install).
+const ALIAS: Record<string, Page> = { agents: "roles", inbox: "notify", store: "addons" };
 const pageOf = (tab: string): Page => ALIAS[tab] ?? (ITEMS.some((i) => i.id === tab) ? (tab as Page) : "general");
 
 // What the search finds besides page names: the rows drawn here, by their label and hint. Pages drawn by their own

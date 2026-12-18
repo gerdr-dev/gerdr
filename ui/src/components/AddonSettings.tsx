@@ -40,6 +40,11 @@ export function AddonSettings({ open }: { open: boolean }) {
   useEffect(() => {
     if (open && target) showSettings(target);
   }, [open, target, showSettings]);
+  // Opened as Settings "store" (SettingsDialog's ALIAS): land on the Store tab
+  const toStore = useStore((s) => s.dialog?.kind === "settings" && s.dialog.tab === "store");
+  useEffect(() => {
+    if (open && toStore) setTab("store");
+  }, [open, toStore]);
   return (
     <ShowSettings.Provider value={{ focus, show: showSettings }}>
       <Tabs value={tab} onValueChange={setTab} className="gap-3">
