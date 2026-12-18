@@ -373,7 +373,7 @@ func (r *Renderer) build(files []string, sig string) *build {
 	b.importMap["react/jsx-dev-runtime"] = jsxShimURL
 	b.preload = append(b.preload, jsxShimURL)
 	sort.Strings(b.preload)
-	entry := entrySource(b.routes, b.layout, "", r.base, func(f string) string { return moduleURL(r.base, f, g.version[f]) }, false)
+	entry := entrySource(b.routes, b.layout, "", "", r.base, func(f string) string { return moduleURL(r.base, f, g.version[f]) }, false)
 	ev := shortHash(entry)
 	b.served["@entry.js"] = served{ver: ev, code: entry}
 	b.entry = moduleURL(r.base, "@entry.js", ev)
@@ -701,6 +701,10 @@ func (r *Renderer) scan(_ map[string]bool) (files []string, sig string) {
 			}
 		}
 		trees = append(trees, tree{dir, "src", prefix})
+		// The person's own code in the panel's user/ui/ (site.user): its graph paths are "user/…"
+		if u := userDir(dir); dirExists(u) {
+			trees = append(trees, tree{u, ".", prefix + userRoot})
+		}
 	}
 	for _, tr := range trees {
 		_ = filepath.WalkDir(filepath.Join(tr.dir, filepath.FromSlash(tr.root)), func(p string, d fs.DirEntry, err error) error {
@@ -729,4 +733,9 @@ func (r *Renderer) scan(_ map[string]bool) (files []string, sig string) {
 	}
 	sort.Strings(files)
 	return files, hex.EncodeToString(h.Sum(nil))
+}
+
+func dirExists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.IsDir()
 }

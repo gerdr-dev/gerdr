@@ -71,7 +71,7 @@ badge, rename, removal and `gerdr panel` work unchanged.
   nests: a page drawn inside another page can draw a third (checked with two parts in one page).
 - **`Section`** is a block: a header (icon, title, the fold chevron after it, ⋯ opening it as a pane; the header dragged onto a split
   opens it there) over a body, the line above it a seam to resize. With `panel` + `path` its body is a `PanelPart` and
-  its title and icon come from that panel's ui.json `parts`; else its children under `title` / `icon`. `Assistant`
+  its title and icon come from that panel's parts (files, below); else its children under `title` / `icon`. `Assistant`
   and `Browser` are sections with a body of their own. The header is a bot's row in the list (core `BotGroup`, the
   secretary's): a click folding it, the chevron after the title, 20px buttons; so a block under the list reads as one
   more of its rows ("把那一行的 ui 和 秘书、bot 的 UI 对齐", 2026-12-11). It isn't lit on hover as a bot row is ("去掉 hover
@@ -278,9 +278,14 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
 
 - **The page lays out by its box**, not the window. The panels measure their root; `md:` follows the window and is
   wrong there. `layout.tsx` leaves out its own menu outside its screen.
-- **Parts**: a panel lists the pages made for a list's width in its ui.json (`"parts": [{ "path", "title" }]`, a line
-  `"icon"`, `"page": true` for a whole page, `"description"` for the tray's line); edit mode offers them, and a section
-  takes its title and icon from there.
+- **Parts are files** (`work.fileParts`): every page in a panel's `ui/src/pages/part/` and every component in its
+  `user/ui/parts/` (the person's own, drawn at `/_user/parts/<file>` by core `UserView`, internal/uisite). The `/** */`
+  comment heading the file says how it shows (`partDoc`): first line the tray's description, `@title`, `@en Title —
+  line`, `@page` for a whole page, `@icon`; read as text, as the tray lists parts before any is loaded. Edit mode offers
+  them, and a section takes its title and icon from there. Why files and not a ui.json list (2026-12-18): the person's
+  own blocks have no ui.json to be listed in, and a list beside the files was one more thing to keep in step; a page
+  outside `part/` is offered by a one-line re-export there. ui.json `"parts"` still works for older panels: a path it
+  lists keeps its entry.
   The Superagent offers its secretary and 去向, 内容 its list and conversations.
 - **`useOpenPage()`** (inside another page or a section, and in a panel's own list in its own Code, CodeView's
   `sidebar`: `CodeSideContext`) opens a page of the panel in a split on the right, so an item clicked in a narrow list

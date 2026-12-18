@@ -3,6 +3,7 @@ package uisite
 import (
 	"encoding/json"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -38,7 +39,10 @@ type mountInfo struct {
 	// Entry: the mount's entry module (createApp({ path, onNavigate })), "" while it has an error.
 	Entry string `json:"entry,omitempty"`
 	// Cards: its src/cards.tsx when it has one, loaded by the host at start (cards drawn in any conversation).
-	Cards  string         `json:"cards,omitempty"`
+	Cards string `json:"cards,omitempty"`
+	// User: the code files in its panel's user/ui/ (the person's own, e.g. views/tree.tsx) → module URL, loaded only
+	// when a page asks for one (core useUserFiles / UserModule).
+	User   map[string]string `json:"user,omitempty"`
 	Error  string         `json:"error,omitempty"`
 	Config map[string]any `json:"config,omitempty"` // its ui.json
 }
@@ -103,11 +107,14 @@ func (r *Renderer) siteOf(local map[string]string) func(rel string) site {
 	}
 	return func(rel string) site {
 		if name, ok := mountOf(rel); ok {
-			return site{dir: mounts[name], prefix: mountPrefix + name + "/", local: local, host: r.dir}
+			return site{dir: mounts[name], prefix: mountPrefix + name + "/", local: local, host: r.dir, user: userDir(mounts[name])}
 		}
 		return site{dir: r.dir, local: local, host: r.dir}
 	}
 }
+
+// userDir: a mount's user/ui/ (site.user), beside its ui/ in the panel's directory: the panel's user/ is the person's.
+func userDir(ui string) string { return filepath.Join(filepath.Dir(ui), "user", "ui") }
 
 // mountOf: the mount a graph path is in.
 func mountOf(rel string) (string, bool) {
@@ -126,6 +133,8 @@ type mountSpec struct {
 	layout    string
 	screen    string
 	cards     string
+	user      map[string]string // user/ui/ file (relative to it) → graph path
+	core      string            // the host's @gerdr/core, when it has one
 	roots     []string
 	deps      map[string]string
 	config    map[string]any
@@ -156,6 +165,10 @@ func (r *Renderer) prepareMount(name, dir string, files []string) *mountSpec {
 		m.routes = append(m.routes, route{File: m.prefix + rt.File, Path: rt.Path})
 		m.roots = append(m.roots, m.prefix+rt.File)
 	}
+	if fi, err := os.Stat(filepath.Join(r.dir, coreIndex)); err == nil && !fi.IsDir() {
+		m.core = coreIndex // the entry's /_user/ pages import it
+		m.roots = append(m.roots, coreIndex)
+	}
 	if len(m.routes) == 0 {
 		m.errs = append(m.errs, i18n.S("src/pages/ 下面一个页面都没有（至少要有 src/pages/index.tsx）", "No pages under src/pages/ (at least src/pages/index.tsx is needed)"))
 	}
@@ -170,6 +183,13 @@ func (r *Renderer) prepareMount(name, dir string, files []string) *mountSpec {
 		case "src/cards.tsx", "src/cards.ts":
 			m.cards = m.prefix + f
 			m.roots = append(m.roots, m.cards)
+		}
+		if rest, ok := strings.CutPrefix(f, userRoot); ok && pageExts[path.Ext(f)] {
+			if m.user == nil {
+				m.user = map[string]string{}
+			}
+			m.user[rest] = m.prefix + f
+			m.roots = append(m.roots, m.prefix+f)
 		}
 	}
 	indexCSS := filepath.Join(dir, "src", "index.css")
@@ -203,13 +223,19 @@ func (r *Renderer) finishMount(b *build, m *mountSpec, g *graph, missing []strin
 		mi.Error = strings.Join(errs, "\n\n")
 	} else {
 		url := func(f string) string { return moduleURL(r.base, f, g.version[f]) }
-		src := entrySource(m.routes, m.layout, m.screen, "", url, true)
+		src := entrySource(m.routes, m.layout, m.screen, m.core, "", url, true)
 		ev := shortHash(src)
 		key := m.prefix + "@entry.js"
 		b.served[key] = served{ver: ev, code: src}
 		mi.Entry = moduleURL(r.base, key, ev)
 		if m.cards != "" {
 			mi.Cards = url(m.cards)
+		}
+		for rest, f := range m.user {
+			if mi.User == nil {
+				mi.User = map[string]string{}
+			}
+			mi.User[rest] = url(f)
 		}
 	}
 	b.mounts[m.name] = mi

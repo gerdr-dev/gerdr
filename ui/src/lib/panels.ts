@@ -25,7 +25,7 @@ export type Panel = {
    * code adds. "" = Code's. Unset: a panel with a screen of its own.
    */
   base?: string;
-  /** Pages it offers to other panels' code (ui.json "parts"; core PanelPart, Section, Tile): what the layout tray lists. */
+  /** Pages it offers to other panels' code (config.parts, from its files: work.fileParts; core PanelPart, Section, Tile): what the layout tray lists. */
   parts?: PanelPart[];
   /**
    * Its assistant, where an Assistant section shows the agent of what is looked at (lib/looked.ts): ui.json "assistant",
@@ -240,7 +240,7 @@ export function patchPanel(key: string, patch: Partial<Panel>) {
 
 /**
  * What a panel's page at `path` is called outside its own screen: the panel's title, and the part's when the page is
- * one the panel offers (its ui.json "parts"): "Superagent · 去向". The pane's title bar and the tab's name (the phone's
+ * one the panel offers (its parts): "Superagent · 去向". The pane's title bar and the tab's name (the phone's
  * top bar, the tab list, the window title) say the same.
  */
 export function panelViewTitle(key: string, path: string | undefined, info: Panel | undefined = panelOfKeyCached(key), own?: string) {

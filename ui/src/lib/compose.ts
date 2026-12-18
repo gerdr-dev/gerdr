@@ -28,7 +28,7 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "
 const str = (v: unknown) => (typeof v === "string" ? v : undefined);
 
 /**
- * A part a panel offers to other panels' code (its ui.json "parts"; core PanelPart, Section, Tile), and what the
+ * A part a panel offers to other panels' code (config.parts: its files in pages/part/ and user/ui/parts/, work.fileParts; core PanelPart, Section, Tile), and what the
  * layout tray (lib/layoutEdit.ts) lists. `page`: a whole page (资料库, 写法…), not made for a list's width: offered as a
  * Tile, an entry that opens it in the main area, rather than a Section. `icon`: its own (a line icon key), else the
  * panel's. `description`: what it shows, a line under its title in the tray (a title alone didn't say what a part

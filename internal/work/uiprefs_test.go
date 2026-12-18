@@ -76,3 +76,47 @@ func TestUIPrefs(t *testing.T) {
 		t.Error("an author's ui.json edit was taken back")
 	}
 }
+
+// A panel's parts are its files: pages in ui/src/pages/part/ and the person's own in user/ui/parts/, each shown by the
+// comment heading it. A path ui.json still lists keeps its entry (an older panel); a comment after the first export
+// is about something in the file, not the part.
+func TestFileParts(t *testing.T) {
+	dir := t.TempDir()
+	write := func(rel, s string) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("ui/src/pages/part/log.tsx", "import x from \"y\";\n/**\n * Where messages went\n * @title 去向\n * @en Log — where messages went\n * @icon route\n */\nexport default function Log() {}\n")
+	write("ui/src/pages/part/home.tsx", "/** @page */\nexport { default } from \"../index\";\n")
+	write("ui/src/pages/part/plain.tsx", "export default function P() {}\n/** not about the part */\n")
+	write("ui/src/pages/part/[id].tsx", "export default function X() {}\n")
+	write("ui/src/pages/part/old.tsx", "/** from the file */\nexport default function O() {}\n")
+	write("user/ui/parts/状态统计.tsx", "/** 页数和最近改过的页面 */\nexport default function S() {}\n")
+	write("user/ui/parts/note.md", "x")
+
+	byPath := map[string]map[string]any{}
+	for _, p := range fileParts(dir) {
+		byPath[p["path"].(string)] = p
+	}
+	if len(byPath) != 5 {
+		t.Fatalf("parts: %v", byPath)
+	}
+	log := byPath["/part/log"]
+	if log["title"] != "去向" || log["description"] != "Where messages went" || log["icon"] != "route" ||
+		log["titles"].(map[string]any)["en"] != "Log" || log["descriptions"].(map[string]any)["en"] != "where messages went" {
+		t.Errorf("log: %v", log)
+	}
+	if h := byPath["/part/home"]; h["page"] != true || h["title"] != "home" || h["description"] != nil {
+		t.Errorf("home: %v", h)
+	}
+	if p := byPath["/part/plain"]; p["description"] != nil {
+		t.Errorf("plain: %v", p)
+	}
+	if u := byPath["/_user/parts/状态统计.tsx"]; u["title"] != "状态统计" || u["description"] != "页数和最近改过的页面" {
+		t.Errorf("user part: %v", u)
+	}
+}

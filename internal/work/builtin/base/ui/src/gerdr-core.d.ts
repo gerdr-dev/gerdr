@@ -437,7 +437,7 @@ declare module "@gerdr/core" {
 
   /**
    * Another panel's page drawn in this box, laid out by the box's width (usePanelPane() there: place "side").
-   * `panel`: its name in this project ("content") or a key ("p/content"); `path`: one of the parts its ui.json lists,
+   * `panel`: its name in this project ("content") or a key ("p/content"); `path`: one of its parts (its files in pages/part/),
    * or any page of it (default its home). The page it moves to is the person's, kept by Gerdr under `id` (default
    * panel + path): two of the same page need two ids. A conversation it asks for opens on the right.
    */
@@ -459,7 +459,7 @@ declare module "@gerdr/core" {
   /**
    * A block, in UnderList / RightColumn / Stack: a header (fold, icon, title, ⋯ opens it as a pane, dragging it onto a
    * split puts it there) over a body, resized by the line above it. `panel` + `path`: another panel's page (a
-   * PanelPart), named and iconed from that panel's ui.json parts; else `children` under `title` / `icon`. `id`: its
+   * PanelPart), named and iconed from that panel's parts (the comment heading the part's file); else `children` under `title` / `icon`. `id`: its
    * name in this code, what the person's height / folded / page are kept under: keep it when moving the block.
    * `height` (px), `folded`: how it starts, until the person changes it. `actions`: your own buttons on its header,
    * before the ⋯ (a list's +), hidden while it is folded.
@@ -729,6 +729,17 @@ declare module "@gerdr/core" {
    * A Gerdr before 2026-12-18 doesn't have it: reach it through the namespace.
    */
   export function useCodeHome(fn: () => string | null | Promise<string | null>): void;
+  /**
+   * The person's own code in your panel: files in the panel's `user/ui/` (beside `ui/`; `user/` is theirs, never in
+   * your git, untouched by updates), compiled with your UI. Offer a place for them (how a page's subpages are shown, a
+   * block) and let the person's agent write the file, instead of building every view yourself. A file imports your
+   * code with `@/…` (your `ui/src/`) and packages from your package.json.
+   * useUserFiles: the files under `dir` ("views/"), relative to user/ui/, following edits.
+   * UserView: draws `file`'s default export with `props`; missing or broken, `fallback` (its error is reported, the
+   * page keeps working). A Gerdr before 2026-12-18 has neither: reach them through the namespace.
+   */
+  export function useUserFiles(dir?: string): string[];
+  export function UserView(props: { file: string; props?: Record<string, unknown>; fallback?: ReactNode }): ReactNode;
   /**
    * With CodeView: a tag after a pane's title, what you know about the conversation in it (a task's number and
    * status); with `items`, a menu on it (move it). Data, drawn by Gerdr. Asked again whenever your component renders.

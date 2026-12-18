@@ -34,7 +34,7 @@ export function useSlotId(id: string): string {
 }
 
 /**
- * Panel `panel`'s page at `path` (one of the parts it lists in its ui.json, or any page of it), drawn in this box and
+ * Panel `panel`'s page at `path` (one of its parts, or any page of it), drawn in this box and
  * laid out by its width (the page sees core usePanelPane() = { place: "side" }). What the page does inside (moving
  * to another page) is kept per place, `id` (default: panel and path), so it comes back where it was. A conversation it
  * asks for opens on the right, beside a pane of that panel.

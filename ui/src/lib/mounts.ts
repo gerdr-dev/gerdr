@@ -11,6 +11,8 @@ export type MountInfo = {
   /** Its entry module: createApp({ path, onNavigate }). Missing while it has an error. */
   entry?: string;
   cards?: string;
+  /** Its panel's user/ui/ code files (the person's own) → module URL (core useUserFiles / UserView). */
+  user?: Record<string, string>;
   error?: string;
   /** Its ui.json. */
   config?: Record<string, unknown>;
@@ -44,7 +46,11 @@ export function useMount(key: string): { info: MountInfo | undefined; seq: numbe
       const info = d.mounts?.[name];
       setState((s) => {
         const again = d.remount?.includes(name) || !!s.info?.entry !== !!info?.entry;
-        return again || s.info?.error !== info?.error || s.info?.entry !== info?.entry || s.info?.cards !== info?.cards
+        return again ||
+          s.info?.error !== info?.error ||
+          s.info?.entry !== info?.entry ||
+          s.info?.cards !== info?.cards ||
+          JSON.stringify(s.info?.user) !== JSON.stringify(info?.user)
           ? { info, seq: s.seq + (again ? 1 : 0) }
           : s;
       });

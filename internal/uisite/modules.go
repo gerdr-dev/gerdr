@@ -159,8 +159,23 @@ func (c *moduleCache) prune(now time.Time) (removed int, freed int64) {
 type site struct {
 	dir    string
 	prefix string            // "" for the host, "@m/<name>/" for a mount
+	// user: a mounted panel's user/ui/, the person's own code (never the panel's git: user/ ignores itself). Its files
+	// are the mount's graph paths "user/…" (userRoot), so a panel's page can load what the person's agent wrote there
+	// (core useUserFiles / UserModule) and an update of the panel never touches it.
+	user   string
 	local  map[string]string // the host's workspace packages (workspace.go): name → directory under host
 	host   string            // the host's directory: where workspace packages and @gerdr/core resolve, from any site
+}
+
+// userRoot: where a mount's user/ui/ files sit among its graph paths.
+const userRoot = "user/"
+
+// file: graph path inner (the site's own, without its prefix) → where it is on disk.
+func (s site) file(inner string) string {
+	if s.user != "" && (inner == strings.TrimSuffix(userRoot, "/") || strings.HasPrefix(inner, userRoot)) {
+		return filepath.Join(s.user, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(inner, "user"), "/")))
+	}
+	return filepath.Join(s.dir, filepath.FromSlash(inner))
 }
 
 // coreSpec is the API the host UI gives the sites mounted in it: `import { SessionChat } from "@gerdr/core"`
@@ -170,7 +185,7 @@ const coreSpec = "@gerdr/core"
 // compileFile 编译一个文件（rel 是图里的路径：主界面的文件相对它的目录，挂进来的带 @m/<名字>/ 前缀）。缓存命中就不跑 esbuild。
 func (c *moduleCache) compileFile(s site, rel string) (*compiled, error) {
 	inner := strings.TrimPrefix(rel, s.prefix)
-	src, err := os.ReadFile(filepath.Join(s.dir, filepath.FromSlash(inner)))
+	src, err := os.ReadFile(s.file(inner))
 	if err != nil {
 		return nil, err
 	}
@@ -210,10 +225,11 @@ func compileSource(s site, rel string, src []byte) *compiled {
 	var deps, lazy, bare []string
 	var mu sync.Mutex
 	var resolveErrs []string
+	hostSite := site{dir: s.host}
 	res := api.Build(api.BuildOptions{
 		Stdin: &api.StdinOptions{
 			Contents:   string(src),
-			ResolveDir: filepath.Join(dir, filepath.FromSlash(path.Dir(rel))),
+			ResolveDir: s.file(path.Dir(rel)),
 			Sourcefile: path.Base(rel), // 相对 ResolveDir：报错、sourcemap、jsxDev 的 fileName 才是 <目录>/<文件>
 			Loader:     loaderFor(rel),
 		},
@@ -246,9 +262,9 @@ func compileSource(s site, rel string, src []byte) *compiled {
 						if sub == "" {
 							sub = "index"
 						}
-						target, err = resolveLocal(s.host, s.prefix+rel, "/src/core/"+sub)
+						target, err = resolveLocal(hostSite.file, s.prefix+rel, "/src/core/"+sub)
 					case localSpec(s.local, spec) != "":
-						target, err = resolveLocal(s.host, s.prefix+rel, localSpec(s.local, spec)) // a workspace package (workspace.go)
+						target, err = resolveLocal(hostSite.file, s.prefix+rel, localSpec(s.local, spec)) // a workspace package (workspace.go)
 					default:
 						if strings.HasPrefix(spec, "@/") {
 							spec = "/src/" + strings.TrimPrefix(spec, "@/")
@@ -262,7 +278,7 @@ func compileSource(s site, rel string, src []byte) *compiled {
 							}
 							return api.OnResolveResult{Path: spec, External: true}, nil
 						}
-						target, err = resolveLocal(dir, rel, spec)
+						target, err = resolveLocal(s.file, rel, spec)
 						target = s.prefix + target
 					}
 					if err != nil {
@@ -348,7 +364,7 @@ func uniq(s []string) []string {
 }
 
 // resolveLocal 把 from 文件里的 import 路径解析成项目里的文件：补扩展名、目录的 index。
-func resolveLocal(dir, from, spec string) (string, error) {
+func resolveLocal(file func(inner string) string, from, spec string) (string, error) {
 	if strings.Contains(spec, "?") {
 		return "", fmt.Errorf(i18n.S("%s: 不支持 %q 这种带 ? 的 import（?raw / ?url）", "%s: imports with a query like %q aren't supported (?raw / ?url)"), from, spec)
 	}
@@ -365,7 +381,7 @@ func resolveLocal(dir, from, spec string) (string, error) {
 		return "", fmt.Errorf(i18n.S("%s: 不支持在代码里 import CSS（%q），样式写进 src/index.css", "%s: importing CSS from code isn't supported (%q); put styles in src/index.css"), from, spec)
 	}
 	exists := func(q string) bool {
-		fi, err := os.Stat(filepath.Join(dir, filepath.FromSlash(q)))
+		fi, err := os.Stat(file(q))
 		return err == nil && !fi.IsDir()
 	}
 	cands := []string{p}

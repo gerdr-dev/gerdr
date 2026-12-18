@@ -131,6 +131,39 @@ func TestMountScreen(t *testing.T) {
 	}
 }
 
+// A panel's user/ui/ (beside its ui/) is the person's code: compiled into the mount as "user/…", its imports reach the
+// panel's own src/ and each other, and the mount lists each file's module URL (MountInfo.user) for pages to load.
+func TestMountUserFiles(t *testing.T) {
+	host, panel := t.TempDir(), t.TempDir()
+	work := filepath.Join(panel, "ui")
+	writeFiles(t, host, map[string]string{
+		"package.json":        `{"dependencies":{"react":"19.3.1","react-dom":"19.3.1","react-router":"7.18.5","react-refresh":"0.19.0"}}`,
+		"src/pages/index.tsx": `export default function P() { return null }`,
+	})
+	writeFiles(t, panel, map[string]string{
+		"ui/package.json":        `{"dependencies":{}}`,
+		"ui/src/pages/index.tsx": `export default function P() { return null }`,
+		"ui/src/api.ts":          `export const api = 1;`,
+		"user/ui/views/树.tsx":    `import { api } from "@/api"; import { n } from "./part"; export default function Tree() { return api + n }`,
+		"user/ui/views/part.ts":  `export const n = 2;`,
+		"user/ui/views/notes.md": `not code`,
+	})
+	r := New(host, t.TempDir(), nil)
+	r.Mount("p~content", work)
+	b := r.ensure()
+	mi := b.mounts["p~content"]
+	if mi.Error != "" {
+		t.Fatalf("mount: %s", mi.Error)
+	}
+	if !strings.Contains(mi.User["views/树.tsx"], "/_ui/m/@m/p~content/user/views/树.tsx?v=") || mi.User["views/part.ts"] == "" || mi.User["views/notes.md"] != "" {
+		t.Fatalf("user files: %v", mi.User)
+	}
+	code := b.served["@m/p~content/user/views/树.tsx"].code
+	if !strings.Contains(code, "/_ui/m/@m/p~content/src/api.ts?v=") || !strings.Contains(code, "/_ui/m/@m/p~content/user/views/part.ts?v=") {
+		t.Fatalf("links:\n%s", code)
+	}
+}
+
 // A mount's broken file is the mount's error: the host page builds and isn't overlaid.
 func TestMountErrorStaysInTheMount(t *testing.T) {
 	host, work := t.TempDir(), t.TempDir()

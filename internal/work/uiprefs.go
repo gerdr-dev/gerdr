@@ -102,7 +102,127 @@ func (r *Runner) UIConfig(key string) (map[string]any, error) {
 			}
 		}
 	}
+	if own := fileParts(dir); len(own) > 0 {
+		// ui.json "parts" is how panels listed them before files did; an older panel's list stays, its files add to it
+		parts, _ := cfg["parts"].([]any)
+		listed := map[string]bool{}
+		for _, p := range parts {
+			if m, ok := p.(map[string]any); ok {
+				if path, ok := m["path"].(string); ok {
+					listed[path] = true
+				}
+			}
+		}
+		all := append([]any{}, parts...)
+		for _, p := range own {
+			if !listed[p["path"].(string)] {
+				all = append(all, p)
+			}
+		}
+		cfg["parts"] = all
+	}
 	return cfg, err
+}
+
+// fileParts: the parts a panel offers, one per file: its author's pages in ui/src/pages/part/ (the page /part/<name>)
+// and the person's own components in user/ui/parts/ (user/ is never in the panel's git; drawn as the page
+// /_user/parts/<file>: internal/uisite's mount entry renders user/ui/ files there with core UserView). The ⌥ tray
+// lists them, and a split or a section draws one. A file says how it shows in its leading /** */ comment (partDoc), so
+// a part is made by adding a file, by the panel's author and the person's agent alike: a list in ui.json beside the
+// files was one more thing to keep in step, and one the person's own parts couldn't use (2026-12-18).
+func fileParts(dir string) []map[string]any {
+	var out []map[string]any
+	add := func(sub string, path func(name, base string) string) {
+		ents, err := os.ReadDir(filepath.Join(dir, sub))
+		if err != nil {
+			return
+		}
+		for _, e := range ents {
+			name := e.Name()
+			ext := filepath.Ext(name)
+			base := strings.TrimSuffix(name, ext)
+			// [id].tsx is a route with a parameter, not a page to place
+			if e.IsDir() || strings.HasPrefix(name, ".") || strings.ContainsAny(base, "[]") || (ext != ".tsx" && ext != ".jsx") {
+				continue
+			}
+			src, _ := os.ReadFile(filepath.Join(dir, sub, name))
+			part := partDoc(string(src), base)
+			part["path"] = path(name, base)
+			out = append(out, part)
+		}
+	}
+	add(filepath.Join("ui", "src", "pages", "part"), func(_, base string) string {
+		if base == "index" {
+			return "/part"
+		}
+		return "/part/" + base
+	})
+	add(filepath.Join(UserDir, "ui", "parts"), func(name, _ string) string { return "/_user/parts/" + name })
+	return out
+}
+
+// partDoc reads how a part shows from the /** */ comment heading its file (before its first export), in the shape ui.json parts had (the UI's
+// parseParts reads both):
+//
+//	/**
+//	 * Page count and the pages changed lately     ← its first line: the description under its title in the tray
+//	 * @title 状态统计                              ← the title; without it, the file's name
+//	 * @en Stats — page count and recent edits     ← English: the title, then " — " and the description
+//	 * @page                                       ← a whole page: offered as a Tile, an entry, not a block
+//	 * @icon chart                                 ← its own icon, else the panel's
+//	 */
+//
+// Read as text, never run: the tray lists parts before any of them is loaded.
+func partDoc(src, name string) map[string]any {
+	part := map[string]any{"title": name}
+	// Only one before the file's code (imports aside): a comment further down is about something in it
+	if k := strings.Index(src, "export "); k >= 0 {
+		src = src[:k]
+	}
+	i := strings.Index(src, "/**")
+	if i < 0 {
+		return part
+	}
+	j := strings.Index(src[i:], "*/")
+	if j < 0 {
+		return part
+	}
+	desc := ""
+	for _, line := range strings.Split(src[i+3:i+j], "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "*"))
+		if !strings.HasPrefix(line, "@") {
+			if desc == "" {
+				desc = line
+			}
+			continue
+		}
+		tag, val, _ := strings.Cut(line[1:], " ")
+		val = strings.TrimSpace(val)
+		switch tag {
+		case "title":
+			if val != "" {
+				part["title"] = val
+			}
+		case "page":
+			part["page"] = true
+		case "icon":
+			if val != "" {
+				part["icon"] = val
+			}
+		case "en":
+			title, d, _ := strings.Cut(val, " — ")
+			if title = strings.TrimSpace(title); title != "" {
+				part["titles"] = map[string]any{"en": title}
+			}
+			if d = strings.TrimSpace(d); d != "" {
+				part["descriptions"] = map[string]any{"en": d}
+			}
+		}
+	}
+	if desc != "" {
+		part["description"] = desc
+	}
+	return part
 }
 
 var uiPrefsMu sync.Mutex

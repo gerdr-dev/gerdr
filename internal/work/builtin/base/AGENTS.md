@@ -196,12 +196,17 @@ panel's own code: ask before changing it.
     its list), which keeps the list's margins: draw your rows without side margins there, so they line up with the
     list's rows. There `layout.tsx` leaves out its own menu (just `<Outlet />`),
     and pages lay out by their own box's width, not the window's (`md:` follows the window: measure the page's root with
-    a ResizeObserver). List the pages made for a list's width in `ui/ui.json` `"parts": [{ "path": "/part/log",
-    "title": "去向", "description": "外面来的每条消息去了哪" }]` (other languages in `"titles": { "en": "Log" }` /
-    `"descriptions"`, a line `"icon"`): the person's edit mode offers them, a block of one takes its title and icon from
-    there, and the description is the line under its title there: say what it shows, a title alone doesn't. A whole page that isn't made for a list's width but
-    should be reachable (settings, a library) is a part too, marked `"page": true`: offered as a small entry (a Tile)
-    that opens it in a split. An assistant block shows this panel's Work agent while the person is on this panel,
+    a ResizeObserver). Every file in `ui/src/pages/part/` is a part (the page `/part/<name>`),
+    shown by the `/** */` comment heading it (before the first export): its first line says what it shows (the line under
+    its title in the edit tray; a title alone doesn't), `@title 去向` its title (else the file's name), `@en Log — where
+    each message went` the English title and line, `@icon route` a line icon. The person's edit mode offers them, and a
+    block of one takes its title and icon from there. A whole page that isn't made for a list's width but should be
+    reachable (settings, a library) is a part too, marked `@page`: offered as a small entry (a Tile) that opens it in a
+    split; for a page outside `part/`, add a one-line file there, `export { default } from "../library";`. The person's
+    own parts are files in the panel's `user/ui/parts/` (`状态统计.tsx`, the page `/_user/parts/状态统计.tsx`), same
+    comment, importing your `@/…` like your pages; `user/` is theirs and never in your git: when the person asks for a
+    block of their own, write it there, not in `ui/`. ui.json `"parts"` is the older way: a path it lists keeps that
+    entry. An assistant block shows this panel's Work agent while the person is on this panel,
     unless `ui/ui.json` names a page as its assistant (`"assistant": "/part/secretary"`, the agent a person talks to
     about this panel's work). Inside another page or a block, `useOpenPage()` opens a page of this panel in a split on
     the right (an item clicked in a narrow list opens there), and a conversation the page shows (`showSession`) opens

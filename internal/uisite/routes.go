@@ -31,6 +31,9 @@ const layoutFile = "src/layout.tsx"
 // docs/dev/COMPOSE.md.
 const screenFile = "src/screen.tsx"
 
+// coreIndex: the host's @gerdr/core, which a mount's entry imports for /_user/ pages.
+const coreIndex = "src/core/index.ts"
+
 func buildRoutes(files []string) []route {
 	var out []route
 	seen := map[string]bool{}
@@ -85,7 +88,7 @@ func buildRoutes(files []string) []route {
 //
 // screen: the mount's src/screen.tsx (screenFile), drawn hidden beside the layout with an error boundary of its own, so
 // a broken one leaves the panel's pages working.
-func entrySource(routes []route, layout, screen, base string, url func(file string) string, mount bool) string {
+func entrySource(routes []route, layout, screen, core, base string, url func(file string) string, mount bool) string {
 	var b strings.Builder
 	b.WriteString(`import React from "react";
 import { createBrowserRouter, createMemoryRouter, RouterProvider, Outlet, Navigate, useLocation, useNavigationType, useParams, useRouteError } from "react-router";
@@ -102,6 +105,12 @@ import { createBrowserRouter, createMemoryRouter, RouterProvider, Outlet, Naviga
 		fmt.Fprintf(&b, "import Screen from %q;\n", url(screen))
 	} else {
 		b.WriteString("const Screen = null;\n")
+	}
+	// A mount's /_user/<file>: a file of its panel's user/ui/ drawn as a page (core UserView), so the person's own
+	// component is a part like the panel's pages (work.fileParts lists user/ui/parts/ among the parts) and goes into a
+	// split or a section by ⌥ like any other.
+	if core != "" {
+		fmt.Fprintf(&b, "import { UserView } from %q;\n", url(core))
 	}
 	b.WriteString(`
 const h = React.createElement;
@@ -243,6 +252,9 @@ const children = [
 		if r.Path == "/404" {
 			notFound = fmt.Sprintf("page(P%d)", i)
 		}
+	}
+	if core != "" {
+		b.WriteString("  { path: \"_user/*\", Component: function UserPage() { return h(UserView, { file: useParams()[\"*\"] || \"\" }); } },\n")
 	}
 	fmt.Fprintf(&b, "  { path: \"*\", Component: %s },\n", notFound)
 	b.WriteString(`];
