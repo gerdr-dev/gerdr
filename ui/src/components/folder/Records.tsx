@@ -127,55 +127,52 @@ export function RecordDetail({
       () => toast.error(t("common.copyFailed")),
     );
   const openLink = () => (isNative() ? nativeOpenURL(it.url!) : window.open(it.url, "_blank", "noopener"));
-  const btn = "h-7 gap-1.5 px-2.5 text-[12px] [&_svg]:size-3.5";
+  const btn = "h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5";
   return (
-    <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
-      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-        <Icon className="size-4" />
-        {t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}
+    // Laid out as a Markdown file is (MdFile + MarkdownEditor): the same bar on top, the text in the editor's column
+    // at its size, no boxes — the label its first line in bold, the value the body, both edited where they are
+    <div className="flex min-h-full flex-col">
+      {/* 35px: MdFile's bar (its mode switch sets that height), so switching between a file and a record nothing jumps */}
+      <div className="sticky top-0 z-20 flex h-[35px] shrink-0 items-center gap-1.5 border-b bg-background px-4 text-[12px] text-muted-foreground">
+        <Icon className="size-3.5 shrink-0" />
+        <span>{t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}</span>
         <span className="tabular-nums">· {when(it.at)}</span>
-      </div>
-      {/* Both edited in place, saved when the focus leaves (or Enter on one line) */}
-      <EditField
-        value={it.label ?? ""}
-        placeholder={t("folder.labelPh")}
-        className="-mx-2 rounded-md px-2 py-1 text-[16px] font-medium"
-        onSave={(v) => save({ label: v })}
-      />
-      <EditField
-        value={value}
-        multiline={it.kind === "text"}
-        className={cn("rounded-md border-border bg-muted/30 px-3 py-2.5", it.kind === "text" ? "text-[13px] leading-relaxed" : "font-mono text-[12px]")}
-        onSave={(v) => (v.trim() ? save({ [field]: v }) : Promise.reject())}
-      />
-      <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex-1" />
         {it.kind === "link" && (
-          <Button size="sm" className={btn} onClick={openLink}>
+          <Button size="sm" variant="ghost" className={btn} onClick={openLink}>
             <ExternalLink /> {t("folder.openLink")}
           </Button>
         )}
         {it.kind === "file" && (
-          <Button size="sm" className={btn} onClick={() => onOpenFile(it.path!)}>
+          <Button size="sm" variant="ghost" className={btn} onClick={() => onOpenFile(it.path!)}>
             <FileText /> {t("folder.openFile")}
           </Button>
         )}
         {it.kind === "path" && (
-          <Button size="sm" variant="outline" className={btn} onClick={() => onBrowse(it.path!)}>
+          <Button size="sm" variant="ghost" className={btn} onClick={() => onBrowse(it.path!)}>
             <FolderOpen /> {t("folder.browse")}
           </Button>
         )}
         {it.kind === "path" && isNative() && !host && (
-          <Button size="sm" variant="outline" className={btn} onClick={() => nativeOpenPath(it.path!, undefined, true)}>
+          <Button size="sm" variant="ghost" className={btn} onClick={() => nativeOpenPath(it.path!, undefined, true)}>
             <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
           </Button>
         )}
-        <Button size="sm" variant="outline" className={btn} onClick={copy}>
+        <Button size="sm" variant="ghost" className={btn} onClick={copy}>
           {copied ? <Check className="text-ok" /> : <Copy />} {copied ? t("folder.copied") : t("folder.copy")}
         </Button>
-        <div className="flex-1" />
-        <Button size="sm" variant="ghost" className={cn(btn, "text-bad hover:text-bad")} onClick={onRemove}>
-          <Trash2 /> {t("folder.remove")}
+        <Button size="sm" variant="ghost" className={cn(btn, "hover:text-bad")} title={t("folder.remove")} onClick={onRemove}>
+          <Trash2 />
         </Button>
+      </div>
+      <div className="mx-auto flex w-full max-w-[860px] flex-col py-4 pr-4 pl-14 leading-[1.7] pointer-coarse:px-3">
+        <EditField value={it.label ?? ""} placeholder={t("folder.labelPh")} className="font-semibold" onSave={(v) => save({ label: v })} />
+        <EditField
+          value={value}
+          multiline={it.kind === "text"}
+          className={cn(it.kind !== "text" && "font-mono text-[0.9em] break-all")}
+          onSave={(v) => (v.trim() ? save({ [field]: v.replace(/\n/g, " ").trim() }) : Promise.reject())}
+        />
       </div>
     </div>
   );
@@ -215,7 +212,7 @@ function EditField({
     onFocus: () => setEditing(true),
     onChange: (e: { target: { value: string } }) => setV(e.target.value),
     onBlur: commit,
-    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
       if (e.key === "Enter" && (!multiline || e.metaKey || e.ctrlKey)) (e.preventDefault(), e.currentTarget.blur());
       if (e.key === "Escape") {
         setV(value);
@@ -223,12 +220,10 @@ function EditField({
         requestAnimationFrame(() => (e.target as HTMLElement).blur());
       }
     },
-    className: cn(
-      "w-full border border-transparent bg-transparent outline-none placeholder:text-muted-foreground/60 hover:border-border focus:border-brand",
-      className,
-    ),
+    className: cn("w-full bg-transparent outline-none placeholder:text-muted-foreground/55", className),
   };
-  return multiline ? <textarea {...props} rows={1} className={cn(props.className, "resize-none [field-sizing:content]")} /> : <input {...props} />;
+  // Always a textarea, so a long link wraps instead of scrolling out of sight; only a text takes new lines
+  return <textarea {...props} rows={1} className={cn(props.className, "resize-none [field-sizing:content]")} />;
 }
 
 function AddRecord({ by, host, onDone }: { by: { session: string } | { dir: string }; host?: string; onDone: () => void }) {
