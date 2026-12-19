@@ -614,7 +614,9 @@ declare module "@gerdr/core" {
    * - neither: something of yours with no conversation yet (a task not handed out): `label`, `icon`, `onPick`, `menu`
    *   (its right-click items) and `drag` (an HTML drag your drop targets take).
    * `where`: shown at its end instead of the folder. `below`: a line of yours under it, part of the row (hovered,
-   * clicked, right-clicked and dragged with it). `untitled`: what it reads while its conversation has no title yet.
+   * clicked, right-clicked and dragged with it). `timeBelow`: on a phone, the time it last moved ends `below` instead
+   * of the second line (Gerdr after 2026-12-19; older ones leave it there). `untitled`: what it reads while its
+   * conversation has no title yet.
    * `session` and rows without a conversation are from 2026-12-01: check `codeRowLoose` before relying on them.
    */
   export function CodeRow(props: {
@@ -622,6 +624,7 @@ declare module "@gerdr/core" {
     session?: string;
     where?: ReactNode;
     below?: ReactNode;
+    timeBelow?: boolean;
     untitled?: string;
     current?: boolean;
     label?: string;

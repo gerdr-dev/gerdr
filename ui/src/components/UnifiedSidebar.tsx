@@ -280,12 +280,32 @@ const ROW_LAYOUT = "flex items-center gap-2 pr-2 pl-1.5";
  * A row's content. Alone it is laid out by the row's own box; with a line under it (`below`), in a box of its own
  * over that line, which starts where the title does (the icon's width and the gap in) and belongs to the same row.
  */
-function RowBox({ below, roomy, oneLine, children }: { below?: React.ReactNode; roomy: boolean; oneLine: boolean; children: React.ReactNode }) {
+function RowBox({
+  below,
+  after,
+  roomy,
+  oneLine,
+  children,
+}: {
+  below?: React.ReactNode;
+  after?: React.ReactNode;
+  roomy: boolean;
+  oneLine: boolean;
+  children: React.ReactNode;
+}) {
   if (!below) return children;
   return (
     <>
       <div className={cn(ROW_LAYOUT, roomy ? ["pt-1.5", oneLine ? "min-h-6" : "min-h-10"] : "h-7")}>{children}</div>
-      <div className={cn("pr-2 leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>{below}</div>
+      {after ? (
+        // The row's time at the end of the line under it (CodeRow timeBelow)
+        <div className={cn("flex items-center gap-1.5 pr-2 leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>
+          <div className="min-w-0 flex-1">{below}</div>
+          {after}
+        </div>
+      ) : (
+        <div className={cn("pr-2 leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>{below}</div>
+      )}
     </>
   );
 }
@@ -315,12 +335,14 @@ export function PaneRow({
   pane: id,
   where,
   below,
+  timeBelow,
   untitled,
   splitDrag,
 }: {
   pane: string;
   where?: React.ReactNode;
   below?: React.ReactNode;
+  timeBelow?: boolean;
   untitled?: string;
   splitDrag?: boolean;
 }) {
@@ -351,6 +373,7 @@ export function PaneRow({
       inActiveTab={loc.tab.id === cur.activeTab}
       where={where}
       below={below}
+      timeBelow={timeBelow}
       untitled={untitled}
       splitDrag={splitDrag}
       num={num}
@@ -398,6 +421,7 @@ export function LooseRow({
   onPick?: () => void;
   where?: React.ReactNode;
   below?: React.ReactNode;
+  timeBelow?: boolean;
   untitled?: string;
   label?: string;
   icon?: React.ReactNode;
@@ -1139,6 +1163,7 @@ const Row = memo(function Row({
   inActiveTab,
   where,
   below,
+  timeBelow,
   num,
   groupDir,
   groupId,
@@ -1170,6 +1195,8 @@ const Row = memo(function Row({
   where?: React.ReactNode;
   /** A line of the caller's under the row, part of it (core CodeRow `below`). */
   below?: React.ReactNode;
+  /** On a roomy row, its time ends `below` instead of the second line (core CodeRow `timeBelow`). */
+  timeBelow?: boolean;
   /** Its ⌘1–9 number, while ⌘ is held (rows of "active"). */
   num?: number;
   /** The folder of the row's workspace: its group's header already says it, so a row there in the same folder doesn't. */
@@ -1252,6 +1279,8 @@ const Row = memo(function Row({
   const dot = (!below || dotRank(status, !!unread) < 9 || status === "starting") && <StatusDot status={status} unread={unread} />;
   // In a phone task the dot belongs to the title, leaving the time under it flush with the summary's right edge.
   const dotInTitle = !!roomy && !!below && !oneLine;
+  // The time ends the caller's line under the row instead (CodeRow timeBelow): only a roomy row with two lines of its own
+  const timeLow = !!timeBelow && !!below && !!roomy && !oneLine;
   const term = !!pane?.term;
   const splitSession = splitDrag ? s?.id : undefined;
   const time = roomy && (
@@ -1318,7 +1347,7 @@ const Row = memo(function Row({
           )}
         >
           {loading && <BorderFlow />}
-          <RowBox below={below} roomy={!!roomy} oneLine={oneLine}>
+          <RowBox below={below} after={timeLow ? time : undefined} roomy={!!roomy} oneLine={oneLine}>
             <IconSlot n={num} pinned={pinned}>
               {s ? (
                 <AgentIcon agent={s.agent} className={cn("shrink-0", roomy ? "size-4" : "size-3.5")} />
@@ -1348,7 +1377,7 @@ const Row = memo(function Row({
                   <span className="mt-0.5 flex items-center gap-1.5 text-[11px] font-normal text-muted-foreground">
                     <HostTag session={s} />
                     <span className="min-w-0 flex-1 truncate">{place}</span>
-                    {time}
+                    {!timeLow && time}
                   </span>
                 )}
               </span>
