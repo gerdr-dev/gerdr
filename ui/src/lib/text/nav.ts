@@ -3,6 +3,7 @@ export const zh = {
   // shared within the group
   "nav.dragResize": "拖动调宽窄，双击还原",
   "nav.justNow": "刚刚",
+  "nav.yesterday": "昨天",
   "nav.minutesAgo": "{n} 分钟前",
   "nav.hoursAgo": "{n} 小时前",
   "nav.daysAgo": "{n} 天前",
@@ -252,6 +253,7 @@ export const zh = {
 export const en: Record<keyof typeof zh, string> = {
   "nav.dragResize": "Drag to resize, double-click to reset",
   "nav.justNow": "just now",
+  "nav.yesterday": "Yesterday",
   "nav.minutesAgo": "{n}m ago",
   "nav.hoursAgo": "{n}h ago",
   "nav.daysAgo": "{n}d ago",

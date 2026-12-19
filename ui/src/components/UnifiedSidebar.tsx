@@ -242,16 +242,26 @@ export function paneLabel(p: PaneLeaf, s: SessionSummary | undefined): { title: 
  */
 const Roomy = createContext<{ now: number } | null>(null);
 
-/** How long since a session last moved, compact (`3m` `2h` `4d`): the column is a few dozen pixels on a phone. */
+/**
+ * When a session last moved, compact for a phone's narrow column: within the hour how long ago (`3m`), else the clock
+ * time today (`16:53`), 昨天, then the date (`12/11`, with the year when it isn't this one). It was `8h` / `8d` all the
+ * way: a list of tasks left a week said only 8d 8d 9d 13d, harder to place than a date (the person, 2026-12-19).
+ */
 function ago(ms: number | undefined, now: number) {
   if (!ms) return "";
   const s = Math.max(0, Math.round((now - ms) / 1000));
   if (s < 45) return t("nav.justNow");
   const m = Math.round(s / 60);
   if (m < 60) return `${m}m`;
-  const h = Math.round(m / 60);
-  if (h < 24) return `${h}h`;
-  return `${Math.round(h / 24)}d`;
+  const d = new Date(ms);
+  const today = new Date(now);
+  const p = (n: number) => String(n).padStart(2, "0");
+  if (d.toDateString() === today.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
+  const y = new Date(now);
+  y.setDate(y.getDate() - 1);
+  if (d.toDateString() === y.toDateString()) return t("nav.yesterday");
+  const md = `${d.getMonth() + 1}/${d.getDate()}`;
+  return d.getFullYear() === today.getFullYear() ? md : `${d.getFullYear()}/${md}`;
 }
 
 /** Go to a pane: the pin grid would cover it, so that closes first. */
