@@ -787,9 +787,24 @@ export function viewOf(l: Layout): View {
   return v;
 }
 
+/** Shorten workspace names that an older slash-only basename saved as a full Windows path (name === cwd). */
+function fixWindowsWorkspaceNames(l: Layout): Layout {
+  let changed = false;
+  const workspaces = l.workspaces.map((w) => {
+    if (!w.cwd || !w.name.includes("\\")) return w;
+    const strip = (p: string) => p.replace(/[\\/]+$/, "");
+    if (strip(w.name) !== strip(w.cwd)) return w;
+    const short = strip(w.cwd).split(/[\\/]/).pop() || w.name;
+    if (short === w.name) return w;
+    changed = true;
+    return { ...w, name: short };
+  });
+  return changed ? { ...l, workspaces } : l;
+}
+
 /** 把 v 套到 l 上：v 里说的东西在 l 里还在才用，不在了（被别的端关掉了）就用 l 自己的。没变的部分原样返回同一个对象。 */
 export function withView(l: Layout, v: View | null | undefined): Layout {
-  l = nameSpaceIds(l); // every layout that comes in passes here (loaded at start / pushed by another device)
+  l = fixWindowsWorkspaceNames(nameSpaceIds(l)); // every layout that comes in passes here (loaded at start / pushed by another device)
   if (!v) return l;
   const hasWs = (id?: string) => !!id && l.workspaces.some((w) => w.id === id);
   let changed = false;

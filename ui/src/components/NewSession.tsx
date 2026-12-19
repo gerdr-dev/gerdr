@@ -4,7 +4,18 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
-import { browserHere, continueInPane, createInPane, focusPane, focusSession, movePaneToWorkspace, openTerminal, resumeInPane, runAction } from "@/lib/actions";
+import {
+  basename,
+  browserHere,
+  continueInPane,
+  createInPane,
+  focusPane,
+  focusSession,
+  movePaneToWorkspace,
+  openTerminal,
+  resumeInPane,
+  runAction,
+} from "@/lib/actions";
 import { api, ApiError } from "@/lib/api";
 import { get, holdPane, hostDirs, hostNoun, hostOrder, hostStart, set, useStore, type AgentDef } from "@/lib/store";
 import { keyText } from "./KeyCaps";
@@ -23,9 +34,10 @@ function tilde(p: string, home: string) {
 }
 
 const expand = (v: string, home: string) => (v.startsWith("~") && home ? home + v.slice(1) : v);
-const trimSlash = (p: string) => p.replace(/\/+$/, "") || "/";
-/** A bare word (no leading / or ~) isn't a path: it searches the directories already used. */
-const isQuery = (v: string) => !!v && !v.startsWith("/") && !v.startsWith("~");
+const isWinAbs = (p: string) => /^[a-zA-Z]:[\\/]/.test(p);
+const trimSlash = (p: string) => (/^[a-zA-Z]:[\\/]?$/.test(p) ? p.slice(0, 2) + "\\" : p.replace(/[\\/]+$/, "") || "/");
+/** A bare word (no leading /, ~ or Windows drive) isn't a path: it searches the directories already used. */
+const isQuery = (v: string) => !!v && !v.startsWith("/") && !v.startsWith("~") && !isWinAbs(v);
 
 /**
  * Creates the directory (and its parents) if it isn't there: starting a session or a workspace in a path that doesn't
@@ -33,7 +45,7 @@ const isQuery = (v: string) => !!v && !v.startsWith("/") && !v.startsWith("~");
  * opening the session then fails with its own message.
  */
 export async function ensureDir(path: string, host?: string) {
-  if (!path.startsWith("/")) return;
+  if (!path.startsWith("/") && !isWinAbs(path)) return;
   await api.mkdir(path, host).catch((e) => {
     if (!(e instanceof ApiError && e.status === 404)) throw e;
   });
@@ -100,9 +112,10 @@ export function DirPicker({
   };
   // Another computer: what was listed was the other one's
   useEffect(() => setList(null), [host]);
-  // List the folder the typed path is in (or the path itself when it ends with /)
+  // List the folder the typed path is in (or the path itself when it ends with a separator)
   const abs = expand(value, home);
-  const dirOf = abs.endsWith("/") ? trimSlash(abs) : abs.slice(0, abs.lastIndexOf("/")) || "/";
+  const lastSep = Math.max(abs.lastIndexOf("/"), abs.lastIndexOf("\\"));
+  const dirOf = /[\\/]$/.test(abs) ? trimSlash(abs) : lastSep > 0 ? trimSlash(abs.slice(0, lastSep)) : "/";
   useEffect(() => {
     if (!focused || isQuery(value)) return;
     if (!list || list.path !== dirOf) browse(value ? dirOf : home);
@@ -126,16 +139,17 @@ export function DirPicker({
   const rows: Row[] = useMemo(() => {
     if (isQuery(value)) {
       const q = value.toLowerCase();
-      const base = (p: string) => p.slice(p.lastIndexOf("/") + 1).toLowerCase();
+      const base = (p: string) => basename(p).toLowerCase();
       // Folder-name matches first, then anywhere in the path
       return [...known.filter((p) => base(p).includes(q)), ...known.filter((p) => !base(p).includes(q) && p.toLowerCase().includes(q))]
         .slice(0, 50)
         .map((p) => ({ path: p, label: tilde(p, home), kind: "recent" as const }));
     }
     const out: Row[] = [];
-    const filter =
-      list && abs.startsWith(list.path === "/" ? "/" : list.path + "/") ? abs.slice(list.path === "/" ? 1 : list.path.length + 1).toLowerCase() : "";
-    if (!filter && (!value || value === "~/" || value === "~" || value === "/")) {
+    const sep = list?.path.includes("\\") ? "\\" : "/";
+    const listPrefix = list ? (/[\\/]$/.test(list.path) ? list.path : list.path + sep) : "";
+    const filter = list && abs.startsWith(listPrefix) ? abs.slice(listPrefix.length).toLowerCase() : "";
+    if (!filter && (!value || value === "~/" || value === "~\\" || value === "~" || value === "/")) {
       known.slice(0, 8).forEach((p) => out.push({ path: p, label: tilde(p, home), kind: "recent" }));
     }
     if (list && list.path === dirOf) {
@@ -145,7 +159,7 @@ export function DirPicker({
         .sort((a, b) => (filter ? +!a.toLowerCase().startsWith(filter) - +!b.toLowerCase().startsWith(filter) : 0))
         .slice(0, 200)
         .forEach((d) => {
-          const full = (list.path === "/" ? "" : list.path) + "/" + d;
+          const full = listPrefix + d;
           out.push({ path: full, label: d, kind: "dir" });
         });
     }
@@ -160,7 +174,8 @@ export function DirPicker({
 
   // Into the input, ready to go deeper; up = the parent folder
   const complete = (r: Row) => {
-    onChange(tilde(r.path, home) + (r.path === "/" ? "" : "/"));
+    const trail = /[\\/]$/.test(r.path) ? "" : r.path.includes("\\") ? "\\" : "/";
+    onChange(tilde(r.path, home) + trail);
     if (r.kind !== "recent") browse(r.path);
   };
   // A click or Enter only fills it in (so it can still be checked or changed); double-click also submits
@@ -310,8 +325,8 @@ function useStarting(paneId: string) {
 
 /** Whether folder `a` is `b` or inside it (macOS's /private/tmp and /tmp counted as one). */
 function within(a: string, b: string) {
-  const n = (p: string) => p.replace(/\/+$/, "").replace(/^\/private(?=\/(tmp|var)\/)/, "");
-  return n(a) === n(b) || n(a).startsWith(n(b) + "/");
+  const n = (p: string) => p.replace(/[\\/]+$/, "").replace(/^\/private(?=\/(tmp|var)\/)/, "");
+  return n(a) === n(b) || n(a).startsWith(n(b) + "/") || n(a).startsWith(n(b) + "\\");
 }
 
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
@@ -378,7 +393,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
     if (panelDirs)
       return panelDirs.map((d) => {
         const cwd = trimSlash(expand(d.path, home));
-        return { id: d.path, cwd, name: d.name || cwd.split("/").pop() || d.path, color: d.color };
+        return { id: d.path, cwd, name: d.name || basename(cwd) || d.path, color: d.color };
       });
     const seen = new Set<string>();
     return spaceWorkspaces(layout, paneSpace(layout, pane.id))

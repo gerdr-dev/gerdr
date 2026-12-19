@@ -105,7 +105,7 @@ const attr = (s: string) =>
     .replace(/[\n\r]+/g, " ")
     .replace(/"/g, "'")
     .slice(0, 120);
-const base = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+const base = (p: string) => p.slice(Math.max(p.lastIndexOf("/"), p.lastIndexOf("\\")) + 1);
 
 /** The block for what `session`'s panel shows now ("" when nothing), and its one-line summary. */
 function build(session: string): { block: string; summary: string } {

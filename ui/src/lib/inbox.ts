@@ -371,7 +371,13 @@ export function markSeen() {
   op({ op: "seen" });
 }
 
-export const sessionName = (s: Pick<SessionSummary, "title" | "cwd" | "agent">) => s.title || s.cwd.split("/").pop() || s.agent;
+export const sessionName = (s: Pick<SessionSummary, "title" | "cwd" | "agent">) =>
+  s.title ||
+  s.cwd
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop() ||
+  s.agent;
 
 /**
  * On screen in a window in front that someone is using (lib/front.ts): the user already sees it, no need for the red

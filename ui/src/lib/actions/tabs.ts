@@ -65,7 +65,7 @@ export function addTabForSession(sessionId: string) {
 }
 function addKnownTab(sessionId: string) {
   const s = get().sessions[sessionId];
-  const cwd = (s?.cwd ?? "").replace(/\/+$/, "");
+  const cwd = (s?.cwd ?? "").replace(/[\\/]+$/, "");
   // In its own side's layout (lib/hostView.ts): a panel's conversation in that panel's own panes, the rest in Code's.
   // The screen goes there first, so what follows acts on that layout
   showOwner(ownerHost(sessionId));
@@ -74,8 +74,8 @@ function addKnownTab(sessionId: string) {
     const space = currentSpace(l);
     let best: Workspace | undefined;
     for (const w of spaceWorkspaces(l, space)) {
-      const wc = (w.cwd ?? "").replace(/\/+$/, "");
-      if (wc && (cwd === wc || cwd.startsWith(wc + "/")) && wc.length > (best?.cwd?.length ?? -1)) best = w;
+      const wc = (w.cwd ?? "").replace(/[\\/]+$/, "");
+      if (wc && (cwd === wc || cwd.startsWith(wc + "/") || cwd.startsWith(wc + "\\")) && wc.length > (best?.cwd?.length ?? -1)) best = w;
     }
     const t = newTab(undefined, sessionId);
     if (best)
@@ -84,7 +84,7 @@ function addKnownTab(sessionId: string) {
         best.id,
         t.id,
       );
-    const w = { ...newWorkspace(cwd.split("/").pop() || cwd, cwd), space: inSpace(space) };
+    const w = { ...newWorkspace(cwd.split(/[\\/]/).pop() || cwd, cwd), space: inSpace(space) };
     const fresh = { ...w, tabs: [t], activeTab: t.id };
     return { ...l, workspaces: [...l.workspaces, fresh], active: fresh.id, lastActive: l.active };
   });

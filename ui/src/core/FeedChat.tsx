@@ -92,7 +92,17 @@ function toMessage(e: FeedEntry): GMessage {
       const kind = f.mime?.startsWith("image/") || IMAGE.test(f.path) ? "image/*" : f.mime?.startsWith("video/") || VIDEO.test(f.path) ? "video/*" : "";
       return kind
         ? { type: "file" as const, mediaType: kind, url: rawURL(f.path) }
-        : { type: "file" as const, mediaType: LOCAL_FILE, url: f.path, filename: f.name ?? f.path.split("/").pop() };
+        : {
+            type: "file" as const,
+            mediaType: LOCAL_FILE,
+            url: f.path,
+            filename:
+              f.name ??
+              f.path
+                .replace(/[\\/]+$/, "")
+                .split(/[\\/]/)
+                .pop(),
+          };
     });
     return {
       id: e.key,

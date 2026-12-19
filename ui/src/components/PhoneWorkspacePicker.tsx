@@ -110,7 +110,7 @@ export function PhoneWorkspacePicker({
     },
   });
   const q = query.trim().toLowerCase();
-  const path = (d: Dir) => (home && d.cwd.startsWith(home + "/") ? "~" + d.cwd.slice(home.length) : d.cwd);
+  const path = (d: Dir) => (home && (d.cwd.startsWith(home + "/") || d.cwd.startsWith(home + "\\")) ? "~" + d.cwd.slice(home.length) : d.cwd);
   const matches = ordered.filter((d) => !q || [d.name, d.cwd, path(d)].some((s) => s.toLowerCase().includes(q)));
   const folder = (d: Dir) => <Folder className="size-3.5 shrink-0 text-muted-foreground" style={{ color: d.color }} />;
   // The page is at most 32rem wide. Even one-letter names fit fewer than 12 per row.

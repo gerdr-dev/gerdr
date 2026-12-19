@@ -108,7 +108,7 @@ export function MemorySettings({ open, project }: { open: boolean; project?: str
         );
         const name = /^name:\s*(.+)$/m.exec(edit.content)?.[1]?.trim() || edit.title;
         const desc = /^description:\s*(.+)$/m.exec(edit.content)?.[1]?.trim() || "";
-        const file = edit.path.split("/").pop();
+        const file = edit.path.split(/[\\/]/).pop();
         await api.memoryWrite(idx, `${old.replace(/\n*$/, old ? "\n" : "")}- [${name}](${file})${desc ? ` — ${desc}` : ""}\n`);
       }
       toast.success(t("memorySettings.saved"));

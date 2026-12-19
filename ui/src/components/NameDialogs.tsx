@@ -92,7 +92,7 @@ export function NewWorkspace({ open, editId }: { open: boolean; editId?: string 
     if (!open) return;
     if (ws) {
       setName(ws.name);
-      setCwd(ws.cwd ? (home && ws.cwd.startsWith(home + "/") ? "~" + ws.cwd.slice(home.length) : ws.cwd) : "~/");
+      setCwd(ws.cwd ? (home && (ws.cwd.startsWith(home + "/") || ws.cwd.startsWith(home + "\\")) ? "~" + ws.cwd.slice(home.length) : ws.cwd) : "~/");
     } else {
       setName("");
       setCwd("~/");
@@ -103,8 +103,8 @@ export function NewWorkspace({ open, editId }: { open: boolean; editId?: string 
     const abs = dir.startsWith("~") ? home + dir.slice(1) : dir;
     // A name that was just the old directory's name follows the new directory
     const typed = ws?.cwd && name.trim() === basename(ws.cwd) ? "" : name.trim();
-    const n = typed || (dir.replace(/\/+$/, "") && dir !== "~" ? basename(abs) : "");
-    const p = abs.replace(/\/+$/, "");
+    const n = typed || (dir.replace(/[\\/]+$/, "") && dir !== "~" ? basename(abs) : "");
+    const p = abs.replace(/[\\/]+$/, "");
     try {
       if (p) await ensureDir(p); // a path that doesn't exist yet is created (the picker says so)
     } catch (e: any) {

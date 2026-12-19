@@ -123,7 +123,7 @@ function saveFile(src: string, name: string) {
 
 const fileName = (src: string, alt?: string) => {
   const f = localFile(src) ?? new URL(src, location.href).pathname;
-  return f.split("/").pop() || alt || "image.png";
+  return f.split(/[\\/]/).pop() || alt || "image.png";
 };
 
 function fileItems(link: HTMLElement): Item[] {

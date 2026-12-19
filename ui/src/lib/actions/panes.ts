@@ -212,10 +212,10 @@ export function openSessionNear(sessionId: string, near?: string, focus = false,
     const project = key && spaceOfKey(key);
     const t = newTab(undefined, sessionId);
     // Into the workspace of its folder (a new one when there is none), as a tab opened from the list does
-    const cwd = get().sessions[sessionId]?.cwd?.replace(/\/+$/, "");
+    const cwd = get().sessions[sessionId]?.cwd?.replace(/[\\/]+$/, "");
     if (cwd) {
       const space = project || currentSpace(l);
-      const mine = spaceWorkspaces(l, space).filter((w) => w.cwd?.replace(/\/+$/, "") === cwd);
+      const mine = spaceWorkspaces(l, space).filter((w) => w.cwd?.replace(/[\\/]+$/, "") === cwd);
       const hit = mine.find((w) => w.id === spaceList(l).find((s) => s.id === space)?.active) ?? mine[0];
       if (hit) return updateWs(l, hit.id, (w) => ({ ...w, tabs: [...w.tabs, t], activeTab: focus ? t.id : w.activeTab }));
       // Not made the active workspace: the person is in the panel, and Code shouldn't switch under them

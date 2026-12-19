@@ -326,7 +326,13 @@ export function TerminalView({
           </span>
           <Button size="sm" variant="outline" className="ml-auto h-7" onClick={() => reopenTerminal(paneId, cwd, termId)}>
             <RotateCcw className="size-3.5" />
-            {t("panes.reopenIn", { dir: cwd.replace(/\/+$/, "").split("/").pop() || cwd })}
+            {t("panes.reopenIn", {
+              dir:
+                cwd
+                  .replace(/[\\/]+$/, "")
+                  .split(/[\\/]/)
+                  .pop() || cwd,
+            })}
           </Button>
         </div>
       )}

@@ -16,7 +16,11 @@ import {
 import { pluginLayers, pluginOverrides } from "../pluginDefaults";
 import { get, hostStart, panelKeyOn, type State } from "../store";
 
-export const basename = (p: string) => p.replace(/\/+$/, "").split("/").pop() || p;
+export const basename = (p: string) =>
+  p
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop() || p;
 
 export function focusedLeaf(l: Layout): PaneLeaf | undefined {
   const t = activeTab(l);

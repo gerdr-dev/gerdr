@@ -110,7 +110,13 @@ function useAttention() {
         const seen = visible.has(cur.id) && !away;
         // Do not disturb (its own, or its group's): the row still turns unread, but no system notification
         const quiet = seen || !!cur.muted || mutedSession(s.layout, cur.id);
-        const name = cur.title || cur.cwd.split("/").pop() || cur.agent;
+        const name =
+          cur.title ||
+          cur.cwd
+            .replace(/[\\/]+$/, "")
+            .split(/[\\/]/)
+            .pop() ||
+          cur.agent;
         if (old.status !== "waiting" && cur.status === "waiting" && !quiet && !inboxWaits) {
           systemNotify(t("app.notifyWaiting", { name }), t("app.notifyWaitingBody"), cur.id);
         }

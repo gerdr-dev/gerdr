@@ -400,7 +400,14 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
         useSessionTitle: (id) =>
           useStore((st) => {
             const s = st.sessions[id];
-            return s ? s.title || s.cwd.split("/").pop() || s.agent : undefined;
+            return s
+              ? s.title ||
+                  s.cwd
+                    .replace(/[\\/]+$/, "")
+                    .split(/[\\/]/)
+                    .pop() ||
+                  s.agent
+              : undefined;
           }),
         // A tool result carrying a card (Work tools: a step put on the user's board) is drawn as that card
         renderTool: (part, ctx) => {

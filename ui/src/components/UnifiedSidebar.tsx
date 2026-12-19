@@ -754,7 +754,7 @@ export function CodeList() {
   }
   const panelLive = hosted ? Object.values(sessions).filter((s) => s.tags?.panel === workKey && (s.status === "running" || needsYou(s))) : [];
   const liveIn = (ws: Workspace) => {
-    const dir = ws.cwd?.replace(/\/+$/, "");
+    const dir = ws.cwd?.replace(/[\\/]+$/, "");
     return dir ? panelLive.filter((s) => s.cwd === dir || s.cwd?.startsWith(dir + "/")).map((s) => s.id) : [];
   };
   const cur = activeWs(layout);
