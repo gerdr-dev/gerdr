@@ -8,6 +8,7 @@ import { api } from "@/lib/api";
 import { locateSession, paneSpace } from "@/lib/layout";
 import { get, set, useDialogOf, useStore, useStoreWhile } from "@/lib/store";
 import { t } from "@/lib/i18n";
+import { when } from "@/lib/when";
 
 // /resume (like Claude Code): switch this pane to an earlier conversation in the same directory.
 // claude in stream-json mode doesn't take /resume (it's the interactive picker), so gerdr does it, from one list sorted by time:
@@ -147,10 +148,7 @@ export function ResumeDialog() {
   );
 }
 
+// The one way every list writes when (lib/when.ts)
 function ago(at: number) {
-  const s = Math.max(0, (Date.now() - at) / 1000);
-  if (s < 60) return t("newSession.ago.now");
-  if (s < 3600) return t("newSession.ago.min", { n: Math.floor(s / 60) });
-  if (s < 86400) return t("newSession.ago.hour", { n: Math.floor(s / 3600) });
-  return t("newSession.ago.day", { n: Math.floor(s / 86400) });
+  return when(at);
 }

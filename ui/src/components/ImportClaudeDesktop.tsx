@@ -10,6 +10,7 @@ import { currentSpace, locateSession } from "@/lib/layout";
 import { get, set } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
+import { when } from "@/lib/when";
 
 const plural = (key: string, n: number, vars?: Record<string, string | number>) => t(`${key}.${n === 1 ? "one" : "other"}` as MessageKey, { n, ...vars });
 
@@ -126,11 +127,7 @@ function Tag({ children }: { children: React.ReactNode }) {
   return <span className="shrink-0 rounded-sm bg-muted px-1.5 text-[11px] text-muted-foreground">{children}</span>;
 }
 
+// The one way every list writes when (lib/when.ts)
 function ago(at: number) {
-  if (!at) return "";
-  const s = Math.max(0, (Date.now() - at) / 1000);
-  if (s < 60) return t("newSession.ago.now");
-  if (s < 3600) return t("newSession.ago.min", { n: Math.floor(s / 60) });
-  if (s < 86400) return t("newSession.ago.hour", { n: Math.floor(s / 3600) });
-  return t("newSession.ago.day", { n: Math.floor(s / 86400) });
+  return when(at);
 }

@@ -12,6 +12,7 @@ import type { AskQuestion, PermissionOption } from "@/lib/types";
 import { useVvhStyle } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { when } from "@/lib/when";
 
 /**
  * The inbox button and its panel: on a phone in the drawer's bottom row (SidebarChrome.tsx), on wider screens in the
@@ -121,12 +122,9 @@ function InboxPanel({ close }: { close: () => void }) {
   );
 }
 
+// The one way every list writes when (lib/when.ts)
 function ago(at: number) {
-  const s = Math.max(0, (Date.now() - at) / 1000);
-  if (s < 60) return t("nav.justNow");
-  if (s < 3600) return t("nav.minutesAgo", { n: Math.floor(s / 60) });
-  if (s < 86400) return t("nav.hoursAgo", { n: Math.floor(s / 3600) });
-  return new Date(at).toLocaleDateString();
+  return when(at);
 }
 
 const ICON = {

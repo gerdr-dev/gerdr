@@ -83,3 +83,5 @@ export { SessionBrowser, useSessionBrowser } from "./SessionBrowser";
 export { PixelLoader } from "@gerdr/chat";
 export { DraftComposer, useDraftText, setDraftText } from "./DraftComposer";
 export { useUserFiles, UserView } from "./userFiles";
+// When something happened, written the one way every list writes it (16:53 / 昨天 / 12/11): panels use it too
+export { when } from "@/lib/when";

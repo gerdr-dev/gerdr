@@ -11,6 +11,7 @@ import type { MemoryEntry, MemoryStore } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { SettingsPrompt } from "./SettingsPrompt";
 import { useCopied } from "@/lib/useCopied";
+import { when } from "@/lib/when";
 
 // Settings → Memory: the person's memory in Gerdr's three layers — global, each project's, each repository's notes
 // (docs/dev/MEMORY.md), shared by every agent. The agents write these Markdown files; here a person sees, edits and
@@ -27,13 +28,9 @@ const AGENTS: { id: MemoryStore["agent"] | "all"; name: MessageKey }[] = [
   { id: "repo", name: "memorySettings.repos" },
 ];
 
+// The one way every list writes when (lib/when.ts)
 function ago(ms: number) {
-  const s = (Date.now() - ms) / 1000;
-  if (s < 60) return t("memorySettings.justNow");
-  if (s < 3600) return t("memorySettings.minutesAgo", { n: Math.floor(s / 60) });
-  if (s < 86400) return t("memorySettings.hoursAgo", { n: Math.floor(s / 3600) });
-  if (s < 86400 * 30) return t("memorySettings.daysAgo", { n: Math.floor(s / 86400) });
-  return new Date(ms).toLocaleDateString();
+  return when(ms);
 }
 
 function storeLabel(s: MemoryStore) {

@@ -48,6 +48,7 @@ import { panelOfKey, spaceOfKey } from "@/lib/work";
 import { panelsChanged, usePanels } from "@/lib/panels";
 import { askWorkAgent, ensureWorkSession, isEmptyChat, newWorkChat, openWorkChat, useWorkChats, useWorkProject, useWorkSession, workAgent } from "@/lib/work";
 import { t } from "@/lib/i18n";
+import { when } from "@/lib/when";
 
 // Work mode: the user's own Work project on the left, one agent on the right.
 //
@@ -862,11 +863,9 @@ export function PanelAssistant({ project, onHide }: { project: string; onHide?: 
   );
 }
 
+// The one way every list writes when (lib/when.ts)
 function ago(iso: string) {
-  const d = (Date.now() - new Date(iso).getTime()) / 1000;
-  if (d < 3600) return t("nav.minutesAgo", { n: Math.max(1, Math.round(d / 60)) });
-  if (d < 86400) return t("nav.hoursAgo", { n: Math.round(d / 3600) });
-  return t("nav.daysAgo", { n: Math.floor(d / 86400) });
+  return when(iso);
 }
 
 /**

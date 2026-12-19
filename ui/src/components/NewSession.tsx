@@ -16,6 +16,7 @@ import { AgentIcon, StatusDot } from "./AgentIcon";
 import { t } from "@/lib/i18n";
 import { PhoneWorkspacePicker } from "./PhoneWorkspacePicker";
 import { AgentPluginPicker } from "./AgentPlugins";
+import { when } from "@/lib/when";
 
 function tilde(p: string, home: string) {
   return home && p.startsWith(home) ? "~" + p.slice(home.length) : p;
@@ -732,13 +733,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
   );
 }
 
+/** When a conversation last moved: the one way every list writes it (lib/when.ts). */
 export function ago(at: string | number) {
-  const ms = Date.now() - (typeof at === "number" ? at : Date.parse(at));
-  const m = Math.floor(ms / 60000);
-  if (m < 1) return t("newSession.ago.now");
-  if (m < 60) return t("newSession.ago.min", { n: m });
-  const h = Math.floor(m / 60);
-  if (h < 24) return t("newSession.ago.hour", { n: h });
-  const d = Math.floor(h / 24);
-  return t("newSession.ago.day", { n: d });
+  return when(at);
 }

@@ -47,6 +47,7 @@ import { openLightbox } from "@gerdr/chat";
 import { RecordDetail, Records } from "./Records";
 import { PanelKeyContext } from "@/core/visible";
 import { setScreenFile } from "@/core/screen";
+import { when } from "@/lib/when";
 
 const MdEditor = lazy(() => import("@/components/editor/MarkdownEditor"));
 
@@ -82,14 +83,8 @@ function dragOut(ev: DragEvent, path: string, e: FsEntry, host?: string) {
   ev.dataTransfer.setData("DownloadURL", `${e.mime || "application/octet-stream"}:${e.name}:${new URL(fileRawURL(path, true, host), location.href)}`);
 }
 
-/** How long ago, short enough for the tree's column (5 分 / 5m). */
-const ago = (ms: number) => {
-  const m = Math.floor((Date.now() - ms) / 60000);
-  if (m < 1) return t("folder.ago.now");
-  if (m < 60) return t("folder.ago.min", { n: m });
-  if (m < 60 * 24) return t("folder.ago.hour", { n: Math.floor(m / 60) });
-  return t("folder.ago.day", { n: Math.floor(m / 1440) });
-};
+/** When it last changed, short enough for the tree's column: the one way every list writes it (lib/when.ts). */
+const ago = (ms: number) => when(ms, { short: true });
 const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
 function EntryIcon({ e, open, className }: { e: FsEntry; open?: boolean; className?: string }) {

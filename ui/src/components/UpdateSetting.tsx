@@ -15,6 +15,7 @@ import { allLeaves, type Layout } from "@/lib/layout";
 import { focusPane } from "@/lib/actions";
 import { AgentIcon } from "@/components/AgentIcon";
 import type { SessionSummary, TermInfo } from "@/lib/types";
+import { when } from "@/lib/when";
 
 // Settings → 通用 →「版本」: which gerdr is running and where the App's self-update is (desktop/updater.js, pushed
 // by desktop/main.js updateStatus): downloading, waiting for agents to finish, upgrading. A downloaded backend
@@ -346,10 +347,7 @@ function cutList(b: AppUpdateStatus["busy"] | undefined): string {
 /** key.one / key.other by n (English needs both; zh has the same text in each). */
 const plural = (key: string, n: number) => t(`${key}.${n === 1 ? "one" : "other"}` as MessageKey, { n });
 
+// The one way every list writes when (lib/when.ts)
 function since(at: number) {
-  const m = Math.max(0, Math.floor((Date.now() - at) / 60000));
-  if (m < 1) return t("updateSetting.justNow");
-  if (m < 60) return t("updateSetting.minutesAgo", { n: m });
-  if (m < 1440) return t("updateSetting.hoursAgo", { n: Math.floor(m / 60) });
-  return t("updateSetting.daysAgo", { n: Math.floor(m / 1440) });
+  return when(at);
 }

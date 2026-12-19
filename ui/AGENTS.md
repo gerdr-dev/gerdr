@@ -98,6 +98,7 @@ src/lib/
   不要写死颜色 —— 深浅色两套都要好看。
 - **放不下的单行文字在右边淡出，不用「…」**（和 tab 名一个样子）。直接写 Tailwind 的 `truncate`：`src/index.css` 把它改成了
   「溢出时才淡出」；在 React 里要量宽度的用 `FadeText`。不要写 `text-ellipsis`，也不要在字符串末尾手工拼「…」。
+- **Times in a list** (last active, last run, sent at) go through `when()` from `@/lib/when` (panels: `when` from `@gerdr/core`): 3 分钟前, then 16:53, 昨天, 12/11. Don't write another "N 天前" formatter; every list reads the same way.
 - 圆角用 `rounded-sm/md/lg/xl` 这几档（哪种东西用哪档见 `src/index.css` 里 `--radius` 上面的注释），别用裸 `rounded` 或写死像素。
 - **Don't write `group-data-[state=…]:`** (rotating a chevron when its Collapsible / Dialog opens): Chrome then restyles
   the whole subtree of *any* element whose `data-state` changes, which made closing the phone drawer drop frames. Write

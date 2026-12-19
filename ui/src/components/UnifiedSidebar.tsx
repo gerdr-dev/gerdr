@@ -140,6 +140,7 @@ import { usePanelPhoneMenu } from "@/core/phoneMenu";
 import { usePanelSearches } from "@/core/search";
 import { searchWorkspace } from "@/lib/workspaceSearch";
 import { PanelPhoneMenu } from "./PhoneMenu";
+import { when } from "@/lib/when";
 
 /*
  * The sidebar (on a phone, the drawer). One list in place of four things that each listed the same agents:
@@ -242,26 +243,9 @@ export function paneLabel(p: PaneLeaf, s: SessionSummary | undefined): { title: 
  */
 const Roomy = createContext<{ now: number } | null>(null);
 
-/**
- * When a session last moved, compact for a phone's narrow column: within the hour how long ago (`3m`), else the clock
- * time today (`16:53`), 昨天, then the date (`12/11`, with the year when it isn't this one). It was `8h` / `8d` all the
- * way: a list of tasks left a week said only 8d 8d 9d 13d, harder to place than a date (the person, 2026-12-19).
- */
+/** When a session last moved, for the phone's narrow column (lib/when.ts, short). */
 function ago(ms: number | undefined, now: number) {
-  if (!ms) return "";
-  const s = Math.max(0, Math.round((now - ms) / 1000));
-  if (s < 45) return t("nav.justNow");
-  const m = Math.round(s / 60);
-  if (m < 60) return `${m}m`;
-  const d = new Date(ms);
-  const today = new Date(now);
-  const p = (n: number) => String(n).padStart(2, "0");
-  if (d.toDateString() === today.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
-  const y = new Date(now);
-  y.setDate(y.getDate() - 1);
-  if (d.toDateString() === y.toDateString()) return t("nav.yesterday");
-  const md = `${d.getMonth() + 1}/${d.getDate()}`;
-  return d.getFullYear() === today.getFullYear() ? md : `${d.getFullYear()}/${md}`;
+  return when(ms, { short: true, now });
 }
 
 /** Go to a pane: the pin grid would cover it, so that closes first. */
