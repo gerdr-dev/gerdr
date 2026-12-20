@@ -18,6 +18,7 @@ type fakeServer struct {
 	valid      atomic.Value // string: the access token /mcp accepts
 	registered atomic.Int32
 	refreshed  atomic.Int32
+	codeUsed   atomic.Bool
 }
 
 func newFake(t *testing.T) *fakeServer {
@@ -49,7 +50,11 @@ func newFake(t *testing.T) *fakeServer {
 		r.ParseForm()
 		switch r.Form.Get("grant_type") {
 		case "authorization_code":
-			if r.Form.Get("code") != "good" || r.Form.Get("code_verifier") == "" || r.Form.Get("resource") != f.URL+"/mcp" {
+			// Mirror a strict public-client OAuth server: consume the single-use code on the
+			// first attempt and require client_id in the form body (no Basic Auth probe).
+			first := f.codeUsed.CompareAndSwap(false, true)
+			if !first || r.Header.Get("Authorization") != "" || r.Form.Get("client_id") != "cid" ||
+				r.Form.Get("code") != "good" || r.Form.Get("code_verifier") == "" || r.Form.Get("resource") != f.URL+"/mcp" {
 				w.WriteHeader(400)
 				w.Write([]byte(`{"error":"invalid_grant"}`))
 				return
@@ -58,6 +63,11 @@ func newFake(t *testing.T) *fakeServer {
 			w.Header().Set("Content-Type", "application/json")
 			w.Write([]byte(`{"access_token":"tok1","refresh_token":"r1","token_type":"Bearer","expires_in":1}`))
 		case "refresh_token":
+			if r.Header.Get("Authorization") != "" || r.Form.Get("client_id") != "cid" {
+				w.WriteHeader(400)
+				w.Write([]byte(`{"error":"invalid_grant"}`))
+				return
+			}
 			f.refreshed.Add(1)
 			f.valid.Store("tok2")
 			w.Header().Set("Content-Type", "application/json")

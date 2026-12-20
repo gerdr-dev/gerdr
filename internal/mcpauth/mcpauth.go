@@ -346,8 +346,15 @@ func (s *Store) save(name string, a *saved) error {
 }
 
 func (a *saved) config() *oauth2.Config {
+	style := oauth2.AuthStyleAutoDetect
+	if a.ClientSecret == "" {
+		// Public clients (token_endpoint_auth_method: "none") send client_id in the form body.
+		// AuthStyleAutoDetect probes HTTP Basic Auth first, which omits client_id from the form
+		// and can burn a single-use authorization code on strict OAuth servers before retrying.
+		style = oauth2.AuthStyleInParams
+	}
 	return &oauth2.Config{ClientID: a.ClientID, ClientSecret: a.ClientSecret, RedirectURL: a.Redirect,
-		Endpoint: oauth2.Endpoint{AuthURL: a.AuthURL, TokenURL: a.TokenURL}}
+		Endpoint: oauth2.Endpoint{AuthURL: a.AuthURL, TokenURL: a.TokenURL, AuthStyle: style}}
 }
 
 // savingSource refreshes through oauth2 and writes every new token back to disk.
