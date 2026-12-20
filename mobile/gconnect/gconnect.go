@@ -310,7 +310,7 @@ func (f *forward) serve(c *connect.Client, device string) {
 		}
 		go func() {
 			defer down.Close()
-			ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 			up, err := c.Dial(ctx, device)
 			cancel()
 			if err != nil {

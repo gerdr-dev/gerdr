@@ -295,7 +295,7 @@ class NoticeService : Service() {
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         if (list == null) {
             return b.setContentIntent(openApp(this, null))
-                .setContentTitle(note ?: "正在连接 ${Server.load(this)?.host ?: ""}…").build()
+                .setContentTitle(note ?: "正在连接 ${Server.load(this)?.host?.let { h -> Pinned.forHost(h)?.name?.takeIf { it.isNotEmpty() } ?: h } ?: ""}…").build()
         }
         val sum = Agents.summarize(list)
         /*

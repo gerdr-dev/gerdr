@@ -501,7 +501,7 @@ func (m *Manager) handshakePinned(ctx context.Context, pin, a string, protos []s
 		w = 10 * time.Second // across the internet
 	}
 	if viaConnect {
-		w = 40 * time.Second // the first dial gathers candidates and punches through (or falls back to TURN), maybe twice (dialhome connect: attempts)
+		w = 45 * time.Second // the first dial gathers candidates and punches through (or falls back to TURN), maybe twice (dialhome connect: attempts)
 	}
 	dctx, cancel := context.WithTimeout(ctx, w)
 	defer cancel()

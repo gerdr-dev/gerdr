@@ -58,7 +58,10 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   validating, the session never comes up. Seen with a Mac's IPv6 privacy addresses and VM bridges (bridge100 from
   OrbStack / Docker): about one session in five failed. Fix: no link-local IPv6, no VM/container bridge interfaces,
   and several short attempts with a fresh agent each (IPv4 first, then IPv4 + IPv6), 30 s in total.
-  So the console's dial timeout for a `connect:` address is 40 s.
+- Before those, one direct-only attempt (IPv4 + IPv6, no TURN on either end, 5 s). A phone on 5G never went direct
+  without it: its IPv4 is behind carrier NAT, the IPv4-only attempt came up on TURN (which always works there), and the
+  IPv6 attempts that could have reached the computer's global IPv6 never ran; with no renomination the session then
+  stays on TURN. 35 s in all, so the console's dial timeout for a `connect:` address is 45 s and the Apps' reach 40 s.
 - mDNS candidates are off: they hide host addresses behind `.local` names only resolvable on the same LAN.
 - Hand devices public STUN servers besides the connector's (Cloudflare, Google): one network (the home Mac, 2026-12-07)
   got no answer from the connector's UDP at all, so it never learnt its public address and two hole-punchable NATs
@@ -126,7 +129,13 @@ bound by gomobile into `android/app/libs/gconnect.aar` (`make gconnect-android`)
   then **Connect**, then the dialhome relay, then unprobed direct addresses. Connect is a local port of the node's
   (`Forward`) carrying each connection byte for byte through the session; the WebView's TLS, pinned to the
   computer's certificate, goes end to end. A local port always accepts, so the proxy first calls `Reach` (up to
-  35 s: control plane, signalling, ICE) and moves on to the relay when that fails.
+  40 s: control plane, signalling, ICE) and moves on to the relay when that fails.
+- **Direct first**: a computer signed in to Connect opens its peer port for the phones paired with it (at pairing and
+  at start-up, even with remote access on), and `/api/remote/lan` hands a pinned App the peer port's LAN addresses
+  plus the computer's global IPv6 ones (`AppPeerAddrs`). The App probes them against the pin, so at home (or over
+  IPv6 when the router lets it in) it goes straight there and Connect is only the way when none answers.
+- **The label**: Connect tunnels are counted apart (`connect`, `connectPath` in the shell's `route` message), so the
+  settings say whether Connect itself went direct or through TURN instead of calling every Connect tunnel a relay.
 - **No WebKit proxy** (iOS before 17, the Simulator): the WebView opens the forward port itself,
   `https://127.0.0.1:<port>`, and `ForwardAt` takes the same port every launch (saved per device) so the origin, and
   with it the sign-in cookie, stays.

@@ -32,7 +32,7 @@ import WebKit
 /// that carries the connection through hole punching or Connect's TURN relay (docs/dev/CONNECT.md "Phones").
 final class LanRoute {
     /// Connect needs the control plane's signalling and ICE before a first connection: up to this long, then the relay
-    private static let connectReach: TimeInterval = 35
+    private static let connectReach: TimeInterval = 40
 
     /// LAN round trips are milliseconds: handshake + certificate check fit in 1.5 s; don't keep people waiting outside
     private static let probeTimeout: TimeInterval = 1.5

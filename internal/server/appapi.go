@@ -27,7 +27,7 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 		// MULTIHOST.md "Phones without a domain")
 		if auth.FromPeerPort(r) {
 			var origins []string
-			for _, a := range s.Remote.PeerAddrs() {
+			for _, a := range s.Remote.AppPeerAddrs() {
 				origins = append(origins, "https://"+a)
 			}
 			relay, _ := s.Remote.PeerRelayAddr()

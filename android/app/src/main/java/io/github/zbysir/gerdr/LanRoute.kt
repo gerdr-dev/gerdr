@@ -65,8 +65,8 @@ object LanRoute {
     /** 局域网 RTT 是个位数毫秒，握手 + 证书验证 1.5 秒绰绰有余；在外面时别让人白等 */
     private const val PROBE_MS = 1500
     private const val LAN_CONNECT_MS = 800
-    /** How long a Connect route may take to come up (hole punching tries for ~30 s, then TURN): connect.go attempts */
-    private const val CONNECT_REACH_MS = 35_000L
+    /** How long a Connect route may take to come up (a direct-only try, then hole punching and TURN: ~35 s): connect.go attempts */
+    private const val CONNECT_REACH_MS = 40_000L
 
     private val io = Executors.newCachedThreadPool()
     private var proxy: LocalProxy? = null
@@ -90,7 +90,11 @@ object LanRoute {
     private class Counts {
         val lan = java.util.concurrent.atomic.AtomicInteger()
         val relay = java.util.concurrent.atomic.AtomicInteger()
+        /** Of the relay ones, those through Gerdr Connect: the page asks [connectPath] how they really go */
+        val connect = java.util.concurrent.atomic.AtomicInteger()
     }
+    /** The Connect device the server's tunnels go through (the pin's), for [GConnect.path] */
+    @Volatile private var connectDevice: String? = null
     @Volatile private var counts = Counts()
     /** Called on every change (any thread); each window (MainActivity) forwards it to its page */
     val listeners: MutableSet<() -> Unit> = java.util.concurrent.CopyOnWriteArraySet()
@@ -103,6 +107,9 @@ object LanRoute {
             .put("t", "route")
             .put("lan", if (active) counts.lan.get() else 0)
             .put("relay", if (active) counts.relay.get() else 0)
+            .put("connect", if (active) counts.connect.get() else 0)
+            // "direct" (hole punched, LAN or IPv6) / "relay" (TURN) / "" (no session)
+            .put("connectPath", if (active) connectDevice?.let(GConnect::path).orEmpty() else "")
             .put("next", if (active && lan != null) "lan" else "relay")
             .put("proxied", active)
     }
@@ -110,14 +117,22 @@ object LanRoute {
     /** Is this CONNECT for the server (the one host that has a LAN route)? */
     internal fun isServer(h: String, p: Int) = h.equals(host, ignoreCase = true) && p == port
 
-    internal fun tunnel(h: String, p: Int, isLan: Boolean): (() -> Unit)? {
+    internal fun tunnel(h: String, p: Int, isLan: Boolean, connect: String? = null): (() -> Unit)? {
         val current = counts
         if (!isServer(h, p)) return null
         val counter = if (isLan) current.lan else current.relay
         counter.incrementAndGet()
+        if (connect != null) {
+            connectDevice = connect
+            current.connect.incrementAndGet()
+        }
         changed()
         // A window on the old server may keep a tunnel open after the main window switches.
-        return { counter.decrementAndGet(); changed() }
+        return {
+            counter.decrementAndGet()
+            if (connect != null) current.connect.decrementAndGet()
+            changed()
+        }
     }
 
     /** 每次网络变化 / 新候选都加一，晚到的探测结果对不上就扔掉 */
@@ -436,7 +451,7 @@ object LanRoute {
         // that has it usually has no relay. Resolved only when it comes to it: making sure the computer can be
         // reached takes a moment, and a connection to the local port can't tell.
         pin.connect?.let { dev ->
-            out += Target(InetSocketAddress("127.0.0.1", 0), 10_000, lan = false) {
+            out += Target(InetSocketAddress("127.0.0.1", 0), 10_000, lan = false, connect = dev) {
                 GConnect.forward(dev, CONNECT_REACH_MS)?.let { InetSocketAddress("127.0.0.1", it) }
             }
         }
@@ -460,6 +475,8 @@ internal class Target(
     val addr: InetSocketAddress,
     val timeout: Int,
     val lan: Boolean,
+    /** Gerdr Connect's device when this target goes through Connect (counted apart, see LanRoute.Counts) */
+    val connect: String? = null,
     /** Where to dial worked out when this target's turn comes (Gerdr Connect's local port); null from it = skip */
     val resolve: (() -> InetSocketAddress?)? = null,
 )
@@ -546,9 +563,10 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
                 out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
                 return
             }
-            val (up, isLan, triedLan) = hit
+            val (up, t, triedLan) = hit
+            val isLan = t.lan
             Log.d("LanRoute", "CONNECT $h:$p → ${up.remoteSocketAddress}${if (isLan) "（局域网）" else ""}")
-            val releaseTunnel = LanRoute.tunnel(h, p, isLan)
+            val releaseTunnel = LanRoute.tunnel(h, p, isLan, t.connect)
             val active = releaseTunnel != null
             // Only the server's own connections: without reverse bypass every host goes through this proxy,
             // and closing those (they have no LAN route to move to) would just cut them off
@@ -589,7 +607,7 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
      * LAN target in the list": a pinned server lists unprobed direct addresses after its relay, never tried when
      * the relay answers.
      */
-    private fun dial(targets: List<Target>): Triple<Socket, Boolean, Boolean>? {
+    private fun dial(targets: List<Target>): Triple<Socket, Target, Boolean>? {
         var triedLan = false
         for (t in targets) {
             val addr = if (t.resolve != null) t.resolve.invoke() ?: continue else t.addr
@@ -597,7 +615,7 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
             try {
                 if (t.lan) LanRoute.bindLan(s, addr.hostString) // 和探测同一个网络，见 LanRoute.wifi
                 s.connect(addr, t.timeout)
-                return Triple(s, t.lan, triedLan)
+                return Triple(s, t, triedLan)
             } catch (_: Exception) {
                 s.close()
                 if (t.lan) triedLan = true

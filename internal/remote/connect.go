@@ -335,6 +335,13 @@ func (s *Service) cloudPairHandler(_ context.Context, from string, data json.Raw
 	self := c.Identity().Device
 	s.mu.Unlock()
 
+	if app {
+		// The phone goes direct to the peer port when it's on this computer's network (or IPv6 reaches it): open it
+		// now so the link carries its addresses, not only Connect and the relay
+		if err := s.EnsurePeerPort(); err != nil {
+			s.log.Warn("connect: peer port for a phone", "err", err)
+		}
+	}
 	name, _ := os.Hostname()
 	inv := PeerInvite{Addrs: s.PeerAddrs(), FP: fp, Name: strings.TrimSuffix(name, ".local"), Connect: self}
 	inv.Relay, inv.SNI = s.peerRelayAddr()

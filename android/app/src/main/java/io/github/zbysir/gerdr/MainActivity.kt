@@ -802,6 +802,9 @@ open class MainActivity : ComponentActivity() {
      * 第一次打开要经中继下载整份界面（herdr-web 实测窄隧道上二三十秒），人对着一块黑屏只会以为卡死了
      * （用户报的「输完地址就黑屏」）。页面一 hello（Bridge）或 onPageFinished 就淡出。
      */
+    /** A pinned server's host is a made-up name (`<fp prefix>.gerdr.invalid`): show the computer's name instead */
+    private fun displayName(host: String): String = Pinned.forHost(host)?.name?.takeIf { it.isNotEmpty() } ?: host
+
     private fun showLoading(host: String) {
         hideLoading(fade = false)
         val box = LinearLayout(this).apply {
@@ -818,7 +821,7 @@ open class MainActivity : ComponentActivity() {
         }
         box.addView(spin, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(28) })
         box.addView(
-            look.text("正在连接 $host…", 14f, look.muted).apply { gravity = Gravity.CENTER },
+            look.text("正在连接 ${displayName(host)}…", 14f, look.muted).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(16) },
         )
         // 真实进度（WebChromeClient.onProgressChanged），细细一条，让人看见「在动」

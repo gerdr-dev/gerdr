@@ -177,15 +177,29 @@ function IOSSettings() {
  * 两条路都有（刚切过去）就算中继 —— 说的是最慢的那条。
  */
 export function useRoute(): { via: "lan" | "relay"; detail: string } {
-  const [r, setR] = useState<{ lan: number; relay: number; next: string; proxied: boolean } | null>(null);
+  const [r, setR] = useState<{ lan: number; relay: number; connect: number; connectPath: string; next: string; proxied: boolean } | null>(null);
   useEffect(
-    () => onAndroid("route", (m) => setR({ lan: Number(m.lan) || 0, relay: Number(m.relay) || 0, next: String(m.next ?? ""), proxied: !!m.proxied })),
+    () =>
+      onAndroid("route", (m) =>
+        setR({
+          lan: Number(m.lan) || 0,
+          relay: Number(m.relay) || 0,
+          connect: Number(m.connect) || 0,
+          connectPath: String(m.connectPath ?? ""),
+          next: String(m.next ?? ""),
+          proxied: !!m.proxied,
+        }),
+      ),
     [],
   );
   const relay = { via: "relay" as const, detail: t("androidSettings.routeRelay") };
   const lan = { via: "lan" as const, detail: t("androidSettings.routeLan") };
   if (!r?.proxied) return relay;
   if (r.relay > 0 && r.lan > 0) return { via: "relay", detail: t("androidSettings.routeSwitching") };
+  // Every "relay" tunnel going through Gerdr Connect: the shell counts those as relay (they aren't the LAN route),
+  // but Connect itself may well be direct (hole punched, same LAN, IPv6), so say how its session really goes
+  if (r.relay > 0 && r.connect === r.relay && r.connectPath === "direct") return { via: "lan", detail: t("androidSettings.routeConnectDirect") };
+  if (r.relay > 0 && r.connect === r.relay && r.connectPath === "relay") return { via: "relay", detail: t("androidSettings.routeConnectTurn") };
   if (r.relay > 0) return relay;
   if (r.lan > 0) return lan;
   return r.next === "lan" ? lan : relay;

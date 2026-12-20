@@ -24,6 +24,8 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/lan"
+
+	"github.com/zbysir/dialhome/connect"
 )
 
 // The peer port: where another Gerdr (a console, docs/dev/MULTIHOST.md) drives this computer. A console is not a
@@ -103,8 +105,12 @@ func (s *Service) startPeerIfPaired() {
 		return
 	}
 	now := time.Now()
+	// Signed in to Gerdr Connect: a phone paired through it may well sit on this computer's LAN, and the peer port is
+	// where its App goes direct (`/api/remote/lan` hands it these addresses). Without this, a phone paired while
+	// remote access was on never learnt a direct address and went through Connect / the relay even at home.
+	_, connected := connect.LoadIdentity(s.cloudDir())
 	for _, d := range s.Auth.Devices() {
-		if d.Peer || (!cfg.Enabled() && !d.Expired(now)) {
+		if d.Peer || ((!cfg.Enabled() || connected) && !d.Expired(now)) {
 			if err := s.EnsurePeerPort(); err != nil {
 				s.log.Warn("remote: peer port", "err", err)
 			}
@@ -201,6 +207,27 @@ func (s *Service) PeerAddrs() []string {
 	addrs := append([]string(nil), extra...)
 	for _, o := range lan.Origins(port, true, false) {
 		addrs = append(addrs, strings.TrimPrefix(o, "https://"))
+	}
+	return addrs
+}
+
+// AppPeerAddrs: what the phone App on a pinned server probes (`/api/remote/lan`): PeerAddrs plus this computer's
+// global IPv6 addresses. A phone on a mobile network usually has IPv6 and home broadband hands it out without NAT, so
+// unless the router drops inbound IPv6 the App goes straight here instead of through Connect's TURN or the relay; it
+// probes each address against the pinned certificate, so one that doesn't answer only costs that probe. Consoles
+// keep PeerAddrs: they try addresses one after another, and a firewalled IPv6 would be a timeout each dial.
+func (s *Service) AppPeerAddrs() []string {
+	addrs := s.PeerAddrs()
+	if len(addrs) == 0 {
+		return nil
+	}
+	s.mu.Lock()
+	port := s.cfg.PeerPort
+	s.mu.Unlock()
+	for _, o := range lan.Origins(port, false, true) {
+		if a := strings.TrimPrefix(o, "https://"); strings.HasPrefix(a, "[") {
+			addrs = append(addrs, a)
+		}
 	}
 	return addrs
 }
