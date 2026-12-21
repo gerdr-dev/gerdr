@@ -37,6 +37,9 @@ func TestServeCSSAndLazyRescueInPage(t *testing.T) {
 	if !strings.Contains(body, `/_ui/style.css?v=`) {
 		t.Fatalf("HTML missing external style.css reference")
 	}
+	if !strings.Contains(body, `window.__gerdrCSSReady`) {
+		t.Fatalf("HTML missing __gerdrCSSReady gate")
+	}
 	if strings.Contains(body, `<script defer src="/rescue/app.js">`) {
 		t.Fatalf("HTML should lazy-load rescue instead of eager script tag")
 	}

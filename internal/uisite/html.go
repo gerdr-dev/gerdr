@@ -134,6 +134,43 @@ const rescueLoaderScript = `(function(){
   if (want || (window.__GERDR_UI_ERRORS__ && window.__GERDR_UI_ERRORS__.some(function(e){ return e && e.level !== "warn" }))) load();
 })()`
 
+// cssLoaderScript fetches the immutable external Tailwind stylesheet, populates <style id="__gerdr_css__">,
+// imports @tailwindcss/browser, and resolves window.__gerdrCSSReady only after Tailwind writes its compiled sheet.
+// @runtime.js awaits __gerdrCSSReady before calling root.render() so a cache-missed CSS update never flashes
+// unstyled HTML while JS modules finish from cache.
+const cssLoaderScript = `(function(){
+  var cssURL = %s, twURL = %s;
+  window.__gerdrCSSReady = (async function(){
+    try {
+      var r = await fetch(cssURL);
+      if (!r.ok) throw new Error("css " + r.status);
+      var el = document.getElementById("__gerdr_css__");
+      if (el) el.textContent = await r.text();
+      var before = new Set(document.head.querySelectorAll("style"));
+      await import(twURL);
+      var ready = function(){
+        var list = document.head.querySelectorAll("style");
+        for (var i = 0; i < list.length; i++) {
+          if (!before.has(list[i]) && list[i].textContent && list[i].textContent.length > 0) return true;
+        }
+        return false;
+      };
+      if (!ready()) {
+        await new Promise(function(resolve){
+          var done = function(){ mo.disconnect(); clearTimeout(t); resolve(); };
+          var mo = new MutationObserver(function(){ if (ready()) done(); });
+          mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+          var t = setTimeout(done, 3000);
+          if (ready()) done();
+        });
+      }
+    } catch (e) {
+      if (window.__gerdrBootFailed) window.__gerdrBootFailed();
+      throw e;
+    }
+  })();
+})()`
+
 // loadingScript runs right after loadingHTML: aligns the spinner's phase to the page clock (see loadingHTML).
 const loadingScript = "var __s=document.getElementById('__gerdr_spinner');if(__s)__s.style.animationDelay=-(performance.now()%800)+'ms';\n"
 
@@ -182,13 +219,9 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 		s.WriteString(`<link rel="modulepreload" href="` + html.EscapeString(u) + `">` + "\n")
 	}
 	s.WriteString("<script" + n + ">" + sameStyleScript + "</script>\n")
-	// Populate <style id="__gerdr_css__"> from the immutable cached CSS before Tailwind's browser build initializes,
-	// so every repeat load serves the ~300KB stylesheet from disk cache instead of inlining it in uncached HTML.
-	s.WriteString(`<script type="module"` + n + `>` +
-		`try{const r=await fetch(` + string(mustJSON(cssURL)) + `);if(!r.ok)throw new Error("css "+r.status);` +
-		`const el=document.getElementById("__gerdr_css__");if(el)el.textContent=await r.text();` +
-		`await import(` + string(mustJSON(twURL)) + `)}catch(e){if(window.__gerdrBootFailed)window.__gerdrBootFailed();throw e}` +
-		"</script>\n")
+	// Populate <style id="__gerdr_css__"> from the immutable cached CSS and compile Tailwind before @runtime.js mounts
+	// React (window.__gerdrCSSReady), so every repeat load hits disk cache and a cache miss never flashes unstyled UI.
+	s.WriteString("<script" + n + ">" + fmt.Sprintf(cssLoaderScript, mustJSON(cssURL), mustJSON(twURL)) + "</script>\n")
 	s.WriteString("</head>\n<body>\n<div id=\"root\">" + loadingHTML(loc, loc.S("加载中…", "Loading…")) + "</div>\n<script" + n + ">")
 	s.WriteString(loadingScript)
 	s.WriteString("setTimeout(function(){var e=document.getElementById('__gerdr_loading_slow');if(e)e.style.visibility='visible'},5000);\n")

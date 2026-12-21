@@ -95,6 +95,7 @@ async function mount(e) {
   entry = e;
   const app = await import(e);
   await Promise.all(Object.entries(mods).filter(([, m]) => !m.lazy).map(([p, m]) => register(p, m.url)));
+  if (window.__gerdrCSSReady) await window.__gerdrCSSReady;
   if (!root) root = createRoot(document.getElementById("root"));
   root.render(app.createApp());
   window.__GERDR_MOUNTED__ = true;
@@ -102,6 +103,7 @@ async function mount(e) {
 
 if (broken) overlay(S.error);
 else await mount(S.entry).catch((e) => {
+  if (window.__gerdrBootRetrying) return;
   if (fetchFailed(e) && window.__gerdrBootFailed) return window.__gerdrBootFailed();
   report("render", e);
   overlay(String((e && e.stack) || e));
