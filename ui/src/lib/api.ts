@@ -372,7 +372,7 @@ export const api = {
       results: { id: string; title?: string; session?: string; reused?: boolean; error?: string }[];
       placeError?: string;
     }>("POST", "/api/import/claude-desktop", { ids, project }),
-  hello: () => req<Hello>("GET", "/api/hello"),
+  hello: (signal?: AbortSignal) => req<Hello>("GET", "/api/hello", undefined, signal),
   /** Just the agent list (hello's other parts cost availability checks, sessions, hosts…). */
   agents: (host?: string) => req<Pick<Hello, "agents">>("GET", `/api/hello?only=agents${hostQ(host, "&")}`),
   /** A key for Work local functions' ctx.secrets.get ("" deletes it); the value is never served back. */

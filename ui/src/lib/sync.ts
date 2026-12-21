@@ -175,7 +175,13 @@ function connect(replace = false) {
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
   const sock = new WebSocket(`${proto}//${location.host}/ws`);
   if (replace) pending = sock;
-  else ws = sock;
+  else {
+    ws = sock;
+    // A handshake hanging on a dead route never fails by itself (see DIAL_MS): give up on it and go round again
+    setTimeout(() => {
+      if (ws === sock && sock.readyState === WebSocket.CONNECTING) sock.close();
+    }, DIAL_MS);
+  }
   sock.onopen = () => {
     if (replace) {
       if (pending !== sock) return sock.close();
@@ -240,6 +246,15 @@ function connect(replace = false) {
   };
 }
 
+/**
+ * How long a reconnect's hello or WebSocket handshake may take before it counts as failed. Neither had a limit, and
+ * after a long stay in the background one could hang for good: the Android App's proxy (LanRoute) keeps the WebView's
+ * kept-alive connection open while the tunnel behind it is dead (no read timeout), the WebView sends the hello down it
+ * and nothing ever comes back. `dialing` then stayed true, every later wake / "reconnect" returned early, and the page
+ * said "reconnecting" until the App was killed. Aborting drops that pooled connection, so the next try dials anew.
+ */
+const DIAL_MS = 10000;
+
 // A reconnect's hello is in flight. Without this, wake() firing twice (focus, visibilitychange and online come
 // together) in that window started a second connection and orphaned the first, still open
 let dialing = false;
@@ -255,12 +270,16 @@ function scheduleReconnect(now = false) {
     set({ conn: { state: "connecting" } });
     // 重连前确认凭据还在（401 就别再连了）。
     dialing = true;
-    api.hello().then(
+    const ac = new AbortController();
+    const limit = setTimeout(() => ac.abort(), DIAL_MS);
+    api.hello(ac.signal).then(
       () => {
+        clearTimeout(limit);
         dialing = false;
         connect();
       },
       (e) => {
+        clearTimeout(limit);
         dialing = false;
         if (e instanceof ApiError && e.status === 401) set({ authError: true });
         else scheduleReconnect();
