@@ -10,6 +10,7 @@
 package i18n
 
 import (
+	"net/http"
 	"os"
 	"os/exec"
 	"runtime"
@@ -146,6 +147,29 @@ func parse(v string) Locale {
 		return ZH
 	}
 	return EN
+}
+
+// ForRequest is the language of the device a page request comes from, for the few texts the backend draws into the
+// page itself before the UI takes over (the loading screen): the UI follows each device (ui/src/lib/i18n.ts), so a
+// phone in Chinese opening a computer set to English must not see the loading screen in English. The UI's own
+// choice comes first (the gerdr-lang cookie it keeps), then the browser's first language (what the UI follows when
+// it has no choice yet), then the backend's.
+func ForRequest(r *http.Request) Locale {
+	if c, err := r.Cookie("gerdr-lang"); err == nil && (c.Value == "zh" || c.Value == "en") {
+		return Locale(c.Value)
+	}
+	if v := strings.TrimSpace(strings.Split(r.Header.Get("Accept-Language"), ",")[0]); v != "" && v != "*" {
+		return parse(v)
+	}
+	return Current()
+}
+
+// S returns zh or en by l.
+func (l Locale) S(zh, en string) string {
+	if l == ZH {
+		return zh
+	}
+	return en
 }
 
 // S returns zh or en by the backend's language.

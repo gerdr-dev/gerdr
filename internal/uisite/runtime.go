@@ -6,8 +6,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-
-	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
 // runtimeJS 是页面里的运行时（/_ui/m/@runtime.js）：
@@ -44,12 +42,15 @@ function overlay(text) {
     el.style.cssText = "position:fixed;inset:0;z-index:2147483647;margin:0;padding:24px;overflow:auto;white-space:pre-wrap;font:12px/1.6 ui-monospace,monospace;color:#e5484d;background:rgba(10,10,10,.94)";
     document.body.appendChild(el);
   }
-  el.textContent = ` + strconv.Quote(i18n.S("界面代码编译出错（改好之后自动恢复）：\n\n", "The UI code doesn't compile (recovers automatically once fixed):\n\n")) + ` + text + "\n\n";
+  // Both languages are in the module (cached for good, shared by every device); the page's lang is this device's
+  // (html.go sets it per request, ui/src/lib/i18n.ts again on start)
+  const zh = document.documentElement.lang.startsWith("zh");
+  el.textContent = (zh ? ` + strconv.Quote("界面代码编译出错（改好之后自动恢复）：\n\n") + ` : ` + strconv.Quote("The UI code doesn't compile (recovers automatically once fixed):\n\n") + `) + text + "\n\n";
   // 急救面板是编进 gerdr 的，界面目录怎么坏都打得开（就在右边拉出来；脚本没加载到就走 /rescue 刷新一下再开）
   const a = document.createElement("a");
   a.href = "/rescue";
   a.onclick = (ev) => { if (window.__gerdrRescue) { ev.preventDefault(); window.__gerdrRescue.open(); } };
-  a.textContent = ` + strconv.Quote(i18n.S("打开急救面板，叫 agent 来修 →", "Open the rescue panel and have an agent fix it →")) + `;
+  a.textContent = zh ? ` + strconv.Quote("打开急救面板，叫 agent 来修 →") + ` : ` + strconv.Quote("Open the rescue panel and have an agent fix it →") + `;
   a.style.cssText = "font:14px system-ui,sans-serif;color:#7aa2f7";
   el.appendChild(a);
 }

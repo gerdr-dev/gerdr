@@ -153,6 +153,15 @@ func TestDefaultVendorIsProduction(t *testing.T) {
 		t.Fatal("default production page should not include react-refresh")
 	}
 
+	// The loading screen is in the requesting device's language, not the backend's (zh under go test)
+	enReq := httptest.NewRequest("GET", "/", nil)
+	enReq.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	enRec := httptest.NewRecorder()
+	r.ServePage(enRec, enReq, "nonce1")
+	if en := enRec.Body.String(); !strings.Contains(en, "Loading…") || !strings.Contains(en, `<html lang="en"`) || strings.Contains(en, "加载中") {
+		t.Fatal("an English device got a loading screen that isn't in English")
+	}
+
 	// Opting into development builds the dev vendor bundle on demand and serves development React.
 	devReq := httptest.NewRequest("GET", "/", nil)
 	devReq.Header.Set("Cookie", "gerdr_react=development")
