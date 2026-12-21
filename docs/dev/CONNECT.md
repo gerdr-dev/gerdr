@@ -58,10 +58,16 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   validating, the session never comes up. Seen with a Mac's IPv6 privacy addresses and VM bridges (bridge100 from
   OrbStack / Docker): about one session in five failed. Fix: no link-local IPv6, no VM/container bridge interfaces,
   and several short attempts with a fresh agent each (IPv4 first, then IPv4 + IPv6), 30 s in total.
-- Before those, one direct-only attempt (IPv4 + IPv6, no TURN on either end, 5 s). A phone on 5G never went direct
-  without it: its IPv4 is behind carrier NAT, the IPv4-only attempt came up on TURN (which always works there), and the
-  IPv6 attempts that could have reached the computer's global IPv6 never ran; with no renomination the session then
-  stays on TURN. 35 s in all, so the console's dial timeout for a `connect:` address is 45 s and the Apps' reach 40 s.
+- The first attempt has IPv4 and IPv6 together, TURN included; the IPv4-only ones come after it. A phone on 5G
+  never went direct while IPv4 came first: its IPv4 is behind carrier NAT, the IPv4-only attempt came up on TURN
+  (which always works there), and the attempts with IPv6 that could have reached the computer's global IPv6 never
+  ran; with no renomination the session then stays on TURN. TURN in the same attempt costs a direct path nothing:
+  pion waits 2 s before nominating a relay pair. (dialhome v0.2.4 tried a direct-only attempt first instead: 5 s lost
+  wherever nothing direct gets through; a phone on 5G against a computer on an office network took 9.2 s to its first
+  connection, 3.7-5.0 s with this order.) The console's dial timeout for a `connect:` address is 45 s, the Apps'
+  reach 40 s.
+- On the phone, `adb logcat -s LanRoute GoLog` says per connection how long it took and which way it went, and per
+  Connect session how long the control plane and the session took and whether it ended up direct or on TURN.
 - mDNS candidates are off: they hide host addresses behind `.local` names only resolvable on the same LAN.
 - Hand devices public STUN servers besides the connector's (Cloudflare, Google): one network (the home Mac, 2026-12-07)
   got no answer from the connector's UDP at all, so it never learnt its public address and two hole-punchable NATs

@@ -558,6 +558,7 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
                 return
             }
             val targets = route(h, p)
+            val t0 = android.os.SystemClock.elapsedRealtime()
             val hit = dial(targets) ?: run {
                 Log.w("LanRoute", "CONNECT $h:$p 拨不通：$targets")
                 out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
@@ -565,7 +566,11 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
             }
             val (up, t, triedLan) = hit
             val isLan = t.lan
-            Log.d("LanRoute", "CONNECT $h:$p → ${up.remoteSocketAddress}${if (isLan) "（局域网）" else ""}")
+            // Info, with the time it took and the way it went: what `adb logcat -s LanRoute GConnect GoLog` shows when
+            // the App is slow to connect
+            Log.i("LanRoute", "CONNECT $h:$p → ${up.remoteSocketAddress} in ${android.os.SystemClock.elapsedRealtime() - t0} ms" +
+                (if (isLan) " (direct)" else if (t.connect != null) " (Connect ${GConnect.path(t.connect)})" else " (relay)") +
+                (if (triedLan) ", after a direct address failed" else ""))
             val releaseTunnel = LanRoute.tunnel(h, p, isLan, t.connect)
             val active = releaseTunnel != null
             // Only the server's own connections: without reverse bypass every host goes through this proxy,

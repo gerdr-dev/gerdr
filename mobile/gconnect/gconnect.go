@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -137,7 +138,8 @@ func (n *Node) Start() error {
 	if _, ok := connect.LoadIdentity(n.dir); !ok {
 		return nil
 	}
-	c, err := connect.Start(connect.Config{Dir: n.dir})
+	// Logf: gomobile sends Go's log to logcat (tag GoLog), where `adb logcat` shows why a session took long
+	c, err := connect.Start(connect.Config{Dir: n.dir, Logf: log.Printf})
 	if err != nil {
 		return err
 	}
@@ -249,10 +251,16 @@ func (n *Node) Reach(device string, timeoutMs int) error {
 	defer cancel()
 	// Right after the App starts the node is still connecting to the control plane, and the session's signalling
 	// goes through it
+	start := time.Now()
 	if err := c.Ready(ctx); err != nil {
+		log.Printf("connect: reach %s: control plane not ready after %v: %v", device, time.Since(start), err)
 		return err
 	}
-	return c.Reach(ctx, device)
+	ready := time.Since(start)
+	err = c.Reach(ctx, device)
+	// How long each part took and where it ended up: the one line to read when the App is slow to connect
+	log.Printf("connect: reach %s: control plane %v, session %v, path %q, err %v", device, ready, time.Since(start)-ready, c.Path(device), err)
+	return err
 }
 
 // Forward returns a loopback port (127.0.0.1) whose every connection is carried through Connect to device's peer
