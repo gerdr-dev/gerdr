@@ -844,7 +844,8 @@ function Editor({
                             const next = on ? [...d.providers, p.id] : d.providers.filter((x) => x !== p.id);
                             // 默认模型不在新的服务商里了就清掉，免得存一个用不上的
                             const m = d.defaults.model;
-                            const defaults = m && next.length && !next.some((x) => m.startsWith(x + "/")) ? (({ model: _, ...r }) => r)(d.defaults) : d.defaults;
+                            const defaults =
+                              m && next.length && !next.some((x) => m.startsWith(x + "/")) ? (({ model: _, ...r }) => r)(d.defaults) : d.defaults;
                             set({ providers: next, defaults });
                           }}
                         />

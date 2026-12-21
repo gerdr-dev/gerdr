@@ -138,13 +138,7 @@ export function LLMSettings() {
               <span className="shrink-0 text-[12px] text-muted-foreground">{t("llmSettings.keyFromEnv", { env: p.apiKeyEnv })}</span>
             )}
             <span className="flex-1" />
-            <Button
-              size="icon"
-              variant="ghost"
-              className="size-7"
-              title={t("common.edit")}
-              onClick={() => setTarget(p)}
-            >
+            <Button size="icon" variant="ghost" className="size-7" title={t("common.edit")} onClick={() => setTarget(p)}>
               <Pencil className="size-3.5" />
             </Button>
             <ConfirmDelete title={t("llmSettings.deleteTitle")} onConfirm={() => save({ ...llm, providers: providers.filter((x) => x.id !== p.id) })} />
@@ -177,15 +171,7 @@ export function LLMSettings() {
  * Adding or editing a Gerdr-engine model provider. Shared by LLMSettings and the "New agent" dialog so someone who
  * picks the Gerdr engine before configuring any provider can add one right there without leaving the form.
  */
-export function ProviderDialog({
-  target,
-  onClose,
-  onSaved,
-}: {
-  target: LLMProvider | "new" | null;
-  onClose: () => void;
-  onSaved?: (p: LLMProvider) => void;
-}) {
+export function ProviderDialog({ target, onClose, onSaved }: { target: LLMProvider | "new" | null; onClose: () => void; onSaved?: (p: LLMProvider) => void }) {
   const llm = useStore((s) => s.config.llm ?? EMPTY);
   const providers = llm.providers ?? [];
   const isNew = target === "new";
@@ -237,9 +223,7 @@ export function ProviderDialog({
             {!edit ? "" : isNew ? t("llmSettings.titleNew") : t("llmSettings.titleEdit", { name: edit.name || edit.id })}
           </DialogTitle>
         </DialogHeader>
-        {edit && (
-          <Editor d={edit} isNew={isNew} taken={new Set(providers.map((p) => p.id))} onChange={setEdit} onSave={onSave} onCancel={onClose} />
-        )}
+        {edit && <Editor d={edit} isNew={isNew} taken={new Set(providers.map((p) => p.id))} onChange={setEdit} onSave={onSave} onCancel={onClose} />}
       </DialogContent>
     </Dialog>
   );
