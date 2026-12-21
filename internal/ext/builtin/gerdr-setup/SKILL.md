@@ -350,6 +350,11 @@ gerdr panel rm <panel>                             # to the trash, data and all
 gerdr panel restore                                # the project's own panel back (blank) after removing it
 ```
 
+To inspect or change a panel's own data or settings (including in another project), prefer its local functions over
+editing files under its `user/` directory directly: they validate, normalize, and guard against concurrent overwrites.
+List what a panel exposes with `gerdr panel functions --project <project>/<panel>` (or `gerdr panel functions <file.export> --project <project>/<panel>` for its signature and schema), and call one with
+`gerdr panel run --project <project>/<panel> <file.export> '[JSON]'`.
+
 The official Superagent panel (installed from github.com/gerdr-dev/gerdr-panel-superagent) updates by itself the first
 time a new Gerdr version starts, the same way as `gerdr panel update`, unless its latest needs a newer Gerdr (`minGerdr`
 in its ui/ui.json). Other panels only show that an update is waiting; update them when the user asks.
