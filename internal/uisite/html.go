@@ -2,6 +2,7 @@ package uisite
 
 import (
 	"encoding/json"
+	"fmt"
 	"html"
 	"mime"
 	"net/http"
@@ -59,10 +60,50 @@ func loadingHTML(loc i18n.Locale, text string) string {
 		`<div id="__gerdr_spinner" style="width:22px;height:22px;box-sizing:border-box;border-radius:50%;border:2px solid color-mix(in srgb,CanvasText 15%,transparent);border-top-color:color-mix(in srgb,CanvasText 60%,transparent);animation:__gerdr_spin .8s linear infinite"></div>` +
 		`<div style="position:relative;opacity:.6">` + html.EscapeString(text) +
 		`<div id="__gerdr_loading_slow" style="position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:12px;width:max-content;max-width:320px;opacity:.75;text-align:center;visibility:hidden">` +
-		loc.S("第一次打开要下载界面用到的包，可能要一会儿。一直打不开的话：", "The first launch downloads the packages the UI uses, which may take a while. If it never loads: ") +
+		`<span>` + loc.S("第一次打开要下载界面用到的包，可能要一会儿。一直打不开的话：", "The first launch downloads the packages the UI uses, which may take a while. If it never loads: ") + `</span>` +
 		`<a href="/rescue" onclick="if(window.__gerdrRescue){__gerdrRescue.open();return false}" style="color:inherit">` + loc.S("急救面板", "Rescue panel") + `</a></div></div>` +
 		`</div>`
 }
+
+// bootRetryScript: a page whose UI code failed to download heals by itself. A script or modulepreload that fails
+// before the UI has mounted (the computer restarting for an update, the phone switching networks, Connect re-making
+// its session) leaves the page on its loading screen for good: the browser keeps the failure in the page's module
+// map, so nothing loads it again, and no part of the UI that could retry is running yet. Seen on a phone after the
+// computer's backend updated itself: loading forever, no retry button. So: say so, wait until the server answers,
+// reload. At most 3 such reloads a minute, then it stops and points at the rescue panel, so a file that really is
+// broken can't loop. The runtime (runtime.go) calls __gerdrBootFailed too when an import of its own fails that way,
+// and sets __GERDR_MOUNTED__ once the UI is up, after which this stays out of the way (the UI reconnects itself).
+const bootRetryScript = `(function(){
+  var waitText = %s, stuckText = %s;
+  window.__gerdrBootFailed = function(){
+    if (window.__GERDR_MOUNTED__ || window.__gerdrBootRetrying) return;
+    window.__gerdrBootRetrying = true;
+    var el = document.getElementById("__gerdr_loading_slow");
+    var now = Date.now(), log = [];
+    try { log = JSON.parse(sessionStorage.getItem("__gerdr_boot_reloads") || "[]").filter(function(t){ return now - t < 60000 }) } catch (_) {}
+    if (log.length >= 3) {
+      if (el) { el.firstChild.textContent = stuckText; el.style.visibility = "visible" }
+      return;
+    }
+    if (el) { el.firstChild.textContent = waitText; el.style.visibility = "visible" }
+    var n = 0;
+    function again(){ n++; setTimeout(probe, Math.min(10000, 1000 * n)) }
+    function probe(){
+      fetch(location.href, { method: "HEAD", cache: "no-store" }).then(function(r){
+        if (!r.ok) return again();
+        log.push(Date.now());
+        try { sessionStorage.setItem("__gerdr_boot_reloads", JSON.stringify(log)) } catch (_) {}
+        location.reload();
+      }, again);
+    }
+    setTimeout(probe, 1000);
+  };
+  // Load errors on elements don't bubble; the capture phase on window sees them all
+  addEventListener("error", function(e){
+    var t = e.target;
+    if (t && (t.tagName === "SCRIPT" || (t.tagName === "LINK" && t.rel === "modulepreload"))) window.__gerdrBootFailed();
+  }, true);
+})()`
 
 // loadingScript runs right after loadingHTML: aligns the spinner's phase to the page clock (see loadingHTML).
 const loadingScript = "var __s=document.getElementById('__gerdr_spinner');if(__s)__s.style.animationDelay=-(performance.now()%800)+'ms';\n"
@@ -98,6 +139,9 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 		}
 	}
 	s.WriteString("<script" + n + ">" + strings.Replace(errorsScript, "%s", string(mustJSON(issues)), 1) + "</script>\n")
+	s.WriteString("<script" + n + ">" + fmt.Sprintf(bootRetryScript,
+		mustJSON(loc.S("界面没下载完整，连接断了。电脑恢复后会自动重新加载……", "The UI didn't finish downloading: the connection dropped. It reloads by itself once the computer answers again… ")),
+		mustJSON(loc.S("重新加载了几次还是打不开。可以试试：", "Reloaded a few times and it still won't open. Try: "))) + "</script>\n")
 	s.WriteString(`<style type="text/tailwindcss" id="__gerdr_css__">` + escapeStyle(b.css) + "</style>\n")
 	s.WriteString(`<script type="importmap"` + n + `>` + string(mustJSON(map[string]any{"imports": im})) + "</script>\n")
 	// After the import map: a modulepreload starts module loading, and an import map that comes later is ignored.

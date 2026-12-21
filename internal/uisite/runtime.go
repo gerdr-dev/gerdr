@@ -79,7 +79,17 @@ S.mounts = S.mounts || {};
 // Mounted UIs (mounts.go) are rendered by the host's own code (a second React root): it registers their components
 // with Refresh through this, and hears about their updates through the "gerdr:ui" event.
 window.__gerdrUIRuntime = { register, modules: () => mods };
-const { createRoot } = await import("react-dom/client");
+// A module that didn't download (the connection dropped while the page loaded) isn't a code error: hand it to the
+// page's boot retry (html.go bootRetryScript), which reloads once the computer answers, instead of an overlay that
+// says the code doesn't compile. Chrome / WebKit / Firefox word it differently.
+const fetchFailed = (e) => /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(String((e && e.message) || e));
+let createRoot;
+try {
+  ({ createRoot } = await import("react-dom/client"));
+} catch (e) {
+  if (fetchFailed(e) && window.__gerdrBootFailed) window.__gerdrBootFailed();
+  throw e;
+}
 const hooksError = (m) => /hook|Should have a queue/i.test(String(m || ""));
 async function mount(e) {
   entry = e;
@@ -87,10 +97,16 @@ async function mount(e) {
   await Promise.all(Object.entries(mods).filter(([, m]) => !m.lazy).map(([p, m]) => register(p, m.url)));
   if (!root) root = createRoot(document.getElementById("root"));
   root.render(app.createApp());
+  window.__GERDR_MOUNTED__ = true;
 }
 
 if (broken) overlay(S.error);
-else await mount(S.entry).catch((e) => { report("render", e); overlay(String((e && e.stack) || e)); broken = true; });
+else await mount(S.entry).catch((e) => {
+  if (fetchFailed(e) && window.__gerdrBootFailed) return window.__gerdrBootFailed();
+  report("render", e);
+  overlay(String((e && e.stack) || e));
+  broken = true;
+});
 
 async function apply(u) {
   if (u.build === build) return;
