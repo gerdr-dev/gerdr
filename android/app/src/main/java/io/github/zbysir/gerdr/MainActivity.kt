@@ -889,7 +889,8 @@ open class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) },
         )
         card.addView(
-            look.text(o, 15f, look.fg).apply { setTextIsSelectable(true) },
+            // A pinned server's origin is a made-up name (….gerdr.invalid) that says nothing: its computer's name does
+            look.text(Pinned.forOrigin(o)?.name?.takeIf { it.isNotEmpty() } ?: o, 15f, look.fg).apply { setTextIsSelectable(true) },
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(2) },
         )
         if (!detail.isNullOrBlank()) {
