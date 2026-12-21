@@ -64,4 +64,9 @@ object GConnect {
     }
 
     fun path(device: String): String = runCatching { node?.path(device) }.getOrNull().orEmpty()
+
+    /** Called on system network changes (Wi-Fi / cellular) so a half-open control-plane socket reconnects right away. */
+    fun networkChanged() {
+        runCatching { node?.networkChanged() }
+    }
 }

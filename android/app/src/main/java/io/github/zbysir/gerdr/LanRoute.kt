@@ -320,8 +320,8 @@ object LanRoute {
         if (netCb != null) return
         val cm = ctx.getSystemService(ConnectivityManager::class.java) ?: return
         val cb = object : ConnectivityManager.NetworkCallback() {
-            override fun onAvailable(network: Network) = reprobe()
-            override fun onLost(network: Network) = reprobe()
+            override fun onAvailable(network: Network) { GConnect.networkChanged(); reprobe() }
+            override fun onLost(network: Network) { GConnect.networkChanged(); reprobe() }
         }
         try {
             cm.registerDefaultNetworkCallback(cb)

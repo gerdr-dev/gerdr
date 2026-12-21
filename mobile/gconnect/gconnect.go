@@ -305,6 +305,17 @@ func (n *Node) Path(device string) string {
 	return c.Path(device)
 }
 
+// NetworkChanged tells the Connect client that the phone switched networks (Wi-Fi / cellular), so it probes its
+// control-plane WebSocket right away and reconnects within seconds instead of waiting for a 75s read timeout.
+func (n *Node) NetworkChanged() {
+	n.mu.Lock()
+	c := n.client
+	n.mu.Unlock()
+	if c != nil {
+		c.NetworkChanged()
+	}
+}
+
 type forward struct {
 	ln   net.Listener
 	port int
