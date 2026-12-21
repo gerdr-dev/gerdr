@@ -415,13 +415,12 @@ old name stays as a symlink, the old key leads to the new one). Refused while on
 
 ## Remote access: `gerdr remote`
 
-Opening this Gerdr from a phone or another computer (the same is in Settings → Remote access).
-`gerdr remote status` shows whether it's on.
+Opening this Gerdr from a phone or another computer (the same three ways are listed side by side in Settings → Remote access):
+`gerdr remote status` shows whether a custom domain / relay is on.
 
-**A phone with the Gerdr App needs none of this**: Settings → Remote access → "Add a phone" (or `gerdr remote pair`
-without remote access) shows a code the App scans; it reaches this computer on its own port without a domain (direct
-at home, Tailscale or a relay joined with `gerdr host relay` elsewhere). What follows is for opening it **in a
-browser**, which needs a domain and a certificate. To turn that on, pick by what the user has:
+1. **Local network (App QR)** — Settings → Remote access → **Local network (App QR)** → **Add a device** (or `gerdr remote pair` without remote access): scans directly with the Gerdr App on the same Wi-Fi or Tailscale, no sign-in, domain, or certificate needed. Once a custom domain or relay below is configured, the same QR uses it automatically.
+2. **Gerdr Connect** — Settings → Remote access → **Gerdr Connect** → **Sign in with Google** (or `gerdr connect login`): connects phones and other computers across any network via P2P hole punching or encrypted relay, no domain or self-hosted server needed.
+3. **Custom domain / Self-hosted relay** — Settings → Remote access → **Custom domain / Self-hosted relay** → **Set up**: lets you open Gerdr in **any browser** as well as the App (needs a domain and HTTPS certificate). Pick by what the user has:
 
 - **Tailscale, no domain** (simplest): `gerdr remote direct --tailscale`. Uses this machine's tailnet name
   (`<machine>.<tailnet>.ts.net`) and gets its certificate from Tailscale; phones need Tailscale on the same tailnet.

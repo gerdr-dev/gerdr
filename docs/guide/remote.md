@@ -2,11 +2,13 @@
 
 <sub>[简体中文](remote.zh-CN.md)</sub>
 
-From your phone or another computer, through a cloud relay ([dialhome](https://github.com/zbysir/dialhome)), or
-[directly](#direct-access-tailscale-frp-a-port-forward-instead-of-the-relay) over your own network (Tailscale, frp).
-TLS terminates on this machine; the relay only forwards ciphertext. A new device gets in with a **pairing code** (only
-someone at the machine can issue one), then adds a **passkey** so the next device doesn't need you at the machine.
-The local token does **not** work remotely. Design and reasoning: [docs/dev/REMOTE.md](../dev/REMOTE.md).
+Settings → Remote access offers three ways to connect side by side—pick the one that fits your setup:
+
+1. **Local network (App QR)** — click **Add a device** and scan with the Gerdr App on the same Wi-Fi or Tailscale. No sign-in, domain, or certificate needed (once you configure a domain or relay below, the same QR uses it automatically).
+2. **Gerdr Connect** — sign in with Google to connect from phones and other computers across any network via P2P hole punching or encrypted relay, with no domain or self-hosted server. See [Gerdr Connect](#gerdr-connect) below.
+3. **Custom domain / Self-hosted relay** — use your own domain, Tailscale, or a cloud relay ([dialhome](https://github.com/zbysir/dialhome)) / frp to open Gerdr in **any browser** as well as the App. TLS terminates on this machine; the relay only forwards ciphertext. A new device gets in with a **pairing code**, then adds a **passkey** or Face ID / fingerprint. The local token does **not** work remotely. Design and reasoning: [docs/dev/REMOTE.md](../dev/REMOTE.md).
+
+## Custom domain / Self-hosted relay (dialhome)
 
 One-time setup:
 
@@ -22,7 +24,7 @@ gerdr remote join https://relay.example.com gerdr.example.com <invite> \
 It prints the DNS records to add (an A record to the relay, a CAA record), writes `~/.gerdr/remote/remote.json`, and
 takes effect after restarting Gerdr (the macOS app reads it too). Then:
 
-- **pair** — Settings → Remote access → issue a pairing code (or `gerdr remote pair`), scan it with your phone. Codes
+- **pair** — Settings → Remote access → **Local network (App QR)** → **Add a device** (or `gerdr remote pair`), scan it with your phone. Codes
   last 5 minutes and work once.
 - **passkey** — in Gerdr on the phone, Settings → Remote access → add a passkey. Paired devices re-verify after 24
   hours without one.
@@ -45,7 +47,7 @@ needed (passkeys only work over HTTPS); DNS-01 gets one without this Mac being r
 
 1. Install Tailscale on the Mac and the phone, sign both into the same tailnet. In the Tailscale admin console's
    [DNS page](https://login.tailscale.com/admin/dns), turn on *HTTPS Certificates* (MagicDNS too, it's on by default).
-2. Settings → Remote access → *Tailscale (no domain)* → Connect (or `gerdr remote direct --tailscale`). Gerdr uses
+2. Settings → Remote access → **Custom domain / Self-hosted relay** → *Set up* → *Tailscale (no domain)* → Connect (or `gerdr remote direct --tailscale`). Gerdr uses
    this Mac's tailnet name and gets its certificate from Tailscale, which renews it.
 3. On the phone, with Tailscale on, open `https://<machine>.<tailnet>.ts.net:7878` and pair as usual.
 
@@ -55,7 +57,7 @@ your own later, remove remote access and connect again (passkeys are bound to th
 **With Tailscale and your own domain** (nothing open to the internet at all):
 
 1. Install Tailscale on the Mac and the phone, sign both into the same tailnet.
-2. Settings → Remote access → *Direct access*: enter the domain, leave *Port in the address* empty, connect. Then
+2. Settings → Remote access → **Custom domain / Self-hosted relay** → *Set up* → *Direct access*: enter the domain, leave *Port in the address* empty, connect. Then
    pick the DNS provider under *Certificate* (or `gerdr remote direct gerdr.example.com --dns cloudflare --env
    CLOUDFLARE_DNS_API_TOKEN=…`).
 3. Add an A record: `gerdr.example.com → <this Mac's Tailscale address, 100.x.y.z>` (shown on the settings page and
@@ -69,7 +71,7 @@ Gerdr take 443 on a specific address.
 
 **With frp or a router's port forward** (facing the internet on 443):
 
-1. Settings → Remote access → *Direct access*: the domain, *Port in the address* `443` (or `gerdr remote direct
+1. Settings → Remote access → **Custom domain / Self-hosted relay** → *Set up* → *Direct access*: the domain, *Port in the address* `443` (or `gerdr remote direct
    gerdr.example.com --url-port 443 …`).
 2. The A record points at the frps machine (or your public IP). The address is `https://gerdr.example.com`.
 3. frpc (frps with `vhostHTTPSPort = 443`):
@@ -93,10 +95,9 @@ The [Android app](../dev/ANDROID.md) wraps the same UI and adds what a browser c
 you're home (same origin, same TLS), passkeys inside the app, and background notifications. The
 [iOS app](../dev/IOS.md) does the same minus background notifications (LAN direct-connect needs iOS 17+).
 
-No domain and no relay: in either app, *Add server* → **Connect with Gerdr Connect**. Sign in with the Google account
-your computer uses for Gerdr Connect (see below), pick the computer and type the code from its Settings → Remote access
-→ Gerdr Connect → *Show a pairing code*. The phone then reaches it from anywhere, directly when the networks allow and
-through a relay that only sees ciphertext otherwise; at home it still connects over the LAN.
+## Gerdr Connect
+
+No domain and no relay: sign this computer in under Settings → Remote access → **Gerdr Connect** (or `gerdr connect login`), then in either app open *Add server* → **Connect with Gerdr Connect**, sign in with the same Google account, pick the computer, and enter the 6-digit code from **Show a pairing code**. The phone then reaches it from anywhere, directly when the networks allow and through a relay that only sees ciphertext otherwise; at home it still connects over the LAN.
 
 ## Controlling other computers from this one
 
@@ -104,12 +105,12 @@ Gerdr on this computer can show and drive the sessions of Gerdr on your other co
 the same workspaces. The other computers need no remote access, no domain and no certificate setup: only being on the
 same local network as this one, or on the same tailnet. A computer that also has remote access is reached through
 it when you're elsewhere, by itself. One with neither can join a dialhome relay without a domain: on it, Settings →
-Remote access → **Join a relay** (relay address, any name, an invite code the relay's admin made for that name), or
+Remote access → **Other computers** → **Let another computer control this one** → **Join a relay**, or
 `gerdr host relay <relay-url> <name> <invite>`; invites made after that carry the relay.
 
-1. On the computer to be controlled: Settings → Remote access → **Let another Gerdr control this computer** → Copy
+1. On the computer to be controlled: Settings → Remote access → **Other computers** → **Let another computer control this one** → Copy
    (or `gerdr host invite`). The invite works once, for 5 minutes.
-2. On this one: Settings → Remote access → **Computers this one controls**. On the same local network that computer
+2. On this one: Settings → Remote access → **Other computers** → **Add a computer**. On the same local network that computer
    shows up under **Nearby computers**: type the code it shows and Connect (or `gerdr host nearby`, then
    `gerdr host add <name> --code <code>`). Otherwise paste the whole invite into the box and Connect (or
    `gerdr host add '<invite>'`).

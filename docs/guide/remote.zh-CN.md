@@ -2,9 +2,13 @@
 
 <sub>[English](remote.md)</sub>
 
-和 [herdr-web](https://github.com/zbysir/herdr-web) 同一套：经云端中继（[dialhome](https://github.com/zbysir/dialhome)）对外（也可以不走中继，见下面「直接访问」），TLS 在这台机器上终止，
-中继只转密文。新设备用**配对码**进来（只有坐在机器前的人能出），之后加一把 **passkey**，换新设备就不用再回机器前。
-本机的令牌在远程**不好使**。设计和理由见 [docs/dev/REMOTE.md](../dev/REMOTE.md)。
+在「设置 → 远程访问」里提供三种并列的连接方式，任选一种即可从手机或其他设备连到这台电脑：
+
+1. **局域网直连（App 扫码）**：同 Wi-Fi 或已连 Tailscale 时，点「**+ 添加设备**」用 Gerdr App 扫码直连，无需登录账号、域名和证书（配好下面的外网地址后，扫码也会自动走外网地址）。
+2. **Gerdr Connect**：登录 Google 账号即可在任意网络下连接（打洞直连，打不通时走加密中转），无需域名和自建服务器，支持手机 App 和其他电脑。详见下方「[Gerdr Connect](#gerdr-connect)」。
+3. **自定义域名 / 自建中继**：通过自己的域名、Tailscale 或自建中继（[dialhome](https://github.com/zbysir/dialhome) / frp），同时支持任意浏览器和手机 App 访问。TLS 在本机终止，中继只转密文，新设备用配对码进入，之后可加 **passkey** 或 Face ID / 指纹。本机令牌在远程**不好使**。设计和理由见 [docs/dev/REMOTE.md](../dev/REMOTE.md)。
+
+## 自定义域名 / 自建中继（dialhome）
 
 一次性的准备：
 
@@ -21,7 +25,7 @@ gerdr remote join https://relay.example.com gerdr.example.com <邀请码> \
 
 然后：
 
-- **配对**：设置 →「远程访问」→ 出一个配对码（或 `gerdr remote pair`），手机扫码就进来了。码 5 分钟、用一次就废。
+- **配对**：设置 →「远程访问」→「局域网直连（App 扫码）」→ 点「**+ 添加设备**」（或 `gerdr remote pair`），手机或浏览器扫码就进来了。码 5 分钟、用一次就废。
 - **passkey**：在手机上打开的 Gerdr 里，设置 →「远程访问」→ 加一把 passkey。配过对的设备 24 小时没验证要再刷一次。
 - **踢设备**：设置里点「踢掉」，或 `gerdr remote devices` / `gerdr remote revoke <id|all>`（all 连 passkey 一起清）。
   轻一点的：`gerdr remote reverify <id>` 不踢掉设备，只让它下次访问时重新验证。
@@ -40,7 +44,7 @@ gerdr remote join https://relay.example.com gerdr.example.com <邀请码> \
 
 1. Mac 和手机都装 Tailscale，登进同一个 tailnet。在 Tailscale 管理后台的 [DNS 页](https://login.tailscale.com/admin/dns)打开
    *HTTPS Certificates*（MagicDNS 也要开，默认就是开的）。
-2. 设置 →「远程访问」→「Tailscale（不要域名）」→ 连接（或 `gerdr remote direct --tailscale`）。Gerdr 用这台 Mac 在 tailnet
+2. 设置 →「远程访问」→「自定义域名 / 自建中继」→「设置」→「Tailscale（不用域名）」→ 连接（或 `gerdr remote direct --tailscale`）。Gerdr 用这台 Mac 在 tailnet
    里的名字，证书向 Tailscale 要，它负责续期。
 3. 手机开着 Tailscale，打开 `https://<机器名>.<tailnet>.ts.net:7878`，照常配对。
 
@@ -49,7 +53,7 @@ gerdr remote join https://relay.example.com gerdr.example.com <邀请码> \
 **用 Tailscale 和自己的域名**（什么都不暴露到公网）：
 
 1. Mac 和手机都装 Tailscale，登进同一个 tailnet。
-2. 设置 →「远程访问」→「直接访问」：填域名，「地址里的端口」留空，连接。然后在「证书」里选 DNS 服务商
+2. 设置 →「远程访问」→「自定义域名 / 自建中继」→「设置」→「直接访问」：填域名，「地址里的端口」留空，连接。然后在「证书」里选 DNS 服务商
    （或者 `gerdr remote direct gerdr.example.com --dns cloudflare --env CLOUDFLARE_DNS_API_TOKEN=…`）。
 3. 加一条 A 记录：`gerdr.example.com → 这台 Mac 的 Tailscale 地址 100.x.y.z`（设置页和 `gerdr remote status` 里有）。
 4. 手机开着 Tailscale，打开 `https://gerdr.example.com:7878`，照常配对。
@@ -59,7 +63,7 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 
 **用 frp 或路由器端口转发**（对外是 443）：
 
-1. 设置 →「远程访问」→「直接访问」：填域名，「地址里的端口」填 `443`（或 `gerdr remote direct gerdr.example.com --url-port 443 …`）。
+1. 设置 →「远程访问」→「自定义域名 / 自建中继」→「设置」→「直接访问」：填域名，「地址里的端口」填 `443`（或 `gerdr remote direct gerdr.example.com --url-port 443 …`）。
 2. A 记录指向 frps 那台机器（或你的公网 IP），地址就是 `https://gerdr.example.com`。
 3. frpc（frps 要有 `vhostHTTPSPort = 443`）：
 
@@ -79,18 +83,17 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 安卓 App 用的是同一份界面，补上浏览器做不到的：在家时局域网直连（origin 不变、TLS 不变）、App 里刷 passkey、后台通知。见 [docs/dev/ANDROID.md](../dev/ANDROID.md)。
 [iOS App](../dev/IOS.md) 也一样，只是还没有后台通知（局域网直连要 iOS 17 及以上）。
 
-没有域名、也不想管中继：在 App 里「添加服务器」→「用 Gerdr Connect 连接」，用电脑登 Gerdr Connect 的那个 Google 账号登录
-（见下文），选中那台电脑，输它「设置 → 远程访问 → Gerdr Connect → 显示配对码」给的 6 位码。之后手机在哪都连得上：网络允许就打洞直连，
-不行就经中继转（中继只看得到密文）；在家照样走局域网。
+## Gerdr Connect
+
+没有域名、也不想管中继：在电脑端「设置 → 远程访问 → **Gerdr Connect**」用 Google 账号登录（或 `gerdr connect login`），在手机 App 里点「添加服务器」→「用 Gerdr Connect 连接」登录同一个 Google 账号，选中那台电脑并输入电脑端「显示配对码」给出的 6 位码。之后手机在哪都连得上：网络允许就打洞直连，不行就经中继转（中继只看得到密文）；在家照样走局域网。
 
 ## 在这台电脑上控制别的电脑
 
 这台电脑上的 Gerdr 可以把你其他电脑（Mac mini、服务器）上 Gerdr 的会话放进同一个工作区里看和操作。那些电脑不用开远程访问，
-不用域名，也不用配证书：和这台在同一个局域网，或者在同一个 tailnet 里就行。那台要是也开着远程访问，你不在同一个网络时会自动走它。两样都没有的，可以接入 dialhome 中继、不用域名：在那台的「设置 → 远程访问 →
-接入中继」填中继地址、随便起的名字和中继后台为这个名字出的邀请码（或者 `gerdr host relay <中继地址> <名字> <邀请码>`），之后出的配对串就带上了中继。
+不用域名，也不用配证书：和这台在同一个局域网，或者在同一个 tailnet 里就行。那台要是也开着远程访问，你不在同一个网络时会自动走它。两样都没有的，可以接入 dialhome 中继、不用域名：在那台的「设置 → 远程访问 → 其他电脑 → 让别的电脑控制这台」里接入中继（或者 `gerdr host relay <中继地址> <名字> <邀请码>`），之后出的配对串就带上了中继。
 
-1. 在要被控制的那台：设置 → 远程访问 →「让另一台 Gerdr 控制这台」→ 复制（或者 `gerdr host invite`）。配对串 5 分钟内有效，用一次就作废。
-2. 在这台：设置 → 远程访问 →「这台电脑控制的电脑」。在同一个局域网里，那台会出现在「附近的电脑」下面：输入它显示的配对码、连上
+1. 在要被控制的那台：设置 → 远程访问 → **其他电脑** →「**让别的电脑控制这台**」→ 复制（或者 `gerdr host invite`）。配对串 5 分钟内有效，用一次就作废。
+2. 在这台：设置 → 远程访问 → **其他电脑** →「**+ 添加电脑**」。在同一个局域网里，那台会出现在「附近的电脑」下面：输入它显示的配对码、连上
    （或者 `gerdr host nearby` 再 `gerdr host add <名字> --code <码>`）。不在一个局域网就把整串贴进输入框、连上（或者 `gerdr host add '<配对串>'`）。
 
 不在同一个网络、也不想管中继的话，用 **Gerdr Connect**：两台都在「设置 → 远程访问 → Gerdr Connect」用同一个 Google 账号登录

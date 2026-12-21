@@ -390,9 +390,8 @@ func (s *Server) remoteRoutes(mux *http.ServeMux) {
 			}
 			code, exp := rm.Auth.MintCodeFor(ttl)
 			app := inv.AppLink(code)
-			// lanOnly: no relay and no tailnet address in the link, so a phone reaches it only on this network (the
-			// dialog says so: a phone on mobile data got a bare connection error)
-			lanOnly := inv.Relay == "" && len(lan.TailnetAddrs()) == 0 && len(rm.Config().PeerAddrs) == 0
+			// lanOnly: no Connect, relay, or tailnet address in the link, so a phone reaches it only on this network
+			lanOnly := inv.Connect == "" && inv.Relay == "" && len(lan.TailnetAddrs()) == 0 && len(rm.Config().PeerAddrs) == 0
 			writeJSON(w, map[string]any{"code": code, "expires": exp, "url": app, "qr": qr(app), "appOnly": true, "appUrl": app, "lanOnly": lanOnly})
 			return
 		}

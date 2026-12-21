@@ -1,4 +1,4 @@
-import { Laptop, Loader2, LogOut, Plus, Server, Trash2 } from "lucide-react";
+import { Laptop, Loader2, LogOut, Plus, Server, Smartphone, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * account's other computers, pair with one by the code its screen shows (a PAKE: the code never reaches the
  * server), and show a code for another one to pair with this. Local only, like the API behind it.
  */
-export function ConnectSettings() {
+export function ConnectSettings({ embedded = false }: { embedded?: boolean }) {
   const [st, setSt] = useState<ConnectStatus | null>(null);
   const [paired, setPaired] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
@@ -63,10 +63,10 @@ export function ConnectSettings() {
   const others = st.devices.filter((d) => !d.self);
 
   return (
-    <div className="space-y-1.5">
+    <div className={cn("space-y-1.5", embedded && "p-3")}>
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] font-medium">{t("connectSettings.title")}</div>
-        {st.signedIn && (
+        {st.signedIn ? (
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" onClick={() => setCoding(true)}>
               <Plus className="size-3.5" />
@@ -84,35 +84,37 @@ export function ConnectSettings() {
               {confirmOut && t("connectSettings.logoutConfirm")}
             </Button>
           </div>
-        )}
+        ) : !st.loggingIn ? (
+          <Button size="sm" variant="outline" disabled={busy === "login"} onClick={login}>
+            {busy === "login" && <Loader2 className="size-3.5 animate-spin" />}
+            {t("connectSettings.login")}
+          </Button>
+        ) : null}
       </div>
       <div className="text-[12px] text-muted-foreground">{t("connectSettings.desc")}</div>
 
       {!st.signedIn ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {st.loggingIn ? (
-            <>
-              <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
-                <Loader2 className="size-3.5 animate-spin" />
-                {t("connectSettings.loggingIn")}
-              </span>
-              {st.loginURL && (
-                <a className="text-[12px] text-brand underline-offset-2 hover:underline" href={st.loginURL} target="_blank" rel="noreferrer">
-                  {t("connectSettings.openAgain")}
-                </a>
-              )}
-              <Button size="sm" variant="ghost" onClick={() => api.connectLogout().then(load)}>
-                {t("connectSettings.cancel")}
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" disabled={busy === "login"} onClick={login}>
-              {busy === "login" && <Loader2 className="size-3.5 animate-spin" />}
-              {t("connectSettings.login")}
-            </Button>
-          )}
-          {st.loginErr && <div className="w-full text-[12px] text-bad">{st.loginErr}</div>}
-        </div>
+        (st.loggingIn || st.loginErr) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {st.loggingIn && (
+              <>
+                <span className="flex items-center gap-1.5 text-[12px] text-muted-foreground">
+                  <Loader2 className="size-3.5 animate-spin" />
+                  {t("connectSettings.loggingIn")}
+                </span>
+                {st.loginURL && (
+                  <a className="text-[12px] text-brand underline-offset-2 hover:underline" href={st.loginURL} target="_blank" rel="noreferrer">
+                    {t("connectSettings.openAgain")}
+                  </a>
+                )}
+                <Button size="sm" variant="ghost" onClick={() => api.connectLogout().then(load)}>
+                  {t("connectSettings.cancel")}
+                </Button>
+              </>
+            )}
+            {st.loginErr && <div className="w-full text-[12px] text-bad">{st.loginErr}</div>}
+          </div>
+        )
       ) : (
         <>
           <div className="flex min-w-0 items-center gap-1.5 text-[12px]">
@@ -123,11 +125,11 @@ export function ConnectSettings() {
           {st.error && !st.connected && <div className="truncate text-[11px] text-bad">{st.error}</div>}
           <div className="pt-1 text-[12px] font-medium text-muted-foreground">{t("connectSettings.devices")}</div>
           {others.length === 0 ? (
-            <div className="rounded-md border px-3 py-2 text-[12px] text-muted-foreground">{t("connectSettings.noDevices")}</div>
+            <div className={cn("text-[12px] text-muted-foreground", embedded ? "py-1" : "rounded-md border px-3 py-2")}>{t("connectSettings.noDevices")}</div>
           ) : (
-            <div className="divide-y rounded-md border">
+            <div className={cn("divide-y", embedded ? "border-t" : "rounded-md border")}>
               {others.map((d) => (
-                <DeviceRow key={d.id} d={d} path={st.paths?.[d.id]} host={paired[d.id]} onChange={load} />
+                <DeviceRow key={d.id} d={d} path={st.paths?.[d.id]} host={paired[d.id]} embedded={embedded} onChange={load} />
               ))}
             </div>
           )}
@@ -147,7 +149,19 @@ export function ConnectSettings() {
 }
 
 /** One computer of the account: paired already (a host here), or a Connect button that opens the code box. */
-function DeviceRow({ d, path, host, onChange }: { d: ConnectDevice; path?: string; host?: string; onChange: () => void }) {
+function DeviceRow({
+  d,
+  path,
+  host,
+  embedded = false,
+  onChange,
+}: {
+  d: ConnectDevice;
+  path?: string;
+  host?: string;
+  embedded?: boolean;
+  onChange: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -167,9 +181,9 @@ function DeviceRow({ d, path, host, onChange }: { d: ConnectDevice; path?: strin
       setBusy(false);
     }
   };
-  const Icon = d.kind === "host" ? Server : Laptop;
+  const Icon = d.kind === "app" ? Smartphone : d.kind === "host" ? Server : Laptop;
   return (
-    <div className="px-3 py-2">
+    <div className={embedded ? "py-2" : "px-3 py-2"}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <Icon className="size-4 shrink-0 text-muted-foreground" />
         <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px]">

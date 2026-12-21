@@ -20,7 +20,7 @@ export function PhoneAccess(props: { browserUrl?: string; pairMinutes?: number; 
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <div className="text-[13px] font-medium">{t("phoneAccess.title")}</div>
-        <Button size="sm" onClick={() => setOpen(true)}>
+        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
           <Plus className="size-3.5" />
           {t("phoneAccess.add")}
         </Button>

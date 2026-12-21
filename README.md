@@ -87,7 +87,7 @@ Its UI is in Chinese for now. Install: Settings → Panels → install from GitH
 
 **anywhere**
 
-- Desktop app (macOS / Windows) or any browser; remote access via relay (pairing codes + passkeys); Android and iOS apps with LAN direct-connect (plus background notifications on Android).
+- Desktop app (macOS / Windows) or any browser; connect from phones or other computers over LAN QR, Gerdr Connect (P2P / encrypted relay), or a custom domain / self-hosted relay (pairing codes + passkeys); Android and iOS apps support LAN direct-connect (plus background notifications on Android).
 
 ## install
 
@@ -121,7 +121,7 @@ gerdr --open      # start the server and open it in the browser
 - [Gerdr vs herdr](docs/guide/vs-herdr.md) — what's the same, what's different, which to pick
 - [More agents and accounts](docs/guide/agents.md) — a second Claude subscription, ACP agents, the Gerdr Agent for GPT / DeepSeek
 - [Bots](docs/guide/bots.md) — a fixed entry for one kind of work; the secretary hands matching messages to it
-- [Remote access](docs/guide/remote.md) — your phone or another computer, via relay or Tailscale
+- [Remote access](docs/guide/remote.md) — your phone or another computer, via LAN QR, Gerdr Connect, Tailscale, or a self-hosted relay
 - [Add-ons](docs/guide/addons.md) — TypeScript add-ons and the store
 - [Configuration](docs/guide/config.md) — environment variables, security
 - [HTTP API](docs/API.md) — scripting sessions and approvals

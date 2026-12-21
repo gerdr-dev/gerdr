@@ -78,7 +78,7 @@ worker 自己发消息、自己等；几个小时后做完了才叫你：看一�
 
 **在哪用**
 
-- 桌面 App（mac / Windows）、任意浏览器；经中继远程访问（配对码 + passkey）；安卓和 iOS App 都能局域网直连，安卓还能收后台通知。
+- 桌面 App（mac / Windows）、任意浏览器；支持局域网扫码直连、Gerdr Connect 跨网直连/加密中转，以及自定义域名/自建中继远程访问（配对码 + passkey）；安卓和 iOS App 均支持局域网直连，安卓还能收后台通知。
 
 ## 装
 
@@ -109,7 +109,7 @@ gerdr --open      # 起服务并在浏览器里打开
 - [和 herdr 比](docs/guide/vs-herdr.zh-CN.md)：哪里一样、哪里不同、怎么选
 - [多个 agent 和账号](docs/guide/agents.zh-CN.md)：第二个 Claude 订阅、ACP agent、直接调 GPT / DeepSeek 的 Gerdr Agent
 - [Bot](docs/guide/bots.zh-CN.md)：一类活的固定入口，秘书按「接什么活」把消息交给它
-- [远程访问](docs/guide/remote.zh-CN.md)：手机或别的电脑，走中继或 Tailscale
+- [远程访问](docs/guide/remote.zh-CN.md)：手机或别的电脑，支持局域网扫码、Gerdr Connect、Tailscale 或自建中继
 - [扩展](docs/guide/addons.zh-CN.md)：TypeScript 扩展和商店
 - [配置](docs/guide/config.zh-CN.md)：环境变量、安全
 - [HTTP 接口](docs/API.md)：用脚本看会话、点审批

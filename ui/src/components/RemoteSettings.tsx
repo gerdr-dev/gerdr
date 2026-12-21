@@ -157,68 +157,97 @@ export function RemoteSettings({ open }: { open: boolean }) {
       {err && <div className="text-bad">{err}</div>}
       {msg && <div className="text-ok">{msg}</div>}
 
-      {/* A phone with the App, by scanning a code: no domain needed (docs/dev/MULTIHOST.md "Phones without a domain").
-          First, as the way most people reach this computer; the domain setup below is for browsers */}
-      {!isRemote && <PhoneAccess browserUrl={st.enabled ? st.url : undefined} pairMinutes={st.pairMinutes} onApproveApp={approveApp} onPaired={load} />}
-
-      {!st.enabled ? (
-        st.envLocked ? (
-          <div className="text-[12px] text-muted-foreground">{t("remoteSettings.envLocked")}</div>
-        ) : (
-          !isRemote && <BrowserAccess st={st} onDone={load} />
-        )
-      ) : (
+      {!isRemote ? (
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <div className="text-[13px] font-medium">{t("remoteSettings.address")}</div>
-            {/* 远程那一侧不给：移除 = 把自己锁在门外（后端也拦着）。换地址 = 先移除再连 */}
-            {!isRemote && !st.envLocked && (
-              <ConfirmDelete
-                title={t("remoteSettings.remove.title")}
-                label={t("remoteSettings.remove.label")}
-                onConfirm={() =>
-                  run(async () => {
-                    const r = await api.remoteDisconnect();
-                    setMsg(
-                      r.passkeys
-                        ? t("remoteSettings.removedWithKeys", { devices: devices(r.revoked), passkeys: passkeys(r.passkeys) })
-                        : t("remoteSettings.removed", { devices: devices(r.revoked) }),
-                    );
-                  })
-                }
-              />
-            )}
-          </div>
-          <div className="space-y-1 rounded-md border p-3">
-            <div>
-              <a className="font-mono text-brand underline-offset-2 hover:underline" href={st.url} target="_blank" rel="noreferrer">
-                {st.url}
-              </a>
+          <div className="text-[13px] font-medium">{t("remoteSettings.connectWays")}</div>
+          <div className="text-[12px] text-muted-foreground">{t("remoteSettings.connectWaysDesc")}</div>
+          <div className="divide-y rounded-md border">
+            {/* 1. App QR / pairing link: works on LAN right away, no account or domain needed */}
+            <div className="p-3">
+              <PhoneAccess browserUrl={st.enabled ? st.url : undefined} pairMinutes={st.pairMinutes} onApproveApp={approveApp} onPaired={load} />
             </div>
-            <div className="text-[12px] text-muted-foreground">
-              {st.relayURL && t("remoteSettings.relayLine", { relay: st.relayURL, state: st.state || "—" })}
-              {!st.relayURL && (st.state || "—")}
-              {st.certExpires && isRemote && t("remoteSettings.certExpires", { date: new Date(st.certExpires).toLocaleDateString() })}
+
+            {/* 2. Gerdr Connect: Google sign-in, direct P2P or encrypted relay */}
+            <ConnectSettings embedded />
+
+            {/* 3. Browser access: custom domain / Tailscale + TLS certificate */}
+            <div className="p-3">
+              {!st.enabled ? (
+                st.envLocked ? (
+                  <div className="text-[12px] text-muted-foreground">{t("remoteSettings.envLocked")}</div>
+                ) : (
+                  <BrowserAccess st={st} onDone={load} />
+                )
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-[13px] font-medium">{t("phoneAccess.browserTitle")}</div>
+                    {!st.envLocked && (
+                      <ConfirmDelete
+                        title={t("remoteSettings.remove.title")}
+                        label={t("remoteSettings.remove.label")}
+                        onConfirm={() =>
+                          run(async () => {
+                            const r = await api.remoteDisconnect();
+                            setMsg(
+                              r.passkeys
+                                ? t("remoteSettings.removedWithKeys", { devices: devices(r.revoked), passkeys: passkeys(r.passkeys) })
+                                : t("remoteSettings.removed", { devices: devices(r.revoked) }),
+                            );
+                          })
+                        }
+                      />
+                    )}
+                  </div>
+                  <div className="space-y-1">
+                    <div>
+                      <a className="font-mono text-brand underline-offset-2 hover:underline" href={st.url} target="_blank" rel="noreferrer">
+                        {st.url}
+                      </a>
+                    </div>
+                    <div className="text-[12px] text-muted-foreground">
+                      {st.relayURL && t("remoteSettings.relayLine", { relay: st.relayURL, state: st.state || "—" })}
+                      {!st.relayURL && (st.state || "—")}
+                    </div>
+                    {st.err && <div className="text-[12px] text-bad">{st.err}</div>}
+                    {st.locked && (
+                      <div className="flex items-center gap-2 text-[12px] text-warn">
+                        {t("remoteSettings.locked")}
+                        <Button size="sm" variant="outline" onClick={() => run(api.remoteUnlock)}>
+                          {t("remoteSettings.unlock")}
+                        </Button>
+                      </div>
+                    )}
+                    <RemoteCert host={st.host ?? ""} relay={!!st.relayURL} expires={st.certExpires} onSaved={load} />
+                  </div>
+                </div>
+              )}
             </div>
-            {st.err && <div className="text-[12px] text-bad">{st.err}</div>}
-            {st.locked && (
-              <div className="flex items-center gap-2 text-[12px] text-warn">
-                {t("remoteSettings.locked")}
-                {!isRemote && (
-                  <Button size="sm" variant="outline" onClick={() => run(api.remoteUnlock)}>
-                    {t("remoteSettings.unlock")}
-                  </Button>
-                )}
-              </div>
-            )}
-            {!isRemote && <RemoteCert host={st.host ?? ""} relay={!!st.relayURL} expires={st.certExpires} onSaved={load} />}
           </div>
         </div>
+      ) : (
+        st.enabled && (
+          <div className="space-y-1.5">
+            <div className="text-[13px] font-medium">{t("remoteSettings.address")}</div>
+            <div className="space-y-1 rounded-md border p-3">
+              <div>
+                <a className="font-mono text-brand underline-offset-2 hover:underline" href={st.url} target="_blank" rel="noreferrer">
+                  {st.url}
+                </a>
+              </div>
+              <div className="text-[12px] text-muted-foreground">
+                {st.relayURL && t("remoteSettings.relayLine", { relay: st.relayURL, state: st.state || "—" })}
+                {!st.relayURL && (st.state || "—")}
+                {st.certExpires && t("remoteSettings.certExpires", { date: new Date(st.certExpires).toLocaleDateString() })}
+              </div>
+              {st.err && <div className="text-[12px] text-bad">{st.err}</div>}
+              {st.locked && <div className="text-[12px] text-warn">{t("remoteSettings.locked")}</div>}
+            </div>
+          </div>
+        )
       )}
 
       {st.enabled && <RemoteConns me={me} />}
-
-      <RemoteScreenSetting />
 
       {st.enabled && !isRemote && <StepUpApprovals open={open} />}
 
@@ -380,12 +409,11 @@ export function RemoteSettings({ open }: { open: boolean }) {
         </div>
       </div>
 
-      {/* Other computers (docs/dev/MULTIHOST.md), last: remote access for this computer is what most people come here
-          for. Needs no remote access on either side (the peer port). Both directions: this computer controlling
-          others, and others controlling this one (the invite is local only, like pairing codes) */}
-      {/* Gerdr Connect (docs/dev/CONNECT.md): local only, like its API */}
-      {!isRemote && <ConnectSettings />}
+      {/* Other computers (docs/dev/MULTIHOST.md): remote access for this computer is above; both directions work
+          without remote access on either side (the peer port). */}
       <HostsSettings canInvite={!isRemote} />
+
+      <RemoteScreenSetting />
 
       {isRemote && (
         <Button
@@ -459,19 +487,21 @@ function RemoteConns({ me }: { me: string }) {
  */
 function BrowserAccess({ st, onDone }: { st: RemoteStatus; onDone: () => void }) {
   const [open, setOpen] = useState(false);
-  if (!open)
-    return (
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="text-[13px] font-medium">{t("phoneAccess.browserTitle")}</div>
-          <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-            {t("phoneAccess.browserSetUp")}
-          </Button>
-        </div>
-        <div className="text-[12px] text-muted-foreground">{t("phoneAccess.browserDesc")}</div>
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-[13px] font-medium">{t("phoneAccess.browserTitle")}</div>
+        <Button size="sm" variant={open ? "ghost" : "outline"} onClick={() => setOpen(!open)}>
+          {open ? t("connectSettings.cancel") : t("phoneAccess.browserSetUp")}
+        </Button>
       </div>
-    );
-  return <RemoteConnect relayURL={st.relayURL} tailnet={st.tailnetAddrs} lanPort={st.directPort} onDone={onDone} />;
+      {!open ? (
+        <div className="text-[12px] text-muted-foreground">{t("phoneAccess.browserDesc")}</div>
+      ) : (
+        <RemoteConnect embedded relayURL={st.relayURL} tailnet={st.tailnetAddrs} lanPort={st.directPort} onDone={onDone} />
+      )}
+    </div>
+  );
 }
 
 /** When a temporary device lapses: the time today, else the date too (a device lent for a day). */

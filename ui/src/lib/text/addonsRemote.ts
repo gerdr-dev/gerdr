@@ -65,6 +65,8 @@ export const zh = {
   "addonSettings.service.restarts": " · 重启过 {n} 次",
 
   // RemoteSettings
+  "remoteSettings.connectWays": "连接方式",
+  "remoteSettings.connectWaysDesc": "任选一种，从手机或其他设备连到这台电脑。",
   "remoteSettings.envLocked": "中继地址 / 主机名由环境变量 GERDR_RELAY_URL / GERDR_RELAY_HOST 给，两个都给齐才算开了远程访问。",
   "remoteSettings.address": "地址",
   "remoteSettings.remove.title": "移除远程访问（换地址也是先移除、再连新的）：断开中继，配过的设备和 Passkey 全部清掉",
@@ -82,7 +84,7 @@ export const zh = {
   "remoteSettings.locked": "有人猜配对码猜错太多次，已暂停接受新设备。",
   "remoteSettings.unlock": "解开",
   "remoteSettings.paired": "配过对的设备",
-  "phoneAccess.title": "访问这台电脑",
+  "phoneAccess.title": "局域网直连（App 扫码）",
   "phoneAccess.add": "添加设备",
   "phoneAccess.tabApp": "Gerdr App",
   "phoneAccess.tabBrowser": "浏览器",
@@ -90,7 +92,7 @@ export const zh = {
   "phoneAccess.browserHow": "用手机相机扫这个二维码；或者在浏览器里打开 {url}，输入下面的配对码。",
   "phoneAccess.appApprove": "也可以在 Gerdr App 里手动添加服务器 {url}。App 上显示一串 8 位码让你批准时，点右边这个按钮。",
   "phoneAccess.lanOnly":
-    "这台电脑现在只能在同一个局域网里连：手机要连同一个 Wi-Fi。想在外面（用流量时）也能连，在手机和电脑上都装 Tailscale，或者在「其他电脑 → 让别的电脑控制这台」里接入中继，再重新出码。",
+    "当前仅限同一局域网（同一 Wi-Fi）连接。如需外网访问，可登录 Gerdr Connect，或在手机与电脑上另行配置 Tailscale / 自建中继后再重新出码。",
   "phoneAccess.paired": "已连上：{name}",
   "phoneAccess.pairedLong": "这台设备长期有效，在下面「配过对的设备」里能看到它。",
   "phoneAccess.pairedUntil": "这台设备 {time} 自动失效。",
@@ -103,14 +105,14 @@ export const zh = {
   "phoneAccess.lent":
     "这台设备只借出 {d}：配上后 {d} 内能用，到点自动退出，要再用得重新扫码配对；期间用了也不会延长。对方就算在设备上开启 Face ID / 指纹或加了 Passkey，也不会变成长期设备。想提前收回，在「配过对的设备」里点「踢掉」。",
   "phoneAccess.lendHint": "要把这台电脑临时借给别人用？把上面的有效期选成「1 天」或「30 分钟」，到点对方就自动失去访问。",
-  "phoneAccess.desc": "用 Gerdr App 扫码就能连，不用域名和证书：同一个局域网直连，在外面走 Tailscale 或中继。",
+  "phoneAccess.desc": "同 Wi-Fi 或已连 Tailscale 时直接用 Gerdr App 扫码连，无需登录、域名和证书；配好下方外网地址后扫码也会自动走。",
   "phoneAccess.how": "在手机上打开 Gerdr App，添加服务器，扫这个码。",
   "phoneAccess.after":
     "配上后这台设备长期有效（90 天不用才过期）。想更安全，可以在那台设备上开启 Face ID / 指纹或加一把 Passkey，之后每天验证一次。不要了就在「配过对的设备」里踢掉。",
   "phoneAccess.afterTemp": "扫完要按一次 Face ID / 指纹，这台设备才长期有效；不按的话 {n} 分钟后就得重新配对。不要了就在「配过对的设备」里踢掉。",
-  "phoneAccess.browserTitle": "在浏览器里访问",
+  "phoneAccess.browserTitle": "自定义域名 / 自建中继",
   "phoneAccess.browserSetUp": "设置",
-  "phoneAccess.browserDesc": "想在任何浏览器里打开这台电脑，需要一个域名（或 Tailscale 名字）和证书。",
+  "phoneAccess.browserDesc": "配置自己的域名、Tailscale 或自建中继（dialhome / frp），同时支持浏览器和 App 访问。",
   "hostsSettings.title": "其他电脑",
   "hostsSettings.desc": "在这台上查看、操作其他电脑上 Gerdr 的会话。那台不用开远程访问。",
   "hostsSettings.none": "还没有。",
@@ -130,7 +132,7 @@ export const zh = {
   "hostsSettings.viaRelay": "经中继",
   "hostsSettings.viaConnect": "经 Connect",
   "connectSettings.title": "Gerdr Connect",
-  "connectSettings.desc": "用谷歌账号登录，同一账号的电脑之间打洞直连，打不通时经中转（只转密文）。不用域名、不用自己的中继。",
+  "connectSettings.desc": "登录谷歌账号，跨网自动打洞直连或加密中转，免域名和服务器（支持 App 和其他电脑）。",
   "connectSettings.login": "用谷歌账号登录",
   "connectSettings.loggingIn": "在浏览器里完成谷歌登录…",
   "connectSettings.openAgain": "没打开？点这里",
@@ -140,7 +142,7 @@ export const zh = {
   "connectSettings.addDevice": "显示配对码",
   "connectSettings.logout": "登出",
   "connectSettings.logoutConfirm": "确认登出",
-  "connectSettings.devices": "账号里的其他电脑",
+  "connectSettings.devices": "账号里的其他设备",
   "connectSettings.noDevices": "还没有。在另一台电脑上用同一个谷歌账号登录 Gerdr Connect。",
   "connectSettings.paired": "已连上",
   "connectSettings.pair": "连接",
@@ -519,6 +521,8 @@ export const en: Record<keyof typeof zh, string> = {
   "addonSettings.service.restarts": " · restarted {n} times",
 
   // RemoteSettings
+  "remoteSettings.connectWays": "Ways to connect",
+  "remoteSettings.connectWaysDesc": "Pick one to reach this computer from a phone or another device.",
   "remoteSettings.envLocked":
     "The relay URL and hostname come from the GERDR_RELAY_URL / GERDR_RELAY_HOST environment variables; remote access is on only when both are set.",
   "remoteSettings.address": "Address",
@@ -538,7 +542,7 @@ export const en: Record<keyof typeof zh, string> = {
   "remoteSettings.locked": "Too many wrong pairing codes. New devices are paused.",
   "remoteSettings.unlock": "Unlock",
   "remoteSettings.paired": "Paired devices",
-  "phoneAccess.title": "Reach this computer",
+  "phoneAccess.title": "Local network (App QR)",
   "phoneAccess.add": "Add a device",
   "phoneAccess.tabApp": "Gerdr App",
   "phoneAccess.tabBrowser": "Browser",
@@ -547,7 +551,7 @@ export const en: Record<keyof typeof zh, string> = {
   "phoneAccess.appApprove":
     "The Gerdr App can also add {url} as a server by hand. When the App shows an 8-digit code to approve, click the button on the right.",
   "phoneAccess.lanOnly":
-    "Right now this computer can only be reached on the same local network: the phone has to be on the same Wi-Fi. To connect from elsewhere (on mobile data), install Tailscale on both, or join a relay under Other computers → Let another computer control this one, then make a new code.",
+    "Only works on the same local network (same Wi-Fi) right now. For outside access, sign in to Gerdr Connect, or set up Tailscale / a self-hosted relay on both devices and mint a new code.",
   "phoneAccess.paired": "Connected: {name}",
   "phoneAccess.pairedLong": "It stays signed in; it's under Paired devices below.",
   "phoneAccess.pairedUntil": "It stops working at {time}.",
@@ -561,15 +565,15 @@ export const en: Record<keyof typeof zh, string> = {
     "This device is only lent for {d}: it works for {d} after pairing, then signs out and has to scan a new code to come back; using it doesn't extend that. Turning on Face ID / fingerprint or adding a passkey on it won't make it a permanent device either. To end it sooner, kick it under Paired devices.",
   "phoneAccess.lendHint": 'Lending this computer to someone for a while? Pick "1 day" or "30 minutes" above and their access ends by itself then.',
   "phoneAccess.desc":
-    "Scan a code with the Gerdr App, no domain or certificate needed: direct on the same local network, through Tailscale or a relay elsewhere.",
+    "Scan with the Gerdr App on the same Wi-Fi or Tailscale—no sign-in, domain, or certificate needed. Also uses your domain or relay below once configured.",
   "phoneAccess.how": "Open the Gerdr App on your phone, add a server, and scan this code.",
   "phoneAccess.after":
     "Once paired, the device stays signed in (it expires after 90 days unused). For more protection, turn on Face ID / fingerprint or add a passkey on it; it then verifies once a day. Remove it under Paired devices when it's no longer needed.",
   "phoneAccess.afterTemp":
     "After scanning, confirm once with Face ID / fingerprint on the device to keep it signed in; otherwise it has to pair again in {n} minutes. Remove it under Paired devices when it's no longer needed.",
-  "phoneAccess.browserTitle": "From a browser",
+  "phoneAccess.browserTitle": "Custom domain / Self-hosted relay",
   "phoneAccess.browserSetUp": "Set up",
-  "phoneAccess.browserDesc": "To open this computer in any browser you need a domain (or a Tailscale name) and a certificate.",
+  "phoneAccess.browserDesc": "Configure your own domain, Tailscale, or relay (dialhome / frp) to access from any browser or the App.",
   "hostsSettings.title": "Other computers",
   "hostsSettings.desc": "See and drive the Gerdr sessions of your other computers from this one. They need no remote access.",
   "hostsSettings.none": "None yet.",
@@ -590,7 +594,7 @@ export const en: Record<keyof typeof zh, string> = {
   "hostsSettings.viaConnect": "Via Connect",
   "connectSettings.title": "Gerdr Connect",
   "connectSettings.desc":
-    "Sign in with Google; computers of one account reach each other by hole punching, or through a relay that only sees ciphertext. No domain, no relay of your own.",
+    "Sign in with Google for direct P2P or encrypted relay across networks—no domain or self-hosted server (works for the App and other computers).",
   "connectSettings.login": "Sign in with Google",
   "connectSettings.loggingIn": "Finish the Google sign-in in the browser…",
   "connectSettings.openAgain": "Didn't open? Click here",
@@ -600,7 +604,7 @@ export const en: Record<keyof typeof zh, string> = {
   "connectSettings.addDevice": "Show a pairing code",
   "connectSettings.logout": "Sign out",
   "connectSettings.logoutConfirm": "Sign out",
-  "connectSettings.devices": "Other computers on the account",
+  "connectSettings.devices": "Other devices on this account",
   "connectSettings.noDevices": "None yet. Sign in to Gerdr Connect with the same Google account on another computer.",
   "connectSettings.paired": "Connected",
   "connectSettings.pair": "Connect",
