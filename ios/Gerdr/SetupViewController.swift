@@ -157,10 +157,17 @@ final class ServerPickerViewController: UITableViewController {
         } else {
             let server = servers[indexPath.row]
             let current = server == active ? L("当前服务器", "Current server") : nil
-            // A server without a domain: its computer's name, its made-up host below
+            // A server without a domain: show its computer's name and how it connects (not its internal *.gerdr.invalid host)
             if let p = Pinned.load(host: URL(string: server)?.host) {
                 content.text = p.name ?? p.host
-                content.secondaryText = [p.host, current].compactMap { $0 }.joined(separator: " · ")
+                let via: String? = if p.connect != nil {
+                    "Gerdr Connect"
+                } else if p.host.lowercased().hasSuffix(".gerdr.invalid") {
+                    p.relay ?? p.addrs.first
+                } else {
+                    p.host
+                }
+                content.secondaryText = [via, current].compactMap { $0 }.joined(separator: " · ")
             } else {
                 content.text = server
                 content.secondaryText = current

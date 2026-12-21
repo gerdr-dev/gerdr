@@ -530,18 +530,17 @@ open class MainActivity : ComponentActivity() {
         for (server in recent) {
             val current = server == origin
             val label = buildSpannedString {
-                // A pinned server's origin is a made-up name (….gerdr.invalid): the computer's name says more
-                val pinName = Pinned.forOrigin(server)?.name?.takeIf { it.isNotEmpty() }
-                if (pinName != null) {
-                    append(pinName)
+                // A pinned server's origin is a made-up name (….gerdr.invalid): show the computer's name and transport instead
+                val pin = Pinned.forOrigin(server)
+                val pinName = pin?.name?.takeIf { it.isNotEmpty() }
+                append(pinName ?: server)
+                val sub = listOfNotNull(
+                    if (pin != null) pinnedSubtitle(server, pin) else null,
+                    if (current) getString(R.string.servers_current) else null,
+                ).joinToString(" · ")
+                if (sub.isNotEmpty()) {
                     append('\n')
-                    inSpans(ForegroundColorSpan(style.muted), RelativeSizeSpan(0.85f)) { append(server) }
-                } else append(server)
-                if (current) {
-                    append('\n')
-                    inSpans(ForegroundColorSpan(style.muted), RelativeSizeSpan(0.85f)) {
-                        append(getString(R.string.servers_current))
-                    }
+                    inSpans(ForegroundColorSpan(style.muted), RelativeSizeSpan(0.85f)) { append(sub) }
                 }
             }
             val row = style.button(label, primary = false, selected = current).apply {
@@ -804,6 +803,14 @@ open class MainActivity : ComponentActivity() {
      */
     /** A pinned server's host is a made-up name (`<fp prefix>.gerdr.invalid`): show the computer's name instead */
     private fun displayName(host: String): String = Pinned.forHost(host)?.name?.takeIf { it.isNotEmpty() } ?: host
+
+    /** Human-readable transport/address line for a pinned server in the picker (hides internal *.gerdr.invalid origins). */
+    private fun pinnedSubtitle(server: String, pin: Pinned.Pin): String? {
+        if (pin.connect != null) return getString(R.string.connect_title)
+        val host = Uri.parse(server).host.orEmpty()
+        if (!host.endsWith(".gerdr.invalid", ignoreCase = true)) return server
+        return pin.relay ?: pin.direct.firstOrNull()
+    }
 
     private fun showLoading(host: String) {
         hideLoading(fade = false)
