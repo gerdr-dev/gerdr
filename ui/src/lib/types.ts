@@ -103,6 +103,8 @@ export type Hello = {
   installedAt?: number;
   agents: AgentInfo[];
   sessions: SessionSummary[];
+  /** True when hello returned only recent/active/open sessions (?recent=N); older sessions load in the background. */
+  sessionsPartial?: boolean;
   layout: any;
   /** The panels with panes of their own: key → their layout (server/panellayout.go); missing from older backends. */
   panelLayouts?: Record<string, unknown>;
@@ -182,6 +184,8 @@ export type AddonBuild = {
   source?: { store: string; version?: string; hash: string; at: number };
   modified?: boolean;
   code?: string;
+  /** True when the server omitted inline code (?code=0); load from /api/addons/<id>/code.js?v=<hash>. */
+  hasCode?: boolean;
   error?: string;
   hash: string;
   mtime: number;

@@ -80,6 +80,38 @@ export function boot() {
   return (booting ??= start());
 }
 
+// Initial hello asks for active / open / unread sessions plus the most recent N; older sessions are backfilled
+// right after boot via GET /api/sessions?slim=1 (which uses HTTP ETag caching).
+const INITIAL_RECENT_SESSIONS = 150;
+let fullSessionsInFlight = false;
+
+function backfillSessions() {
+  if (stopped || fullSessionsInFlight) return;
+  fullSessionsInFlight = true;
+  const startedAt = Date.now();
+  api
+    .sessionsSlim()
+    .then((list) => {
+      if (stopped || !Array.isArray(list)) return;
+      const cur = get().sessions;
+      const next: Record<string, SessionSummary> = {};
+      for (const s of list) {
+        const existing = cur[s.id];
+        if (existing && (existing.lastSeq > s.lastSeq || existing.updatedAt > s.updatedAt)) next[s.id] = existing;
+        else next[s.id] = s;
+      }
+      // Keep sessions created via WS while this request was in flight.
+      for (const [id, existing] of Object.entries(cur)) {
+        if (!next[id] && existing.createdAt >= startedAt - 5000) next[id] = existing;
+      }
+      set({ sessions: next });
+    })
+    .catch(() => {})
+    .finally(() => {
+      fullSessionsInFlight = false;
+    });
+}
+
 async function start() {
   if (stopped) return;
   import("./mounts").then((m) => m.watchMountCards()); // the Work UIs' cards, for conversations anywhere
@@ -87,7 +119,7 @@ async function start() {
   if (w.__gerdrSyncStop !== stop) w.__gerdrSyncStop?.();
   w.__gerdrSyncStop = stop;
   try {
-    const h = await api.hello();
+    const h = await api.hello(undefined, { slim: true, recent: INITIAL_RECENT_SESSIONS });
     if (stopped) return; // 等 hello 的时候被新实例收掉了
     const sessions: Record<string, SessionSummary> = {};
     for (const s of h.sessions) sessions[s.id] = s;
@@ -118,6 +150,7 @@ async function start() {
     if (wantSpace) import("./actions").then((a) => a.switchSpace(wantSpace));
     connect();
     startHeartbeat();
+    if (h.sessionsPartial) backfillSessions();
     api.doctor().then(
       (doctor) => set({ doctor }),
       () => {},
@@ -207,13 +240,15 @@ function connect(replace = false) {
     draftsInFlight.clear();
     syncWatch();
     flushDrafts();
-    // 断开期间错过的会话变化：重新拉一遍（订阅的日志服务端会补上）。
+    // 断开期间错过的会话变化：重新拉一遍（订阅的日志服务端会补上）。首次打开刚在 start() 拉过，不重复拉。
     // Back from an update: "updated to <version>", in every window and device (the App's windows also hear it from
     // the shell; noteUpdated says it once)
-    refreshHello().then(() => {
-      const v = get().version;
-      if (restarted?.reason === "update") import("./native").then((n) => n.noteUpdated(v, restarted.version));
-    });
+    if (reconnect || restarted) {
+      refreshHello().then(() => {
+        const v = get().version;
+        if (restarted?.reason === "update") import("./native").then((n) => n.noteUpdated(v, restarted.version));
+      });
+    }
     // Panel data changes missed meanwhile can't be replayed: every panel's page refreshes once (core usePanelChange)
     if (reconnect) panelDataResync();
     // Add-ons whose list failed to load while the network was down (lib/addons.ts)
@@ -272,7 +307,7 @@ function scheduleReconnect(now = false) {
     dialing = true;
     const ac = new AbortController();
     const limit = setTimeout(() => ac.abort(), DIAL_MS);
-    api.hello(ac.signal).then(
+    api.helloPing(ac.signal).then(
       () => {
         clearTimeout(limit);
         dialing = false;
@@ -408,8 +443,8 @@ setConnProbe(probe);
 
 async function refreshHello() {
   try {
-    const h = await api.hello();
-    const sessions: Record<string, SessionSummary> = {};
+    const h = await api.hello(undefined, { slim: true, recent: INITIAL_RECENT_SESSIONS });
+    const sessions: Record<string, SessionSummary> = h.sessionsPartial ? { ...get().sessions } : {};
     for (const s of h.sessions) sessions[s.id] = s;
     const config = mergeConfig(h.config);
     // version / installedAt too: a reconnect is usually the backend restarting onto a newly installed binary
@@ -423,6 +458,7 @@ async function refreshHello() {
       // Changed on another device meanwhile (config holds who is in 进行中 too); the backend may be a new one now
       config,
     });
+    if (h.sessionsPartial) backfillSessions();
     unreadSync.server = !!h.unread;
     gotUnread(h.unread);
     setPortDomain(h.portDomain);

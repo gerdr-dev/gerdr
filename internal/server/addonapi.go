@@ -10,7 +10,8 @@ import (
 
 // Add-ons (internal/addons): the installed ones, their files, and the stores they come from.
 //
-//	GET    /api/addons                         installed add-ons, built, with their service status
+//	GET    /api/addons                         installed add-ons, built, with their service status (?code=0 omits inline code)
+//	GET    /api/addons/{id}/code.js            built UI bundle for an add-on (immutable when ?v=<hash> matches)
 //	POST   /api/addons/{id}/message            to the add-on's service (g.service.send)
 //	POST   /api/addons/{id}/fetch              an HTTP request made by the backend (g.fetch; addonfetch.go)
 //	PUT    /api/addons/{id}/enabled            {"enabled": bool}
@@ -29,6 +30,7 @@ import (
 // here as "addon_stores" so every open window's store tab follows.
 func (s *Server) addonRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/addons", s.addonList)
+	mux.HandleFunc("GET /api/addons/{id}/code.js", s.addonCode)
 	mux.HandleFunc("POST /api/addons/{id}/message", s.addonMessage)
 	mux.HandleFunc("POST /api/addons/{id}/fetch", s.addonFetch)
 	mux.HandleFunc("GET /api/addons/{id}/pending", s.addonPending)
@@ -187,19 +189,50 @@ func (s *Server) addonsChanged() {
 }
 
 func (s *Server) addonList(w http.ResponseWriter, r *http.Request) {
+	noCode := r.URL.Query().Get("code") == "0"
 	type view struct {
 		*addons.Addon
+		HasCode bool                  `json:"hasCode,omitempty"`
 		Service *addons.ServiceStatus `json:"service,omitempty"`
 	}
 	out := []view{}
 	for _, a := range s.Addons.List() {
-		v := view{Addon: a}
+		item := a
+		hasCode := a.Code != ""
+		if noCode && hasCode {
+			cp := *a
+			cp.Code = ""
+			item = &cp
+		}
+		v := view{Addon: item, HasCode: noCode && hasCode}
 		if s.AddonSvc != nil {
 			v.Service = s.AddonSvc.Status(a.ID)
 		}
 		out = append(out, v)
 	}
 	writeJSON(w, out)
+}
+
+func (s *Server) addonCode(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	for _, a := range s.Addons.List() {
+		if a.ID != id {
+			continue
+		}
+		if a.Code == "" || a.Disabled {
+			httpError(w, 404, "add-on has no code")
+			return
+		}
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		if a.Hash != "" && r.URL.Query().Get("v") == a.Hash {
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+		} else {
+			w.Header().Set("Cache-Control", "no-cache")
+		}
+		_, _ = w.Write([]byte(a.Code))
+		return
+	}
+	httpError(w, 404, "no such add-on")
 }
 
 func (s *Server) addonMessage(w http.ResponseWriter, r *http.Request) {

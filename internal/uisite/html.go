@@ -27,6 +27,7 @@ const errorsScript = `(function(){
     list.push(item);
     queue.push(item);
     if (!timer) timer = setTimeout(send, 500);
+    if (window.__gerdrLoadRescue) window.__gerdrLoadRescue();
   }
   window.__GERDR_REPORT__ = push;
   addEventListener("error", function(e){ if (/^ResizeObserver loop /.test(e.message || "")) return; if (e.error || e.message) push("window.error", e.message || e.error, e.error && e.error.stack) });
@@ -105,6 +106,34 @@ const bootRetryScript = `(function(){
   }, true);
 })()`
 
+// rescueLoaderScript loads /rescue/app.js only when needed: opening the panel (menu, settings, link), ?rescue=1,
+// a previously open panel (localStorage), or a build/runtime error. Normal page loads pay 0 bytes for it.
+const rescueLoaderScript = `(function(){
+  var src = %s, loading = false, pending = null;
+  function load(op){
+    if (op) pending = op;
+    if (loading) return;
+    loading = true;
+    var sc = document.createElement("script");
+    sc.src = src;
+    sc.onload = function(){
+      if (pending && window.__gerdrRescue && window.__gerdrRescue !== stub) {
+        var fn = window.__gerdrRescue[pending];
+        pending = null;
+        if (fn) fn();
+      }
+    };
+    sc.onerror = function(){ loading = false };
+    document.body.appendChild(sc);
+  }
+  var stub = { open: function(){ load("open") }, close: function(){ load("close") }, toggle: function(){ load("toggle") } };
+  window.__gerdrRescue = stub;
+  window.__gerdrLoadRescue = function(){ load() };
+  var want = false;
+  try { want = localStorage.getItem("gerdr.rescue.open") === "1" || new URLSearchParams(location.search).has("rescue") } catch (_) {}
+  if (want || (window.__GERDR_UI_ERRORS__ && window.__GERDR_UI_ERRORS__.some(function(e){ return e && e.level !== "warn" }))) load();
+})()`
+
 // loadingScript runs right after loadingHTML: aligns the spinner's phase to the page clock (see loadingHTML).
 const loadingScript = "var __s=document.getElementById('__gerdr_spinner');if(__s)__s.style.animationDelay=-(performance.now()%800)+'ms';\n"
 
@@ -142,14 +171,24 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 	s.WriteString("<script" + n + ">" + fmt.Sprintf(bootRetryScript,
 		mustJSON(loc.S("界面没下载完整，连接断了。电脑恢复后会自动重新加载……", "The UI didn't finish downloading: the connection dropped. It reloads by itself once the computer answers again… ")),
 		mustJSON(loc.S("重新加载了几次还是打不开。可以试试：", "Reloaded a few times and it still won't open. Try: "))) + "</script>\n")
-	s.WriteString(`<style type="text/tailwindcss" id="__gerdr_css__">` + escapeStyle(b.css) + "</style>\n")
+	cssURL := r.base + "/_ui/style.css?v=" + b.cssVer
+	twURL := "/_esm/" + tailwindBrowser
+	s.WriteString(`<link rel="preload" as="fetch" crossorigin href="` + html.EscapeString(cssURL) + `">` + "\n")
+	s.WriteString(`<style type="text/tailwindcss" id="__gerdr_css__"></style>` + "\n")
 	s.WriteString(`<script type="importmap"` + n + `>` + string(mustJSON(map[string]any{"imports": im})) + "</script>\n")
 	// After the import map: a modulepreload starts module loading, and an import map that comes later is ignored.
+	s.WriteString(`<link rel="modulepreload" href="` + html.EscapeString(twURL) + `">` + "\n")
 	for _, u := range append([]string{b.entry}, preload...) {
 		s.WriteString(`<link rel="modulepreload" href="` + html.EscapeString(u) + `">` + "\n")
 	}
 	s.WriteString("<script" + n + ">" + sameStyleScript + "</script>\n")
-	s.WriteString(`<script type="module" src="/_esm/` + tailwindBrowser + `"></script>` + "\n")
+	// Populate <style id="__gerdr_css__"> from the immutable cached CSS before Tailwind's browser build initializes,
+	// so every repeat load serves the ~300KB stylesheet from disk cache instead of inlining it in uncached HTML.
+	s.WriteString(`<script type="module"` + n + `>` +
+		`try{const r=await fetch(` + string(mustJSON(cssURL)) + `);if(!r.ok)throw new Error("css "+r.status);` +
+		`const el=document.getElementById("__gerdr_css__");if(el)el.textContent=await r.text();` +
+		`await import(` + string(mustJSON(twURL)) + `)}catch(e){if(window.__gerdrBootFailed)window.__gerdrBootFailed();throw e}` +
+		"</script>\n")
 	s.WriteString("</head>\n<body>\n<div id=\"root\">" + loadingHTML(loc, loc.S("加载中…", "Loading…")) + "</div>\n<script" + n + ">")
 	s.WriteString(loadingScript)
 	s.WriteString("setTimeout(function(){var e=document.getElementById('__gerdr_loading_slow');if(e)e.style.visibility='visible'},5000);\n")
@@ -174,8 +213,12 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 		return
 	}
 	// 急救面板（internal/server/rescue）：编进二进制、自带 React，挂在主界面右边、和它不共享任何东西 ——
-	// 界面目录怎么改坏都打得开。放在页面外壳里而不是界面目录里，就是为了谁也改不掉它。
-	s.WriteString(`<script defer src="/rescue/app.js"></script>` + "\n")
+	// 界面目录怎么改坏都打得开。平时按需加载（0 字节），打开面板、URL 带 ?rescue、或有报错时才拉脚本。
+	rescueURL := "/rescue/app.js"
+	if r.rescueVer != "" {
+		rescueURL += "?v=" + r.rescueVer
+	}
+	s.WriteString("<script" + n + ">" + fmt.Sprintf(rescueLoaderScript, mustJSON(rescueURL)) + "</script>\n")
 	s.WriteString("</body>\n</html>\n")
 	w.Header().Set("content-type", "text/html; charset=utf-8")
 	w.Header().Set("cache-control", "no-store")
@@ -198,8 +241,6 @@ func (r *Renderer) servePreparing(w http.ResponseWriter, b *build, n string, loc
 	w.Header().Set("cache-control", "no-store")
 	w.Write([]byte(s.String()))
 }
-
-func escapeStyle(css string) string { return strings.ReplaceAll(css, "</", "<\\/") }
 
 func mustJSON(v any) []byte {
 	b, _ := json.Marshal(v)

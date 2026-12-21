@@ -372,7 +372,17 @@ export const api = {
       results: { id: string; title?: string; session?: string; reused?: boolean; error?: string }[];
       placeError?: string;
     }>("POST", "/api/import/claude-desktop", { ids, project }),
-  hello: (signal?: AbortSignal) => req<Hello>("GET", "/api/hello", undefined, signal),
+  hello: (signal?: AbortSignal, opts?: { slim?: boolean; recent?: number }) => {
+    const p = new URLSearchParams();
+    if (opts?.slim !== false) p.set("slim", "1");
+    if (opts?.recent && opts.recent > 0) p.set("recent", String(opts.recent));
+    const q = p.toString();
+    return req<Hello>("GET", q ? `/api/hello?${q}` : "/api/hello", undefined, signal);
+  },
+  /** Minimal auth / liveness check used before opening a reconnect WebSocket (avoids re-downloading hello twice). */
+  helloPing: (signal?: AbortSignal) => req<{ version: string }>("GET", "/api/hello?only=version", undefined, signal),
+  /** Full slimmed session list with HTTP ETag caching (304 Not Modified when unchanged). */
+  sessionsSlim: (signal?: AbortSignal) => req<SessionSummary[]>("GET", "/api/sessions?slim=1", undefined, signal),
   /** Just the agent list (hello's other parts cost availability checks, sessions, hosts…). */
   agents: (host?: string) => req<Pick<Hello, "agents">>("GET", `/api/hello?only=agents${hostQ(host, "&")}`),
   /** A key for Work local functions' ctx.secrets.get ("" deletes it); the value is never served back. */
@@ -431,7 +441,8 @@ export const api = {
   removePanel: (key: string) => req<{ trash: string }>("POST", "/api/work/panels/remove", { key }),
   updateWork: (project: string) => req<{ output: string; commits: number }>("POST", "/api/work/update", { project }),
   // In the interface's language: addon.json's i18n is applied here, once, so every place that shows a name reads it
-  addons: () => req<AddonBuild[]>("GET", "/api/addons").then((l) => l.map(localizeAddon)),
+  // ?code=0 keeps the list tiny; each add-on's JS bundle is imported separately with immutable HTTP caching
+  addons: () => req<AddonBuild[]>("GET", "/api/addons?code=0").then((l) => l.map(localizeAddon)),
   addonMessage: (id: string, data: unknown) => req("POST", `/api/addons/${encodeURIComponent(id)}/message`, { data }),
   /** g.fetch: the backend makes the request, so the target needs no CORS (internal/server/addonfetch.go) */
   addonFetch: (id: string, b: { url: string; method?: string; headers?: Record<string, string>; body?: string; bodyBase64?: boolean; binary?: boolean }) =>

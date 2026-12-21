@@ -1042,8 +1042,9 @@ async function doReload() {
     // No code: switched off, broken, or only a service (addon.json) — nothing to load in the UI
     const st: AddonStatus = { ...meta, loaded: false };
     status.push(st);
-    if (b.error || !b.code) continue;
-    const url = URL.createObjectURL(new Blob([b.code], { type: "text/javascript" }));
+    if (b.error || (!b.code && !b.hasCode)) continue;
+    const blobUrl = b.code ? URL.createObjectURL(new Blob([b.code], { type: "text/javascript" })) : "";
+    const url = blobUrl || `/api/addons/${encodeURIComponent(b.id)}/code.js?v=${encodeURIComponent(b.hash)}`;
     try {
       const mod = await import(/* @vite-ignore */ url);
       const addon = mod.default ?? mod.addon ?? mod.plugin;
@@ -1055,7 +1056,7 @@ async function doReload() {
       st.error = e instanceof Error ? e.message : String(e);
       console.error(`[gerdr addon ${b.id}]`, e);
     } finally {
-      URL.revokeObjectURL(url);
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
     }
   }
   for (const id of [...loadedHashes.keys()]) {

@@ -409,14 +409,43 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	home, _ := os.UserHomeDir()
+	q := r.URL.Query()
+	slim := q.Get("slim") == "1"
+	recent, _ := strconv.Atoi(q.Get("recent"))
+	var layoutVal json.RawMessage
+	var panelLayoutsVal map[string]json.RawMessage
+	var unreadVal map[string]bool
 	part("installedAt", func() any { return installedAt() })
 	part("agents", func() any { return s.Hub.Agents() })
-	part("sessions", func() any { return s.allSessions(r.Context(), 5*time.Second) })
 	part("hosts", func() any { return s.hostInfos() })
-	part("layout", func() any { return s.Layout.Get() })
-	part("panelLayouts", func() any { return s.PanelLayouts() })
+	part("layout", func() any { layoutVal = s.Layout.Get(); return layoutVal })
+	part("panelLayouts", func() any { panelLayoutsVal = s.PanelLayouts(); return panelLayoutsVal })
 	part("config", func() any { return s.Config.Get() })
-	part("unread", func() any { return s.unreadSet() })
+	part("unread", func() any { unreadVal = s.unreadSet(); return unreadVal })
+	part("sessions", func() any {
+		list := s.allSessions(r.Context(), 5*time.Second)
+		if recent > 0 {
+			if layoutVal == nil {
+				layoutVal = s.Layout.Get()
+			}
+			if panelLayoutsVal == nil {
+				panelLayoutsVal = s.PanelLayouts()
+			}
+			if unreadVal == nil {
+				unreadVal = s.unreadSet()
+			}
+			keep := layoutSessionIDs(layoutVal, panelLayoutsVal, unreadVal)
+			var partial bool
+			list, partial = recentSessions(list, recent, keep)
+			if partial {
+				out["sessionsPartial"] = true
+			}
+		}
+		if slim {
+			list = slimSessions(list)
+		}
+		return list
+	})
 	part("home", func() any { return home })
 	part("addonsDir", func() any { return s.Addons.Dir() })
 	part("remoteConns", func() any { return s.remoteConns.list() })

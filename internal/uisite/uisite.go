@@ -29,9 +29,10 @@ import (
 )
 
 type Renderer struct {
-	dir     string
-	base    string // URL prefix the whole site lives under ("" = the root). Other UIs aren't served apart any more: they're mounted (mounts.go)
-	log     *slog.Logger
+	dir       string
+	base      string // URL prefix the whole site lives under ("" = the root). Other UIs aren't served apart any more: they're mounted (mounts.go)
+	rescueVer string // content hash of /rescue/app.js for immutable caching (server/rescueapi.go)
+	log       *slog.Logger
 	modules *moduleCache
 	events  hub
 	esm     *ESM // where third-party packages come from; nil = per-file import map only (vendor.go)
@@ -118,6 +119,7 @@ type build struct {
 	favicon   string
 	importMap map[string]string
 	css       string
+	cssVer    string
 	routes    []route
 	layout    string
 	graph     *graph
@@ -172,6 +174,9 @@ func (r *Renderer) Dir() string { return r.dir }
 // UseESM bundles the third-party packages through this proxy (vendor.go) instead of mapping each to esm.sh's files.
 // Call before Watch.
 func (r *Renderer) UseESM(e *ESM) { r.esm = e }
+
+// SetRescueVersion records the content hash of /rescue/app.js so ServePage loads it with an immutable cache URL.
+func (r *Renderer) SetRescueVersion(v string) { r.rescueVer = v }
 
 func shortHash(parts ...string) string {
 	h := sha256.New()
@@ -297,6 +302,7 @@ func (r *Renderer) build(files []string, sig string) *build {
 	if len(mounts) > 0 {
 		b.css += hostGlobalCSS(css)
 	}
+	b.cssVer = shortHash(b.css)
 	var compileErrs []string
 	for p, m := range g.mods {
 		if m != nil && m.Error != "" && !strings.HasPrefix(p, mountPrefix) {
@@ -593,6 +599,41 @@ func (r *Renderer) Watch(stop <-chan struct{}) {
 		pending = ""
 		r.ensure()
 	}
+}
+
+// ServeCSS serves /_ui/style.css?v=<cssVer> with immutable caching so the browser doesn't re-download ~300KB of
+// Tailwind CSS inside the uncached HTML on every page load.
+func (r *Renderer) ServeCSS(w http.ResponseWriter, req *http.Request) {
+	r.ensure()
+	ver := req.URL.Query().Get("v")
+	r.mu.Lock()
+	var css string
+	var matched bool
+	if ver == "" {
+		if r.cur != nil {
+			css = r.cur.css
+		}
+	} else {
+		for _, b := range []*build{r.cur, r.prev} {
+			if b != nil && b.cssVer == ver {
+				css = b.css
+				matched = true
+				break
+			}
+		}
+	}
+	r.mu.Unlock()
+	if ver != "" && !matched {
+		http.NotFound(w, req)
+		return
+	}
+	w.Header().Set("content-type", "text/css; charset=utf-8")
+	if matched {
+		w.Header().Set("cache-control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("cache-control", "no-cache")
+	}
+	_, _ = w.Write([]byte(css))
 }
 
 // ServeModule 处理 /_ui/m/<路径>?v=<版本>（和 .map）。版本对不上当前和上一次构建的就 404：页面会整页刷新。

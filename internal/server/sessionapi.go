@@ -82,6 +82,10 @@ func (s *Server) sessionRoutes(mux *http.ServeMux) {
 				out = append(out, x)
 			}
 		}
+		if r.URL.Query().Get("slim") == "1" {
+			writeJSONETag(w, r, slimSessions(out))
+			return
+		}
 		writeJSON(w, out)
 	})
 	mux.HandleFunc("POST /api/sessions/{id}/answer", s.sessionOp(func(r *http.Request, sess *hub.Session) (any, error) {

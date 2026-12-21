@@ -86,6 +86,8 @@ func (s *Server) ui() http.Handler {
 		switch {
 		case strings.HasPrefix(p, "/_ui/m/"):
 			s.UI.ServeModule(w, r)
+		case p == "/_ui/style.css":
+			s.UI.ServeCSS(w, r)
 		case p == "/_ui/events":
 			s.UI.ServeEvents(w, r)
 		case p == "/manifest.webmanifest":
