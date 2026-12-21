@@ -121,6 +121,8 @@ export const zh = {
   "agentSettings.externalAcp": "外部 ACP Agent",
   "agentSettings.providers": "服务商",
   "agentSettings.providersHint": "只用勾上的这几家的模型，至少勾一个。服务商在下面「引擎 → Gerdr」里配。",
+  "agentSettings.noProviders": "还没有模型服务商。配好后，内置的 Gerdr Agent 会自动出现，也可以在这里单独新建。",
+  "agentSettings.noChatProviders": "现有的服务商里还没有对话模型。给它加上对话模型，或再加一个服务商，才能在这里选用。",
   "agentSettings.prompt": "提示词",
   "agentSettings.promptPlaceholder":
     "补给这个 agent 的话，矫正它的习惯。比如：主动干活，比用户多想一步；干活时随时说进度。要它干一类专门的活，可以用 Agent 插件。",
@@ -446,6 +448,8 @@ export const en: Record<keyof typeof zh, string> = {
   "agentSettings.externalAcp": "External ACP agent",
   "agentSettings.providers": "Providers",
   "agentSettings.providersHint": "Only models from the checked providers; pick at least one. Providers are set up under Engines → Gerdr below.",
+  "agentSettings.noProviders": "No model providers yet. Once you add one, the built-in Gerdr Agent appears automatically, or you can create one here.",
+  "agentSettings.noChatProviders": "None of your providers have a chat model yet. Add a chat model or another provider to use Gerdr here.",
   "agentSettings.prompt": "Prompt",
   "agentSettings.promptPlaceholder":
     "Words for this agent that fix its habits, e.g. be proactive, think a step ahead; say what you are doing as you go. For one kind of work, use an Agent Plugin.",

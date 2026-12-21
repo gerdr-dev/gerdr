@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ImageModels, LLMSettings } from "@/components/LLMSettings";
+import { ImageModels, LLMSettings, ProviderDialog, isChatProvider, isImageModel } from "@/components/LLMSettings";
 import { api } from "@/lib/api";
 import { MODE, defaultsOf, flatOptions, optionsOf, setDefaults, withoutDefaults } from "@/lib/defaults";
 import { t } from "@/lib/i18n";
@@ -215,7 +215,7 @@ const hasGlyph = (d: Draft) => (d.icon ? !d.icon.startsWith(SPRITE) : d.kind !==
  */
 const processKey = ({ name: _n, defaults: _d, icon: _i, color: _c, showThinking: _s, ...rest }: Draft) => JSON.stringify(rest);
 
-const allProviders = () => (get().config.llm?.providers ?? []).map((p) => p.id);
+const allProviders = () => (get().config.llm?.providers ?? []).filter(isChatProvider).map((p) => p.id);
 
 function newId(name: string, taken: Set<string>) {
   const base =
@@ -656,6 +656,8 @@ function Editor({
   // Sessions on this agent with a turn in flight: saving a restarting change cuts them off
   const busy = useStore((s) => Object.values(s.sessions).filter((x) => x.agent === d.id && (x.status === "running" || x.status === "waiting")).length);
   const providers = useStore((s) => s.config.llm?.providers) ?? NO_PROVIDERS;
+  const chatProviders = providers.filter(isChatProvider);
+  const [addingProvider, setAddingProvider] = useState(false);
   const dir = /^CLAUDE_CONFIG_DIR=(.+)$/m.exec(d.env)?.[1]?.trim();
   const codexHome = /^CODEX_HOME=(.+)$/m.exec(d.env)?.[1]?.trim();
   const login = d.kind === "claude" && dir ? `CLAUDE_CONFIG_DIR=${dir} claude` : d.kind === "codex" && codexHome ? `CODEX_HOME=${codexHome} codex login` : "";
@@ -748,7 +750,7 @@ function Editor({
                 <SelectContent>
                   <SelectItem value="claude">Claude Code</SelectItem>
                   <SelectItem value="codex">Codex</SelectItem>
-                  {(providers.length > 0 || d.kind === "native") && <SelectItem value="native">Gerdr</SelectItem>}
+                  <SelectItem value="native">Gerdr</SelectItem>
                   {presets
                     .filter((p) => p.installed || p === preset)
                     .map((p) => (
@@ -814,29 +816,52 @@ function Editor({
           {d.kind === "native" && (
             <>
               <span className="self-start pt-1 text-muted-foreground">{t("agentSettings.providers")}</span>
-              <div className="space-y-1">
-                <div className="flex flex-wrap gap-x-4 gap-y-1">
-                  {[
-                    ...providers.map((p) => ({ id: p.id, name: p.name || p.id })),
-                    ...d.providers.filter((id) => !providers.some((p) => p.id === id)).map((id) => ({ id, name: t("agentSettings.deletedProvider", { id }) })),
-                  ].map((p) => (
-                    <label key={p.id} className="flex cursor-pointer items-center gap-1.5">
-                      <Checkbox
-                        checked={d.providers.includes(p.id)}
-                        onCheckedChange={(on) => {
-                          const next = on ? [...d.providers, p.id] : d.providers.filter((x) => x !== p.id);
-                          // 默认模型不在新的服务商里了就清掉，免得存一个用不上的
-                          const m = d.defaults.model;
-                          const defaults = m && next.length && !next.some((x) => m.startsWith(x + "/")) ? (({ model: _, ...r }) => r)(d.defaults) : d.defaults;
-                          set({ providers: next, defaults });
-                        }}
-                      />
-                      {p.name}
-                    </label>
-                  ))}
+              {chatProviders.length === 0 && d.providers.length === 0 ? (
+                <div className="space-y-2 rounded-md border border-dashed p-2.5">
+                  <div className="text-[12px] text-muted-foreground">
+                    {t(providers.length > 0 ? "agentSettings.noChatProviders" : "agentSettings.noProviders")}
+                  </div>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setAddingProvider(true)}>
+                    <Plus className="size-3.5" /> {t("llmSettings.addProvider")}
+                  </Button>
                 </div>
-                <div className="text-[11px] text-muted-foreground">{t("agentSettings.providersHint")}</div>
-              </div>
+              ) : (
+                <div className="space-y-1">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    {[
+                      ...chatProviders.map((p) => ({ id: p.id, name: p.name || p.id })),
+                      ...d.providers
+                        .filter((id) => !chatProviders.some((p) => p.id === id))
+                        .map((id) => {
+                          const existing = providers.find((p) => p.id === id);
+                          return { id, name: existing ? existing.name || existing.id : t("agentSettings.deletedProvider", { id }) };
+                        }),
+                    ].map((p) => (
+                      <label key={p.id} className="flex cursor-pointer items-center gap-1.5">
+                        <Checkbox
+                          checked={d.providers.includes(p.id)}
+                          onCheckedChange={(on) => {
+                            const next = on ? [...d.providers, p.id] : d.providers.filter((x) => x !== p.id);
+                            // 默认模型不在新的服务商里了就清掉，免得存一个用不上的
+                            const m = d.defaults.model;
+                            const defaults = m && next.length && !next.some((x) => m.startsWith(x + "/")) ? (({ model: _, ...r }) => r)(d.defaults) : d.defaults;
+                            set({ providers: next, defaults });
+                          }}
+                        />
+                        {p.name}
+                      </label>
+                    ))}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground">{t("agentSettings.providersHint")}</div>
+                </div>
+              )}
+              <ProviderDialog
+                target={addingProvider ? "new" : null}
+                onClose={() => setAddingProvider(false)}
+                onSaved={(p) => {
+                  if (isChatProvider(p) && !d.providers.includes(p.id)) set({ providers: [...d.providers, p.id] });
+                }}
+              />
             </>
           )}
           {/* every engine takes a prompt; an external one gets it with the first message (hub context.go) */}
@@ -1200,7 +1225,9 @@ function DefaultsEditor({
     // Native 的模型直接按配置里的服务商列（不靠上次报的那份：那份是全部服务商的，换了勾选也不跟着变）
     const ps = (llm?.providers ?? []).filter((p) => !providers?.length || providers.includes(p.id));
     const models = ps.flatMap((p) =>
-      p.models.map((m) => ({ value: `${p.id}/${m.id}`, name: `${m.name || m.id}${ps.length > 1 ? ` · ${p.name || p.id}` : ""}` })),
+      p.models
+        .filter((m) => !isImageModel(m))
+        .map((m) => ({ value: `${p.id}/${m.id}`, name: `${m.name || m.id}${ps.length > 1 ? ` · ${p.name || p.id}` : ""}` })),
     );
     const row = { key: "model", label: t("agentSettings.model"), options: models };
     const i = rows.findIndex((r) => r.key === "model");

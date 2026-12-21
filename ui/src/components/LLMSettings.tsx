@@ -83,7 +83,8 @@ function imageId(id: string) {
   if (s.includes("imagen")) return false;
   return s.includes("-image") || s.startsWith("gpt-image") || s.startsWith("dall-e") || s.includes("nano-banana");
 }
-const isImageModel = (m: LLMModel) => (m.kind ? m.kind === "image" : imageId(m.id));
+export const isImageModel = (m: LLMModel) => (m.kind ? m.kind === "image" : imageId(m.id));
+export const isChatProvider = (p: LLMProvider) => p.models.some((m) => !isImageModel(m));
 
 function slug(name: string, taken: Set<string>) {
   const base =
@@ -99,23 +100,9 @@ function slug(name: string, taken: Set<string>) {
 export function LLMSettings() {
   const llm = useStore((s) => s.config.llm ?? EMPTY);
   const providers = llm.providers ?? [];
-  const [edit, setEdit] = useState<Draft | null>(null);
-  const [isNew, setIsNew] = useState(false);
+  const [target, setTarget] = useState<LLMProvider | "new" | null>(null);
   const save = (next: LLMConfig) => setConfig({ llm: next });
-  const chatProviders = providers.filter((p) => p.models.some((m) => !isImageModel(m))).length;
-
-  const onSave = () => {
-    if (!edit) return;
-    try {
-      const p = fromDraft(edit);
-      const list = isNew ? [...providers, p] : providers.map((x) => (x.id === p.id ? p : x));
-      save({ ...llm, providers: list });
-      toast.success(t(isNew && p.models.length ? "llmSettings.addedToast" : "llmSettings.savedToast"));
-      setEdit(null);
-    } catch (e: any) {
-      toast.error(e.message);
-    }
-  };
+  const chatProviders = providers.filter(isChatProvider).length;
 
   // 和上面 Claude Code / Codex 两张引擎卡片一个样子：图标 + 名字 + 一句话 + 右边状态；服务商列在卡片里面
   return (
@@ -156,10 +143,7 @@ export function LLMSettings() {
               variant="ghost"
               className="size-7"
               title={t("common.edit")}
-              onClick={() => {
-                setIsNew(false);
-                setEdit(toDraft(p));
-              }}
+              onClick={() => setTarget(p)}
             >
               <Pencil className="size-3.5" />
             </Button>
@@ -180,41 +164,84 @@ export function LLMSettings() {
         </div>
       ))}
 
-      <Button
-        size="sm"
-        variant="outline"
-        onClick={() => {
-          setIsNew(true);
-          const taken = new Set(providers.map((p) => p.id));
-          setEdit({ id: slug("provider", taken), name: "", api: "openai", baseUrl: "", keyMode: "key", apiKey: "", apiKeyEnv: "", models: [] });
-        }}
-      >
+      <Button size="sm" variant="outline" onClick={() => setTarget("new")}>
         <Plus className="size-3.5" /> {t("llmSettings.addProvider")}
       </Button>
 
-      {/* Adding and editing open in their own dialog over Settings, as agents do: inline, the form pushed the
-          providers apart and its model chips crowded the narrow settings column (user report, 2026-12-05) */}
-      <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
-        {/* Width inline, not sm:max-w-2xl: a class first seen when the dialog opens is styled a frame late (docs/dev/TAILWIND.md) */}
-        <DialogContent
-          data-settings-form
-          className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
-          style={{ maxWidth: "min(40rem, calc(100% - 2rem))" }}
-          onInteractOutside={(e) => e.preventDefault()}
-          // Editing one: no focus on the name field, which on a phone raised the keyboard over the form it opened
-          onOpenAutoFocus={(e) => !isNew && e.preventDefault()}
-        >
-          <DialogHeader className="min-w-0 shrink-0 border-b px-6 pt-5 pr-12 pb-4 text-left max-md:px-4 max-md:pt-3 max-md:pb-3">
-            <DialogTitle className="truncate leading-normal max-md:text-[15px]">
-              {!edit ? "" : isNew ? t("llmSettings.titleNew") : t("llmSettings.titleEdit", { name: edit.name || edit.id })}
-            </DialogTitle>
-          </DialogHeader>
-          {edit && (
-            <Editor d={edit} isNew={isNew} taken={new Set(providers.map((p) => p.id))} onChange={setEdit} onSave={onSave} onCancel={() => setEdit(null)} />
-          )}
-        </DialogContent>
-      </Dialog>
+      <ProviderDialog target={target} onClose={() => setTarget(null)} />
     </div>
+  );
+}
+
+/**
+ * Adding or editing a Gerdr-engine model provider. Shared by LLMSettings and the "New agent" dialog so someone who
+ * picks the Gerdr engine before configuring any provider can add one right there without leaving the form.
+ */
+export function ProviderDialog({
+  target,
+  onClose,
+  onSaved,
+}: {
+  target: LLMProvider | "new" | null;
+  onClose: () => void;
+  onSaved?: (p: LLMProvider) => void;
+}) {
+  const llm = useStore((s) => s.config.llm ?? EMPTY);
+  const providers = llm.providers ?? [];
+  const isNew = target === "new";
+  const [edit, setEdit] = useState<Draft | null>(null);
+
+  useEffect(() => {
+    if (!target) {
+      setEdit(null);
+      return;
+    }
+    if (target === "new") {
+      const taken = new Set(providers.map((p) => p.id));
+      setEdit({ id: slug("provider", taken), name: "", api: "openai", baseUrl: "", keyMode: "key", apiKey: "", apiKeyEnv: "", models: [] });
+    } else {
+      setEdit(toDraft(target));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
+
+  const onSave = () => {
+    if (!edit) return;
+    try {
+      const p = fromDraft(edit);
+      const list = isNew ? [...providers, p] : providers.map((x) => (x.id === p.id ? p : x));
+      setConfig({ llm: { ...llm, providers: list } });
+      toast.success(t(isNew && p.models.length ? "llmSettings.addedToast" : "llmSettings.savedToast"));
+      onSaved?.(p);
+      onClose();
+    } catch (e: any) {
+      toast.error(e.message);
+    }
+  };
+
+  return (
+    /* Adding and editing open in their own dialog over Settings, as agents do: inline, the form pushed the
+       providers apart and its model chips crowded the narrow settings column (user report, 2026-12-05) */
+    <Dialog open={!!edit} onOpenChange={(o) => !o && onClose()}>
+      {/* Width inline, not sm:max-w-2xl: a class first seen when the dialog opens is styled a frame late (docs/dev/TAILWIND.md) */}
+      <DialogContent
+        data-settings-form
+        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
+        style={{ maxWidth: "min(40rem, calc(100% - 2rem))" }}
+        onInteractOutside={(e) => e.preventDefault()}
+        // Editing one: no focus on the name field, which on a phone raised the keyboard over the form it opened
+        onOpenAutoFocus={(e) => !isNew && e.preventDefault()}
+      >
+        <DialogHeader className="min-w-0 shrink-0 border-b px-6 pt-5 pr-12 pb-4 text-left max-md:px-4 max-md:pt-3 max-md:pb-3">
+          <DialogTitle className="truncate leading-normal max-md:text-[15px]">
+            {!edit ? "" : isNew ? t("llmSettings.titleNew") : t("llmSettings.titleEdit", { name: edit.name || edit.id })}
+          </DialogTitle>
+        </DialogHeader>
+        {edit && (
+          <Editor d={edit} isNew={isNew} taken={new Set(providers.map((p) => p.id))} onChange={setEdit} onSave={onSave} onCancel={onClose} />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
