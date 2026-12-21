@@ -179,6 +179,40 @@ function safe(addon: string, f: () => boolean) {
   }
 }
 
+/**
+ * Paste from the menu as ⌘V would. execCommand("paste") is blocked in pages, so the clipboard is read and handed to the
+ * field as a paste event carrying it: whoever handles ⌘V there (the composer taking an image as an attachment) gets it
+ * the same way. Only text reached the field before, so a copied image pasted nothing. Unhandled: the text is typed in,
+ * so undo still works.
+ */
+async function pasteInto(field: HTMLElement) {
+  let text = "";
+  const files: File[] = [];
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      for (const type of item.types) {
+        if (type === "text/plain" && !text) text = await (await item.getType(type)).text();
+        else if (/^(image|video)\//.test(type)) {
+          const blob = await item.getType(type);
+          files.push(new File([blob], `pasted-${Date.now()}.${type.split("/")[1].replace(/\W.*$/, "") || "png"}`, { type }));
+        }
+      }
+    }
+  } catch {
+    // clipboard.read refused (no permission, an older WebView): text only, as before
+    text = (await navigator.clipboard.readText().catch(fail)) || "";
+  }
+  field.focus();
+  if (files.length) {
+    const data = new DataTransfer();
+    for (const f of files) data.items.add(f);
+    if (text) data.setData("text/plain", text);
+    const ev = new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+    if (!field.dispatchEvent(ev)) return;
+  }
+  if (text) document.execCommand("insertText", false, text);
+}
+
 function buildMenu(e: MouseEvent, touch: boolean): Item[][] {
   const t = e.target instanceof Element ? e.target : null;
   const groups: Item[][] = [];
@@ -201,11 +235,7 @@ function buildMenu(e: MouseEvent, touch: boolean): Item[][] {
         icon: <Clipboard className={icon} />,
         disabled: ro,
         // execCommand("paste") is blocked in pages; read the clipboard and type it in so undo still works
-        run: async () => {
-          const text = await navigator.clipboard.readText().catch(fail);
-          field.focus();
-          if (text) document.execCommand("insertText", false, text);
-        },
+        run: () => pasteInto(field),
       },
       { label: tr("appContextMenu.selectAll"), icon: <TextSelect className={icon} />, run: exec("selectAll") },
     ]);
