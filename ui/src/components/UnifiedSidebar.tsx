@@ -30,7 +30,7 @@ import {
   ArrowUpToLine,
   Orbit,
 } from "lucide-react";
-import { createContext, Fragment, memo, type Ref, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { createContext, Fragment, memo, type Ref, useContext, useEffect, useImperativeHandle, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -304,15 +304,30 @@ function RowBox({
   );
 }
 
-/** The clock the roomy rows' "3m" column goes by, ticking every 15s while `on` (minutes are its smallest step). */
+let tickNow = Date.now();
+const tickListeners = new Set<() => void>();
+let tickTimer: ReturnType<typeof setInterval> | null = null;
+function subscribeNow(cb: () => void) {
+  tickListeners.add(cb);
+  if (!tickTimer) {
+    tickNow = Date.now();
+    tickTimer = setInterval(() => {
+      tickNow = Date.now();
+      for (const l of tickListeners) l();
+    }, 15000);
+  }
+  return () => {
+    tickListeners.delete(cb);
+    if (!tickListeners.size && tickTimer) {
+      clearInterval(tickTimer);
+      tickTimer = null;
+    }
+  };
+}
+const noopSubscribe = () => () => {};
+/** The clock the rows' "3m" column goes by, ticking every 15s while `on` (minutes are its smallest step), shared across rows. */
 function useNow(on: boolean) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!on) return;
-    const t = setInterval(() => setNow(Date.now()), 15000);
-    return () => clearInterval(t);
-  }, [on]);
-  return now;
+  return useSyncExternalStore(on ? subscribeNow : noopSubscribe, () => tickNow);
 }
 
 /**
@@ -329,6 +344,7 @@ export function PaneRow({
   pane: id,
   where,
   below,
+  time,
   timeBelow,
   untitled,
   splitDrag,
@@ -336,6 +352,7 @@ export function PaneRow({
   pane: string;
   where?: React.ReactNode;
   below?: React.ReactNode;
+  time?: number;
   timeBelow?: boolean;
   untitled?: string;
   splitDrag?: boolean;
@@ -367,6 +384,7 @@ export function PaneRow({
       inActiveTab={loc.tab.id === cur.activeTab}
       where={where}
       below={below}
+      time={time}
       timeBelow={timeBelow}
       untitled={untitled}
       splitDrag={splitDrag}
@@ -415,6 +433,7 @@ export function LooseRow({
   onPick?: () => void;
   where?: React.ReactNode;
   below?: React.ReactNode;
+  time?: number;
   timeBelow?: boolean;
   untitled?: string;
   label?: string;
@@ -1157,6 +1176,7 @@ const Row = memo(function Row({
   inActiveTab,
   where,
   below,
+  time: rowTime,
   timeBelow,
   num,
   groupDir,
@@ -1189,7 +1209,9 @@ const Row = memo(function Row({
   where?: React.ReactNode;
   /** A line of the caller's under the row, part of it (core CodeRow `below`). */
   below?: React.ReactNode;
-  /** On a roomy row, its time ends `below` instead of the second line (core CodeRow `timeBelow`). */
+  /** Fallback timestamp (ms) when the row has no conversation (core CodeRow `time`). */
+  time?: number;
+  /** The row's time ends `below` instead of the second line, on both phone and desktop (core CodeRow `timeBelow`). */
   timeBelow?: boolean;
   /** Its ⌘1–9 number, while ⌘ is held (rows of "active"). */
   num?: number;
@@ -1273,14 +1295,20 @@ const Row = memo(function Row({
   const dot = (!below || dotRank(status, !!unread) < 9 || status === "starting") && <StatusDot status={status} unread={unread} />;
   // In a phone task the dot belongs to the title, leaving the time under it flush with the summary's right edge.
   const dotInTitle = !!roomy && !!below && !oneLine;
-  // The time ends the caller's line under the row instead (CodeRow timeBelow): only a roomy row with two lines of its own
-  const timeLow = !!timeBelow && !!below && !!roomy && !oneLine;
+  // The time ends the caller's line under the row instead (CodeRow timeBelow): on a phone (two lines of its own) and on desktop
+  const timeLow = !!timeBelow && !!below && (!roomy || !oneLine);
+  const desktopNow = useNow(!roomy && timeLow);
+  const now = roomy ? roomy.now : desktopNow;
   const term = !!pane?.term;
   const splitSession = splitDrag ? s?.id : undefined;
-  const time = roomy && (
-    <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={s ? new Date(s.updatedAt).toLocaleString() : ""}>
-      {/* Nothing said in it yet: no time. It hasn't moved, and one a panel made ahead of use read its age (3h) */}
-      {s?.status === "running" && s.turn ? <Elapsed since={s.turn.startedAt} /> : s?.lastSeq ? ago(s.updatedAt, roomy.now) : ""}
+  // Nothing said in a conversation yet: no time (it hasn't moved). Without a conversation (e.g. a To do row), fall back to `time`.
+  const at = s ? (s.lastSeq ? s.updatedAt : undefined) : rowTime;
+  const runningNow = s?.status === "running" && !!s.turn;
+  // On desktop a running conversation already shows <Elapsed> on the title line; don't repeat it under the row
+  const timeText = runningNow ? (roomy ? <Elapsed since={s.turn!.startedAt} /> : null) : at ? ago(at, now) : null;
+  const time = (roomy || timeLow) && timeText && (
+    <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={at ? new Date(at).toLocaleString() : s ? new Date(s.updatedAt).toLocaleString() : ""}>
+      {timeText}
     </span>
   );
   const pick = () => {

@@ -244,13 +244,13 @@ const EMPTY: Layout = { version: 1, workspaces: [], active: "" };
  * pane as the one on screen (a pane's row knows it itself).
  */
 export function CodeRow(props: CodeRowProps) {
-  const { pane, session, where, below, timeBelow, untitled, splitDrag } = props;
+  const { pane, session, where, below, time, timeBelow, untitled, splitDrag } = props;
   // The list drawn in another panel's split (CodeView in a pane): its own panes aren't on this screen, so a row goes by
   // its conversation, a pane of the screen's when it has one beside
   const inPane = !!useContext(PanelPaneContext);
   const found = useStore((s) => ((pane && !inPane) || !session ? undefined : locateSession(s.layout, session)?.pane.id));
   const id = inPane ? found : (pane ?? found);
-  if (id) return <PaneRow pane={id} where={where} below={below} timeBelow={timeBelow} untitled={untitled} splitDrag={splitDrag} />;
+  if (id) return <PaneRow pane={id} where={where} below={below} time={time} timeBelow={timeBelow} untitled={untitled} splitDrag={splitDrag} />;
   if (!session && props.label == null) return null;
   return (
     <LooseRow
@@ -268,10 +268,11 @@ export type CodeRowProps = {
   session?: string;
   where?: ReactNode;
   below?: ReactNode;
+  /** Fallback timestamp (ms) when the row has no conversation (e.g. a task not handed out yet). */
+  time?: number;
   /**
-   * On a phone (the roomy two-line rows), the time it last moved ends the `below` line instead of the second one, which
-   * then holds `where` alone. For a panel whose `below` is the line people read (the Superagent's status sentence),
-   * with `where` carrying more than a folder.
+   * The time it last moved ends the `below` line (on a phone instead of the second line, which then holds `where`
+   * alone; on desktop, at the end of `below` when idle). For a panel whose `below` is the line people read.
    */
   timeBelow?: boolean;
   untitled?: string;
