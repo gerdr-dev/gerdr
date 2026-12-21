@@ -564,14 +564,33 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
                 out.write("HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n".toByteArray())
                 return
             }
-            val (up, t, triedLan) = hit
-            val isLan = t.lan
+            var (up, t, triedLan) = hit
+            var isLan = t.lan
+            var connectDev = t.connect
+            // 拨的那一刻还没有局域网这条路（targets 里压根没有它）、连上时却已经探通了：这条是从
+            // 「先作废、再探」那个空档里漏过来的。与其当场掐断让上层报错退避 2 秒重试，不如直接改拨刚探通的直连口。
+            if (!isLan && !triedLan && LanRoute.isServer(h, p)) {
+                val freshLan = LanRoute.lan
+                if (freshLan != null) {
+                    val directSock = Socket()
+                    try {
+                        LanRoute.bindLan(directSock, freshLan.hostString)
+                        directSock.connect(InetSocketAddress(freshLan.hostString, freshLan.port), 800)
+                        runCatching { up.close() }
+                        up = directSock
+                        isLan = true
+                        connectDev = null
+                    } catch (_: Exception) {
+                        runCatching { directSock.close() }
+                    }
+                }
+            }
             // Info, with the time it took and the way it went: what `adb logcat -s LanRoute GConnect GoLog` shows when
             // the App is slow to connect
             Log.i("LanRoute", "CONNECT $h:$p → ${up.remoteSocketAddress} in ${android.os.SystemClock.elapsedRealtime() - t0} ms" +
-                (if (isLan) " (direct)" else if (t.connect != null) " (Connect ${GConnect.path(t.connect)})" else " (relay)") +
+                (if (isLan) " (direct)" else if (connectDev != null) " (Connect ${GConnect.path(connectDev)})" else " (relay)") +
                 (if (triedLan) ", after a direct address failed" else ""))
-            val releaseTunnel = LanRoute.tunnel(h, p, isLan, t.connect)
+            val releaseTunnel = LanRoute.tunnel(h, p, isLan, connectDev)
             val active = releaseTunnel != null
             // Only the server's own connections: without reverse bypass every host goes through this proxy,
             // and closing those (they have no LAN route to move to) would just cut them off
@@ -579,13 +598,6 @@ private class LocalProxy(private val route: (String, Int) -> List<Target>) {
             if (isLan && active) sweepFallbacks()
             // Tried the LAN and fell back: nothing else may come along to sweep it (see LanRoute.recheckLater)
             if (!isLan && active && triedLan) LanRoute.recheckLater()
-            // 拨的那一刻还没有局域网这条路（targets 里压根没有它）、连上时却已经探通了：这条是从
-            // 「先作废、再探」那个空档里漏过来的，closeRelay 已经扫过去了，当场补掐。
-            // 试过局域网、没拨通才退到中继的那种是正当的退路，不动
-            // 补掐之后下面一取 up 的流就抛 Socket is closed —— finally 照样记账，异常由 start 里那层接住
-            if (!isLan && active && !triedLan && LanRoute.isServer(h, p) && LanRoute.lan != null) {
-                runCatching { up.close() }
-            }
             try { up.use {
                 // 流**先取出来**：closeRelay 随时可能从别的线程把 up 关掉，关掉之后
                 // getInputStream / getOutputStream 直接抛（而不是返回一条读到 EOF 的流）
