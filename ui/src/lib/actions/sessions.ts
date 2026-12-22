@@ -124,9 +124,10 @@ export function replaceSessionInPane(sessionId: string, nextId: string, paneId?:
 /**
  * Put conversation `sessionId` in pane `paneId` in place of whatever it shows (a panel's page: the Superagent's 待办
  * becoming its worker's chat in the same spot), focused. False when that pane is gone or the conversation already has
- * a pane (one conversation is never shown twice): the caller shows it the usual way.
+ * a pane (one conversation is never shown twice): the caller shows it the usual way. `keepBusy`: a conversation it
+ * takes the place of goes on when it is still working, only out of sight.
  */
-export function putSessionInPane(paneId: string, sessionId: string): boolean {
+export function putSessionInPane(paneId: string, sessionId: string, keepBusy = false): boolean {
   const l = get().layout;
   const at = allLeaves(l).find((x) => x.pane.id === paneId);
   if (!at || locateSession(l, sessionId)) return false;
@@ -144,7 +145,7 @@ export function putSessionInPane(paneId: string, sessionId: string): boolean {
       from: undefined,
     }),
   );
-  if (p.sessionId && p.sessionId !== sessionId) shutdownGone([p]);
+  if (p.sessionId && p.sessionId !== sessionId) shutdownGone([p], keepBusy);
   focusPane(paneId);
   return true;
 }

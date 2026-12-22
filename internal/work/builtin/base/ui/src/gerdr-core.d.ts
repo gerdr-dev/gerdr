@@ -768,8 +768,9 @@ declare module "@gerdr/core" {
    * `inPane`: in that pane (usePanelPane().id), in place of your page: a page that started the conversation becomes it,
    * in the same spot. Shown as usual when that pane is gone or the conversation has a pane already. Older Gerdr: ignored.
    * `from` with `beside`: your page's pane (usePanelPane().id); the conversation opens on its right in whatever layout
-   * that pane is in, also another panel's (your page split into a composed panel), instead of your panel's own. Older
-   * Gerdr: ignored (beside the tab in front of your panel's layout).
+   * that pane is in, also another panel's (your page split into a composed panel), instead of your panel's own. It
+   * takes the place of the conversation the same pane opened there before; from a block's id it goes beside the tab in
+   * front. Always pass it. Older Gerdr: ignored (beside the tab in front of your panel's layout).
    */
   export function showInCodeView(session: string, replace?: string, opts?: { beside?: boolean; inPane?: string; from?: string }): void;
   /** showInCodeView, then scroll its chat to the card with `ref` (a panel tool's gerdrCard.ref) and flash it. */

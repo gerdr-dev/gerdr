@@ -307,7 +307,9 @@ export function newCodeTab(opts?: { cwd?: string }) {
  * `inPane`: in that pane, in place of whatever it shows (a page in a pane that becomes the conversation it started:
  * the Superagent's 待办 turning into its worker's chat where the person was reading it); shown as usual when that pane
  * is gone or the conversation already has a pane of its own. `from` with `beside`: the asking page's pane
- * (usePanelPane().id), so the conversation opens on its right wherever that pane is on screen.
+ * (usePanelPane().id), so the conversation opens on its right wherever that pane is on screen, in place of the one the
+ * same page pane opened there before (a page that moved on to another item: its old item's chat isn't left beside it).
+ * A page drawn in a block passes its id too: the conversation opens beside the tab in front, on the screen shown.
  */
 export function showInCodeView(id: string, replace?: string, opts?: { beside?: boolean; inPane?: string; from?: string }) {
   whenKnown(id, () =>
@@ -461,6 +463,9 @@ export function codeSessionMenu(session: string): CodeMenuItem[] {
   return out;
 }
 
+/** By asking page's pane: the pane its last conversation opened in. Not kept over a reload: a new split then. */
+const besidePage = new Map<string, string>();
+
 /**
  * Split directly into the active tab. Creating an intermediate tab can drop
  * the source page (keepTabs=1), destroying embedded frames and unsaved edits.
@@ -471,12 +476,19 @@ function openBeside(session: string, from?: string) {
   // into another panel's panes (a Creght editor in the Superagent's) went to its owner's layout first, which took the
   // person away from where they asked, or showed nothing they could see (the person, 2026-12-15).
   const layout0 = get().layout;
-  const here = from ? allLeaves(layout0).find((x) => x.pane.id === from) : undefined;
+  // From a block (not a pane): beside what is in front on this screen, which is the page the block just opened
+  const front = from ? activeTab(layout0) : undefined;
+  const here = from ? (allLeaves(layout0).find((x) => x.pane.id === from) ?? (front && allLeaves(layout0).find((x) => x.pane.id === front.focus))) : undefined;
   if (here) {
     toggleOverview(false);
     const source = locateSession(layout0, session);
+    const last = besidePage.get(here.pane.id);
+    const lastHere = last && leaves(here.tab.root).some((p) => p.id === last && p.sessionId) ? last : undefined;
     if (source && source.tab.id === here.tab.id) focusPane(source.pane.id);
-    else splitWithSession(session, { tabId: here.tab.id, paneId: here.pane.id, side: "right" });
+    // The page moved on to another item since: its conversation takes the old one's place, not a third column
+    else if (!lastHere || !putSessionInPane(lastHere, session, true)) splitWithSession(session, { tabId: here.tab.id, paneId: here.pane.id, side: "right" });
+    const now = locateSession(get().layout, session);
+    if (now) besidePage.set(here.pane.id, now.pane.id);
     markRead(session);
     return;
   }

@@ -39,7 +39,10 @@ doesn't move the original. Nothing moves panes between the sides.
   first, then act on its layout. One exception: `showInCodeView(id, undefined, { beside: true, from: pane })` from a
   page whose pane is in the layout on screen opens the conversation right of that pane, there, even when it is another
   panel's layout (a Creght editor split into the Superagent's panes asking for its site's chat). Going to the owner
-  first took the person away from where they asked. A pane closed there is closed as Code does (the host's close
+  first took the person away from where they asked. It takes the place of the conversation that page pane opened
+  before, if that one is still in the tab, and a page in a block (`from` its block's id) gets it beside the tab in
+  front. **A panel page always passes `from`**: without it the 内容 panel's 对话, clicked in the Superagent, switched to
+  内容 and split the chat beside whatever article was last open there, two unrelated things side by side (2026-12-22). A pane closed there is closed as Code does (the host's close
   fallback hands back what isn't its own).
 - **The server reads both** (`internal/server/panellayout.go`): `LayoutAll` is Code's layout plus every panel's
   workspaces, marked, for what asks "which panes are there" (a session's project, do-not-disturb, Browser panes still

@@ -219,7 +219,9 @@ panel's own code: ask before changing it.
     beside that split. A page in a split names what it shows with `usePageTitle(item.title)`, so its tab and header
     read as the item, not the panel. Offer each list of yours as its own part (the 内容 panel: `/` its contents,
     `/part/chats` its conversations). With CodeView, `useOpenPage()` works from your own list too (`sidebar`), and
-    `showInCodeView(id, undefined, { beside: true })` opens a conversation split beside the page in front.
+    `showInCodeView(id, undefined, { beside: true, from: usePanelPane()?.id })` opens a conversation split beside the
+    page asking (call the hook while rendering). Always pass `from`: your page can be in another panel's split, and
+    without it the person is taken to your own screen, the conversation beside whatever was open there.
     To keep one recent iframe page per panel connected even when its tab or split leaves the screen,
     set `"keepAlivePaths": ["/editor/"]` (page path prefixes) in ui.json. This needs DOM moveBefore support.
     Use `useOpenPage({fromPane: true})` to switch pages without replacing the editor's own pane. Pass `session` to
