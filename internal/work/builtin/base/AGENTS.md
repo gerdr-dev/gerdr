@@ -25,9 +25,14 @@ and their choices are what they set or wrote down, not what the code says.
     next to "merge: auto" would change nothing, yet looks as if it would), and a value matched by name and
     parsed out of text falls back silently when mistyped.
   - **An agent judges by it** (how to deliver, how to handle a review comment, which repository a task belongs
-    in, when to ask the person): the panel's careful default is **prose** in a skill in `skills/`; the person's
-    own way is **memory** (`gerdr memory add`, in the layer where it holds), which every conversation gets and which
-    wins where the two differ. The agents read them as they need; code doesn't decide which part an agent reads.
+    in, when to ask the person): the panel's careful default is **prose** in a skill in `skills/`. That skill is the
+    panel's, maintained by its authors: a person changes it only when they think it is wrong, so neither the panel's
+    pages nor an agent point them there to add a preference or a note of their own. Where people are expected to tune
+    the judgement (what may be sent without asking them), give it **a field on the panel's settings page**: added to
+    the built-in criteria, theirs winning where the two differ, and written into the agent's messages by the code.
+    Anything else of their own way is **memory** (`gerdr memory add`, in the layer where it holds), which every
+    conversation gets and which also wins over the skill. The agents read them as they need; code doesn't decide
+    which part an agent reads.
   - **Both need it** (the repository list the code offers and the router picks from, the default model an agent
     may override): a setting, one copy, and the code writes it into the agent's message (its first message, the
     hand-over). The agent never reads the settings file, and there is no second copy in prose to drift.

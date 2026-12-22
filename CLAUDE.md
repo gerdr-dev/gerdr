@@ -108,7 +108,8 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
   in step with the API. The UI's add-on API
   must match `internal/addons/builtin/gerdr.d.ts`; the add-ons themselves live in the gerdr-dev/gerdr-addon repo.
 - Adding a panel capability (ctx, the bridge, the built-in template, a panel site): mechanism in code; a user's choice
-  that only code follows is a setting (user/settings.json, defaults in code), how agents should work is their own prose
-  (the panel's skills/), when things run is schedules/ — never a hard-coded value. The rule and why: "Adding to this
-  panel" in internal/work/builtin/base/AGENTS.md — every panel agent reads it too.
+  that only code follows is a setting (user/settings.json, defaults in code), how agents should work is prose in the
+  panel's skills/ (the authors' default, not where a person adds preferences: that is a settings field or memory),
+  when things run is schedules/ — never a hard-coded value. The rule and why: "Adding to this panel" in
+  internal/work/builtin/base/AGENTS.md — every panel agent reads it too.
 - 界面组件里不写具体颜色，用 index.css 里的 token（bg / muted / brand / ok / warn / bad…）。
