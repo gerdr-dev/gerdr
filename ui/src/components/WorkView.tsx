@@ -14,7 +14,7 @@ import { AgentIcon, StatusDot, dotStatus } from "@/components/AgentIcon";
 import { COL_EDGE, startColResize } from "@/components/SidebarChrome";
 import { ChatView } from "@/components/chat/ChatView";
 import { PanelBrowser, PanelBrowserButton, usePanelBrowserClosed } from "@/core/SessionBrowser";
-import { useBrowserTabs } from "@/lib/actions";
+import { focusPane, useBrowserTabs } from "@/lib/actions";
 import { cardOf } from "@/components/chat/ToolCard";
 import type { GPart } from "@gerdr/chat";
 import { PixelLoader } from "@/components/chat/PixelLoader";
@@ -29,11 +29,14 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { spaceList, type Layout } from "@/lib/layout";
+import { locateSession, spaceList, type Layout } from "@/lib/layout";
 import { usePhone } from "@/lib/phone";
-import { CODE, codeLayout, dropGuessedHost, set, useStore } from "@/lib/store";
+import { CODE, codeLayout, dropGuessedHost, get, set, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { openInCode, useSessions } from "@/core/sessions";
@@ -891,69 +894,111 @@ function NoPanels({ space, ownRemoved }: { space: string; ownRemoved: boolean })
   );
 }
 
-/** The history of a panel's agent conversations, as a menu on the current one's title; compact: on an icon. */
-function ChatHistory({ project, compact = false }: { project: string; compact?: boolean }) {
-  const all = useWorkChats(project);
+const chatTitle = (s?: string) => (s && s !== "Work" ? s : t("workView.newChat"));
+
+/** The history of a panel's agent conversations, as a menu on the current one's title. */
+function ChatHistory({ project }: { project: string }) {
   const current = useWorkSession(project);
-  const unread = useStore((s) => s.unread);
-  const title = (s?: string) => (s && s !== "Work" ? s : t("workView.newChat"));
-  const cur = all.find((c) => c.id === current);
-  // Untouched conversations would all read "新对话" with nothing to tell them apart; the current one stays so it's marked
-  const chats = all.filter((c) => c.id === current || !isEmptyChat(c));
-  const noDrag = { WebkitAppRegion: "no-drag" } as any;
+  const cur = useWorkChats(project).find((c) => c.id === current);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        {compact ? (
-          <Button variant="ghost" size="icon" className="size-5" title={t("workView.history")} aria-label={t("workView.history")}>
-            <History className="size-3.5 text-muted-foreground" />
-          </Button>
-        ) : (
-          <Button variant="ghost" size="sm" className="h-7 min-w-0 gap-1.5 px-2 text-[12px]" title={t("workView.history")} style={noDrag}>
-            {cur ? <AgentIcon agent={cur.agent} className="size-3.5 shrink-0" /> : <History className="size-3.5 shrink-0 text-muted-foreground" />}
-            <span className="truncate">{title(cur?.title)}</span>
-            <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-          </Button>
-        )}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="h-7 min-w-0 gap-1.5 px-2 text-[12px]"
+          title={t("workView.history")}
+          style={{ WebkitAppRegion: "no-drag" } as any}
+        >
+          {cur ? <AgentIcon agent={cur.agent} className="size-3.5 shrink-0" /> : <History className="size-3.5 shrink-0 text-muted-foreground" />}
+          <span className="truncate">{chatTitle(cur?.title)}</span>
+          <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+        </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align={compact ? "end" : "start"} className="max-h-96 w-72 overflow-y-auto">
+      <DropdownMenuContent align="start" className="max-h-96 w-72 overflow-y-auto">
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.history")}</DropdownMenuLabel>
-        {chats.length === 0 && <DropdownMenuItem disabled>{t("workView.noChats")}</DropdownMenuItem>}
-        {chats.map((c) => (
-          <DropdownMenuItem key={c.id} onClick={() => openWorkChat(c.id, project)}>
-            <AgentIcon agent={c.agent} className="size-3.5 shrink-0" />
-            <span className="min-w-0 flex-1 truncate">{title(c.title)}</span>
-            <span className="shrink-0 text-[11px] text-muted-foreground">{ago(new Date(c.updatedAt).toISOString())}</span>
-            {/* the current one is the chat below, its status is in plain sight: the slot marks it instead */}
-            {c.id === current ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : <StatusDot status={c.status} unread={!!unread[c.id]} />}
-          </DropdownMenuItem>
-        ))}
+        <HistoryItems project={project} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-/** A new conversation: the main half with the agent it names, the arrow with another (then the default). */
-function NewChat({ project, compact = false }: { project: string; compact?: boolean }) {
+function HistoryItems({ project }: { project: string }) {
+  const all = useWorkChats(project);
+  const current = useWorkSession(project);
+  const unread = useStore((s) => s.unread);
+  // Untouched conversations would all read "新对话" with nothing to tell them apart; the current one stays so it's marked
+  const chats = all.filter((c) => c.id === current || !isEmptyChat(c));
+  // Open in a pane already: there, not a second copy beside it
+  const pick = (id: string) => {
+    const at = locateSession(get().layout, id);
+    if (at) focusPane(at.pane.id);
+    else openWorkChat(id, project);
+  };
+  if (!chats.length) return <DropdownMenuItem disabled>{t("workView.noChats")}</DropdownMenuItem>;
+  return chats.map((c) => (
+    <DropdownMenuItem key={c.id} onClick={() => pick(c.id)}>
+      <AgentIcon agent={c.agent} className="size-3.5 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">{chatTitle(c.title)}</span>
+      <span className="shrink-0 text-[11px] text-muted-foreground">{ago(new Date(c.updatedAt).toISOString())}</span>
+      {/* the current one is the chat below, its status is in plain sight: the slot marks it instead */}
+      {c.id === current ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : <StatusDot status={c.status} unread={!!unread[c.id]} />}
+    </DropdownMenuItem>
+  ));
+}
+
+/** Start a conversation with panel `project`'s agent: with `agent` (then the default), else the default one. */
+function useFreshChat(project: string) {
   const current = useWorkSession(project);
   const agents = useStore((s) => s.agents);
   useStore((s) => s.config.workAgents); // re-render when the default changes
   const defaultId = workAgent(project);
-  const defaultName = agents.find((a) => a.id === defaultId)?.name ?? defaultId;
-  // Kept the current, still-empty chat (newWorkChat): say so, or the button looks like it did nothing
-  const fresh = (agent?: string) =>
-    newWorkChat(agent, project).then(
-      (id) => id === current && toast(t("workView.alreadyNew")),
-      (e) => toast.error(e.message),
-    );
-  const noDrag = { WebkitAppRegion: "no-drag" } as any;
+  return {
+    agents,
+    defaultId,
+    defaultName: agents.find((a) => a.id === defaultId)?.name ?? defaultId,
+    // Kept the current, still-empty chat (newWorkChat): say so, or the button looks like it did nothing
+    fresh: (agent?: string) =>
+      newWorkChat(agent, project).then(
+        (id) => id === current && toast(t("workView.alreadyNew")),
+        (e) => toast.error(e.message),
+      ),
+  };
+}
+
+function AgentItems({ project }: { project: string }) {
+  const { agents, defaultId, fresh } = useFreshChat(project);
   return (
-    <div className="flex items-center" style={noDrag}>
+    <>
+      {agents.map((a) => (
+        <DropdownMenuItem key={a.id} disabled={!a.available} title={a.available ? undefined : a.error} onClick={() => fresh(a.id)}>
+          <AgentIcon agent={a.id} className="size-3.5" />
+          <span className="flex-1">{a.name}</span>
+          {!a.available ? (
+            <span className="text-[11px] text-muted-foreground">{t("workView.unavailable")}</span>
+          ) : (
+            a.id === defaultId && <span className="text-[11px] text-muted-foreground">{t("common.default")}</span>
+          )}
+        </DropdownMenuItem>
+      ))}
+      <DropdownMenuSeparator />
+      <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })}>
+        <Settings /> {t("workView.configureAgents")}
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+/** A new conversation: the main half with the agent it names, the arrow with another (then the default). */
+function NewChat({ project }: { project: string }) {
+  const { defaultName, fresh } = useFreshChat(project);
+  return (
+    <div className="flex items-center" style={{ WebkitAppRegion: "no-drag" } as any}>
       {/* Touch: bigger targets (the header is h-10, so up to 36px fits) */}
       <Button
         variant="ghost"
         size="icon"
-        className={cn("rounded-r-none", compact ? "size-5" : "size-7 pointer-coarse:size-9")}
+        className="size-7 rounded-r-none pointer-coarse:size-9"
         title={t("workView.newChatWith", { name: defaultName })}
         aria-label={t("workView.newChat")}
         onClick={() => fresh()}
@@ -965,7 +1010,7 @@ function NewChat({ project, compact = false }: { project: string; compact?: bool
           <Button
             variant="ghost"
             size="icon"
-            className={cn("w-4 rounded-l-none text-muted-foreground", compact ? "h-5" : "h-7 pointer-coarse:h-9 pointer-coarse:w-6")}
+            className="h-7 w-4 rounded-l-none text-muted-foreground pointer-coarse:h-9 pointer-coarse:w-6"
             title={t("workView.newChatOtherAgent")}
           >
             <ChevronDown className="size-3" />
@@ -973,33 +1018,53 @@ function NewChat({ project, compact = false }: { project: string; compact?: bool
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
           <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.startNewChat")}</DropdownMenuLabel>
-          {agents.map((a) => (
-            <DropdownMenuItem key={a.id} disabled={!a.available} title={a.available ? undefined : a.error} onClick={() => fresh(a.id)}>
-              <AgentIcon agent={a.id} className="size-3.5" />
-              <span className="flex-1">{a.name}</span>
-              {!a.available ? (
-                <span className="text-[11px] text-muted-foreground">{t("workView.unavailable")}</span>
-              ) : (
-                a.id === defaultId && <span className="text-[11px] text-muted-foreground">{t("common.default")}</span>
-              )}
-            </DropdownMenuItem>
-          ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })}>
-            <Settings /> {t("workView.configureAgents")}
-          </DropdownMenuItem>
+          <AgentItems project={project} />
         </DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
 }
 
-/** The buttons of an Assistant piece's header (core sections.tsx): its title bar is the piece's, not a second one. */
-export function AssistantActions({ project }: { project: string }) {
+/**
+ * What an Assistant piece's header has for a panel's Work agent (core sections.tsx): a new conversation as a button, the
+ * rest under the header's ⋯, where the Superagent's secretary (a page) has its own. One row of buttons whoever the
+ * assistant is: with four of them here, it read as another kind of thing beside the secretary's ⋯, and as one lump
+ * (the person, 2026-12-22: "我们需要统一下面板助手的操作").
+ */
+export function AssistantNewChat({ project, className }: { project: string; className?: string }) {
+  const { defaultName, fresh } = useFreshChat(project);
+  return (
+    <button
+      type="button"
+      className={className}
+      title={t("workView.newChatWith", { name: defaultName })}
+      aria-label={t("workView.newChat")}
+      onClick={() => fresh()}
+    >
+      <MessageSquarePlus className="size-3.5" />
+    </button>
+  );
+}
+
+export function AssistantMenu({ project }: { project: string }) {
   return (
     <>
-      <ChatHistory project={project} compact />
-      <NewChat project={project} compact />
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <History /> {t("workView.history")}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="max-h-96 w-72 overflow-y-auto">
+          <HistoryItems project={project} />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <MessageSquarePlus /> {t("workView.newChatOtherAgent")}
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="w-64">
+          <AgentItems project={project} />
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
     </>
   );
 }

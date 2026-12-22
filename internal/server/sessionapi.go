@@ -15,7 +15,6 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/hub"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
-	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
 // sessionRoutes: /api/sessions and the operations on one session (send, answer, rewind, close…). Kept out of
@@ -425,12 +424,6 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 			c.SessionCwd = self.Summary().Cwd
 		}
 		o.Project = ResolveSpace(s.LayoutAll(), c, s.workProject())
-	}
-	// Started by the person in a panel's panes (core PagesView): it gets the panel's skills, as one its code starts does
-	if panel := o.Tags[PanelTag]; panel != "" && o.Open == nil && len(o.SkillDirs) == 0 {
-		if dir, err := s.workDir(panel); err == nil {
-			o.SkillDirs = []string{work.SkillsRoot(dir)}
-		}
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Minute)
 	defer cancel()

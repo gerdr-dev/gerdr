@@ -19,7 +19,8 @@ import { startLooked } from "./looked";
 import { isPhone, usePhone } from "./phone";
 import { mountInfo } from "./mounts";
 import { locale } from "./i18n";
-import { openAssistant, setSlot } from "./actions";
+import { openAssistant, setSlot, showPanelChat } from "./actions";
+import { openWorkChat, useWorkSession } from "./work";
 
 /** The splits' narrowest beside a right column (App.tsx): the column gives way below it (RightColumnFrame). */
 export const MAIN_MIN = 200;
@@ -136,7 +137,8 @@ export function setRegionSlot(which: "under" | "right" | "drawer", el: HTMLEleme
  * The person hid the right column to give the splits its room (the person, 2026-12-11: "我需要右边的侧边栏是可以收起来的。
  * 不然当我想要分屏看东西的话，就太挤了"): its button on its top row, the one on the top-right pane's bar that brings it
  * back, ⌥⌘B. Kept with its width (`<host>#right` folded), per screen. What is in it unmounts meanwhile, as what is under
- * the list does while the list is hidden; an assistant there no longer counts as beside (a page opens its own again).
+ * the list does while the list is hidden; an assistant there no longer counts as beside (another panel's page opens its
+ * own again; for the screen's own panel the hidden column is still where its assistant is: homeFolded).
  */
 export function rightFolded(s: State): boolean {
   const host = screenHost(s);
@@ -148,6 +150,15 @@ export function toggleRightColumn() {
   const s = get();
   const host = screenHost(s);
   if (host && s.rightCols[host]) setSlot(`${host}#right`, { folded: !rightFolded(s) });
+}
+
+/**
+ * Panel `key`'s own screen is on with its right column hidden. Its assistant is in there, a button away: its pages in
+ * the splits offer no second one (the person, 2026-12-22, of the robot button that came up on the page's title bar as
+ * the column was hidden: "这个是不是不应该存在"), and a conversation that must be seen brings the column back.
+ */
+function homeFolded(s: State, key: string): boolean {
+  return screenHost(s) === key && rightFolded(s);
 }
 
 // Who draws a right column for each panel: Gerdr's default and then its screen.tsx overlap for a moment as the file is
@@ -166,12 +177,13 @@ export function countRightCol(key: string, d: 1 | -1) {
   set({ rightCols: next });
 }
 
-/** An assistant of `whose` ("" = the panel looked at) is in the right column, open (+1), or no longer is (-1). */
-export function countBesideAssistant(whose: string, d: 1 | -1) {
+/** The assistant block `slot` of `whose` ("" = the panel looked at) came into the right column, open or folded, or left it. */
+export function setBesideAssistant(whose: string, slot: string, there: boolean) {
   const cur = get().besideAssistants;
-  const n = (cur[whose] ?? 0) + d;
+  const slots = (cur[whose] ?? []).filter((x) => x !== slot);
+  if (there) slots.push(slot);
   const next = { ...cur };
-  if (n > 0) next[whose] = n;
+  if (slots.length) next[whose] = slots;
   else delete next[whose];
   set({ besideAssistants: next });
 }
@@ -179,31 +191,57 @@ export function countBesideAssistant(whose: string, d: 1 | -1) {
 /**
  * A conversation of panel `key`'s agent asked to be seen (its page, a notification) with no assistant of it in the right
  * column (taken out by the person, the column hidden, a page that doesn't build so screen.tsx draws nothing): over the
- * page, as one a page asks to show (WorkPeek), or in a pane on a panel of pages with splits ("chat": true). Not on a
- * phone's panel without panes (its own chat tab), nor for a panel drawing its own chats.
+ * page, as one a page asks to show (WorkPeek), or in a pane on a panel of pages with splits ("chat": true). Its own
+ * column hidden: that comes back instead, and then this again, for a column with no assistant in it. Not on a phone's
+ * panel without panes (its own chat tab), nor for a panel drawing its own chats.
  */
 export function peekUnlessBeside(key: string, session: string) {
   const s = get();
   const chat = mountInfo(key)?.config?.chat;
-  if (panelKeyOn(s) !== key || chat === false) return;
-  if (s.besideAssistants[""] || s.besideAssistants[key]) return;
-  // With panes (core PagesView): in one, a phone too, as it has no 助手 tab there
-  if (hostsCode(s)) return void (chat === true && openAssistant(key, undefined));
+  if (chat === false) return;
+  if (!isPhone() && homeFolded(s, key)) {
+    toggleRightColumn();
+    // Once its content has mounted and said whether an assistant is in it (setBesideAssistant)
+    setTimeout(() => peekUnlessBeside(key, session), 300);
+    return;
+  }
+  if (panelKeyOn(s) !== key) return;
+  const slots = s.besideAssistants[""] ?? s.besideAssistants[key];
+  if (slots) {
+    // Folded to its header: open it, or what was asked for shows nowhere
+    if (!slots.some((x) => s.layout.slots?.[x]?.folded === false)) setSlot(slots[0]!, { folded: false });
+    return;
+  }
+  // With panes (core PagesView): beside a page of it; a phone its assistant over the page, as it has no 助手 tab there
+  if (hostsCode(s)) return void (chat === true && (isPhone() ? openAssistant(key, undefined) : showPanelChat(key, session)));
   if (isPhone()) return;
   set({ workPeek: { id: session, project: key } });
 }
 
 /**
- * Whether the right column holds panel `key`'s assistant, open, and it is that panel's Work agent: one that follows
- * what is looked at (a page of `key` in front makes it that panel's) or is pinned to it. Then a page of that panel in a
- * pane opens no column of its own for the agent, and the conversations its page opens go to the right column
+ * Whether the right column holds panel `key`'s assistant, open or folded, and it is that panel's Work agent: one that follows
+ * what is looked at (a page of `key` in front makes it that panel's) or is pinned to it. Then the
+ * conversations a page of that panel opens in a pane go to the right column, not a column of the pane's own
  * (PanelPane): the person saw one conversation twice side by side, the page squeezed to a third between them
- * (2026-12-09).
+ * (2026-12-09). Also while that panel's own column is hidden (homeFolded).
  */
 export function useAssistantBeside(key: string): boolean {
   const phone = usePhone();
   const space = key.split("/")[0] ?? "";
   const work = usePanels(space).panels.find((x) => x.key === key)?.assistant;
-  const there = useStore((s) => !!s.besideAssistants[""] || !!s.besideAssistants[key]);
+  const there = useStore((s) => !!s.besideAssistants[""] || !!s.besideAssistants[key] || homeFolded(s, key));
   return !phone && !!key && !!work && "work" in work && there;
+}
+
+/** The conversation the right column's assistant of panel `key` shows ("" with none there): its row in the list goes to it. */
+export function useBesideChat(key: string): string {
+  const beside = useAssistantBeside(key);
+  const session = useWorkSession(key);
+  return (beside && session) || "";
+}
+
+/** Show conversation `session` in the right column's assistant of panel `key` (useAssistantBeside), bringing the column back when hidden. */
+export function openBeside(session: string, key: string) {
+  openWorkChat(session, key);
+  peekUnlessBeside(key, session);
 }

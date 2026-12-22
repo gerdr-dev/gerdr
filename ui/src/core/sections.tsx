@@ -4,12 +4,12 @@ import { createPortal } from "react-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "@/components/PanelIcon";
 import { PanelPage } from "@/components/PanelPane";
-import { AssistantActions, PanelAssistant } from "@/components/WorkView";
+import { AssistantMenu, AssistantNewChat, PanelAssistant } from "@/components/WorkView";
 import { usePaneHeadHeight, useWindowDragAtTop } from "@/components/Panes";
 import { startColResize, COL_EDGE } from "@/components/SidebarChrome";
 import { startOpenDrag } from "@/components/TabDrag";
 import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, placeLeaf, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
-import { countBesideAssistant, countRightCol, panelRef, setRegionSlot, toggleRightColumn, useScreenHost } from "@/lib/compose";
+import { countRightCol, panelRef, setBesideAssistant, setRegionSlot, toggleRightColumn, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { SCROLL_GUTTER } from "@/lib/gutter";
 import { IS_MAC } from "@/lib/keys";
@@ -22,7 +22,7 @@ import { usePhone } from "@/lib/phone";
 import { codeShown, get, hostsCode, panelKeyOn, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PageBrowser } from "./SessionBrowser";
-import { RegionShownContext, PanelPart, useSlotId } from "./parts";
+import { RegionShownContext, PanelMissing, PanelPart, useSlotId } from "./parts";
 import { PortalContext } from "./portal";
 import { CodeSideContext, ListBoxContext, PanelKeyContext, PanelPaneContext, SCREEN_MOUNT } from "./visible";
 
@@ -303,6 +303,7 @@ function Shell({
   folded: foldedAt,
   head: ownHead,
   actions,
+  menu,
   stays,
   children,
 }: {
@@ -311,6 +312,8 @@ function Shell({
   icon: ReactNode;
   /** the block's own buttons on its header, before the ⋯ (a list's +) */
   actions?: ReactNode;
+  /** more items of its ⋯, open only */
+  menu?: ReactNode;
   /** how the code names it, for edit mode's instructions: `<Section id="log" panel="superagent" path="/part/log" />` */
   code: string;
   open?: (to?: PaneSpot) => void;
@@ -362,10 +365,15 @@ function Shell({
     pressToEdit(e, press);
     if (splits && open) startOpenDrag(e, { open, from: blockPane(get().layout, sid)?.pane.id }, { label: title });
   };
-  const items = splits && open && (
-    <DropdownMenuItem onClick={() => open()}>
-      <PanelRight /> {t("composeBlocks.openRight")}
-    </DropdownMenuItem>
+  const items = ((menu && !folded) || (splits && open)) && (
+    <>
+      {!folded && menu}
+      {splits && open && (
+        <DropdownMenuItem onClick={() => open()}>
+          <PanelRight /> {t("composeBlocks.openRight")}
+        </DropdownMenuItem>
+      )}
+    </>
   );
   // After the title, as the list's groups have theirs ("待办 1 ›"): first, it pushed the icon and title right of the
   // list's icons and titles above (the person, 2026-12-11: "收起来的状态，是没有对齐的，有点丑")
@@ -409,11 +417,20 @@ function Shell({
         {items && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <button type="button" className={ROW_BTN} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+              <button
+                type="button"
+                className={ROW_BTN}
+                title={t("common.more")}
+                onPointerDown={(e) => e.stopPropagation()}
+                onClick={(e) => e.stopPropagation()}
+              >
                 <MoreHorizontal className="size-3.5" />
               </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">{items}</DropdownMenuContent>
+            {/* Drawn elsewhere, but its clicks still come up to the header (React), which folds on one */}
+            <DropdownMenuContent align="end" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+              {items}
+            </DropdownMenuContent>
           </DropdownMenu>
         )}
         {top && <HideRight />}
@@ -680,17 +697,18 @@ export function Assistant({ id = "assistant", panel, height, folded }: { id?: st
   const sid = useSlotId(id);
   // The page it shows (the secretary) leads back to what it opened, folded too (lib/shownPieces.ts)
   useShownPiece(helper?.path ? pagePiece(helper.key, helper.path) : undefined);
-  const isFolded = useStore((s) => s.layout.slots?.[sid]?.folded ?? folded ?? false);
+  // Its Work agent: what its conversations need is on this header, not on a second title bar of the chat's
+  const agent = helper && !helper.path && info && info.assistant !== null ? helper.key : "";
   const phone = usePhone();
   const whose = panel ? panelRef(panel, space) : "";
-  // In the right column, open: a page of that panel in a pane doesn't open a column of its own for its agent
+  // In the right column, folded too: the conversations that panel's pages open come here (lib/compose.ts peekUnlessBeside)
   const stack = useContext(StackContext);
-  const beside = !!stack?.top && !isFolded && !phone;
+  const beside = !!stack?.top && !phone;
   useEffect(() => {
     if (!beside) return;
-    countBesideAssistant(whose, 1);
-    return () => countBesideAssistant(whose, -1);
-  }, [beside, whose]);
+    setBesideAssistant(whose, sid, true);
+    return () => setBesideAssistant(whose, sid, false);
+  }, [beside, whose, sid]);
   return (
     <Shell
       id={id}
@@ -703,8 +721,8 @@ export function Assistant({ id = "assistant", panel, height, folded }: { id?: st
       looked={helper?.key}
       height={height}
       folded={folded}
-      // Its Work agent's conversations have their history and new one here, not on a second title bar of the chat's
-      actions={helper && !helper.path && info && info.assistant !== null ? <AssistantActions project={helper.key} /> : undefined}
+      actions={agent ? <AssistantNewChat project={agent} className={ROW_BTN} /> : undefined}
+      menu={agent ? <AssistantMenu project={agent} /> : undefined}
     >
       {helper ? <Assistants id={sid} shown={helper} /> : <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.assistantNone")}</p>}
     </Shell>
@@ -736,7 +754,7 @@ function Assistants({ id, shown }: { id: string; shown: Helper }) {
 /** Panel h.key's assistant: the page it names (the Superagent's secretary), else its Work agent's conversations. */
 function AssistantOf({ id, h, on }: { id: string; h: Helper; on: boolean }) {
   const info = usePanelInfo(h.key);
-  if (!info) return <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.missing", { name: h.key })}</p>;
+  if (!info) return <PanelMissing panel={h.key} />;
   if (h.path)
     return (
       <PanelPage

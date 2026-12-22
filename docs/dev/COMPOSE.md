@@ -181,7 +181,9 @@ badge, rename, removal and `gerdr panel` work unchanged.
 - **The person hides the right column** to give the splits its room (2026-12-11: "不然当我想要分屏看东西的话，就太挤了"):
   the button at the end of its top row, ⌥⌘B (`toggleRight`), kept as `slots[<host>#right].folded` (`rightFolded` /
   `toggleRightColumn` in lib/compose.ts). Hidden it takes no room and what is in it unmounts, as what is under the list
-  does while the list is hidden, so an assistant there no longer counts as beside and a page opens its own chat again.
+  does while the list is hidden, so an assistant there no longer counts as beside and what another panel's page opens
+  shows in that page's pane. For the screen's own panel, a conversation that must be seen brings the column back
+  (`homeFolded`).
   The way back is a button last on the top-right pane's title bar, the end of the row where the column's own top row
   ended (`useTopRight` in Panes.tsx, measured: which pane that is depends on the splits).
 - **The right column's first section is in the window's top row**, open or folded: its header takes the panes' title
@@ -197,11 +199,19 @@ badge, rename, removal and `gerdr panel` work unchanged.
 - `<Assistant />` shows that panel's assistant: the page it names in its ui.json `"assistant"` (the Superagent: its
   secretary), else its Work agent's conversations (`PanelAssistant` in WorkView.tsx); `panel="content"` pins one. The
   person wanted the agent of what they work on beside it by itself (2026-12-09: "右侧布局应该和主布局有联动的关系").
+- **What a panel's assistant is** (decided 2026-12-22): resident, for the person's work in the panel, as the secretary
+  is; changing the panel is one of the things to ask it, not a second agent. On a panel of pages it has no conversations
+  of its own: the list has them all, and the block shows one of them (marked there; its row goes to the block, the
+  rest open as panes). They were two sets of the same agent, and the person couldn't tell which to use (2026-12-22;
+  `useWorkChats`, `adoptChats` tags the ones from before). Every assistant's header has the same row: new conversation (none for one that is a page, the secretary's
+  single conversation), ⋯ (history, a new one with another agent, open on the right), hide the column.
 - `<Browser follow />` shows the page of what is in front: the one shown for it last, else the last its agent opened,
   whichever is newer; something with no page of its own leaves the page on show.
-- **One copy of an agent on screen.** While the right column shows a panel's Work agent, a page of that panel in a pane
-  opens no column of its own for it, and a conversation its page opens goes to the right column
-  (`countBesideAssistant`, `useAssistantBeside`). The person saw the same conversation twice side by side.
+- **A page's pane has no agent of its own**; a panel's agent is a block of the right column. While one is there, folded
+  or not, a conversation a page of that panel opens goes to it, and unfolds it (`setBesideAssistant`,
+  `useAssistantBeside`, `peekUnlessBeside`); with none, it shows beside the page. The pane's bar used to have a robot
+  button for its Work agent: the person saw one conversation twice side by side, and hiding it only while the block was
+  open brought it back each time the block or the column was folded (2026-12-22: "面板自己不应该有 agent 才对").
 
 ## Edit mode (⌥)
 
@@ -330,8 +340,8 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
   moved on (`panelAway`, `panelHome`), and a tile clicked while what it opened is in front. Gerdr steers the page
   through its pane's path: `MountRoot` sends the page's router there (`createApp({ onRouter })`,
   internal/uisite/routes.go).
-- **A panel pane's assistant**: a panel page in a split has a button for its Work agent beside it
-  (`PanelView.assistant`; under 560px it covers the page).
+- **On a phone** there is no right column: the assistant's chip in the drawer shows it over a page of its panel
+  (`openAssistant`, `PanelView.assistant`, not drawn on a wider screen).
 - **What's on screen** (`useScreenContext`) is the latest page that is on screen now: an article left in a background
   tab went along as "what I'm looking at" while the person looked at a conversation (2026-12-10).
 - **Messages**: every page of a panel posts on one window, so the bridge's messages carry `project` and are routed to

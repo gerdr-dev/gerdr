@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, ApiError, isNetworkError } from "@/lib/api";
 import { CODE, useStore } from "@/lib/store";
 import { parseParts, type PanelPart } from "@/lib/compose";
 
@@ -102,7 +102,10 @@ export function dismissPanelUpdates() {
 }
 
 type Cached = { panels: Panel[]; codeAt: number; ownRemoved: boolean; code: Panel };
-const cache: Record<string, Cached> = {};
+// On the page, not in this module: an edit to a non-component file runs every module again, and until the list was
+// fetched anew the rail lost its panels and the blocks said theirs weren't there (the person, 2026-12-22)
+const kept = globalThis as { __gerdrPanelsCache?: Record<string, Cached> };
+const cache: Record<string, Cached> = (kept.__gerdrPanelsCache ??= {});
 
 /**
  * Code's key in the rail's order (work.CodeName): Code is dragged and moved like any panel, its place kept with theirs.
@@ -186,12 +189,20 @@ export function usePanels(space: string): { panels: Panel[]; codeAt: number; own
   useEffect(() => {
     let dead = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let wait = 1000;
     const load = () =>
       loadPanels(space).then(
         (c) => {
+          wait = 1000;
           if (!dead) setState({ space, ...c, loaded: true });
         },
-        () => {},
+        (e) => {
+          // The backend away or overloaded for a moment: without another try the panels stayed gone until one changed
+          if (dead || !(isNetworkError(e) || (e instanceof ApiError && e.status >= 500))) return;
+          clearTimeout(timer);
+          timer = setTimeout(load, wait);
+          wait = Math.min(wait * 2, 15_000);
+        },
       );
     setState(fromCache(space));
     void load();

@@ -25,7 +25,7 @@ gerdr session new --help
 **从命令的输出里取 id，别自己编**。
 
 Other built-in Gerdr skills, each read on its own: **gerdr-browser** (web pages, the Browser pane), **gerdr-setup**
-(settings, agents, skills, panels, layout, remote access), **gerdr-events** (events, `gerdr wait`, artifacts).
+(settings, agents, skills, panels, layout, remote access), **gerdr-events** (events, `gerdr wait`, artifacts), **gerdr-panel** (building a panel).
 
 For installation, defaults or changes to an existing chat, read **gerdr-setup**. Agent Plugins (Agent 插件,
 `gerdr plugin`) give selected conversations skills, MCP servers and project-specific memory. Add-ons (扩展,

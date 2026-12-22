@@ -729,7 +729,7 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   `mcp_servers.<name>` entries Gerdr read from config.toml get `enabled = false`. Accepted for now: "only Gerdr's" asks
   for a clean set anyway. Keeping the connectors would mean dropping strict and denying the local servers by name
   (`permissions.deny: ["mcp__<name>"]`), which still starts their processes.
-- Built-in skills (`internal/ext/builtin/`: gerdr, gerdr-browser, gerdr-setup, gerdr-events, gerdr-ui) are given whatever
+- Built-in skills (`internal/ext/builtin/`: gerdr, gerdr-browser, gerdr-setup, gerdr-events, gerdr-panel, gerdr-ui) are given whatever
   the source, and each can be switched off in Settings. One topic per skill, description ≤ 1024 characters
   (`TestBuiltinSkillDescriptionLength`): agents show only the start of a description (the native agent and Claude
   Code cut near 1536), and the old single gerdr skill (2809) hid its browser part that way, so agents never opened it

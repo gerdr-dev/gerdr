@@ -63,15 +63,23 @@ let started = false;
 export function startLooked() {
   if (started) return;
   started = true;
-  let shown = frontLeaf(get());
-  setLooked(paneOf(get(), shown));
-  useStore.subscribe((s, prev) => {
-    if (s.layout === prev.layout) return;
-    const now = frontLeaf(s);
-    // Only another pane counts: the layout changes all the time (a path saved, a split dragged)
-    if (now?.id === shown?.id) return;
+  let shown = "";
+  const follow = (s: ReturnType<typeof get>) => {
+    const pane = frontLeaf(s);
+    const at = paneOf(s, pane);
+    // Only another pane, or another thing in it, counts: the layout changes all the time (a path saved, a split
+    // dragged). What is in it too: a panel's screen first comes up as a blank pane its home page then fills, and by the
+    // pane alone the panel left behind stayed (剪辑台 had the Superagent's secretary on its right, the person, 2026-12-22)
+    const now = [s.layoutOwner, pane?.id, at.panel, at.session].join("\n");
+    if (now === shown) return;
+    const moved = !shown.startsWith(`${s.layoutOwner}\n`);
     shown = now;
-    setLooked(paneOf(s, now));
+    // Come to another panel's screen with nothing of a panel in front (a browser, a terminal): that panel, not the last
+    setLooked(at.panel || !moved ? at : { panel: s.layoutOwner });
+  };
+  follow(get());
+  useStore.subscribe((s, prev) => {
+    if (s.layout !== prev.layout || s.layoutOwner !== prev.layoutOwner) follow(s);
   });
   window.addEventListener(
     "pointerdown",

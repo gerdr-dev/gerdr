@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { get as getApp, panelKeyOn, set as setApp, setConfig, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
+import { mountInfo } from "@/lib/mounts";
 import type { SessionSummary } from "@/lib/types";
 
 // The Work view per project (a layout "space": its Code workspaces plus its own Work). Each project has
@@ -40,8 +41,10 @@ export function workProjectOf(sessionId: string): string | undefined {
   const c = getApp().config;
   for (const [p, id] of Object.entries(c.workSessions ?? {})) if (id === sessionId) return p;
   if (c.workSession === sessionId) return "default";
-  const cwd = getApp().sessions[sessionId]?.cwd;
-  if (!cwd) return undefined;
+  const s = getApp().sessions[sessionId];
+  const cwd = s?.cwd;
+  // One the panel owns can work in the same directory (core PagesView's): it has a pane, it isn't the assistant
+  if (!cwd || s.tags?.panel) return undefined;
   const known = Object.keys(dirs).find((p) => dirs[p] === cwd);
   if (known) return known;
   const root = getApp().addonsDir.replace(/\/addons\/?$/, ""); // <GERDR_DIR>/addons
@@ -76,6 +79,10 @@ function setWorkSession(project: string, id: string) {
  * panel's own code started (ctx.sessions.start tags them PanelTag): those run in the same directory too, e.g. the
  * Superagent's secretary, replaced dozens of times, filled the whole history and buried the agent's own chats.
  * `of`: that panel's (its assistant shown elsewhere: a pane's column, an Assistant section); unset, the one on screen.
+ *
+ * A panel of pages ("chat": true, core PagesView) has one set of conversations: those started from its list's + are
+ * here too, and its assistant's are in its list. They are the same agent in the same directory, and in two sets the
+ * person had to guess which to use, and found in neither what was said in the other (the person, 2026-12-22: "就有两套对话了").
  */
 export function useWorkChats(of?: string) {
   const shown = useWorkProject();
@@ -87,8 +94,24 @@ export function useWorkChats(of?: string) {
     workDir(project).then(setD, () => {});
   }, [project]);
   return Object.values(sessions)
-    .filter((s) => d && s.cwd === d && !s.tags?.panel)
+    .filter((s) => (s.tags?.panel ? s.tags.panel === project && oneSet(project) && !s.tags.bot && !s.parent : !!d && s.cwd === d))
     .sort((a, b) => b.updatedAt - a.updatedAt);
+}
+
+/** Whether panel `key` has one set of conversations, its list's and its assistant's (useWorkChats). */
+const oneSet = (key: string) => mountInfo(key)?.config?.chat === true;
+/** What a new one with its assistant is tagged: the panel's own, once it has a list and panes of its own to show it in. */
+const ownTags = (key: string) => (oneSet(key) && getApp().codeHosts[key]?.list === "replace" ? { tags: { panel: key } } : {});
+
+/** The assistant's conversations from before they were one set with the list's (not tagged as the panel's): make them so. */
+const adopted = new Set<string>();
+export function adoptChats(key: string, chats: SessionSummary[]) {
+  if (!("tags" in ownTags(key))) return;
+  for (const s of chats) {
+    if (s.tags?.panel || s.host || adopted.has(s.id)) continue;
+    adopted.add(s.id);
+    api.tagSession(s.id, { panel: key }).catch(() => adopted.delete(s.id));
+  }
 }
 
 /** The agent new Work conversations in this project use: the one picked last in the chat header, else the global default. */
@@ -126,7 +149,7 @@ export function newWorkChat(agent?: string, project = workProject()): Promise<st
     if (s0 && s0.agent === want && isEmptyChat(s0)) return s0.id;
     const dir = await workDir(project);
     // No title: a given one counts as the user's (CustomTitle) and would stop the automatic naming Code sessions get (hub/title.go)
-    const s = await api.createSession({ agent: want, cwd: dir });
+    const s = await api.createSession({ agent: want, cwd: dir, ...ownTags(project) });
     setApp((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
     setWorkSession(project, s.id);
     return s.id;
@@ -144,7 +167,7 @@ export function newWorkChat(agent?: string, project = workProject()): Promise<st
  */
 export async function startWorkChat(project: string): Promise<string> {
   const dir = await workDir(project);
-  const s = await api.createSession({ agent: workAgent(project), cwd: dir });
+  const s = await api.createSession({ agent: workAgent(project), cwd: dir, ...ownTags(project) });
   setApp((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
   return s.id;
 }

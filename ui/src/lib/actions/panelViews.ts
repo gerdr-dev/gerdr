@@ -146,7 +146,7 @@ export function showPanelChat(key: string, chat: string, path?: string) {
 }
 
 /**
- * Show or hide panel pane `paneId`'s assistant (the panel's own agent, PanelView.assistant) beside its page. Shown, it
+ * Show or hide panel pane `paneId`'s assistant (the panel's own agent, PanelView.assistant) over its page, on a phone. Shown, it
  * takes the column from a conversation the page asked for (that one is a click away in the page again).
  */
 export function setPanelAssistant(paneId: string, on: boolean) {

@@ -60,7 +60,6 @@ import {
   closeAt,
   panelAway,
   panelHome,
-  setPanelAssistant,
   closeSession,
   duplicateFocused,
   focusPane,
@@ -87,7 +86,7 @@ import {
   useBrowserTabs,
   useBrowserNews,
 } from "@/lib/actions";
-import { rightFolded, toggleRightColumn, useAssistantBeside } from "@/lib/compose";
+import { rightFolded, toggleRightColumn } from "@/lib/compose";
 import {
   allLeaves,
   dockedRoot,
@@ -1498,7 +1497,6 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   // conversation dragged beside it showed the three rows again (2026-12-10: 手机上竟然出现了三个标题)
   const alone = usePhone() && phoneRoot(tab).type === "pane";
   // The screen's right column shows this panel's agent: no button for a second one here
-  const beside = useAssistantBeside(v.key);
   const away = panelAway(v);
   // A conversation the panel's list shows in this pane, in place of the list (core CodeView in another panel's split):
   // the bar is that conversation's, as a conversation's pane has it — its title, status, the panel's tag and menu
@@ -1612,19 +1610,6 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
         )}
         <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
         <PaneGap />
-        {/* Its Work agent beside the page, as on its own screen (a panel naming a page as its assistant shows that
-            in an Assistant section instead) */}
-        {info?.assistant && "work" in info.assistant && !beside && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className={cn("size-6 shrink-0", v.assistant && !v.chat && "bg-accent text-foreground")}
-            title={t("panelPane.assistant")}
-            onClick={() => setPanelAssistant(pane.id, !(v.assistant && !v.chat))}
-          >
-            <Bot className="size-3.5" />
-          </Button>
-        )}
       </PaneBar>
       <PaneBody>
         <PanelPaneBody pane={pane} onScreen={onScreen} focused={onScreen && tab.focus === pane.id} />

@@ -337,6 +337,7 @@ export type PanelCatalog = { offers: PanelOffer[]; active: Record<string, string
 
 export const api = {
   agentPlugins: (host?: string) => req<AgentPlugin[]>("GET", host ? "/h/" + encodeURIComponent(host) + "/api/agent-plugins?defaults=1" : "/api/agent-plugins"),
+  tagSession: (id: string, tags: Record<string, string>) => req<SessionSummary>("POST", `/api/sessions/${id}/meta`, { tags }),
   setSessionPlugins: (id: string, ids: string[]) => req<SessionSummary>("POST", `/api/sessions/${id}/meta`, { tags: { agentPlugins: ids.join(",") } }),
   installAgentPlugin: (o: { path?: string; name?: string; description?: string }) => req<AgentPlugin>("POST", "/api/agent-plugins", o),
   importSkillPlugin: (url: string, name?: string) => req<AgentPlugin>("POST", "/api/agent-plugins/import-skill", { url, name }),

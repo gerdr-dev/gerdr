@@ -1,12 +1,13 @@
-import { useContext, useEffect, useMemo, type ReactNode } from "react";
+import { useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { onShowSession } from "@/lib/panelRoute";
 import { set } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { spaceOfKey } from "@/lib/work";
-import { CodeRow, CodeView, newCodeTab, showInCodeView, useCodeHome, useCodeOrder, useCodeOverview, useCodeRows, useCodeStart } from "./CodeView";
+import { openBeside, useBesideChat } from "@/lib/compose";
+import { adoptChats, isEmptyChat, panelOfKey, spaceOfKey, useWorkChats, workDir } from "@/lib/work";
+import { CodeRow, CodeView, newCodeTab, showInCodeView, useCodeDirs, useCodeHome, useCodeOrder, useCodeOverview, useCodeRows, useCodeStart } from "./CodeView";
 import { useOpenPage } from "./openPage";
 import { useSession, useSessions, useUnread } from "./sessions";
 import { PanelKeyContext, PanelPaneContext } from "./visible";
@@ -29,6 +30,14 @@ export function PagesView({ menu, home, children }: { menu: PagesMenu; home?: st
 function Host({ menu, home }: { menu: PagesMenu; home: string }) {
   const key = useContext(PanelKeyContext)!;
   const { order } = useOpened(menu);
+  // In the panel's own directory, as its assistant: there it reads the panel's AGENTS.md. In the home folder it didn't
+  // know which panel it was in, or where that is (the person asked it, 2026-12-22)
+  const [dir, setDir] = useState("");
+  useEffect(() => void workDir(key).then(setDir, () => {}), [key]);
+  useCodeDirs(dir ? [{ path: dir, name: panelOfKey(key) || spaceOfKey(key), default: true }] : []);
+  // Its assistant's conversations are this list's too
+  const chats = useWorkChats(key);
+  useEffect(() => adoptChats(key, chats));
   useCodeHome(() => home);
   // Started here it is this panel's (tags.panel): untagged it was Code's, and a notification took the person there
   useCodeStart(async ({ agentPlugins, ...o }) => {
@@ -42,11 +51,18 @@ function Host({ menu, home }: { menu: PagesMenu; home: string }) {
   return <CodeView list="replace" sidebar={<Side menu={menu} />} />;
 }
 
-/** What is open besides the menu's own pages, and this panel's conversations without a pane. */
+/** What is open besides the menu's own pages, and this panel's other conversations, its assistant's among them. */
 function useOpened(menu: PagesMenu) {
-  const key = useContext(PanelKeyContext);
+  const key = useContext(PanelKeyContext)!;
   const rows = useCodeRows();
   const mine = useSessions((s) => s.tags?.panel === key);
+  const chats = useWorkChats(key);
+  const beside = useBesideChat(key);
+  // Everything said here stays listed; an untouched one only while the right column shows it
+  const said = chats
+    .filter((s) => s.id === beside || !isEmptyChat(s))
+    .map((s) => s.id)
+    .join("\n");
   return useMemo(() => {
     const inMenu = new Set(menu.flatMap((g) => g.items.map((x) => x.to)));
     const panes = rows.filter(
@@ -57,19 +73,33 @@ function useOpened(menu: PagesMenu) {
         !(r.page?.key === key && inMenu.has(r.page!.path)),
     );
     const open = new Set(panes.map((r) => r.session));
+    const listed = said.split("\n").filter((id) => id && !open.has(id));
+    // Helpers and bots' chats: only while something is going on in them (Loose)
     const loose = mine
-      .filter((s) => !open.has(s.id))
+      .filter((s) => !open.has(s.id) && !listed.includes(s.id))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .map((s) => s.id);
-    return { rows, panes, loose, order: [...panes.flatMap((r) => (r.kind === "session" && r.session ? [r.session] : [])), ...loose] };
-  }, [rows, mine, menu, key]);
+    return {
+      rows,
+      panes,
+      listed,
+      loose,
+      beside,
+      order: [...panes.flatMap((r) => (r.kind === "session" && r.session ? [r.session] : [])), ...listed, ...loose],
+    };
+  }, [rows, mine, menu, key, said, beside]);
 }
 
+/** Conversations without a pane shown before 更多. */
+const FEW = 10;
+
 function Side({ menu }: { menu: PagesMenu }) {
-  const key = useContext(PanelKeyContext);
-  const { rows, panes, loose } = useOpened(menu);
+  const key = useContext(PanelKeyContext)!;
+  const { rows, panes, listed, loose, beside } = useOpened(menu);
+  const [all, setAll] = useState(false);
   const open = useOpenPage();
   const front = rows.find((r) => r.current)?.page;
+  // where: not the folder, which is this panel's for all of them ("财务 财务")
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1.5 pb-2">
       {menu.map((g, i) => (
@@ -104,8 +134,25 @@ function Side({ menu }: { menu: PagesMenu }) {
           </button>
         </div>
         {panes.map((r) => (
-          <CodeRow key={r.pane} pane={r.pane} />
+          <CodeRow key={r.pane} pane={r.pane} where={r.kind === "session" ? "" : undefined} />
         ))}
+        {(all ? listed : listed.slice(0, FEW)).map((id) =>
+          // Shown in the right column: its row goes there, not to a second copy in a pane
+          id === beside ? (
+            <CodeRow key={id} session={id} where={t("pagesView.beside")} onPick={() => (openBeside(id, key), set({ drawer: false }))} />
+          ) : (
+            <CodeRow key={id} session={id} where="" />
+          ),
+        )}
+        {listed.length > FEW && (
+          <button
+            type="button"
+            className="flex h-7 w-full cursor-default items-center rounded-md px-1.5 text-left text-[11px] text-muted-foreground select-none hover:bg-accent/60 max-md:h-11"
+            onClick={() => setAll(!all)}
+          >
+            {all ? t("pagesView.less") : t("pagesView.more", { n: listed.length - FEW })}
+          </button>
+        )}
         {loose.map((id) => (
           <Loose key={id} id={id} />
         ))}
@@ -114,7 +161,7 @@ function Side({ menu }: { menu: PagesMenu }) {
   );
 }
 
-/** A conversation with no pane: listed while it runs, waits on the person or ended unread, then gone, as in Code. */
+/** A helper's or a bot's conversation with no pane: listed while it runs, waits on the person or ended unread, then gone. */
 function Loose({ id }: { id: string }) {
   const unread = useUnread(id);
   const status = useSession(id)?.status;

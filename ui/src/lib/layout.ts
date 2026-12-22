@@ -49,7 +49,7 @@ export type PaneLeaf = {
  * (its bridge's openChat / ask), drawn in a column of the pane where its own page has the panel agent's.
  */
 /**
- * chat: a conversation its page asked to show beside it; assistant: the panel's own agent beside it (PanelAssistant);
+ * chat: a conversation its page asked to show beside it; assistant: the panel's own agent over it, a phone only (PanelPane);
  * home: the page it was opened at (unset: "/"), where its back button goes once its page has moved on.
  */
 /**

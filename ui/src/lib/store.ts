@@ -151,10 +151,10 @@ export type State = {
   /** Panels whose code puts a right column on the screen (core RightColumn), by key: the column is drawn for them. */
   rightCols: Record<string, true>;
   /**
-   * The assistants in the right column, by whose ("" = the panel looked at; else a panel key), counted: a page of that
-   * panel in a pane then opens no column of its own for its agent (lib/compose.ts useAssistantBeside).
+   * The assistant blocks (slot ids) in the right column, open or folded, by whose ("" = the panel looked at; else a
+   * panel key): what a page of that panel in a pane opens goes there (lib/compose.ts useAssistantBeside).
    */
-  besideAssistants: Record<string, number>;
+  besideAssistants: Record<string, string[]>;
   /**
    * Panels whose page hosts Code (core CodeView), by key. While one of them is the panel shown, what the person sees
    * is Code's own layout (sidebar, tabs, panes) with the panel's part in it, not the panel's page over Code: codeShown.

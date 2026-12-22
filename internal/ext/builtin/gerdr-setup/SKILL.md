@@ -336,7 +336,7 @@ gerdr panel catalog --project default              # installed + store add-on pa
 gerdr panel install addon:studio/build,reports --store SOURCE --project default  # one trusted package, two panels
 gerdr panel install addon:studio/build --project other  # reuse installed files offline
 gerdr panel install owner/repo [--name board]      # clone a published panel (its code runs here: confirm with the user)
-gerdr panel new <name>                             # a blank one, for its agent to build
+gerdr panel new <name>                             # a blank one; how to build it: the gerdr-panel skill
 gerdr panel new <name> --base superagent [--title 运营]   # one on another panel's (or code's) screen, adding to it (below)
 gerdr panel check                                  # fetch the panels' repositories, list those with new commits (nothing applied)
 gerdr panel update [<panel>]                       # git pull; the user's own changes stay on top

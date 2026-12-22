@@ -21,7 +21,6 @@ export const zh = {
   "panelPane.chat": "对话",
   "panelPane.hideChat": "收起对话",
   "panelPane.back": "回到{name}",
-  "panelPane.assistant": "助手：这个面板自己的 agent",
   "panelPane.tag": "面板",
 };
 
@@ -46,6 +45,5 @@ export const en: Record<keyof typeof zh, string> = {
   "panelPane.chat": "Conversation",
   "panelPane.hideChat": "Hide conversation",
   "panelPane.back": "Back to {name}",
-  "panelPane.assistant": "Assistant: this panel's own agent",
   "panelPane.tag": "Panel",
 };

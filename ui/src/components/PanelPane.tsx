@@ -10,10 +10,11 @@ import { setPanelAssistant, setPanelViewPath } from "@/lib/actions";
 import { t } from "@/lib/i18n";
 import { allLeaves, setPane, type PaneLeaf } from "@/lib/layout";
 import { panelMessagePane, panelPaneOn } from "@/lib/panelMessages";
+import { usePhone } from "@/lib/phone";
 import { set, setLayout, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { askWorkAgent, openWorkChat } from "@/lib/work";
-import { useAssistantBeside } from "@/lib/compose";
+import { askWorkAgent } from "@/lib/work";
+import { openBeside, useAssistantBeside } from "@/lib/compose";
 import { askSecret } from "@/lib/workSecrets";
 
 // A panel's page drawn somewhere other than its own whole screen: in a pane on the right (PaneLeaf.panel) or inside
@@ -120,9 +121,12 @@ export function PanelPage({
 export function PanelPaneBody({ pane, onScreen, focused }: { pane: PaneLeaf; onScreen: boolean; focused?: boolean }) {
   const v = pane.panel!;
   const id = pane.id;
-  // The screen's right column has this panel's agent: no second copy of it here, its conversations go there
+  // The screen's right column has this panel's agent: the conversations its page opens go there
   const beside = useAssistantBeside(v.key);
-  const assistant = v.assistant && !beside;
+  // A pane is a page: the panel's agent is a block of the right column, not part of it (the person, 2026-12-22, of the
+  // robot button its bar had: "面板自己不应该有 agent 才对"). Only a phone, with no column, shows it over the page, from
+  // its chip in the drawer (openAssistant); one saved in a layout from before is not drawn
+  const assistant = usePhone() && v.assistant;
   return (
     // A narrow pane (a split beside another) has no room for both: the conversation then takes the whole pane, over the
     // page, until its × (a page squeezed to a strip beside it showed nothing either)
@@ -135,7 +139,7 @@ export function PanelPaneBody({ pane, onScreen, focused }: { pane: PaneLeaf; onS
           path={v.path}
           onScreen={onScreen}
           focused={focused}
-          onChat={(s, how) => (beside && s && how === "open" ? openWorkChat(s, v.key) : showChat(id, s))}
+          onChat={(s, how) => (beside && s && how === "open" ? openBeside(s, v.key) : showChat(id, s))}
           onPath={(p, replace) => setPanelViewPath(id, p, replace)}
         />
       </div>

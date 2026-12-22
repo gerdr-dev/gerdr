@@ -73,6 +73,20 @@ func serveWorkMCP(api *apiClient, project, session string) error {
 			// tools: instructions stay in the agent's system prompt, so /clear doesn't lose them. Best effort: a
 			// panel with none, or one that fails, still serves its tools
 			intro := "Tools of the panel that started you. Use them to report on and change your task there."
+			var has struct {
+				List []json.RawMessage `json:"list"`
+			}
+			// None declared: saying there are some sent agents looking for them (2026-12-22)
+			if api.do("GET", "/api/work/tools"+q, nil, &has) == nil && len(has.List) == 0 {
+				intro = "The panel you work in declares no tools for you."
+			}
+			intro += "\n\nYou work in the Gerdr panel \"" + project + "\"."
+			var w struct {
+				Dir string `json:"dir"`
+			}
+			if api.do("GET", "/api/work"+q, nil, &w) == nil && w.Dir != "" {
+				intro += " Its code and data are in " + w.Dir + "; read AGENTS.md there before working on the panel itself."
+			}
 			var ins struct {
 				Text string `json:"text"`
 			}
