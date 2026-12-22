@@ -54,6 +54,7 @@ const PROTOCOLS: Record<Protocol, { readonly label: string; readonly baseUrl: st
 const PROTOCOL_NAMES: Record<string, string> = {
   anthropic: "Anthropic Messages",
   gemini: "Gemini generateContent",
+  images: "OpenAI Images",
   responses: "Responses",
   chat: "Chat Completions",
 };
@@ -142,7 +143,7 @@ export function LLMSettings() {
             {/* Capped and truncated rather than wrapped: the URL next to it shrinks first */}
             <span className="max-w-[50%] shrink-0 truncate font-medium">{p.name || p.id}</span>
             <span className="shrink-0 rounded-sm bg-muted px-1 text-[11px] text-muted-foreground">
-              {p.api && p.api !== "openai" ? PROTOCOLS[p.api].label : "OpenAI"}
+              {p.api ? PROTOCOLS[p.api].label : "OpenAI"}
             </span>
             <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{p.baseUrl}</span>
             {!p.apiKey && !p.apiKeyEnv && <span className="shrink-0 text-[12px] text-warn">{t("llmSettings.noKey")}</span>}
@@ -303,10 +304,21 @@ function Editor({
     setTesting(m.id);
     try {
       const r = await api.llmTest(p, m);
-      const proto = PROTOCOL_NAMES[r.api] ?? PROTOCOL_NAMES.chat;
-      toast.success(t("llmSettings.testOk", { id: m.id, proto, reply: r.reply.slice(0, 60) }));
+      const details = { id: m.id, proto: PROTOCOL_NAMES[r.api] ?? PROTOCOL_NAMES.chat };
+      const reply = r.reply.trim();
+      if (isImageModel(m)) {
+        toast.success(t("llmSettings.testOk", details), { description: reply });
+      } else if (!reply) {
+        toast.warning(t("llmSettings.testEmpty", details));
+      } else if (reply !== "OK") {
+        toast.warning(t("llmSettings.testOther", details), {
+          description: t("llmSettings.testReply", { reply: reply.length > 60 ? reply.slice(0, 60) + "…" : reply }),
+        });
+      } else {
+        toast.success(t("llmSettings.testOk", details));
+      }
     } catch (e: any) {
-      toast.error(t("llmSettings.testFailed", { id: m.id, error: e.message }));
+      toast.error(t("llmSettings.testFailed", { id: m.id }), { description: e.message });
     } finally {
       setTesting(null);
     }
