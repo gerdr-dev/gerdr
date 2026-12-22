@@ -1,9 +1,12 @@
 package hub
 
 import (
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 func userEv(text string) *Event {
@@ -69,5 +72,39 @@ func TestContentTextSkipsImageLabels(t *testing.T) {
 	}
 	if got := contentText(blocks); got != "compare [Image #3] with [Image #5]" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// A conversation opened with only a screenshot is named from the image, not left untitled until words come; the first
+// words name it again.
+func TestImageOnlyAutoTitle(t *testing.T) {
+	h, err := New(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer := func(key, title string) { // ready in Complete's cache: no agent is run
+		c := &completeCall{done: make(chan struct{}), text: title, at: time.Now()}
+		close(c.done)
+		completeMu.Lock()
+		completeCache["claude\x00"+key] = c
+		completeMu.Unlock()
+	}
+	s := newSession(h, Record{ID: "img", Agent: "claude", AgentSessionID: "a1", Cwd: "/tmp"})
+	h.register(s)
+	const data = "bm90IGEgcmVhbCBpbWFnZQ==" // not decodable: FitImage passes it through
+	s.emit(&Event{Kind: EvUser, Content: []json.RawMessage{
+		json.RawMessage(`{"type":"text","text":"[Image #1]"}`),
+		json.RawMessage(`{"type":"image","mimeType":"image/png","data":"` + data + `"}`),
+	}})
+	answer(imageTitlePrompt+fmt.Sprintf("\x00%x", sha256.Sum256([]byte(data))), "登录页报 500")
+	s.autoTitle()
+	if s.rec.Title != "登录页报 500" {
+		t.Fatalf("from the image: %+v", s.rec)
+	}
+	s.emit(userEv("修一下注册页"))
+	answer(buildTitlePrompt([]string{"修一下注册页"}), "修注册页")
+	s.autoTitle()
+	if s.rec.Title != "修注册页" {
+		t.Fatalf("from the words: %+v", s.rec)
 	}
 }

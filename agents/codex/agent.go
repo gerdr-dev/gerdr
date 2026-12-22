@@ -10,6 +10,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1126,7 +1127,7 @@ func (a *Agent) Cancel(ctx context.Context, p acp.CancelNotification) error {
 // --ephemeral 不留 rollout（不然「接着之前的聊」列表里会多出一堆起标题的会话），只读沙箱、在临时目录里跑。
 // 不带 opts.Args：那是给 app-server 的参数，exec 不一定认。一次大约 15 秒、1 万多 token（多半是 codex 自带的
 // 系统提示，走缓存），所以 hub 只在几个节点上调它。
-func (a *Agent) complete(ctx context.Context, prompt string) (string, error) {
+func (a *Agent) complete(ctx context.Context, prompt string, images []acpx.CompleteImage) (string, error) {
 	bin, err := sysenv.FindCodex()
 	if a.opts.Bin != "" {
 		bin, err = sysenv.FindBin(a.opts.Bin)
@@ -1143,8 +1144,16 @@ func (a *Agent) complete(ctx context.Context, prompt string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	// 结果从 -o 的文件拿：stdout 上还混着进度和 hook 的输出
-	cmd := exec.CommandContext(ctx, bin, "exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only",
-		"-c", "model_reasoning_effort=low", "-o", f.Name(), "-")
+	args := []string{"exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-c", "model_reasoning_effort=low"}
+	for _, im := range images { // exec takes images as files; it tells the format from the bytes
+		p, err := completeImageFile(im)
+		if err != nil {
+			return "", err
+		}
+		defer os.Remove(p)
+		args = append(args, "--image="+p)
+	}
+	cmd := exec.CommandContext(ctx, bin, append(args, "-o", f.Name(), "-")...)
 	cmd.Stdin = strings.NewReader(prompt)
 	cmd.Dir = os.TempDir()
 	cmd.Env = append(sysenv.ChildEnv(), a.opts.Env...)
@@ -1153,6 +1162,26 @@ func (a *Agent) complete(ctx context.Context, prompt string) (string, error) {
 	}
 	b, err := os.ReadFile(f.Name())
 	return strings.TrimSpace(string(b)), err
+}
+
+func completeImageFile(im acpx.CompleteImage) (string, error) {
+	b, err := base64.StdEncoding.DecodeString(im.Data)
+	if err != nil {
+		return "", err
+	}
+	f, err := os.CreateTemp("", "gerdr-complete-*."+strings.TrimPrefix(im.MimeType, "image/"))
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
 
 func oneLineTail(b []byte) string {
@@ -1174,7 +1203,7 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, acp.NewInvalidParams(err.Error())
 		}
-		t, err := a.complete(ctx, p.Prompt)
+		t, err := a.complete(ctx, p.Prompt, p.Images)
 		return acpx.CompleteResponse{Text: t}, err
 	case acpx.MethodTranscriptStat:
 		// 别处（终端 / Codex App）接着聊过：rollout 文件会长（hub 的 CatchUp 拿它判断要不要重新载入）

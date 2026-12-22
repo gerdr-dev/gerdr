@@ -60,7 +60,7 @@ func (a *Agent) suggestTitle(ctx context.Context, s *session) (string, error) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	t, err := a.complete(ctx, model, titlePrompt(said))
+	t, err := a.complete(ctx, model, titlePrompt(said), nil)
 	if err != nil {
 		return "", err
 	}
@@ -71,7 +71,7 @@ func (a *Agent) suggestTitle(ctx context.Context, s *session) (string, error) {
 // sibling of model ("" = the default; smallFor), thinking off: naming a session doesn't need it and should be quick. Also serves acpx.MethodComplete,
 // so Gerdr names native sessions with the user's own models instead of borrowing Claude Code or Codex (which may not
 // be installed at all).
-func (a *Agent) complete(ctx context.Context, model, prompt string) (string, error) {
+func (a *Agent) complete(ctx context.Context, model, prompt string, images []acpx.CompleteImage) (string, error) {
 	cfg := a.config()
 	if sm := cfg.SmallModel; sm != "" {
 		if m, ok := cfg.find(sm); ok && m.Key == sm {
@@ -80,7 +80,11 @@ func (a *Agent) complete(ctx context.Context, model, prompt string) (string, err
 	} else if m, ok := cfg.find(model); ok {
 		model = cfg.smallFor(m).Key
 	}
-	res, err := Complete(ctx, cfg, model, "off", llm.Request{Messages: []llm.Message{llmUser([]llm.Part{llm.TextPart(prompt)})}})
+	parts := []llm.Part{llm.TextPart(prompt)}
+	for _, im := range images {
+		parts = append(parts, a.imagePartB64(im.MimeType, im.Data))
+	}
+	res, err := Complete(ctx, cfg, model, "off", llm.Request{Messages: []llm.Message{llmUser(parts)}})
 	if err != nil {
 		return "", err
 	}

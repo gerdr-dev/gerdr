@@ -85,6 +85,13 @@ type MCPReconnectResponse struct {
 
 type CompleteRequest struct {
 	Prompt string `json:"prompt"`
+	// Images go with the prompt (a conversation opened with only a screenshot is named from it)
+	Images []CompleteImage `json:"images,omitempty"`
+}
+
+type CompleteImage struct {
+	MimeType string `json:"mimeType"`
+	Data     string `json:"data"` // base64
 }
 
 type CompleteResponse struct {

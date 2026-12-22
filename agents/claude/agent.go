@@ -190,7 +190,10 @@ func (a *Agent) defaultEffort(cwd, model string) string {
 
 // complete：用 haiku 跑一次小问答（hub 起会话标题用，acpx.MethodComplete）。用这个实例自己的可执行文件和环境
 // （另一个账号的 claude 就记在那个账号上），不落会话记录、不给工具。
-func (a *Agent) complete(ctx context.Context, prompt string) (string, error) {
+//
+// --system-prompt and --strict-mcp-config: without both, every title carried Claude Code's whole context and the
+// person's MCP servers along, 133k tokens measured on 2026-12-22 against 1.2k with them.
+func (a *Agent) complete(ctx context.Context, prompt string, images []acpx.CompleteImage) (string, error) {
 	bin, err := a.bin()
 	if err != nil {
 		return "", err
@@ -198,15 +201,57 @@ func (a *Agent) complete(ctx context.Context, prompt string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
 	// 提示词走 stdin：--tools 是变长参数，提示词跟在它后面会被当成工具名吞掉（实测：报「没有输入」）
-	cmd := exec.CommandContext(ctx, bin, "-p", "--model", "haiku", "--no-session-persistence", "--output-format", "text", "--tools", "")
-	cmd.Stdin = strings.NewReader(prompt)
+	args := []string{"-p", "--model", "haiku", "--no-session-persistence", "--strict-mcp-config",
+		"--system-prompt", "Answer the request directly, with only what it asks for.", "--tools", ""}
+	stdin := prompt
+	if len(images) > 0 { // images only go in as stream-json, which the CLI pairs with stream-json output
+		args = append(args, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+		stdin = completeInput(prompt, images)
+	} else {
+		args = append(args, "--output-format", "text")
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Stdin = strings.NewReader(stdin)
 	cmd.Dir = os.TempDir()
 	cmd.Env = append(sysenv.ChildEnv(), a.opts.Env...)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
 	}
+	if len(images) > 0 {
+		return completeResult(out)
+	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// completeInput is complete's question with images, as one stream-json user message.
+func completeInput(prompt string, images []acpx.CompleteImage) string {
+	content := []any{map[string]any{"type": "text", "text": prompt}}
+	for _, im := range images {
+		content = append(content, map[string]any{"type": "image",
+			"source": map[string]any{"type": "base64", "media_type": im.MimeType, "data": im.Data}})
+	}
+	b, _ := json.Marshal(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}})
+	return string(b) + "\n"
+}
+
+// completeResult takes the answer out of stream-json output.
+func completeResult(out []byte) (string, error) {
+	for _, line := range strings.Split(string(out), "\n") {
+		var m struct {
+			Type    string `json:"type"`
+			Result  string `json:"result"`
+			IsError bool   `json:"is_error"`
+		}
+		if json.Unmarshal([]byte(line), &m) != nil || m.Type != "result" {
+			continue
+		}
+		if m.IsError {
+			return "", errors.New(m.Result)
+		}
+		return strings.TrimSpace(m.Result), nil
+	}
+	return "", errors.New("claude -p: no result")
 }
 
 func (a *Agent) bin() (string, error) {
@@ -734,7 +779,7 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, acp.NewInvalidParams(err.Error())
 		}
-		t, err := a.complete(ctx, p.Prompt)
+		t, err := a.complete(ctx, p.Prompt, p.Images)
 		return acpx.CompleteResponse{Text: t}, err
 	case acpx.MethodSteer:
 		var p acpx.SteerRequest
