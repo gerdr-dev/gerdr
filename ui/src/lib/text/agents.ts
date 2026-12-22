@@ -108,7 +108,7 @@ export const zh = {
   "agentSettings.thinking.expanded": "默认展开",
   "agentSettings.thinking.latest": "只显示最新一行",
   "agentSettings.thinking.collapsed": "折叠",
-  "agentSettings.installed": "装了",
+  "agentSettings.installed": "已安装",
   "agentSettings.notInstalled": "没装",
   "agentSettings.engines": "引擎",
   "agentSettings.enginesHint": "真正干活的那个。Agent 选哪个引擎，会话就跑在哪个上面。",
