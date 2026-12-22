@@ -34,6 +34,8 @@ export type InboxItem = {
   body?: string;
   reqId?: string;
   request?: any;
+  /** kind error: how many times it failed this way (the server merges them), missing = once */
+  count?: number;
   /** kind panel: whose item it is (the panel's key) */
   panel?: string;
 };
@@ -523,7 +525,7 @@ export function renamePanelItems(from: string, to: string) {
 function eventItem(e: ServerState["events"][number]): InboxItem {
   if (e.kind === "battery") return { id: e.id, kind: "battery", at: e.at, title: t("inbox.batteryTitle", { n: e.percent ?? 0 }), body: t("inbox.batteryBody") };
   const cur = e.session ? getApp().sessions[e.session] : undefined;
-  return { id: e.id, kind: "error", at: e.at, sessionId: e.session, title: cur ? sessionName(cur) : e.title || "", body: e.body };
+  return { id: e.id, kind: "error", at: e.at, sessionId: e.session, title: cur ? sessionName(cur) : e.title || "", body: e.body, count: e.count };
 }
 
 let statePrimed = false;

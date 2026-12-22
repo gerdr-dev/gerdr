@@ -177,6 +177,7 @@ function Item({ it, close }: { it: InboxItem; close: () => void }) {
           {head}
         </button>
         <span className="shrink-0 text-muted-foreground/70">· {ago(it.at)}</span>
+        {(it.count ?? 1) > 1 && <span className="shrink-0 text-muted-foreground/70">· {t("inbox.times", { n: it.count! })}</span>}
         <span className="flex-1" />
         <Button
           variant="ghost"

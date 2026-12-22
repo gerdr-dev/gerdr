@@ -19,7 +19,8 @@ import (
 // failed while no page was open never reached any inbox, and an item ×'d on one device stayed on the others.
 //
 //   - events: what only the server sees happen, kept until ×'d: a session that went from running / waiting to error
-//     (onSession in appwatch.go) and this computer's battery running low (inboxBatteryLoop).
+//     (onSession in appwatch.go) and this computer's battery running low (inboxBatteryLoop). A session failing the same
+//     way again is one event, the latest, with how many times (mergeInboxErrors).
 //   - gone: ids ×'d whose source still lists them (a request still pending, a panel's item the panel keeps), so the
 //     next fetch doesn't bring them back.
 //   - quiet: ids that came in while a device was looking at their conversation: listed, but no red dot.
@@ -41,6 +42,7 @@ type inboxEvent struct {
 	Title   string `json:"title,omitempty"` // the session's name when it happened; pages show the current one
 	Body    string `json:"body,omitempty"`
 	Percent int    `json:"percent,omitempty"` // battery: the level, shown in the page's language
+	Count   int    `json:"count,omitempty"`   // error: how many times it happened, missing = once
 }
 
 type inboxStateData struct {
@@ -72,9 +74,7 @@ func (s *Server) inboxStateLoadLocked() {
 			_ = json.Unmarshal(data, &st.d)
 		}
 	}
-	if st.d.Events == nil {
-		st.d.Events = []inboxEvent{}
-	}
+	st.d.Events = mergeInboxErrors(st.d.Events) // kept one by one before they were merged
 	if st.d.Gone == nil {
 		st.d.Gone = []string{}
 	}
@@ -122,7 +122,7 @@ func (s *Server) addInboxEvent(ev inboxEvent, quiet bool) {
 	st.mu.Lock()
 	defer st.mu.Unlock()
 	s.inboxStateLoadLocked()
-	st.d.Events = append([]inboxEvent{ev}, st.d.Events...)
+	st.d.Events = mergeInboxErrors(append([]inboxEvent{ev}, st.d.Events...))
 	if len(st.d.Events) > inboxEventsMax {
 		st.d.Events = st.d.Events[:inboxEventsMax]
 	}
@@ -130,6 +130,27 @@ func (s *Server) addInboxEvent(ev inboxEvent, quiet bool) {
 		st.d.Quiet = addIDs(st.d.Quiet, []string{ev.ID})
 	}
 	s.inboxStateChangedLocked()
+}
+
+// mergeInboxErrors: of a session's failures with the same words only the newest stays, counting the others (events are
+// newest first). An agent out of quota that messages keep waking failed 70 times in a day: that buried the inbox and
+// pushed other sessions' failures out of the events kept. The newest keeps its own id, so it notifies as any failure.
+func mergeInboxErrors(events []inboxEvent) []inboxEvent {
+	type key struct{ session, body string }
+	at := map[key]int{}
+	out := make([]inboxEvent, 0, len(events))
+	for _, e := range events {
+		if e.Kind == "error" {
+			k := key{e.Session, e.Body}
+			if i, ok := at[k]; ok {
+				out[i].Count = max(out[i].Count, 1) + max(e.Count, 1)
+				continue
+			}
+			at[k] = len(out)
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // addIDs: ids in front of list, no duplicates, at most inboxIDsMax (the oldest go).

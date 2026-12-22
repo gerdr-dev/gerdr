@@ -273,7 +273,7 @@ export type AwakeStatus = {
 /** The inbox's state shared by every device (server/inboxstate.go). */
 export type InboxState = {
   /** What only the server sees happen: a session that failed, the battery running low. Kept until ×'d. */
-  events: { id: string; kind: "error" | "battery"; at: number; session?: string; title?: string; body?: string; percent?: number }[];
+  events: { id: string; kind: "error" | "battery"; at: number; session?: string; title?: string; body?: string; percent?: number; count?: number }[];
   /** Item ids ×'d whose source may still list them */
   gone: string[];
   /** Item ids that came in while being looked at: no red dot */
