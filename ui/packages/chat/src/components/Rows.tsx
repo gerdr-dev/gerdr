@@ -403,7 +403,7 @@ function GroupHeader({ row, onToggle }: { row: Extract<Row, { kind: "group" }>; 
       {/* 在跑时底下露着最新那一块，它自己会转圈；组头再转就是一屏好几个 loading */}
       <Wrench className="size-3.5 shrink-0" />
       <span className="min-w-0 truncate">{row.summary}</span>
-      {row.failed > 0 && <span className="shrink-0 text-[11px] text-bad">{t("group.failed", { n: row.failed })}</span>}
+      {row.failed > 0 && <span className="shrink-0 text-[11px]">{t("group.failed", { n: row.failed })}</span>}
       <ChevronDown className={cn("size-3.5 shrink-0 opacity-60 transition-transform", row.open && "rotate-180")} />
     </button>
   );
