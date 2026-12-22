@@ -449,8 +449,9 @@ export default function App() {
               )}
             />
           </div>
-          {/* The right column a panel's code puts beside the panes (core RightColumn) */}
-          {!phone && codeOn && <RightColumnArea />}
+          {/* The right column a panel's code puts on its screen (core RightColumn), beside Code's panes or a panel's own
+              pages: with it only beside panes, ⌥ on a blank panel brought up the tray with nowhere to drop */}
+          {!phone && <RightColumnArea />}
         </div>
         {/* Edit mode's tray of what can be added (Alt held, lib/layoutEdit.ts), over the bottom of the window, and the
             steps for the panel's agent once Alt is let go */}

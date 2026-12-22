@@ -19,7 +19,7 @@ import { pagePiece, useShownPiece } from "@/lib/shownPieces";
 import { LOOKED_ATTR, frontLeaf, useLooked } from "@/lib/looked";
 import { usePanelInfo, usePanels } from "@/lib/panels";
 import { usePhone } from "@/lib/phone";
-import { get, panelKeyOn, set, useStore } from "@/lib/store";
+import { get, hostsCode, panelKeyOn, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PageBrowser } from "./SessionBrowser";
 import { RegionShownContext, PanelPart, useSlotId } from "./parts";
@@ -259,8 +259,8 @@ export function UnderList({ children }: { children: ReactNode }) {
 }
 
 /**
- * A column right of the panes, its sections sharing its height. Its width is the person's (its left edge), kept in the
- * layout like a section's height. Only beside Code's panes (a panel hosting Code, or a base that does).
+ * A column right of the main area (Code's panes, or a panel's own pages), its sections sharing its height. Its width is
+ * the person's (its left edge), kept in the layout like a section's height.
  */
 export function RightColumn({ children }: { children: ReactNode }) {
   const host = useContext(PanelKeyContext);
@@ -950,7 +950,8 @@ export function Tile({ id, panel, path, title }: { id?: string; panel: string; p
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const picked = useStore((s) => {
     const f = frontLeaf(s);
-    if (!f) return false;
+    // Beside a panel's own pages the pane in front is out of sight
+    if (!f || !hostsCode(s)) return false;
     if (f.block === sid) return true;
     return f.panel?.key === key && (f.panel.path ?? "/") === (path ?? "/");
   });

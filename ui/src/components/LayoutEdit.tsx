@@ -1,4 +1,4 @@
-import { Bot, Globe, LayoutGrid, MessageSquarePlus, Minus, MoreHorizontal, Undo2, X } from "lucide-react";
+import { Bot, Globe, LayoutGrid, MessageSquarePlus, Minus, MoreHorizontal, PanelRightOpen, Undo2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,7 +9,7 @@ import { SessionChat } from "@/core/SessionChat";
 import { SCREEN_MOUNT } from "@/core/visible";
 import { setSlot } from "@/lib/actions";
 import { api, ApiError } from "@/lib/api";
-import { DEFAULT_RIGHT_WIDTH, rightFolded, setRegionSlot, useComposition, useScreenHost } from "@/lib/compose";
+import { DEFAULT_RIGHT_WIDTH, rightFolded, setRegionSlot, toggleRightColumn, useComposition, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { nativeTitleBar } from "@/lib/native";
@@ -36,7 +36,7 @@ import { usePanels, usePanelInfo } from "@/lib/panels";
 import { applySteps, slug } from "@/lib/screenEdit";
 import { MOUNT_DRAWN, mountName, type UIUpdate } from "@/lib/mounts";
 import { useWindowInFront } from "@/lib/front";
-import { get, markRead, useStore } from "@/lib/store";
+import { get, hostsCode, markRead, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { setComposerText } from "@/lib/composerText";
 import { startWorkChat } from "@/lib/work";
@@ -104,7 +104,7 @@ export function DrawerSlot() {
   );
 }
 
-/** Right of the panes (App.tsx): the right column, when the screen's code puts one there (or in edit mode, to drop into). */
+/** Right of the main area (App.tsx): the right column, when the screen's code puts one there (or in edit mode, to drop into). */
 export function RightColumnArea() {
   const host = useScreenHost();
   const has = useStore((s) => !!host && !!s.rightCols[host]);
@@ -112,10 +112,17 @@ export function RightColumnArea() {
   const folded = useStore(rightFolded);
   const { on } = useLayoutEdit();
   const pending = usePendingInto(host, "RightColumn");
+  const panes = useStore((s) => hostsCode(s));
   // Hidden by the person, it takes no room; edit mode shows it, as a place to drop into
   if (!host || ((!has || folded) && !on && !pending)) {
-    // Its slot goes with it: a RightColumn of the next screen mustn't draw into a frame that is gone
-    return <ClearRight />;
+    // Its slot goes with it: a RightColumn of the next screen mustn't draw into a frame that is gone. With no panes
+    // there is no title bar to carry the way back (Panes ShowRight): a strip of its own does
+    return (
+      <>
+        <ClearRight />
+        {folded && !panes && <RightStrip />}
+      </>
+    );
   }
   return <RightColumnFrame host={host} width={width ?? DEFAULT_RIGHT_WIDTH} editing={on} empty={on || pending} />;
 }
@@ -123,6 +130,19 @@ export function RightColumnArea() {
 function ClearRight() {
   useEffect(() => setRegionSlot("right", null), []);
   return null;
+}
+
+/** The hidden right column's way back beside a panel's own pages, like its folded agent column's (WorkView ChatStrip). */
+function RightStrip() {
+  return (
+    <div className="flex w-10 shrink-0 flex-col items-center border-l bg-background">
+      <div className="flex h-10 shrink-0 items-center">
+        <Button variant="ghost" size="icon" className="size-7" title={t("panes.showRight")} onClick={() => toggleRightColumn()}>
+          <PanelRightOpen className="size-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
 }
 
 /** Whether the right column shows (App: the splits keep MAIN_MIN beside it). */

@@ -1,7 +1,7 @@
-import { useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { activeWs, allLeaves, findLeaf, type PaneLeaf } from "./layout";
 import { layoutEditOn } from "./layoutEdit";
-import { get, useStore } from "./store";
+import { get, hostsCode, panelKeyOn, useStore } from "./store";
 
 /**
  * What the main area is on: the panel looked at last and, when that is a conversation (a Superagent task, an agent a
@@ -26,10 +26,14 @@ function setLooked(next: Looked) {
 
 /** What the main area is on ({ panel: "" } until a panel's thing is). */
 export function useLooked(): Looked {
-  return useSyncExternalStore(
+  const seen = useSyncExternalStore(
     (f) => (subs.add(f), () => void subs.delete(f)),
     () => current,
   );
+  // A panel drawing its own pages has no panes on screen: the main area is on the panel itself, not on the pane last
+  // looked at, which is out of sight
+  const own = useStore((s) => (hostsCode(s) ? "" : panelKeyOn(s)));
+  return useMemo(() => (own ? { panel: own } : seen), [own, seen]);
 }
 
 /** What pane `p` shows, as Looked: a panel's page, or a conversation a panel started (panel "" otherwise). */

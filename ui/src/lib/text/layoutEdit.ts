@@ -7,8 +7,8 @@ export const zh = {
   "layoutEdit.mark.toTile": "改成入口",
   "layoutEdit.mark.toSection": "改成区块",
   "layoutEdit.tiles": "那排入口",
-  "layoutEdit.trayHint": "拖到侧栏下方或右栏，把块拖回这里就是拿掉。松开 {alt} 就改好，能撤销；代码里找不到的步骤交给面板的 AI",
-  "layoutEdit.trayHintTouch": "拖到侧栏下方或右栏，把块拖回这里就是拿掉。点完成就改好，能撤销；代码里找不到的步骤交给面板的 AI",
+  "layoutEdit.trayHint": "拖进虚线框就加上，把块拖回这里就是拿掉。松开 {alt} 就改好，能撤销；代码里找不到的步骤交给面板的 AI",
+  "layoutEdit.trayHintTouch": "拖进虚线框就加上，把块拖回这里就是拿掉。点完成就改好，能撤销；代码里找不到的步骤交给面板的 AI",
   "layoutEdit.applied": "布局改好了",
   "layoutEdit.appliedSome": "布局改好了，另有 {left} 步交给面板的 AI",
   "layoutEdit.undo": "撤销",
@@ -58,9 +58,9 @@ export const en: Record<keyof typeof zh, string> = {
   "layoutEdit.mark.toSection": "To block",
   "layoutEdit.tiles": "the row of entries",
   "layoutEdit.trayHint":
-    "Drag under the list or to the right column; drag a block back here to remove it. Let go of {alt} and it is done, undoably; a step not found in the code goes to the panel's AI",
+    "Drag into a dashed box to add; drag a block back here to remove it. Let go of {alt} and it is done, undoably; a step not found in the code goes to the panel's AI",
   "layoutEdit.trayHintTouch":
-    "Drag under the list or to the right column; drag a block back here to remove it. Tap Done and it is done, undoably; a step not found in the code goes to the panel's AI",
+    "Drag into a dashed box to add; drag a block back here to remove it. Tap Done and it is done, undoably; a step not found in the code goes to the panel's AI",
   "layoutEdit.applied": "Layout changed",
   "layoutEdit.appliedSome": "Layout changed; {left} more step(s) went to the panel's AI",
   "layoutEdit.undo": "Undo",

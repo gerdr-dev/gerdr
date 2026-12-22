@@ -103,7 +103,8 @@ A screen made of several panels is written as code, like any page: `@gerdr/core`
   rather than shown.
 - `<Stack>`: a column of blocks sharing its height, anywhere in your page (your CodeView `sidebar`).
 - `<UnderList>` / `<RightColumn>`: the parts of the screen Gerdr draws around yours, under the sidebar's list and right
-  of the panes. On a phone their pieces become chips in the drawer.
+  of the main area. A panel drawing its own pages (no CodeView) has no list beside it, so only `<RightColumn>` shows.
+  On a phone their pieces become chips in the drawer.
 
 `ui/src/screen.tsx` is what the person adds to this panel's screen, and it is theirs, not the panel's code: Gerdr
 draws it on this panel's screen (only what it puts in `<UnderList>` / `<RightColumn>` shows), keeps it out of the

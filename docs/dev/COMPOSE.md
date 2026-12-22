@@ -104,7 +104,12 @@ badge, rename, removal and `gerdr panel` work unchanged.
   what `"list": false` was).
 - **`UnderList` / `RightColumn`**: the regions Gerdr draws around a panel's page, under the sidebar's list (at most
   70% of it) and right of the splits. They portal into slots App puts there (`regionSlots` in the store,
-  `UnderListSlot`, `RightColumnArea`). On a phone both portal into the drawer (`DrawerSlot`) and each piece is a chip
+  `UnderListSlot`, `RightColumnArea`). The right column is on every panel's screen; under the list needs a list, so a
+  panel drawing its own pages (no CodeView: a blank one, 财务, 剪辑台) has only the right column. It was drawn beside
+  panes only, and ⌥ on such a panel brought up the tray with nowhere to drop (2026-12-22). There are no panes to follow
+  there: `<Assistant />` / `<Browser follow />` are the panel's own, a tile opens in Code, the column's slots are in
+  Code's layout (lib/hostView.ts), and a hidden column leaves a strip to bring it back.
+  On a phone both portal into the drawer (`DrawerSlot`) and each piece is a chip
   that opens it full screen as a pane.
 - **Only one mount draws the regions**: the panel shown, on its own whole-screen mount; or the panel on its base's
   screen, on its hidden mount (`SCREEN_MOUNT`). Its own page stays mounted out of sight once it was shown, and its

@@ -57,7 +57,9 @@ function shownOwner(s: State): string | null {
   const panel = panelOn(s, space);
   if (panel === CODE) return "";
   const key = panel ? `${space}/${panel}` : space;
-  if (!s.codeHosts[key]) return null;
+  // A panel drawing its own pages shows no panes. With a right column its blocks keep their state in a layout
+  // (slots): always Code's, not whichever was on screen last, or width and hidden flipped with where one came from
+  if (!s.codeHosts[key]) return s.rightCols[s.composed[space] ? `${space}/${s.composed[space]}` : key] ? "" : null;
   return s.codeHosts[key].list === "replace" && panelsApart() ? key : "";
 }
 

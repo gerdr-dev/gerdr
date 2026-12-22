@@ -1822,14 +1822,15 @@ screen ("put 内容's list under the Superagent's tasks": the Superagent's scree
 out of the panel's git, never touched by an update.
 
 
-  <UnderList> under the sidebar's list, <RightColumn> a column right of the panes; in them
+  <UnderList> under the sidebar's list, <RightColumn> a column right of the main area (the only one on a panel drawing
+  its own pages, which has no list); in them
   <Section id="log" panel="superagent" path="/part/log" />   a block showing another panel's page (a part)
   <Tiles><Tile panel="content" path="/library" /></Tiles>   small entries, each opening a page in the main area
   <Assistant />   the agent of the panel the main area is on;  <Browser id="browser" follow />   its page
 
 ` + "`gerdr panel list`" + ` shows each panel's parts (config.parts; "page": true = a whole page, offer it as a Tile). Any panel's
 own code can use the same pieces (<Stack>, <PanelPart>). Heights, folding and the page each piece is on are the
-person's, kept by Gerdr, not in the code. The person arranges on the screen by holding Alt (⌥) and dragging; what they
+person's, kept by Gerdr, not in the code. The person arranges on the screen by holding Ctrl+Alt (⌃⌥) and dragging; what they
 did comes to the panel's agent as a message, which changes screen.tsx. The panel's AGENTS.md has the details.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {

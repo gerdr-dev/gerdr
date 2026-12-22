@@ -373,7 +373,8 @@ an update leaves them alone. A panel's name for everyone who installs it (its au
 **A screen of several panels.** When the user wants a screen put together from what panels already have ("the
 Superagent's tasks with the articles of 内容 under them and the secretary on the right", "a browser beside my list"),
 add to that screen's own `ui/src/screen.tsx`: other panels' pages, assistants and browsers under the list
-(`<UnderList>`) and in a column right of the splits (`<RightColumn>`), as JSX from `@gerdr/core`. Every panel has
+(`<UnderList>`) and in a column right of the main area (`<RightColumn>`; the only one on a panel drawing its own
+pages, which has no list), as JSX from `@gerdr/core`. Every panel has
 one, Code too ("a browser beside Code": Code's, in its directory `dir` from `gerdr panel list`, `<panels dir>/.code`;
 "内容's list under the Superagent's tasks": the Superagent's). A second screen over the same base, a button of its own
 on the rail, is a panel with a base: `gerdr panel new ops --base superagent` (`--base .`: Code's). It is the user's, not the panel's code: kept out of the
