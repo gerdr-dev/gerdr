@@ -134,10 +134,8 @@ func framePolicy(extraScript, extraFrames string) string {
 var frameDomain = regexp.MustCompile(`^[a-zA-Z0-9-]+(\.[a-zA-Z0-9-]+)+(:[0-9]{1,5})?$`)
 
 func (s *Server) panelPortDomain(r *http.Request) string {
-	if s.ports != nil && auth.FromRemote(r) {
-		if domain := s.ports.Domain(); frameDomain.MatchString(domain) && strings.EqualFold(domain, r.Host) {
-			return domain
-		}
+	if p := s.framePorts(r); p != nil {
+		return p.Domain()
 	}
 	return ""
 }

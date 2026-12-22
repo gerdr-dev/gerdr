@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"io"
 	"net"
 	"net/http"
@@ -100,5 +101,68 @@ func TestPortLinkForApps(t *testing.T) {
 	w := do(rh, "POST", "/api/port-link", body(`{"port":8765,"to":"//evil.com/x"}`)(), cookie(dev), csrf)
 	if w.Code != 200 || !strings.Contains(w.Body.String(), `"url":"https://8765.`+testHost+portproxy.AuthPath+"?t=") || !strings.Contains(w.Body.String(), "to=%2F\"") {
 		t.Fatalf("port link: %d %s", w.Code, w.Body)
+	}
+}
+
+// The phone App on the peer port: its page is at a made-up name, so a frame has to be a subdomain of that name. The
+// public domain stays what the system browser gets, and an App that can't route such subdomains isn't offered them.
+func TestPortFramesOnPeerPort(t *testing.T) {
+	s, _, _ := remoteServer(t)
+	const app = "abcdefghij.gerdr.invalid"
+	h := s.Handler() // makes the proxies anew
+	s.ports.Domain = func() string { return testHost }
+	s.appPorts[0].Domain = func() string { return app }
+	peer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { h.ServeHTTP(w, auth.MarkPeerPort(r)) })
+
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "editor "+r.URL.Path) }))
+	defer up.Close()
+	_, ps, _ := net.SplitHostPort(up.Listener.Addr().String())
+	_, tok := s.Remote.Auth.NewDevice("test", "203.0.113.9", "")
+	dev := cookie(&http.Cookie{Name: auth.CookieName, Value: tok})
+	ua := hdr("User-Agent", "Android GerdrApp/1 "+appFrames+"1")
+	link := func(b string, opts ...reqOpt) *httptest.ResponseRecorder {
+		return do(peer, "POST", "/api/port-link", body(b)(), append(opts, dev, csrf, host(app))...)
+	}
+
+	hello := func(opts ...reqOpt) string {
+		return do(peer, "GET", "/api/hello?only=portDomain", nil, append(opts, dev, host(app))...).Body.String()
+	}
+	if b := hello(ua); !strings.Contains(b, `"portFrameDomain":"`+app+`"`) || !strings.Contains(b, `"portDomain":"`+testHost+`"`) || strings.Contains(b, "portFrames") {
+		t.Fatalf("hello: %s", b)
+	}
+	if b := hello(); strings.Contains(b, "portFrameDomain") {
+		t.Fatalf("an older App can't load the frame, don't offer it: %s", b)
+	}
+	if w := link(`{"port":` + ps + `,"to":"/x","frame":true}`); w.Code != 404 {
+		t.Fatalf("older App: %d %s", w.Code, w.Body)
+	}
+	if w := link(`{"port":`+ps+`,"to":"/x"}`, ua); !strings.Contains(w.Body.String(), "https://"+ps+"."+testHost+"/") {
+		t.Fatalf("the system browser needs the public name: %s", w.Body)
+	}
+
+	w := link(`{"port":`+ps+`,"to":"/x","frame":true}`, ua)
+	var out struct{ URL string }
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	u, err := url.Parse(out.URL)
+	if err != nil || u.Host != ps+"."+app {
+		t.Fatalf("frame link: %d %s", w.Code, w.Body)
+	}
+	w = do(peer, "GET", u.RequestURI(), nil, host(u.Host))
+	if w.Code != 302 || len(w.Result().Cookies()) != 1 {
+		t.Fatalf("ticket: %d", w.Code)
+	}
+	if w = do(peer, "GET", "/x", nil, host(u.Host), cookie(w.Result().Cookies()[0])); w.Body.String() != "editor /x" {
+		t.Fatalf("proxied: %d %s", w.Code, w.Body)
+	}
+	// The App's names mean nothing on the public listener
+	if w := do(RemoteHandler(h), "GET", "/x", nil, host(u.Host)); w.Code != http.StatusMisdirectedRequest {
+		t.Fatalf("app name on the public listener: %d", w.Code)
+	}
+	if got := s.pagePolicy(auth.MarkPeerPort(func() *http.Request {
+		r := httptest.NewRequest("GET", "https://"+app+"/", nil)
+		ua(r)
+		return r
+	}()), ""); !strings.Contains(got, "frame-src 'self' https://*."+app+";") {
+		t.Fatal(got)
 	}
 }

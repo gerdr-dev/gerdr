@@ -69,7 +69,22 @@ object Pinned {
         if (byHost.values.any { it.connect != null }) GConnect.node(ctx)
     }
 
-    fun forHost(host: String?): Pin? = host?.let { byHost[it.lowercase()] }
+    /** Also for a port subdomain of a pinned host (see [base]): same computer, same certificate */
+    fun forHost(host: String?): Pin? = base(host)?.let { byHost[it] }
+
+    /**
+     * The pinned host a name belongs to: itself, or `8765.<host>`, where the computer shows its local port 8765 in a
+     * frame (internal/portproxy). Null = not pinned. The server only offers such frames to an App whose User-Agent
+     * says it knows them (MainActivity, "GerdrPortFrames/").
+     */
+    fun base(host: String?): String? {
+        val h = host?.lowercase() ?: return null
+        if (h in byHost) return h
+        val label = h.substringBefore('.')
+        val port = label.toIntOrNull() ?: return null
+        if (port !in 1024..65535 || port.toString() != label) return null
+        return h.substringAfter('.').takeIf { it in byHost }
+    }
 
     fun forOrigin(origin: String?): Pin? = origin?.let { forHost(Uri.parse(it).host) }
 

@@ -300,6 +300,14 @@ phone ──TLS, SNI 8765.gerdr.example.com──▶ dialhome (portParent: digit
 - **Links switch only on remote pages**: hello carries `portDomain` only through the remote listeners. Chat links
   (`ChatHost.onLink`), a whole URL in backticks (the chat package makes those links), terminal links. A session on
   another computer (multi-host) keeps its links: its localhost is that computer's.
+- **Frames inside the page** (a panel showing an editor that runs on the computer): hello's `portFrameDomain` says
+  where, and `POST /api/port-link {port, to, frame: true}` mints the address. It is always a subdomain of the page's
+  own name, so that the frame is same-site and its cookie is sent. For the phone App on the peer port that is
+  `<port>.<fp prefix>.gerdr.invalid` (`appPortProxies`), not `portDomain`, which stays the public name for the system
+  browser. The App has to route those names and accept the pinned certificate there, and says so with
+  `GerdrPortFrames/` in its User-Agent; without it (an older Android App, iOS) the field is absent. `portFrames: true`
+  is the older field, for panels that put the frame under `portDomain`. Before 2026-12-22 the peer port had neither,
+  and a panel told an up-to-date computer to update.
 - **The certificate**: `*.<host>` is a second ACME certificate, issued after the main one (both answer the same
   `_acme-challenge` name) and kept apart from it: failing to get it (an `issuewild` CAA that forbids it, DNS) only
   shows in `gerdr remote status` and leaves the main site alone. Adding it to the main certificate instead would

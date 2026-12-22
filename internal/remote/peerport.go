@@ -270,6 +270,22 @@ func (p PeerInvite) AppHost() string {
 	return fp + ".gerdr.invalid"
 }
 
+// AppHosts: the names a phone App may have this computer's peer port under. AppHost changes when a relay is joined or
+// left, but a phone keeps the one it paired with, so both count. nil while the peer port isn't serving.
+func (s *Service) AppHosts() []string {
+	s.mu.Lock()
+	fp := s.peerFP
+	s.mu.Unlock()
+	if fp == "" {
+		return nil
+	}
+	hosts := []string{PeerInvite{FP: fp}.AppHost()}
+	if _, sni := s.peerRelayAddr(); sni != "" {
+		hosts = append(hosts, sni)
+	}
+	return hosts
+}
+
 // AppLink: the pairing link for the phone App (the QR code): gerdr://<addr>/?pair=<code>&fp=…&host=<AppHost>&also=…
 // &relay=…&name=…. pair= (not peer=) is what tells it from a console's invite.
 func (p PeerInvite) AppLink(code string) string {

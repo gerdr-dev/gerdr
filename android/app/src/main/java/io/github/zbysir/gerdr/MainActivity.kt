@@ -755,7 +755,8 @@ open class MainActivity : ComponentActivity() {
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             // 服务端的设备列表按 UA 起名，带上这一截才分得出「App」和「手机浏览器」
-            userAgentString = "$userAgentString GerdrApp/${BuildInfo.version(this@MainActivity)}"
+            // GerdrPortFrames: a pinned server may show its local ports in frames here (server/portapi.go appFrames)
+            userAgentString = "$userAgentString GerdrApp/${BuildInfo.version(this@MainActivity)} GerdrPortFrames/1"
             webUA = userAgentString
         }
         // 让页面自己的 passkey（navigator.credentials）走系统的凭据面板。FOR_APP 这一档下 WebAuthn

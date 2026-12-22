@@ -115,7 +115,11 @@ object LanRoute {
     }
 
     /** Is this CONNECT for the server (the one host that has a LAN route)? */
-    internal fun isServer(h: String, p: Int) = h.equals(host, ignoreCase = true) && p == port
+    internal fun isServer(h: String, p: Int): Boolean {
+        val server = host ?: return false
+        // A pinned server's port subdomains (Pinned.base) are the same computer and take the same route
+        return p == port && (h.equals(server, ignoreCase = true) || Pinned.base(h) == server)
+    }
 
     internal fun tunnel(h: String, p: Int, isLan: Boolean, connect: String? = null): (() -> Unit)? {
         val current = counts
@@ -199,6 +203,8 @@ object LanRoute {
         // 代理对别的主机原样直连（route 里只认 host），行为一样，只是多一跳本机转发
         val reverse = WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE_REVERSE_BYPASS)
         if (reverse) b.addBypassRule(h).setReverseBypassEnabled(true)
+        // A pinned server's port subdomains resolve nowhere either
+        if (reverse && pinned) b.addBypassRule("*.$h")
         Log.i(TAG, "装代理 127.0.0.1:${proxyPort()}，只代理 $h：$reverse（pinned: $pinned）")
         prefs = ctx.getSharedPreferences("lanroute", Context.MODE_PRIVATE)
         // **加载页面之前先拿上次的候选探一次**（最多 PROBE_MS）。不这么做的话：页面先经中继

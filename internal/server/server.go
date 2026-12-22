@@ -95,6 +95,8 @@ type Server struct {
 	// Port: the local port this server listens on (0 = unknown, tests), never proxied (portapi.go)
 	Port  int
 	ports *portproxy.Proxy
+	// The same under the names the phone App uses on the peer port (portapi.go appPortProxies)
+	appPorts []*portproxy.Proxy
 	// Service：后台常驻（launchd）。nil = 不管（测试里）。
 	Service *service.Manager
 	// Terms：界面里的终端。nil = 不开（测试里）。
@@ -162,7 +164,7 @@ func (s *Server) Handler() http.Handler {
 	if s.Hub != nil {
 		go s.releaseHeld() // messages held for a paused project go once it's resumed (pause.go)
 	}
-	s.ports = s.portProxy()
+	s.ports, s.appPorts = s.portProxy(), s.appPortProxies()
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /auth", s.auth)
 	mux.HandleFunc("GET "+portproxy.EntryPath+"{port}", s.portEntry)
@@ -454,9 +456,15 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	if s.ports != nil && auth.FromRemote(r) && (only == nil || only["portDomain"]) {
 		if d := s.ports.Domain(); d != "" {
 			out["portDomain"] = d
-			if s.panelPortDomain(r) != "" {
+			// Panels from before portFrameDomain: the frame's address is under portDomain
+			if s.panelPortDomain(r) == d {
 				out["portFrames"] = true
 			}
+		}
+		// Where a port shows up inside this page (POST /api/port-link {frame: true}). Its own field: on the peer
+		// port portDomain is what a browser opens, a different name or none
+		if d := s.panelPortDomain(r); d != "" {
+			out["portFrameDomain"] = d
 		}
 	}
 	writeJSON(w, out)

@@ -131,6 +131,9 @@ is the protocol). Added 2026-12-04; `Pinned.kt` holds the parts.
 - **The App's own requests** (App key register / challenge / verify in `Login`, NoticeService's long polls) go through
   LanRoute's proxy too (`Pinned.open` / `Pinned.okhttp`, an HTTP proxy at 127.0.0.1, started on demand so NoticeService
   works in a process no window started), trusting only the pinned leaf.
+- **Port subdomains** (`8765.<host>`, a local port shown in a frame: docs/dev/REMOTE.md "Frames inside the page") are
+  the same computer: `Pinned.base` maps them to the pinned host, so LanRoute routes them alike and the TLS check
+  takes the same pin. `GerdrPortFrames/1` in the User-Agent tells the server this App can.
 - **Passkeys don't work there** (no real domain, no assetlinks), so the WebView's passkey support stays off for a
   pinned server (hello says `webauthn: false`); the App key is the factor. Downloads work like on any server
   (DownloadService goes through LanRoute's proxy and `Pinned.open`, "Downloads" below).
