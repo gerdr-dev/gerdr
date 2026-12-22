@@ -52,8 +52,6 @@ type InboxState = {
   reqs: PendingReq[];
 };
 
-const MAX = 100;
-
 export const useInbox = create<InboxState>(() => ({ items: [], fresh: false, srv: null, live: null, reqs: [] }));
 const get = useInbox.getState;
 
@@ -96,7 +94,10 @@ function add(items: InboxItem[], quiet: boolean, notify = !quiet) {
       op({ op: "quiet", ids });
     }
   }
-  setItems((cur) => [...items, ...cur].slice(0, MAX));
+  // Never cut short here: each source tells new from known by what this list holds, and bounds itself (the server keeps
+  // 100 events). Cut to 100 it dropped the oldest failures, and every push then notified them again as new, days-old
+  // errors of a conversation long carried on by another agent included (2026-12-22)
+  setItems((cur) => [...items, ...cur]);
   // Being looked at here: other windows / devices don't pop a card for it either (closeCards keeps the id a moment,
   // as the item may reach them after this does)
   if (quiet) userClosedMany(items.map(cardId));
