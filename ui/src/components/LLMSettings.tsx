@@ -141,7 +141,9 @@ export function LLMSettings() {
           <div className="flex items-center gap-2">
             {/* Capped and truncated rather than wrapped: the URL next to it shrinks first */}
             <span className="max-w-[50%] shrink-0 truncate font-medium">{p.name || p.id}</span>
-            {p.api && <span className="shrink-0 rounded-sm bg-muted px-1 text-[11px] text-muted-foreground">{PROTOCOLS[p.api].label}</span>}
+            <span className="shrink-0 rounded-sm bg-muted px-1 text-[11px] text-muted-foreground">
+              {p.api && p.api !== "openai" ? PROTOCOLS[p.api].label : "OpenAI"}
+            </span>
             <span className="min-w-0 truncate font-mono text-[12px] text-muted-foreground">{p.baseUrl}</span>
             {!p.apiKey && !p.apiKeyEnv && <span className="shrink-0 text-[12px] text-warn">{t("llmSettings.noKey")}</span>}
             {p.apiKeyEnv && !p.apiKey && (
