@@ -4,6 +4,7 @@ import { askConfirm } from "../confirm";
 import { allLeaves, currentSpace, locateSession, mutedSession, paneSpace, setPane, spaceList, type PaneLeaf } from "../layout";
 import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setWorkPanel } from "../store";
 import { focusTile, overviewIds, replaceTile, toggleOverview } from "../overview";
+import { peekUnlessBeside } from "../compose";
 import { openWorkChat, panelOfKey, spaceOfKey, workProjectOf } from "../work";
 import { currentView } from "./views";
 import type { ContentBlock, SessionSummary } from "../types";
@@ -172,7 +173,7 @@ async function continueSession(from: SessionSummary, agent: string) {
 
 /** 把一个会话放到眼前：已经在某个 pane 里就切过去，不在就开一个新 tab 放它。 */
 /**
- * A Work agent conversation lives in its project's Work view (right-hand chat), never in a Code pane. Every way of bringing a
+ * A Work agent conversation lives in its project's Work view (its assistant), never in a Code pane. Every way of bringing a
  * session up (a notification, next-needs-you, the palette, the session lists) goes through here first; without it they all
  * added a tab to whatever workspace was on screen, and the Work chat showed up in Code. Returns whether it handled the session.
  */
@@ -184,6 +185,8 @@ export function openInWork(sessionId: string): boolean {
   if (currentSpace(codeLayout()) !== project && spaceList(codeLayout()).some((s) => s.id === project)) switchSpace(project);
   setWorkPanel(project, panelOfKey(key)); // a panel's agent: that panel
   openWorkChat(sessionId, key);
+  // Once the panel is up: with no assistant of it in the right column, over its page instead
+  setTimeout(() => peekUnlessBeside(key, sessionId), 1500);
   markRead(sessionId);
   return true;
 }

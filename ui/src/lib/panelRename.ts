@@ -21,14 +21,6 @@ export function canonPanel(key: string): string {
   return key;
 }
 
-const json = <T>(k: string, d: T): T => {
-  try {
-    return (JSON.parse(localStorage.getItem(k) ?? "null") as T) ?? d;
-  } catch {
-    return d;
-  }
-};
-
 // Synchronous: the "inbox" message right behind "panel_renamed" must find the items already moved
 export function applyPanelRename(from: string, to: string) {
   if (!from || !to || from === to || aliases.get(from) === to) return;
@@ -41,12 +33,6 @@ export function applyPanelRename(from: string, to: string) {
     if (path != null) {
       if (localStorage.getItem(`gerdr.workPath.${to}`) == null) localStorage.setItem(`gerdr.workPath.${to}`, path);
       localStorage.removeItem(`gerdr.workPath.${from}`);
-    }
-    const hidden = json<Record<string, boolean>>("gerdr.workChatHidden", {});
-    if (from in hidden) {
-      hidden[to] ??= hidden[from];
-      delete hidden[from];
-      localStorage.setItem("gerdr.workChatHidden", JSON.stringify(hidden));
     }
   } catch {}
   renamePanelItems(from, to);

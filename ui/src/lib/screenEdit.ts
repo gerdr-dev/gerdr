@@ -526,25 +526,33 @@ function fixImports(s: string): string {
   return s.slice(0, m.index) + `import { ${names.join(", ")} } from ${m[2]}@gerdr/core${m[2]};` + s.slice(m.index + m[0].length);
 }
 
-/** A screen.tsx for a panel that has none yet: nothing added, the steps then put in like into any. */
-const STARTER = `// What the person adds to this panel's screen: other panels' pages in the regions Gerdr gives a screen
-// (UnderList under the sidebar's list, RightColumn beside the panes). Arranged by holding ⌥ and dragging: Gerdr writes
-// plain changes here itself, the panel's agent the rest. AGENTS.md, "Other panels' pages in yours".
+/**
+ * A screen.tsx for a panel that has none yet: what the screen shows without one, so the steps are put into what the
+ * person sees. `assistant`: a panel drawing its own pages, whose right column holds its assistant till then
+ * (components/LayoutEdit.tsx DefaultAssistant).
+ */
+export function starter(assistant = false): string {
+  const shown = assistant ? "      <RightColumn>\n        <Assistant />\n      </RightColumn>\n" : "";
+  const text = `// What the person adds to this panel's screen: other panels' pages in the regions Gerdr gives a screen
+// (UnderList under the sidebar's list, RightColumn right of the main area). Arranged by holding ⌃⌥ and dragging: Gerdr
+// writes plain changes here itself, the panel's agent the rest. AGENTS.md, "Other panels' pages in yours".
 export default function Screen() {
   return (
     <>
-    </>
+${shown}    </>
   );
 }
 `;
+  return fixImports(text);
+}
 
 /**
  * The steps made on screen.tsx's text (`exists`: whether there is one): the new text, the steps made, and those left
  * for the agent (their place isn't in the file as plain JSX, or another panel's code draws the piece). Each step on
  * the text the one before left; one that comes out as something unreadable counts as not made.
  */
-export function applySteps(text: string, exists: boolean, steps: Gesture[]): { text: string; done: Gesture[]; left: Gesture[] } {
-  let cur = exists && text.trim() ? text : STARTER;
+export function applySteps(text: string, exists: boolean, steps: Gesture[], assistant = false): { text: string; done: Gesture[]; left: Gesture[] } {
+  let cur = exists && text.trim() ? text : starter(assistant);
   const done: Gesture[] = [];
   const left: Gesture[] = [];
   for (const g of steps) {

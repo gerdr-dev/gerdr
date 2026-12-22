@@ -575,6 +575,14 @@ declare module "@gerdr/core" {
    * The rest of the page isn't drawn while this is mounted. Experimental (2026-11).
    */
   export function CodeView(props: { sidebar?: ReactNode; list?: "add" | "replace" }): ReactNode;
+  /**
+   * A panel of pages, with splits (what a new panel's layout.tsx uses): `menu` is the list on the left, with what else is
+   * open under it; its pages, conversations, browsers and terminals are panes beside it. `home`: the page shown when
+   * nothing is open (the menu's first). `children`: the layout's `<Outlet />`, drawn where a page is (a pane, a block).
+   * Keep `menu` outside the component, or memoize it. A list of your own instead of a menu: CodeView list="replace".
+   */
+  export type PagesMenu = { title?: string; items: { to: string; label: string; icon?: ReactNode }[] }[];
+  export function PagesView(props: { menu: PagesMenu; home?: string; children: ReactNode }): ReactNode;
   /** A row of Code's list: one pane of the current project. */
   export type CodeRowInfo = {
     /** The pane's id: what CodeRow takes. */

@@ -90,6 +90,16 @@ here instead of doing it in a generic conversation, and the result lands in this
   conversations). The person's own for the bot come first and replace one of the same name. Bots have no memory
   of their own; what every install should start with is a skill.
 
+## Splits
+
+A new panel's `layout.tsx` is `<PagesView menu={MENU}><Outlet /></PagesView>` (`@gerdr/core`): the menu is the list on the
+left, and each page opens as a pane beside it, where the person splits it with conversations, browsers, terminals and
+other panels' pages. The panel keeps its own panes. **Keep this**: a layout that draws the menu and page itself has no
+splits. For a list of your own instead of a menu, use `<CodeView list="replace" sidebar={…} />` with `useCodeHome`,
+`useCodeStart` and `useOpenPage`. A page is always in a pane then: lay it out by its box's width, not the window's; a
+link inside a page moves that pane, `useOpenPage({ fromPane: true })` opens a new one; name it with `usePageTitle`.
+An older panel gets splits by moving its menu into PagesView and setting `"chat": true` to keep its assistant on the right.
+
 ## Other panels' pages in yours
 
 A screen made of several panels is written as code, like any page: `@gerdr/core` has the pieces (types in
@@ -105,6 +115,10 @@ A screen made of several panels is written as code, like any page: `@gerdr/core`
 - `<UnderList>` / `<RightColumn>`: the parts of the screen Gerdr draws around yours, under the sidebar's list and right
   of the main area. A panel drawing its own pages (no CodeView) has no list beside it, so only `<RightColumn>` shows.
   On a phone their pieces become chips in the drawer.
+
+A panel with `"chat": true` in `ui/ui.json`, as a new one has (or one drawing its own pages without `"chat": false`),
+has its assistant, you, in `<RightColumn>` while it has no `screen.tsx`. **A screen.tsx you write is then all there is**: put `<RightColumn><Assistant /></RightColumn>` in it
+unless the person asked to take the assistant out.
 
 `ui/src/screen.tsx` is what the person adds to this panel's screen, and it is theirs, not the panel's code: Gerdr
 draws it on this panel's screen (only what it puts in `<UnderList>` / `<RightColumn>` shows), keeps it out of the
@@ -151,11 +165,8 @@ panel's own code: ask before changing it.
     space right of Gerdr's strip. Its router keeps its own path (the address bar is Gerdr's: link with react-router,
     never `location.href`), its `index.css` applies to its own area only, and it shares Gerdr's React and packages
     (Gerdr's version wins when both list a package).
-  - `ui/src/layout.tsx` — the menu on the left of the page + `<Outlet />`. The menu is plain code:
-    change it however the user wants (groups, icons, badges, a top bar instead, no menu at all). The whole
-    area is the site's: nothing of Gerdr's is drawn over the page unless the page asks (`showSession`, `secret`),
-    so there is nothing to line up with or leave room for. Keep a narrow-screen layout
-    (layout.tsx switches the menu to tabs below `md`): on a phone the page is the whole screen.
+  - `ui/src/layout.tsx` — the menu and the pages' panes ("Splits" above). On a phone the menu is in Gerdr's drawer and a
+    page is the whole screen, so keep pages usable at that width.
   - `ui/src/screen.tsx` (when the person has one) — what they added to this panel's screen around the page, theirs and
     not the panel's: "Other panels' pages in yours" above.
   - `@gerdr/core` (types: `ui/src/gerdr-core.d.ts`) — Gerdr's own pieces for the page: `<SessionChat id>` (a whole

@@ -1,4 +1,4 @@
-import { ArrowDownRight, MessageSquare, Check, ChevronDown, Code2, History, MessageSquarePlus, RotateCw, Settings, X } from "lucide-react";
+import { ArrowDownRight, Check, ChevronDown, Code2, History, MessageSquarePlus, RotateCw, Settings, X } from "lucide-react";
 import { DrawerButton } from "./DrawerButton";
 import { nativeTitleBar } from "@/lib/native";
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -9,10 +9,11 @@ import { PortalContext } from "@/core/portal";
 import { PanelKeyContext, PanelPaneContext, setPanelShown, type PanelPlace } from "@/core/visible";
 import { setPhoneBarSlot, usePhoneBarFilled } from "@/core/phoneBar";
 import { useClearBadge } from "@/lib/badges";
-import { AgentIcon, StatusDot, dotRank, dotStatus } from "@/components/AgentIcon";
+import { peekUnlessBeside } from "@/lib/compose";
+import { AgentIcon, StatusDot, dotStatus } from "@/components/AgentIcon";
 import { COL_EDGE, startColResize } from "@/components/SidebarChrome";
 import { ChatView } from "@/components/chat/ChatView";
-import { PanelBrowser, PanelBrowserButton, usePanelBrowserClosed, usePanelBrowserDocked } from "@/core/SessionBrowser";
+import { PanelBrowser, PanelBrowserButton, usePanelBrowserClosed } from "@/core/SessionBrowser";
 import { useBrowserTabs } from "@/lib/actions";
 import { cardOf } from "@/components/chat/ToolCard";
 import type { GPart } from "@gerdr/chat";
@@ -60,16 +61,15 @@ import { when } from "@/lib/when";
 
 const WORK_PANE = "work"; // drafts / scroll position key prefix for the right-hand chat (it has no pane in the layout)
 
-// The chat column's width: dragged by its left edge (asked for), kept per browser like the sidebar's
-const CHAT_W = 440;
+// The browser column's width: dragged by its left edge (asked for), kept per browser like the sidebar's
 const CHAT_MIN = 320;
 const CHAT_MAX = 900;
 const clampChatW = (w: number) => Math.round(Math.min(CHAT_MAX, window.innerWidth * 0.7, Math.max(CHAT_MIN, w)));
 
-// The browser column right of it (core/SessionBrowser.tsx PanelBrowser), the same way
+// The pages this panel's agents opened (core/SessionBrowser.tsx PanelBrowser)
 const BROWSER_W = 560;
 
-function useChatW(key = "gerdr.workChatW", def = CHAT_W) {
+function useColW(key: string, def: number) {
   const [w, setW] = useState(() => {
     try {
       const v = Number(localStorage.getItem(key));
@@ -88,8 +88,8 @@ function useChatW(key = "gerdr.workChatW", def = CHAT_W) {
   return [w, save] as const;
 }
 
-/** The chat column's left edge: drag to resize, double-click for the default. Same look as the sidebar's (SidebarEdge). */
-function ChatEdge({ width, onWidth, def = CHAT_W }: { width: number; onWidth: (w: number) => void; def?: number }) {
+/** A column's left edge: drag to resize, double-click for the default. Same look as the sidebar's (SidebarEdge). */
+function ColEdge({ width, onWidth, def }: { width: number; onWidth: (w: number) => void; def: number }) {
   const start = (e: React.PointerEvent) => startColResize(e, (dx) => onWidth(width - dx));
   return (
     <div
@@ -434,7 +434,7 @@ function setPageLoading(project: string, on: boolean) {
   else loadingPages.delete(project);
   for (const f of loadingSubs) f();
 }
-function usePageLoading(project: string): boolean {
+export function usePageLoading(project: string): boolean {
   return useSyncExternalStore(
     (f) => (loadingSubs.add(f), () => void loadingSubs.delete(f)),
     () => loadingPages.has(project),
@@ -469,7 +469,7 @@ function MountError({ project, error, net, onRetry }: { project: string; error: 
             variant="outline"
             onClick={() =>
               askWorkAgent(t("workView.fixPagePrompt", { error: error.slice(0, 4000) }), project).then(
-                () => toast.success(t("workView.handedOff")),
+                (session) => (peekUnlessBeside(project, session), toast.success(t("workView.handedOff"))),
                 (e) => toast.error(e.message),
               )
             }
@@ -508,7 +508,10 @@ function WorkFrame({ project, active, onShowChat }: { project: string; active: b
         // With a request id the page shows its own notice: answer it with the conversation (or the error) instead of a toast
         const rid = m.id;
         askWorkAgent(m.text, project).then(
-          (session) => (rid != null ? toPage({ type: "gerdr:asked", id: rid, session }) : toast.success(t("workView.handedOff"))),
+          (session) => (
+            peekUnlessBeside(project, session),
+            rid != null ? toPage({ type: "gerdr:asked", id: rid, session }) : toast.success(t("workView.handedOff"))
+          ),
           (err) => {
             const error = err.message ?? String(err);
             if (rid != null) toPage({ type: "gerdr:asked", id: rid, error });
@@ -517,6 +520,7 @@ function WorkFrame({ project, active, onShowChat }: { project: string; active: b
         );
       } else if (m.type === "gerdr:openChat" && typeof m.session === "string") {
         openWorkChat(m.session);
+        peekUnlessBeside(project, m.session);
         onShowChat?.();
       } else if (m.type === "gerdr:showSession" && typeof m.session === "string") {
         // Over the page, not in Code: the user answers a worker (with images / files) without leaving the board.
@@ -824,7 +828,7 @@ function WorkChat() {
  * panels' pages, and their agents were out of reach without switching to the panel (the person, 2026-12-09: asking the
  * 内容 agent to change something from the Superagent's screen).
  */
-export function PanelAssistant({ project, onHide }: { project: string; onHide?: () => void }) {
+export function PanelAssistant({ project, onHide, bare }: { project: string; onHide?: () => void; bare?: boolean }) {
   const id = useWorkSession(project);
   const has = useStore((s) => !!id && !!s.sessions[id]);
   const ready = useStore((s) => s.ready);
@@ -838,7 +842,7 @@ export function PanelAssistant({ project, onHide }: { project: string; onHide?: 
   }, [ready, has, open]);
   return (
     <div className="flex size-full min-h-0 flex-col">
-      <ChatHeader project={project} onHide={onHide} inPage />
+      {!bare && <ChatHeader project={project} onHide={onHide} inPage />}
       <div className="min-h-0 flex-1" data-composer-scope>
         {has ? (
           <SessionChat id={id!} />
@@ -868,11 +872,6 @@ function ago(iso: string) {
   return when(iso);
 }
 
-/**
- * The chat column's header. Two separate jobs, kept apart so neither looks like the other: the title is the history
- * (switch to an earlier conversation), the split button on the right starts a new one — its main half with the
- * agent it names, its arrow with another (which then becomes the default for this project's next ones).
- */
 /** A project with no panel at all: add one, or bring its own Work back. */
 function NoPanels({ space, ownRemoved }: { space: string; ownRemoved: boolean }) {
   return (
@@ -892,84 +891,8 @@ function NoPanels({ space, ownRemoved }: { space: string; ownRemoved: boolean })
   );
 }
 
-/** Whether the agent column is folded away, per Work (each panel its own), kept per browser. */
-function useChatHidden(key: string): [boolean, (v: boolean) => void] {
-  const read = () => {
-    try {
-      return !!JSON.parse(localStorage.getItem("gerdr.workChatHidden") || "{}")[key];
-    } catch {
-      return false;
-    }
-  };
-  const [v, setV] = useState(read);
-  useEffect(() => setV(read()), [key]);
-  const save = (next: boolean) => {
-    setV(next);
-    try {
-      const m = JSON.parse(localStorage.getItem("gerdr.workChatHidden") || "{}");
-      if (next) m[key] = true;
-      else delete m[key];
-      localStorage.setItem("gerdr.workChatHidden", JSON.stringify(m));
-    } catch {}
-  };
-  return [v, save];
-}
-
-/** The folded agent column: open it again, and see at a glance whether the agent is working or waiting for you. */
-// extra: the folded browser column's button (PanelBrowserButton), so the two folded columns share one strip
-function ChatStrip({ onOpen, extra }: { onOpen: () => void; extra?: React.ReactNode }) {
-  return (
-    <div className="flex w-10 shrink-0 flex-col items-center gap-2 border-l pb-2">
-      {/* the first button on the line of the headers' (h-10, centred), as in the open column it stands for */}
-      <div className="flex h-10 shrink-0 items-center">
-        <ChatOpen onOpen={onOpen} />
-      </div>
-      {extra}
-    </div>
-  );
-}
-
-/** The folded agent column's way back, with its agent's state as a dot on it when that says something. */
-function ChatOpen({ onOpen, className }: { onOpen: () => void; className?: string }) {
-  const id = useWorkSession();
-  const session = useStore((s) => (id ? s.sessions[id] : undefined));
-  // only a dot that shows something: an idle one is transparent
-  const dot = session && dotRank(dotStatus(session), false) < 9;
-  return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className={cn("relative size-7 shrink-0", className)}
-      title={session?.title || t("workView.showChat")}
-      aria-label={t("workView.showChat")}
-      onClick={onOpen}
-    >
-      <MessageSquare className="size-3.5" />
-      {dot && (
-        <span className="absolute -top-0.5 -right-0.5 flex">
-          <StatusDot status={dotStatus(session)} />
-        </span>
-      )}
-    </Button>
-  );
-}
-
-// extra: after the hide button (the folded browser column's way back)
-function ChatHeader({
-  onHide,
-  extra,
-  project: of,
-  inPage = false,
-}: {
-  onHide?: () => void;
-  extra?: React.ReactNode;
-  /** whose assistant (PanelAssistant); unset, the panel on screen */
-  project?: string;
-  /** drawn inside a pane or a block (PanelAssistant): lower, and not a handle that drags the window */
-  inPage?: boolean;
-}) {
-  const shown = useWorkProject();
-  const project = of ?? shown;
+/** The history of a panel's agent conversations, as a menu on the current one's title; compact: on an icon. */
+function ChatHistory({ project, compact = false }: { project: string; compact?: boolean }) {
   const all = useWorkChats(project);
   const current = useWorkSession(project);
   const unread = useStore((s) => s.unread);
@@ -977,6 +900,42 @@ function ChatHeader({
   const cur = all.find((c) => c.id === current);
   // Untouched conversations would all read "新对话" with nothing to tell them apart; the current one stays so it's marked
   const chats = all.filter((c) => c.id === current || !isEmptyChat(c));
+  const noDrag = { WebkitAppRegion: "no-drag" } as any;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        {compact ? (
+          <Button variant="ghost" size="icon" className="size-5" title={t("workView.history")} aria-label={t("workView.history")}>
+            <History className="size-3.5 text-muted-foreground" />
+          </Button>
+        ) : (
+          <Button variant="ghost" size="sm" className="h-7 min-w-0 gap-1.5 px-2 text-[12px]" title={t("workView.history")} style={noDrag}>
+            {cur ? <AgentIcon agent={cur.agent} className="size-3.5 shrink-0" /> : <History className="size-3.5 shrink-0 text-muted-foreground" />}
+            <span className="truncate">{title(cur?.title)}</span>
+            <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
+          </Button>
+        )}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align={compact ? "end" : "start"} className="max-h-96 w-72 overflow-y-auto">
+        <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.history")}</DropdownMenuLabel>
+        {chats.length === 0 && <DropdownMenuItem disabled>{t("workView.noChats")}</DropdownMenuItem>}
+        {chats.map((c) => (
+          <DropdownMenuItem key={c.id} onClick={() => openWorkChat(c.id, project)}>
+            <AgentIcon agent={c.agent} className="size-3.5 shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{title(c.title)}</span>
+            <span className="shrink-0 text-[11px] text-muted-foreground">{ago(new Date(c.updatedAt).toISOString())}</span>
+            {/* the current one is the chat below, its status is in plain sight: the slot marks it instead */}
+            {c.id === current ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : <StatusDot status={c.status} unread={!!unread[c.id]} />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** A new conversation: the main half with the agent it names, the arrow with another (then the default). */
+function NewChat({ project, compact = false }: { project: string; compact?: boolean }) {
+  const current = useWorkSession(project);
   const agents = useStore((s) => s.agents);
   useStore((s) => s.config.workAgents); // re-render when the default changes
   const defaultId = workAgent(project);
@@ -989,76 +948,89 @@ function ChatHeader({
     );
   const noDrag = { WebkitAppRegion: "no-drag" } as any;
   return (
+    <div className="flex items-center" style={noDrag}>
+      {/* Touch: bigger targets (the header is h-10, so up to 36px fits) */}
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cn("rounded-r-none", compact ? "size-5" : "size-7 pointer-coarse:size-9")}
+        title={t("workView.newChatWith", { name: defaultName })}
+        aria-label={t("workView.newChat")}
+        onClick={() => fresh()}
+      >
+        <MessageSquarePlus className="size-3.5 pointer-coarse:size-4" />
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn("w-4 rounded-l-none text-muted-foreground", compact ? "h-5" : "h-7 pointer-coarse:h-9 pointer-coarse:w-6")}
+            title={t("workView.newChatOtherAgent")}
+          >
+            <ChevronDown className="size-3" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.startNewChat")}</DropdownMenuLabel>
+          {agents.map((a) => (
+            <DropdownMenuItem key={a.id} disabled={!a.available} title={a.available ? undefined : a.error} onClick={() => fresh(a.id)}>
+              <AgentIcon agent={a.id} className="size-3.5" />
+              <span className="flex-1">{a.name}</span>
+              {!a.available ? (
+                <span className="text-[11px] text-muted-foreground">{t("workView.unavailable")}</span>
+              ) : (
+                a.id === defaultId && <span className="text-[11px] text-muted-foreground">{t("common.default")}</span>
+              )}
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })}>
+            <Settings /> {t("workView.configureAgents")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+}
+
+/** The buttons of an Assistant piece's header (core sections.tsx): its title bar is the piece's, not a second one. */
+export function AssistantActions({ project }: { project: string }) {
+  return (
+    <>
+      <ChatHistory project={project} compact />
+      <NewChat project={project} compact />
+    </>
+  );
+}
+
+/**
+ * The chat column's header. Two separate jobs, kept apart so neither looks like the other: the title is the history
+ * (switch to an earlier conversation), the split button on the right starts a new one — its main half with the
+ * agent it names, its arrow with another (which then becomes the default for this project's next ones).
+ */
+function ChatHeader({
+  onHide,
+  project: of,
+  inPage = false,
+}: {
+  onHide?: () => void;
+  /** whose assistant (PanelAssistant); unset, the panel on screen */
+  project?: string;
+  /** drawn inside a pane (PanelAssistant): lower, and not a handle that drags the window */
+  inPage?: boolean;
+}) {
+  const shown = useWorkProject();
+  const project = of ?? shown;
+  const noDrag = { WebkitAppRegion: "no-drag" } as any;
+  return (
     <div
       className={cn("flex shrink-0 items-center gap-1 border-b px-2", inPage ? "h-8" : "h-10")}
       style={inPage ? undefined : ({ WebkitAppRegion: "drag" } as any)}
     >
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="sm" className="h-7 min-w-0 gap-1.5 px-2 text-[12px]" title={t("workView.history")} style={noDrag}>
-            {cur ? <AgentIcon agent={cur.agent} className="size-3.5 shrink-0" /> : <History className="size-3.5 shrink-0 text-muted-foreground" />}
-            <span className="truncate">{title(cur?.title)}</span>
-            <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="max-h-96 w-72 overflow-y-auto">
-          <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.history")}</DropdownMenuLabel>
-          {chats.length === 0 && <DropdownMenuItem disabled>{t("workView.noChats")}</DropdownMenuItem>}
-          {chats.map((c) => (
-            <DropdownMenuItem key={c.id} onClick={() => openWorkChat(c.id, project)}>
-              <AgentIcon agent={c.agent} className="size-3.5 shrink-0" />
-              <span className="min-w-0 flex-1 truncate">{title(c.title)}</span>
-              <span className="shrink-0 text-[11px] text-muted-foreground">{ago(new Date(c.updatedAt).toISOString())}</span>
-              {/* the current one is the chat below, its status is in plain sight: the slot marks it instead */}
-              {c.id === current ? <Check className="size-3.5 shrink-0 text-muted-foreground" /> : <StatusDot status={c.status} unread={!!unread[c.id]} />}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <ChatHistory project={project} />
       <div className="flex-1" />
-      <div className="flex items-center" style={noDrag}>
-        {/* Touch: bigger targets (the header is h-10, so up to 36px fits) */}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-7 rounded-r-none pointer-coarse:size-9"
-          title={t("workView.newChatWith", { name: defaultName })}
-          aria-label={t("workView.newChat")}
-          onClick={() => fresh()}
-        >
-          <MessageSquarePlus className="size-3.5 pointer-coarse:size-4" />
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-7 w-4 rounded-l-none text-muted-foreground pointer-coarse:h-9 pointer-coarse:w-6"
-              title={t("workView.newChatOtherAgent")}
-            >
-              <ChevronDown className="size-3" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("workView.startNewChat")}</DropdownMenuLabel>
-            {agents.map((a) => (
-              <DropdownMenuItem key={a.id} disabled={!a.available} title={a.available ? undefined : a.error} onClick={() => fresh(a.id)}>
-                <AgentIcon agent={a.id} className="size-3.5" />
-                <span className="flex-1">{a.name}</span>
-                {!a.available ? (
-                  <span className="text-[11px] text-muted-foreground">{t("workView.unavailable")}</span>
-                ) : (
-                  a.id === defaultId && <span className="text-[11px] text-muted-foreground">{t("common.default")}</span>
-                )}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })}>
-              <Settings /> {t("workView.configureAgents")}
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+      <NewChat project={project} />
       {onHide && (
         <Button
           variant="ghost"
@@ -1072,12 +1044,11 @@ function ChatHeader({
           <X className="size-3.5 pointer-coarse:size-4" />
         </Button>
       )}
-      {extra && <div style={noDrag}>{extra}</div>}
     </div>
   );
 }
 
-/** A folded browser column beside a panel with no agent column ("chat": false): its button in a strip of its own. */
+/** A folded browser column beside a panel: its button in a strip of its own. */
 function BrowserStrip({ panel, sessions }: { panel: string; sessions: Set<string> }) {
   if (!usePanelBrowserClosed(panel, sessions)) return null;
   return (
@@ -1122,24 +1093,20 @@ function WorkViewBody() {
   const project = useWorkProject();
   const { info } = useMount(project);
   const ownChat = info?.config?.chat === false;
-  const [hidden, setHidden] = useChatHidden(project);
   const space = spaceOfKey(project);
   const { panels, loaded, ownRemoved } = usePanels(space);
-  const [chatW, setChatW] = useChatW();
-  const [browserW, setBrowserW] = useChatW("gerdr.workBrowserW", BROWSER_W);
+  const [browserW, setBrowserW] = useColW("gerdr.workBrowserW", BROWSER_W);
   const sessions = usePanelSessions(project);
-  // the pages this panel's agents opened: a column at the far right (asked for), a third tab on a phone
-  const browser = (full?: boolean, lead?: React.ReactNode) => (
+  // the pages this panel's agents opened: a column right of the page (asked for), a third tab on a phone
+  const browser = (full?: boolean) => (
     <PanelBrowser
       panel={project}
       sessions={sessions}
-      lead={lead}
       width={full ? undefined : browserW}
-      edge={full ? undefined : <ChatEdge width={browserW} onWidth={setBrowserW} def={BROWSER_W} />}
+      edge={full ? undefined : <ColEdge width={browserW} onWidth={setBrowserW} def={BROWSER_W} />}
       onWidth={full ? undefined : setBrowserW}
     />
   );
-  const docked = usePanelBrowserDocked(project, sessions);
   const hasPages = useBrowserTabs((s) => s.tabs.some((x) => !x.gone && !!x.session && sessions.has(x.session)));
   const [side, setSide] = useState<"page" | "chat" | "browser">("page");
   const sides = [...(["page"] as const), ...(ownChat ? [] : (["chat"] as const)), ...(hasPages ? (["browser"] as const) : [])];
@@ -1154,7 +1121,6 @@ function WorkViewBody() {
   // The panel owns a separate React root. Keep its slot and the chat's at the same
   // position across rotation: remounting WorkFrames briefly drops CodeView and
   // shows the page loader over an already open conversation.
-  const chatHidden = phone ? at !== "chat" : hidden;
   return (
     <div className={cn("flex h-full bg-background", phone && "flex-col")}>
       {phone && (
@@ -1183,32 +1149,22 @@ function WorkViewBody() {
       <div className={phone ? cn("min-h-0 flex-1", (at === "browser" || (at !== "page" && !ownChat)) && "hidden") : "min-w-0 flex-1"}>
         <WorkFrames onShowChat={phone ? showChat : undefined} />
       </div>
-      {/* With the browser docked, the way back to the folded chat is in its title bar. */}
-      {!phone && !ownChat && hidden && !docked && (
-        <ChatStrip onOpen={() => setHidden(false)} extra={<PanelBrowserButton panel={project} sessions={sessions} />} />
-      )}
-      {!ownChat && (
-        <div
-          className={cn("flex flex-col", phone ? "min-h-0 flex-1" : "relative max-w-[70%] shrink-0 border-l", chatHidden && "hidden")}
-          style={phone ? undefined : { width: chatW }}
-        >
-          {!phone && <ChatEdge width={chatW} onWidth={setChatW} />}
-          <ChatHeader
-            onHide={phone ? undefined : () => setHidden(true)}
-            extra={!phone && <PanelBrowserButton panel={project} sessions={sessions} className="pointer-coarse:size-9" />}
-          />
+      {/* A phone only: elsewhere the assistant is a piece of the screen's right column (LayoutEdit DefaultAssistant) */}
+      {phone && !ownChat && (
+        <div className={cn("flex min-h-0 flex-1 flex-col", at !== "chat" && "hidden")}>
+          <ChatHeader />
           <div className="min-h-0 flex-1" data-composer-scope>
             <WorkChat />
           </div>
         </div>
       )}
-      {(!phone || at === "browser") && browser(phone, !phone && !ownChat && hidden && <ChatOpen onOpen={() => setHidden(false)} className="-ml-1" />)}
-      {!phone && ownChat && <BrowserStrip panel={project} sessions={sessions} />}
+      {(!phone || at === "browser") && browser(phone)}
+      {!phone && <BrowserStrip panel={project} sessions={sessions} />}
     </div>
   );
 }
 
-/** The conversations of panel project: its agent column's (useWorkChats) and the workers it started (tags.panel). */
+/** The conversations of panel project: its assistant's (useWorkChats) and the workers it started (tags.panel). */
 function usePanelSessions(project: string): Set<string> {
   const own = useWorkChats();
   const workers = useSessions((s) => s.tags?.panel === project);

@@ -109,6 +109,20 @@ badge, rename, removal and `gerdr panel` work unchanged.
   panes only, and ⌥ on such a panel brought up the tray with nowhere to drop (2026-12-22). There are no panes to follow
   there: `<Assistant />` / `<Browser follow />` are the panel's own, a tile opens in Code, the column's slots are in
   Code's layout (lib/hostView.ts), and a hidden column leaves a strip to bring it back.
+  The assistant of such a panel is a piece of that column, not a column of WorkView's: while the panel has no
+  screen.tsx (and isn't `"chat": false`), Gerdr draws `<RightColumn><Assistant /></RightColumn>` for it
+  (`DefaultAssistant` in LayoutEdit.tsx), and the first ⌥ change writes that out before making the step
+  (`starter` in lib/screenEdit.ts). The person, 2026-12-22: "应该是整个积木面板都支持的右侧固定积木位置". Not a
+  screen.tsx made with the panel: that file is never published, so an installed panel would have had no assistant. An
+  agent's conversation asked for with no assistant on screen comes over the page (`peekUnlessBeside`). A phone keeps
+  its 页面 / 助手 switch.
+- **A panel of pages has splits through core `PagesView`** (`core/PagesView.tsx`, a new panel's layout.tsx): CodeView
+  list="replace" with the menu as its list, its pages as panes, its own layout (HOSTED-CODE.md), like the Superagent and
+  内容 (the person, 2026-12-22: 「我希望所有面板都有分屏能力」). Not done for a panel behind its back: its menu is inside its
+  page, so Gerdr can't tell the two apart; it moves its menu into PagesView. `"chat": true` there is what puts its
+  assistant in the right column by default (a panel with panes otherwise has none). A page that agent opens goes beside
+  the tab in front (`browserOpened`), as WorkView's browser column is under the panes. A panel still drawing its own
+  pages has nowhere to split, so its blocks don't offer 在右边打开 (it went to Code).
   On a phone both portal into the drawer (`DrawerSlot`) and each piece is a chip
   that opens it full screen as a pane.
 - **Only one mount draws the regions**: the panel shown, on its own whole-screen mount; or the panel on its base's

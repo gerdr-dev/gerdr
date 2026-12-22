@@ -26,7 +26,8 @@ import {
   type PaneNode,
   type PaneSplit,
 } from "../layout";
-import { get, onLayoutChange, setLayout } from "../store";
+import { codeShown, get, onLayoutChange, setLayout } from "../store";
+import { workProjectOf } from "../work";
 import { isNative, nativeAskBrowserWindows, nativeBrowserWindow, nativeNewPathWindow } from "../native";
 
 // ---- Browser panes: a page of the project's own browser beside the chat (components/browser/, docs/dev/BROWSER-PANE.md) ----
@@ -345,7 +346,7 @@ export const useBrowserOpens = create<Record<string, { tab: number; at: number; 
 export function browserOpened(m: { tab: number; project: string; session?: string; show?: boolean }) {
   if (!m.session) return;
   useBrowserOpens.setState({ [m.session]: { tab: m.tab, at: Date.now(), show: !!m.show } });
-  const loc = locateSession(get().layout, m.session);
+  const loc = locateSession(get().layout, m.session) ?? besideAssistant(m.session);
   if (!loc) return;
   let paneId = "";
   setLayout((l) => {
@@ -368,6 +369,17 @@ export function browserOpened(m: { tab: number; project: string; session?: strin
   const at = allLeaves(get().layout).find((x) => x.pane.id === paneId);
   if (at?.tab.float?.[paneId]?.min) markBrowserNews(paneId);
   else clearBrowserNews(paneId);
+}
+
+/**
+ * Where a page goes that a panel's own agent opened while its panes are on screen: the tab in front. That agent chats in
+ * the right column, not in a pane, and the browser column of a panel drawing its own pages (WorkView) is under the panes.
+ */
+function besideAssistant(session: string) {
+  const { layout, layoutOwner } = get();
+  if (!layoutOwner || !codeShown() || workProjectOf(session) !== layoutOwner) return undefined;
+  const tab = activeTab(layout);
+  return allLeaves(layout).find((x) => x.tab.id === tab.id && x.pane.id === tab.focus);
 }
 
 /**

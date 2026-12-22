@@ -4,12 +4,12 @@ import { createPortal } from "react-dom";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { PanelIcon } from "@/components/PanelIcon";
 import { PanelPage } from "@/components/PanelPane";
-import { PanelAssistant } from "@/components/WorkView";
+import { AssistantActions, PanelAssistant } from "@/components/WorkView";
 import { usePaneHeadHeight, useWindowDragAtTop } from "@/components/Panes";
 import { startColResize, COL_EDGE } from "@/components/SidebarChrome";
 import { startOpenDrag } from "@/components/TabDrag";
 import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, placeLeaf, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
-import { countBesideAssistant, panelRef, setRegionSlot, setRightCol, toggleRightColumn, useScreenHost } from "@/lib/compose";
+import { countBesideAssistant, countRightCol, panelRef, setRegionSlot, toggleRightColumn, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
 import { SCROLL_GUTTER } from "@/lib/gutter";
 import { IS_MAC } from "@/lib/keys";
@@ -19,7 +19,7 @@ import { pagePiece, useShownPiece } from "@/lib/shownPieces";
 import { LOOKED_ATTR, frontLeaf, useLooked } from "@/lib/looked";
 import { usePanelInfo, usePanels } from "@/lib/panels";
 import { usePhone } from "@/lib/phone";
-import { get, hostsCode, panelKeyOn, set, useStore } from "@/lib/store";
+import { codeShown, get, hostsCode, panelKeyOn, set, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PageBrowser } from "./SessionBrowser";
 import { RegionShownContext, PanelPart, useSlotId } from "./parts";
@@ -267,8 +267,8 @@ export function RightColumn({ children }: { children: ReactNode }) {
   const { el, drawer, mine } = useRegionSlot("right");
   useEffect(() => {
     if (!host || !mine) return;
-    setRightCol(host, true);
-    return () => setRightCol(host, false);
+    countRightCol(host, 1);
+    return () => countRightCol(host, -1);
   }, [host, mine]);
   if (!el) return null;
   return createPortal(
@@ -303,6 +303,7 @@ function Shell({
   folded: foldedAt,
   head: ownHead,
   actions,
+  stays,
   children,
 }: {
   id: string;
@@ -313,6 +314,8 @@ function Shell({
   /** how the code names it, for edit mode's instructions: `<Section id="log" panel="superagent" path="/part/log" />` */
   code: string;
   open?: (to?: PaneSpot) => void;
+  /** it can't be opened as a pane while it is on screen here (`open` is then a phone's chip only) */
+  stays?: boolean;
   looked?: string;
   /** the panel page it shows (it can shrink to a tile) */
   panel?: string;
@@ -324,6 +327,7 @@ function Shell({
 }) {
   const stack = useContext(StackContext);
   const drawer = useContext(DrawerContext);
+  const panes = useStore((s) => codeShown(s));
   const sid = useSlotId(id);
   const st = useStore((s) => s.layout.slots?.[sid]);
   const folded = st?.folded ?? foldedAt ?? false;
@@ -348,15 +352,17 @@ function Shell({
   // Up there in the App its empty part drags the window, as a pane's title bar's does (Panes useWindowDragAtTop)
   const atTop = useWindowDragAtTop(top && !drawer, stack?.head);
   if (drawer) return <Chip title={title} icon={icon} onOpen={() => open?.()} />;
+  // Only beside panes: on a panel drawing its own pages it left the panel for Code (the person, 2026-12-22)
+  const splits = panes && !stays;
   const piece: Piece = { sid, id, title, code, kind: "section", ...(panel ? { panel, path } : {}) };
   // Where a dragged one would go: room opens before it, pushing what is below down (a phone's home screen)
   const slot = inStack(drop, stack) && drop.before === id && !drop.dock;
   const fold = () => setSlot(sid, { folded: !folded });
   const headDown = (e: React.PointerEvent<HTMLElement>) => {
     pressToEdit(e, press);
-    if (open) startOpenDrag(e, { open, from: blockPane(get().layout, sid)?.pane.id }, { label: title });
+    if (splits && open) startOpenDrag(e, { open, from: blockPane(get().layout, sid)?.pane.id }, { label: title });
   };
-  const items = open && (
+  const items = splits && open && (
     <DropdownMenuItem onClick={() => open()}>
       <PanelRight /> {t("composeBlocks.openRight")}
     </DropdownMenuItem>
@@ -692,9 +698,13 @@ export function Assistant({ id = "assistant", panel, height, folded }: { id?: st
       icon={helper ? <PanelIcon icon={info?.icon} color={info?.color} className="size-3.5 shrink-0" /> : <Bot className="size-3.5 shrink-0" />}
       code={`<Assistant id="${id}"${panel ? ` panel="${panel}"` : ""} />`}
       open={helper ? (to) => openAssistant(helper.key, helper.path, to, sid) : undefined}
+      // A Work agent shows once on a screen (useAssistantBeside): its pane would come up without it
+      stays={!helper?.path}
       looked={helper?.key}
       height={height}
       folded={folded}
+      // Its Work agent's conversations have their history and new one here, not on a second title bar of the chat's
+      actions={helper && !helper.path && info && info.assistant !== null ? <AssistantActions project={helper.key} /> : undefined}
     >
       {helper ? <Assistants id={sid} shown={helper} /> : <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.assistantNone")}</p>}
     </Shell>
@@ -741,7 +751,7 @@ function AssistantOf({ id, h, on }: { id: string; h: Helper; on: boolean }) {
       />
     );
   if (info.assistant === null) return <p className="px-3 py-4 text-[12px] text-muted-foreground">{t("composeBlocks.assistantNoneOf", { name: info.title })}</p>;
-  return <PanelAssistant project={h.key} />;
+  return <PanelAssistant project={h.key} bare />;
 }
 
 /**

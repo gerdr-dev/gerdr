@@ -1823,7 +1823,8 @@ out of the panel's git, never touched by an update.
 
 
   <UnderList> under the sidebar's list, <RightColumn> a column right of the main area (the only one on a panel drawing
-  its own pages, which has no list); in them
+  its own pages, which has no list); such a panel's assistant is there till it has a screen.tsx, so a new one keeps
+  <RightColumn><Assistant /></RightColumn> (unless "chat": false, or the person wants it gone); in them
   <Section id="log" panel="superagent" path="/part/log" />   a block showing another panel's page (a part)
   <Tiles><Tile panel="content" path="/library" /></Tiles>   small entries, each opening a page in the main area
   <Assistant />   the agent of the panel the main area is on;  <Browser id="browser" follow />   its page

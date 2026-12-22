@@ -1,7 +1,7 @@
 // The view on screen: Code (the panes), Work (the project's site + its agent) or the overview (the grid of agents).
 // Work and the overview cover the Code layout, so anything aimed at "the focused pane" has to ask the view instead:
 // which conversation is in front of the user, which composer is theirs. Each view's keys are in runAction.ts.
-import { currentSpace } from "../layout";
+import { isPhone } from "../phone";
 import { overviewFocus, toggleOverview } from "../overview";
 import { codeShown, get, overviewShown, showCodePanel } from "../store";
 import { workProject, workSessionOf } from "../work";
@@ -29,13 +29,16 @@ const code: View = {
   leave: () => {},
 };
 
-// WorkView.tsx's pane ids: the conversation the page shows over itself (showSession), else the Work agent's chat
+// Pane ids: the conversation the page shows over itself (showSession, WorkView WorkPeek), else the Work agent's chat: on
+// a phone WorkView's (WorkChat), elsewhere the assistant in the right column (core SessionChat)
 const work: View = {
   name: "work",
   session: () => get().workPeek?.id ?? workSessionOf(workProject()),
   composer: () => {
-    const { workPeek, layout } = get();
-    return workPeek ? `work-peek:${workPeek.id}` : `work:${currentSpace(layout)}`;
+    const { workPeek } = get();
+    if (workPeek) return `work-peek:${workPeek.id}`;
+    const id = workSessionOf(workProject());
+    return isPhone() ? `work:${workProject()}` : id && `mount:${id}`;
   },
   leave: () => showCodePanel(),
 };

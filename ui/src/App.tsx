@@ -39,7 +39,7 @@ import { codeLayout, focusedSession, fontSizeOf, get, hostsCode, keyFor, prefOf,
 import { boot } from "./lib/sync";
 import { startHostViews } from "./lib/hostView";
 import { MAIN_MIN, startCompose } from "./lib/compose";
-import { LayoutTray, LayoutWindows, RightColumnArea, ScreenAdditions, useRightColumn } from "./components/LayoutEdit";
+import { DefaultAssistant, LayoutTray, LayoutWindows, RightColumnArea, ScreenAdditions, useRightColumn } from "./components/LayoutEdit";
 import { BrowserWindow, browserOnly } from "./core/SessionBrowser";
 import type { SessionSummary } from "./lib/types";
 import { t } from "./lib/i18n";
@@ -459,6 +459,8 @@ export default function App() {
         {!phone && <LayoutWindows />}
         {/* The code of a panel whose screen is another's (lib/compose.ts), mounted out of sight: it draws the regions */}
         <ScreenAdditions />
+        {/* The assistant a panel drawing its own pages has in the right column until the person arranges it */}
+        <DefaultAssistant />
         <Dialogs />
         {/* Add-ons' dialogs / drawers (g.slot("overlay")): always mounted, whatever the sidebar or mode is doing */}
         <AddonSlot name="overlay" />

@@ -13,12 +13,13 @@
 //   that mark lights its button and mounts its code. Leaving the base (another panel) drops the mark.
 
 import { currentSpace } from "./layout";
-import { CODE, get, panelKeyOn, panelOn, set, setComposed, setWorkPanel, useStore, type State } from "./store";
+import { CODE, get, hostsCode, panelKeyOn, panelOn, set, setComposed, setWorkPanel, useStore, type State } from "./store";
 import { panelsOf, usePanels, type Panel } from "./panels";
 import { startLooked } from "./looked";
-import { usePhone } from "./phone";
+import { isPhone, usePhone } from "./phone";
+import { mountInfo } from "./mounts";
 import { locale } from "./i18n";
-import { setSlot } from "./actions";
+import { openAssistant, setSlot } from "./actions";
 
 /** The splits' narrowest beside a right column (App.tsx): the column gives way below it (RightColumnFrame). */
 export const MAIN_MIN = 200;
@@ -149,12 +150,18 @@ export function toggleRightColumn() {
   if (host && s.rightCols[host]) setSlot(`${host}#right`, { folded: !rightFolded(s) });
 }
 
-/** Panel `key`'s code puts a right column on the screen (on), or no longer does. */
-export function setRightCol(key: string, on: boolean) {
+// Who draws a right column for each panel: Gerdr's default and then its screen.tsx overlap for a moment as the file is
+// first written, and with a flag the default leaving took the new one's column with it
+const rightCounts = new Map<string, number>();
+
+/** A RightColumn of panel `key` came onto the screen (+1) or left it (-1). */
+export function countRightCol(key: string, d: 1 | -1) {
+  const n = (rightCounts.get(key) ?? 0) + d;
+  rightCounts.set(key, n);
   const cur = get().rightCols;
-  if (!!cur[key] === on) return;
+  if (!!cur[key] === n > 0) return;
   const next = { ...cur };
-  if (on) next[key] = true;
+  if (n > 0) next[key] = true;
   else delete next[key];
   set({ rightCols: next });
 }
@@ -167,6 +174,23 @@ export function countBesideAssistant(whose: string, d: 1 | -1) {
   if (n > 0) next[whose] = n;
   else delete next[whose];
   set({ besideAssistants: next });
+}
+
+/**
+ * A conversation of panel `key`'s agent asked to be seen (its page, a notification) with no assistant of it in the right
+ * column (taken out by the person, the column hidden, a page that doesn't build so screen.tsx draws nothing): over the
+ * page, as one a page asks to show (WorkPeek), or in a pane on a panel of pages with splits ("chat": true). Not on a
+ * phone's panel without panes (its own chat tab), nor for a panel drawing its own chats.
+ */
+export function peekUnlessBeside(key: string, session: string) {
+  const s = get();
+  const chat = mountInfo(key)?.config?.chat;
+  if (panelKeyOn(s) !== key || chat === false) return;
+  if (s.besideAssistants[""] || s.besideAssistants[key]) return;
+  // With panes (core PagesView): in one, a phone too, as it has no 助手 tab there
+  if (hostsCode(s)) return void (chat === true && openAssistant(key, undefined));
+  if (isPhone()) return;
+  set({ workPeek: { id: session, project: key } });
 }
 
 /**

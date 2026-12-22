@@ -64,6 +64,7 @@ export const zh = {
   "unifiedSidebar.pinTopHint": "组里没固定的行按最近活动排（发消息、一轮跑完时挪位置）；拖动一行到顶部也会固定它",
   "unifiedSidebar.markRead": "标为已读",
   "unifiedSidebar.openBeside": "在右侧分屏打开",
+  "pagesView.open": "打开的",
   "codeView.back": "返回列表",
   "codeView.newChat": "新会话",
   "codeView.noWorkspace": "Code 里还没有工作空间",
@@ -204,7 +205,6 @@ export const zh = {
   "workView.reload": "重新加载",
   "workView.hideChat": "收起助手",
   "workView.noPanels": "这个项目现在没有面板。",
-  "workView.showChat": "展开助手",
   "workView.fixPagePrompt": "面板页面（ui/）现在打不开，报错如下，帮我修好：\n\n{error}",
   "workView.secretBadName": "名字 {name} 不能有空格或斜杠",
 
@@ -317,6 +317,7 @@ export const en: Record<keyof typeof zh, string> = {
     "Rows not kept at the top sort by latest activity (they move when you send and when a turn ends); dragging a row to the top keeps it there too",
   "unifiedSidebar.markRead": "Mark as read",
   "unifiedSidebar.openBeside": "Open in split on the right",
+  "pagesView.open": "Open",
   "codeView.back": "Back to the list",
   "codeView.newChat": "New conversation",
   "codeView.noWorkspace": "No workspaces in Code yet",
@@ -458,7 +459,6 @@ export const en: Record<keyof typeof zh, string> = {
   "workView.reload": "Reload",
   "workView.hideChat": "Hide the agent",
   "workView.noPanels": "This project has no panels now.",
-  "workView.showChat": "Show the agent",
   "workView.fixPagePrompt": "The panel page (ui/) doesn't open; this is the error. Please fix it:\n\n{error}",
   "workView.secretBadName": "The name {name} can't contain spaces or slashes",
 

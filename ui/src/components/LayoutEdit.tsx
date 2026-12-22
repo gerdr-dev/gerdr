@@ -4,9 +4,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { switchAgentOf } from "@/lib/actions/sessions";
-import { EmptyRegion, RightColumnFrame } from "@/core/sections";
+import { Assistant, EmptyRegion, RightColumn, RightColumnFrame } from "@/core/sections";
 import { SessionChat } from "@/core/SessionChat";
-import { SCREEN_MOUNT } from "@/core/visible";
+import { PanelKeyContext, SCREEN_MOUNT } from "@/core/visible";
 import { setSlot } from "@/lib/actions";
 import { api, ApiError } from "@/lib/api";
 import { DEFAULT_RIGHT_WIDTH, rightFolded, setRegionSlot, toggleRightColumn, useComposition, useScreenHost } from "@/lib/compose";
@@ -33,17 +33,18 @@ import {
   type Target,
 } from "@/lib/layoutEdit";
 import { usePanels, usePanelInfo } from "@/lib/panels";
-import { applySteps, slug } from "@/lib/screenEdit";
-import { MOUNT_DRAWN, mountName, type UIUpdate } from "@/lib/mounts";
+import { applySteps, slug, starter } from "@/lib/screenEdit";
+import { MOUNT_DRAWN, mountInfo, mountName, useMount, type UIUpdate } from "@/lib/mounts";
+import { usePhone } from "@/lib/phone";
 import { useWindowInFront } from "@/lib/front";
 import { get, hostsCode, markRead, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { setComposerText } from "@/lib/composerText";
-import { startWorkChat } from "@/lib/work";
+import { startWorkChat, useWorkSession } from "@/lib/work";
 import { PixelLoader } from "./chat/PixelLoader";
-import { MountRoot } from "./WorkView";
+import { MountRoot, usePageLoading } from "./WorkView";
 import { PanelIcon } from "./PanelIcon";
-import { StatusDot, dotStatus } from "./AgentIcon";
+import { StatusDot, dotRank, dotStatus } from "./AgentIcon";
 import { PanelPage } from "./PanelPane";
 import { AgentSwitchItems, SessionMenuItems } from "./SessionMenuItems";
 
@@ -53,6 +54,7 @@ import { AgentSwitchItems, SessionMenuItems } from "./SessionMenuItems";
 
 const ALT = IS_MAC ? "⌃⌥" : "Ctrl+Alt";
 const TRAY_ROOM = { paddingBottom: "var(--compose-tray-h, 0px)" };
+const PAGE_RIGHT_WIDTH = 440;
 
 /**
  * The code of the panel marked as on screen with a base (lib/compose.ts): its root, mounted out of sight, draws into
@@ -66,6 +68,79 @@ export function ScreenAdditions() {
       <MountRoot key={p.key} project={p.key} pane={{ place: "side", id: SCREEN_MOUNT }} />
     </div>
   );
+}
+
+/**
+ * A panel of pages (core PagesView, or drawing them itself), on screen itself (not a base's screen), with an agent:
+ * while it has no screen.tsx, the right column holds its assistant.
+ */
+function hasDefaultAssistant(host: string) {
+  const s = get();
+  return !s.composed[currentSpace(s.layout)] && defaultChat(mountInfo(host)?.config?.chat, hostsCode(s));
+}
+
+/** One with panes asks for it ("chat": true, the template's): the Superagent, Code and 内容 have their own chats. */
+const defaultChat = (chat: unknown, panes: boolean) => (panes ? chat === true : chat !== false);
+
+/**
+ * The assistant of a panel drawing its own pages, as a piece of the right column like any other, movable and removable
+ * (the person, 2026-12-22: "应该是整个积木面板都支持的右侧固定积木位置"). It was a column of WorkView's own, outside
+ * the pieces. Drawn by Gerdr rather than written into a screen.tsx when the panel is made: that file is the person's
+ * and never published with a panel, so an installed one would have had no assistant. The first ⌃⌥ change writes it
+ * there (lib/screenEdit.ts starter), and from then the file is all there is. A page that doesn't build draws nothing of
+ * its screen.tsx either: this again, as the assistant is how it gets fixed.
+ */
+export function DefaultAssistant() {
+  const host = useScreenHost() ?? "";
+  const phone = usePhone();
+  const panes = useStore((s) => hostsCode(s));
+  const based = useStore((s) => !!s.composed[currentSpace(s.layout)]);
+  const { info } = useMount(host);
+  // Till the page has drawn, a panel that shows Code's panes can't be told from one that doesn't
+  const loading = usePageLoading(host);
+  const file = useScreenFile(host);
+  // A phone has it in the 页面 / 助手 switch, which only a panel without panes has; else as a chip in the drawer
+  if ((phone && !panes) || !host || based || !info || !defaultChat(info.config?.chat, panes)) return null;
+  if (!info.error && (loading || file !== false)) return null;
+  return (
+    <PanelKeyContext.Provider value={host}>
+      <RightColumn>
+        <Assistant />
+      </RightColumn>
+    </PanelKeyContext.Provider>
+  );
+}
+
+/** Whether panel `host` has a screen.tsx; undefined until known. Read again as the screen shows a change to it. */
+function useScreenFile(host: string) {
+  const [at, setAt] = useState<{ host: string; exists: boolean }>();
+  useEffect(() => {
+    if (!host) return;
+    let live = true;
+    const read = () =>
+      api.panelScreen(host).then(
+        (r) => live && setAt({ host, exists: r.exists }),
+        () => live && setAt({ host, exists: false }),
+      );
+    void read();
+    const name = mountName(host);
+    // A remount keeps the old page up until the new one has drawn (WorkView MountRoot): wait for that, else the column
+    // blinked away before the new screen drew its own
+    const changed = (e: Event) => {
+      if (!(e as CustomEvent<UIUpdate>).detail?.remount?.includes(name)) void read();
+    };
+    const drawn = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === host) void read();
+    };
+    window.addEventListener("gerdr:ui", changed);
+    window.addEventListener(MOUNT_DRAWN, drawn);
+    return () => {
+      live = false;
+      window.removeEventListener("gerdr:ui", changed);
+      window.removeEventListener(MOUNT_DRAWN, drawn);
+    };
+  }, [host]);
+  return at?.host === host ? at.exists : undefined;
 }
 
 /** Under the sidebar's list (UnifiedSidebar): where core UnderList draws, at most 70% of the sidebar. */
@@ -120,11 +195,12 @@ export function RightColumnArea() {
     return (
       <>
         <ClearRight />
-        {folded && !panes && <RightStrip />}
+        {folded && !panes && <RightStrip host={host!} />}
       </>
     );
   }
-  return <RightColumnFrame host={host} width={width ?? DEFAULT_RIGHT_WIDTH} editing={on} empty={on || pending} />;
+  // Beside a panel's own pages it is as wide as the agent column that stood there was
+  return <RightColumnFrame host={host} width={width ?? (panes ? DEFAULT_RIGHT_WIDTH : PAGE_RIGHT_WIDTH)} editing={on} empty={on || pending} />;
 }
 
 function ClearRight() {
@@ -132,13 +208,22 @@ function ClearRight() {
   return null;
 }
 
-/** The hidden right column's way back beside a panel's own pages, like its folded agent column's (WorkView ChatStrip). */
-function RightStrip() {
+/** The hidden right column's way back beside a panel's own pages. */
+function RightStrip({ host }: { host: string }) {
+  // Its agent working or waiting shows on the button, as on the folded agent column's
+  const id = useWorkSession(host);
+  const session = useStore((s) => (id ? s.sessions[id] : undefined));
+  const dot = session && dotRank(dotStatus(session), false) < 9;
   return (
     <div className="flex w-10 shrink-0 flex-col items-center border-l bg-background">
       <div className="flex h-10 shrink-0 items-center">
-        <Button variant="ghost" size="icon" className="size-7" title={t("panes.showRight")} onClick={() => toggleRightColumn()}>
+        <Button variant="ghost" size="icon" className="relative size-7" title={t("panes.showRight")} onClick={() => toggleRightColumn()}>
           <PanelRightOpen className="size-3.5" />
+          {dot && (
+            <span className="absolute -top-0.5 -right-0.5 flex">
+              <StatusDot status={dotStatus(session)} />
+            </span>
+          )}
         </Button>
       </div>
     </div>
@@ -487,7 +572,8 @@ async function applyToScreen(host: string, list: Gesture[]): Promise<Gesture[]> 
   try {
     for (let attempt = 0; ; attempt++) {
       const { text, exists } = await api.panelScreen(host);
-      const r = applySteps(text, exists, list);
+      const assistant = hasDefaultAssistant(host);
+      const r = applySteps(text, exists, list, assistant);
       // Nothing to write (placed nowhere, or already where they go)
       if (!r.done.length || r.text === text) return r.done;
       const slots = Object.fromEntries(r.done.flatMap((g) => (g.kind === "remove" ? [[g.piece.sid, get().layout.slots?.[g.piece.sid]]] : [])));
@@ -499,7 +585,8 @@ async function applyToScreen(host: string, list: Gesture[]): Promise<Gesture[]> 
       }
       // What is taken out takes its state with it (a browser's page closes: server/browserpanes.go); undo puts it back
       for (const sid of Object.keys(slots)) setSlot(sid, null);
-      const undo: ScreenUndo = { host, before: text, after: r.text, slots };
+      // Taking back the first change writes out what showed without a file: an empty screen.tsx has no default export
+      const undo: ScreenUndo = { host, before: exists ? text : starter(assistant), after: r.text, slots };
       setScreenUndo(undo);
       toast(r.left.length ? t("layoutEdit.appliedSome", { left: r.left.length }) : t("layoutEdit.applied"), {
         action: { label: t("layoutEdit.undo"), onClick: () => void undoScreen(undo) },

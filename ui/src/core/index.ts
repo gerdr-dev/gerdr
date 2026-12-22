@@ -43,6 +43,8 @@ export {
   useCodeSession,
   type CodeRowInfo,
 } from "./CodeView";
+// CodeView ready made for a panel of pages: its menu as the list, everything else in panes
+export { PagesView, type PagesMenu } from "./PagesView";
 export { useSession, useSessions, useUnread } from "./sessions";
 // A conversation's waiting approval / question, answered in place (the inbox's buttons), here or on another computer
 export { usePending, PendingActions } from "./pending";
