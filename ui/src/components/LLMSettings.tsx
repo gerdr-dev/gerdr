@@ -1,7 +1,7 @@
-import { Brain, Check, Download, Image as ImageIcon, Loader2, Pencil, Play, Plus, Tag, X } from "lucide-react";
+import { Check, Download, Image as ImageIcon, Loader2, Pencil, Play, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AgentIcon } from "@/components/AgentIcon";
+import { EngineIcon } from "@/components/AgentIcon";
 import { ConfirmDelete } from "@/components/ConfirmDelete";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -31,7 +31,6 @@ type Draft = {
   apiKey: string;
   apiKeyEnv: string;
   models: LLMModel[];
-  editingId?: { id: string; value: string };
   renames?: { from: string; to: string }[];
 };
 
@@ -70,22 +69,6 @@ const toDraft = (p: LLMProvider): Draft => ({
   apiKeyEnv: p.apiKeyEnv ?? "",
   models: p.models ?? [],
 });
-
-// Keep the row key stable while typing. Both the row checkmark and Save accept the pending ID.
-function acceptId(d: Draft): Draft {
-  if (!d.editingId) return d;
-  const { id, value } = d.editingId;
-  const next = value.trim();
-  if (!next) throw new Error(t("llmSettings.imageNeedModel"));
-  if (next === id) return { ...d, editingId: undefined };
-  if (d.models.some((m) => m.id === next)) throw new Error(t("llmSettings.duplicateId"));
-  return {
-    ...d,
-    editingId: undefined,
-    models: d.models.map((m) => (m.id === id ? { ...m, id: next } : m)),
-    renames: [...(d.renames ?? []), { from: id, to: next }],
-  };
-}
 
 function fromDraft(d: Draft): LLMProvider {
   if (!d.baseUrl.trim()) throw new Error(t(d.api === "openai" ? "llmSettings.needBaseUrlV1" : "llmSettings.needBaseUrl"));
@@ -136,7 +119,7 @@ export function LLMSettings() {
     <div className="space-y-2.5 rounded-md border px-3 py-2 text-[13px]">
       {/* Same layout as the CLI engine cards: on phones the description gets its own row instead of being cut */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <AgentIcon agent="native" className="size-4" />
+        <EngineIcon agent="native" className="size-4" />
         <span className="shrink-0 font-medium">Gerdr</span>
         <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground max-md:order-last max-md:basis-full max-md:pl-6 max-md:whitespace-normal">
           {t("llmSettings.desc")}
@@ -221,12 +204,11 @@ export function ProviderDialog({ target, onClose, onSaved }: { target: LLMProvid
   const onSave = () => {
     if (!edit) return;
     try {
-      const draft = acceptId(edit);
-      const p = fromDraft(draft);
+      const p = fromDraft(edit);
       const list = isNew ? [...providers, p] : providers.map((x) => (x.id === p.id ? p : x));
       const next = { ...llm, providers: list };
       // Follow repeated edits in order, only for defaults pointing to this provider.
-      for (const { from, to } of draft.renames ?? []) {
+      for (const { from, to } of edit.renames ?? []) {
         for (const key of ["defaultModel", "smallModel", "imageModel"] as const) {
           if (next[key] === `${p.id}/${from}`) next[key] = `${p.id}/${to}`;
         }
@@ -249,12 +231,6 @@ export function ProviderDialog({ target, onClose, onSaved }: { target: LLMProvid
         data-settings-form
         className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
         style={{ maxWidth: "min(40rem, calc(100% - 2rem))" }}
-        onEscapeKeyDown={(e) => {
-          if (edit?.editingId) {
-            e.preventDefault();
-            setEdit({ ...edit, editingId: undefined });
-          }
-        }}
         onInteractOutside={(e) => e.preventDefault()}
         // Editing one: no focus on the name field, which on a phone raised the keyboard over the form it opened
         onOpenAutoFocus={(e) => !isNew && e.preventDefault()}
@@ -291,28 +267,11 @@ function Editor({
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState("");
   const [testing, setTesting] = useState<string | null>(null);
-  const [levels, setLevels] = useState<string | null>(null); // the model whose thinking levels are open
-  const [naming, setNaming] = useState<string | null>(null); // the model whose display name is being edited
+  const [editing, setEditing] = useState<LLMModel | null>(null);
   const has = (id: string) => d.models.some((m) => m.id === id);
-  const confirmId = () => {
-    try {
-      onChange(acceptId(d));
-    } catch (e: any) {
-      toast.error(e.message);
-    }
-  };
   const addModel = (id: string) => {
     id = id.trim();
     if (id && !has(id)) set({ models: [...d.models, { id }] });
-  };
-  // For rendering: whether the draft makes a provider yet (no toast, unlike draftProvider)
-  const draftOk = () => {
-    try {
-      fromDraft(d);
-      return true;
-    } catch {
-      return false;
-    }
   };
   const draftProvider = (): LLMProvider | null => {
     try {
@@ -354,6 +313,20 @@ function Editor({
 
   return (
     <>
+      {editing && (
+        <ModelDialog
+          initial={editing}
+          draft={d}
+          onCancel={() => setEditing(null)}
+          onApply={(next) => {
+            set({
+              models: d.models.map((m) => (m === editing ? next : m)),
+              renames: next.id === editing.id ? d.renames : [...(d.renames ?? []), { from: editing.id, to: next.id }],
+            });
+            setEditing(null);
+          }}
+        />
+      )}
       {/* Only the form scrolls: the title above and Save below stay put */}
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-6 py-4 max-md:px-4">
         {/* Phones: one column, each label pulled up against the field under it (a label column left the fields too narrow) */}
@@ -424,146 +397,43 @@ function Editor({
               long ids broke in two and the buttons zig-zagged down the column */}
             {d.models.length ? (
               <div className="divide-y rounded-md border">
-                {d.models.map((m) => {
-                  if (d.editingId?.id === m.id) {
-                    return (
-                      <div key={m.id} className="flex items-center gap-1 px-1 py-1">
-                        <Input
-                          autoFocus
-                          aria-label={t("llmSettings.imageModelId")}
-                          value={d.editingId.value}
-                          className="h-7 min-w-0 flex-1 font-mono text-[12px]"
-                          onChange={(e) => set({ editingId: { id: m.id, value: e.target.value } })}
-                          onKeyDown={(e) => {
-                            stop(e);
-                            if (e.key === "Enter" && !e.nativeEvent.isComposing) confirmId();
-                          }}
-                        />
-                        <Button size="icon" variant="ghost" className="size-7" title={t("common.confirm")} onClick={confirmId}>
-                          <Check className="size-3.5" />
-                        </Button>
-                        <Button size="icon" variant="ghost" className="size-7" title={t("common.cancel")} onClick={() => set({ editingId: undefined })}>
-                          <X className="size-3.5" />
-                        </Button>
-                      </div>
-                    );
-                  }
-                  const image = isImageModel(m);
-                  const act = "size-7 text-muted-foreground data-[on=true]:bg-muted data-[on=true]:text-foreground data-[own=true]:text-brand";
-                  return (
-                    <div key={m.id}>
-                      <div className="flex min-w-0 items-center gap-1 py-1 pr-1 pl-2.5 max-md:flex-wrap max-md:gap-y-0">
-                        <div className="flex min-w-0 items-center gap-1 max-md:w-full">
-                          <span className="min-w-0 truncate font-mono text-[12px]">{m.id}</span>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className={act}
-                            title={t("llmSettings.editId")}
-                            disabled={!!d.editingId}
-                            onClick={() => {
-                              setNaming(null);
-                              setLevels(null);
-                              set({ editingId: { id: m.id, value: m.id } });
-                            }}
-                          >
-                            <Pencil className="size-3.5" />
-                          </Button>
-                          {m.name && <span className="min-w-0 shrink truncate text-[12px] text-muted-foreground">{m.name}</span>}
-                          {image && <span className="shrink-0 rounded-sm bg-brand/10 px-1 text-[11px] text-brand">{t("llmSettings.imageTag")}</span>}
-                        </div>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className={act + " ml-auto"}
-                          data-on={naming === m.id}
-                          data-own={!!m.name}
-                          title={t("llmSettings.nameTitle")}
-                          onClick={() => {
-                            setNaming(naming === m.id ? null : m.id);
-                            setLevels(null);
-                          }}
-                        >
-                          <Tag className="size-3.5" />
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className={act}
-                          data-own={image}
-                          title={t("llmSettings.imageToggle")}
-                          onClick={() => {
-                            const kind = image ? "chat" : "image";
-                            // Stored only when it differs from the guess, so config.json stays just the id
-                            const next = { ...m, kind: kind === (imageId(m.id) ? "image" : "chat") ? undefined : kind } as LLMModel;
-                            if (!next.kind) delete next.kind;
-                            set({ models: d.models.map((x) => (x.id === m.id ? next : x)) });
-                          }}
-                        >
-                          <ImageIcon className="size-3.5" />
-                        </Button>
-                        {/* Kept as an empty slot on image models so every row's buttons stay in the same columns */}
-                        {image ? (
-                          <span className="size-7 shrink-0" />
-                        ) : (
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className={act}
-                            data-on={levels === m.id}
-                            data-own={!!m.efforts?.length}
-                            title={t("llmSettings.levelsTitle")}
-                            onClick={() => {
-                              setLevels(levels === m.id ? null : m.id);
-                              setNaming(null);
-                            }}
-                          >
-                            <Brain className="size-3.5" />
-                          </Button>
-                        )}
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className={act}
-                          title={t("llmSettings.testTitle")}
-                          disabled={testing === m.id}
-                          onClick={() => test(m)}
-                        >
-                          {testing === m.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className={act}
-                          title={t("llmSettings.removeModel")}
-                          onClick={() => set({ models: d.models.filter((x) => x.id !== m.id) })}
-                        >
-                          <X className="size-3.5" />
-                        </Button>
-                      </div>
-                      {/* The open editor sits under its own row, not at the bottom of the list */}
-                      {naming === m.id && (
-                        <div className="px-2 pb-2">
-                          <NameEditor
-                            model={m}
-                            onChange={(next) => set({ models: d.models.map((x) => (x.id === m.id ? next : x)) })}
-                            onClose={() => setNaming(null)}
-                          />
-                        </div>
-                      )}
-                      {levels === m.id && draftOk() && (
-                        <div className="px-2 pb-2">
-                          <LevelEditor
-                            provider={fromDraft(d)}
-                            model={m}
-                            onChange={(next) => set({ models: d.models.map((x) => (x.id === m.id ? next : x)) })}
-                            onClose={() => setLevels(null)}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                {d.models.map((m) => (
+                  <div key={m.id} className="flex min-w-0 items-center gap-1 py-1 pr-1 pl-2.5">
+                    <span className="min-w-0 truncate font-mono text-[12px]" title={m.id}>
+                      {m.id}
+                    </span>
+                    {m.name && <span className="min-w-0 truncate text-[12px] text-muted-foreground">{m.name}</span>}
+                    {isImageModel(m) && <span className="shrink-0 rounded-sm bg-brand/10 px-1 text-[11px] text-brand">{t("llmSettings.imageTag")}</span>}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="ml-auto size-7 text-muted-foreground"
+                      title={t("llmSettings.editModel")}
+                      onClick={() => setEditing(m)}
+                    >
+                      <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-7 text-muted-foreground"
+                      title={t("llmSettings.testTitle")}
+                      disabled={testing === m.id}
+                      onClick={() => test(m)}
+                    >
+                      {testing === m.id ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="size-7 text-muted-foreground"
+                      title={t("llmSettings.removeModel")}
+                      onClick={() => set({ models: d.models.filter((x) => x.id !== m.id) })}
+                    >
+                      <X className="size-3.5" />
+                    </Button>
+                  </div>
+                ))}
               </div>
             ) : (
               <div className="text-[12px] text-muted-foreground">{t("llmSettings.modelsEmpty")}</div>
@@ -601,7 +471,6 @@ function Editor({
                       key={id}
                       className="flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[12px] hover:bg-muted data-[on=true]:bg-brand/10 data-[on=true]:text-brand"
                       data-on={has(id)}
-                      disabled={d.editingId?.id === id}
                       onClick={() => (has(id) ? set({ models: d.models.filter((x) => x.id !== id) }) : addModel(id))}
                     >
                       {has(id) && <Check className="size-3" />}
@@ -763,54 +632,126 @@ const byLevel = (a: string, b: string) => {
 };
 type LevelInfo = { efforts: string[] | null; default: string; source: "config" | "list" | "guess" | ""; listed?: string[]; guessed?: string[] };
 
-/**
- * A model's thinking levels: what it gets now and from where (its own config, the provider's model list, the guess
- * from its id — /api/llm/efforts), and editing them. Any edit makes them the model's own (efforts / defaultEffort in
- * config.json, saved with the provider); "Back to automatic" drops them again. Values go to the API as written.
- */
-// A model's display name: what the composer's button and the model menu show. Empty = the one
-// Gerdr makes from the id (native.ModelName), shown as the placeholder so it's clear what empty means
-function NameEditor({ model, onChange, onClose }: { model: LLMModel; onChange: (m: LLMModel) => void; onClose: () => void }) {
-  const [auto, setAuto] = useState(model.id);
+function ModelDialog({ initial, draft, onApply, onCancel }: { initial: LLMModel; draft: Draft; onApply: (model: LLMModel) => void; onCancel: () => void }) {
+  const [model, setModel] = useState(initial);
+  const [autoName, setAutoName] = useState("");
+  const [info, setInfo] = useState<LevelInfo | null>(null);
+  const [err, setErr] = useState("");
+  const id = model.id.trim();
+  const image = isImageModel({ ...model, id });
+  const error = !id ? t("llmSettings.imageNeedModel") : draft.models.some((m) => m !== initial && m.id === id) ? t("llmSettings.duplicateId") : "";
+
+  // Looking up levels can fetch the provider's model list. Wait for typing to pause and ignore stale replies.
   useEffect(() => {
-    api
-      .llmNames([model.id])
-      .then((r) => r[model.id] && setAuto(r[model.id]))
-      .catch(() => {});
-  }, [model.id]);
-  const write = (v: string) => {
-    const next: LLMModel = { ...model, name: v.trim() || undefined };
+    setAutoName("");
+    setInfo(null);
+    setErr("");
+    if (error) return;
+    let active = true;
+    const timer = setTimeout(async () => {
+      api
+        .llmNames([id])
+        .then((names) => {
+          if (active) setAutoName(names[id]);
+        })
+        .catch(() => {});
+      if (image) return;
+      try {
+        const levels = await api.llmEfforts(fromDraft(draft), { id, api: model.api });
+        if (active) setInfo(levels);
+      } catch (e: any) {
+        if (active) setErr(e.message);
+      }
+    }, 250);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [draft, id, image, model.api, error]);
+
+  const apply = () => {
+    if (error) return;
+    const next = { ...model, id, name: model.name?.trim() };
     if (!next.name) delete next.name;
-    onChange(next);
+    onApply(next);
+  };
+  const onKey = (e: React.KeyboardEvent) => {
+    stop(e);
+    if (e.key === "Enter" && !e.nativeEvent.isComposing) apply();
   };
   return (
-    <div className="space-y-2 rounded-md border bg-card p-2.5 text-[12px]">
-      <div className="flex items-center gap-2">
-        <Tag className="size-3.5 text-muted-foreground" />
-        <span className="font-medium">{t("llmSettings.nameOf", { id: model.id })}</span>
-        <button className="ml-auto rounded-sm p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground" onClick={onClose}>
-          <X className="size-3.5" />
-        </button>
-      </div>
-      <Input autoFocus defaultValue={model.name ?? ""} placeholder={auto} onChange={(e) => write(e.target.value)} className="h-8 text-[12px]" />
-      <div className="text-muted-foreground">{t("llmSettings.nameHint", { auto })}</div>
-    </div>
+    <Dialog open onOpenChange={(open) => !open && onCancel()}>
+      <DialogContent
+        data-settings-form
+        className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 text-[13px]"
+        style={{ maxWidth: "min(30rem, calc(100% - 2rem))" }}
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={(e) => e.preventDefault()}
+      >
+        <DialogHeader className="border-b px-5 py-4 text-left">
+          <DialogTitle>{t("llmSettings.editModel")}</DialogTitle>
+        </DialogHeader>
+        <div className="min-h-0 space-y-4 overflow-y-auto px-5 py-4">
+          <label className="block space-y-1.5">
+            <span className="font-medium">{t("llmSettings.imageModelId")}</span>
+            <Input
+              className="h-8 font-mono text-[12px]"
+              value={model.id}
+              onChange={(e) => setModel({ ...model, id: e.target.value })}
+              onKeyDown={onKey}
+              aria-invalid={!!error}
+            />
+            {error && <span className="text-[12px] text-bad">{error}</span>}
+          </label>
+          <label className="block space-y-1.5">
+            <span className="font-medium">{t("llmSettings.displayName")}</span>
+            <Input
+              className="h-8"
+              value={model.name ?? ""}
+              placeholder={autoName || id}
+              onChange={(e) => setModel({ ...model, name: e.target.value })}
+              onKeyDown={onKey}
+            />
+            <span className="block text-[12px] text-muted-foreground">{t("llmSettings.nameHint")}</span>
+          </label>
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">{t("llmSettings.modelType")}</span>
+            <div className="flex rounded-md bg-muted p-0.5">
+              {(["chat", "image"] as const).map((kind) => (
+                <Button
+                  key={kind}
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-4 text-muted-foreground aria-pressed:bg-background aria-pressed:text-foreground aria-pressed:shadow-sm"
+                  aria-pressed={image === (kind === "image")}
+                  onClick={() => setModel({ ...model, kind })}
+                >
+                  {t(kind === "chat" ? "llmSettings.chatType" : "llmSettings.imageType")}
+                </Button>
+              ))}
+            </div>
+          </div>
+          {image ? (
+            <p className="text-[12px] text-muted-foreground">{t("llmSettings.imageTypeHint")}</p>
+          ) : (
+            !error && <LevelEditor info={info} err={err} model={model} onChange={setModel} />
+          )}
+        </div>
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t px-5 py-3">
+          <Button size="sm" variant="ghost" onClick={onCancel}>
+            {t("common.cancel")}
+          </Button>
+          <Button size="sm" disabled={!!error} onClick={apply}>
+            {t("common.confirm")}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function LevelEditor({ provider, model, onChange, onClose }: { provider: LLMProvider; model: LLMModel; onChange: (m: LLMModel) => void; onClose: () => void }) {
-  const [info, setInfo] = useState<LevelInfo | null>(null);
-  const [err, setErr] = useState("");
+function LevelEditor({ info, err, model, onChange }: { info: LevelInfo | null; err: string; model: LLMModel; onChange: (m: LLMModel) => void }) {
   const [custom, setCustom] = useState("");
-  useEffect(() => {
-    // Asked without the model's own levels: the page shows what automatic would be next to them
-    const { efforts: _e, defaultEffort: _d, ...bare } = model;
-    api
-      .llmEfforts(provider, bare)
-      .then(setInfo)
-      .catch((e) => setErr(e.message));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
   const own = !!model.efforts?.length;
   const list = own ? model.efforts! : (info?.efforts ?? []);
   const def = (own ? model.defaultEffort : info?.default) ?? "";
@@ -832,14 +773,13 @@ function LevelEditor({ provider, model, onChange, onClose }: { provider: LLMProv
   const source = own ? "config" : (info?.source ?? "");
   const suggestions = [...new Set([...LEVELS, ...(info?.listed ?? []), ...(info?.guessed ?? [])])].filter((v) => !list.includes(v)).sort(byLevel);
   return (
-    <div className="space-y-2 rounded-md border bg-card p-2.5 text-[12px]">
-      <div className="flex items-center gap-2">
-        <Brain className="size-3.5 text-muted-foreground" />
-        <span className="font-medium">{t("llmSettings.levels", { id: model.id })}</span>
+    <div className="space-y-3 border-t pt-4 text-[12px]">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[13px] font-medium">{t("llmSettings.levels")}</span>
         {info || own ? (
           <span className="rounded-sm bg-muted px-1 text-[11px] text-muted-foreground">{t(`llmSettings.levelsFrom.${source || "none"}`)}</span>
         ) : (
-          !err && <Loader2 className="size-3 animate-spin text-muted-foreground" />
+          model.id.trim() && !err && <Loader2 className="size-3 animate-spin text-muted-foreground" />
         )}
         <span className="flex-1" />
         {own && (
@@ -847,9 +787,6 @@ function LevelEditor({ provider, model, onChange, onClose }: { provider: LLMProv
             {t("llmSettings.levelsAuto")}
           </Button>
         )}
-        <Button size="icon" variant="ghost" className="size-6" onClick={onClose} title={t("common.close")}>
-          <X className="size-3.5" />
-        </Button>
       </div>
       {err && <div className="text-bad">{err}</div>}
       <div className="flex flex-wrap items-center gap-1">
@@ -879,28 +816,26 @@ function LevelEditor({ provider, model, onChange, onClose }: { provider: LLMProv
         ))}
         {!list.length && (info || own) && <span className="text-muted-foreground">{t("llmSettings.levelsNone")}</span>}
       </div>
-      {suggestions.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1">
-          {suggestions.map((v) => (
-            <button key={v} className="rounded-sm px-1.5 py-0.5 font-mono text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => add(v)}>
-              + {v}
-            </button>
-          ))}
-          <Input
-            value={custom}
-            onChange={(e) => setCustom(e.target.value)}
-            onKeyDown={(e) => {
-              stop(e);
-              if (e.key === "Enter" && !e.nativeEvent.isComposing) {
-                add(custom);
-                setCustom("");
-              }
-            }}
-            className="h-6 w-36 font-mono text-[12px]"
-            placeholder={t("llmSettings.levelsCustom")}
-          />
-        </div>
-      )}
+      <div className="flex flex-wrap items-center gap-1">
+        {suggestions.map((v) => (
+          <button key={v} className="rounded-sm px-1.5 py-0.5 font-mono text-muted-foreground hover:bg-muted hover:text-foreground" onClick={() => add(v)}>
+            + {v}
+          </button>
+        ))}
+        <Input
+          value={custom}
+          onChange={(e) => setCustom(e.target.value)}
+          onKeyDown={(e) => {
+            stop(e);
+            if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+              add(custom);
+              setCustom("");
+            }
+          }}
+          className="h-6 w-36 font-mono text-[12px]"
+          placeholder={t("llmSettings.levelsCustom")}
+        />
+      </div>
       <div className="text-muted-foreground">{t("llmSettings.levelsHint")}</div>
     </div>
   );

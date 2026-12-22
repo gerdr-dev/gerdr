@@ -10,7 +10,7 @@ import { FitSprite } from "./AddonSlot";
 export const SPRITE = "sprite:";
 
 // An agent's icon: the glyph or sprite (an add-on's picture, g.slot("sprite"), standing still) its role picked
-// (Settings → Agent); else the vendor logo for Claude Code / Codex and
+// (Settings → Agent); else the vendor logo for Claude Code / Codex / Antigravity and
 // their variants (Claude's orange starburst, Codex's gradient cloud with a >_ cut out; paths from simple-icons /
 // lobehub icons, no backing tile, original colours on both themes); else a built-in abstract glyph — fixed for
 // Gerdr Agent, picked from the id for everything else, so two Native roles don't look the same.
@@ -22,13 +22,23 @@ export function AgentIcon({ agent: id, info: remote, className }: { agent: strin
   const icon = def ? def.icon : info?.icon;
   const color = def ? def.color : info?.color;
   const agent = info?.base || id;
-  // the gradient needs an id unique on the page: many of these are drawn at once
-  const gid = useId();
   useStore((s) => s.addonVersion);
   // "sprite:<key>": drawn while its add-on is loaded; without it (disabled, removed, not loaded yet) the default below
   const sprite = icon?.startsWith(SPRITE) ? slots.sprite.find((r) => r.key === icon.slice(SPRITE.length)) : undefined;
   if (sprite) return <FitSprite reg={sprite} className={className} />;
-  if (icon && !icon.startsWith(SPRITE)) return <AgentGlyph name={icon} color={color} className={className} />;
+  // The hub supplies a fallback glyph for the unconfigured local agy preset. Only a user's choice overrides the logo.
+  if (icon && !icon.startsWith(SPRITE) && (agent !== "agy" || def || remote))
+    return <AgentGlyph name={icon} color={color} className={className} />;
+  if (agent === "agy" || agent === "claude" || agent === "codex") return <EngineIcon agent={agent} className={className} />;
+  return <AgentGlyph name={id === "native" ? NATIVE_GLYPH : autoGlyph(id)} color={color} className={className} />;
+}
+
+// Engine cards and the default icon preview are independent of any role's custom icon.
+export function EngineIcon({ agent, className }: { agent: string; className?: string }) {
+  const gid = useId();
+  // Keep the masked gradients in a separate SVG, as in the usage meter (@lobehub/icons, MIT).
+  if (agent === "agy")
+    return <img src="/antigravity.svg" alt="Antigravity" className={cn("shrink-0", className)} draggable={false} />;
   if (agent === "claude")
     return (
       <svg viewBox="0 0 24 24" className={cn("shrink-0", className)} aria-label="Claude Code">
@@ -56,7 +66,7 @@ export function AgentIcon({ agent: id, info: remote, className }: { agent: strin
         />
       </svg>
     );
-  return <AgentGlyph name={id === "native" ? NATIVE_GLYPH : autoGlyph(id)} color={color} className={className} />;
+  return <AgentGlyph name={agent === "native" ? NATIVE_GLYPH : autoGlyph(agent)} className={className} />;
 }
 
 /**

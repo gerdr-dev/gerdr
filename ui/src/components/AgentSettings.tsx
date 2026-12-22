@@ -1,7 +1,7 @@
 import { Check, Copy, GripVertical, Loader2, Pencil, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AgentIcon, SPRITE } from "@/components/AgentIcon";
+import { AgentIcon, EngineIcon, SPRITE } from "@/components/AgentIcon";
 import { AgentGlyph, autoGlyph } from "@/components/AgentGlyph";
 import { IconPicker } from "@/components/IconPicker";
 import { Button } from "@/components/ui/button";
@@ -207,7 +207,8 @@ function fromDraft(d: Draft): AgentDef {
  * on a sprite, which draws its own).
  */
 const looks = (d: Draft) => ({ icon: d.icon || undefined, color: (hasGlyph(d) && d.color) || undefined });
-const hasGlyph = (d: Draft) => (d.icon ? !d.icon.startsWith(SPRITE) : d.kind !== "claude" && d.kind !== "codex");
+const vendorEngine = (d: Draft) => (d.kind === "claude" || d.kind === "codex" ? d.kind : d.id === "agy" ? "agy" : undefined);
+const hasGlyph = (d: Draft) => (d.icon ? !d.icon.startsWith(SPRITE) : !vendorEngine(d));
 
 /**
  * The part of a draft the backend bakes into the agent's process (hub.sameProcess): changing it makes the backend
@@ -611,7 +612,7 @@ function Engines({ agents }: { agents: AgentInfo[] }) {
       // On phones the one-line description goes to its own row: squeezed into the first row it wrapped the name and
       // pushed the status into one character per line
       <div key={id} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md border px-3 py-2">
-        <AgentIcon agent={id} className="size-4" />
+        <EngineIcon agent={id} className="size-4" />
         <span className="shrink-0 font-medium whitespace-nowrap">{name}</span>
         <span className="min-w-0 flex-1 text-[12px] text-muted-foreground max-md:order-last max-md:basis-full max-md:pl-6">{how}</span>
         {a?.available ? (
@@ -1023,11 +1024,11 @@ function Editor({
 }
 
 /**
- * The role's icon (IconPicker): "默认" is the vendor logo for Claude Code / Codex, an automatic glyph otherwise; no
+ * The role's icon (IconPicker): "默认" is the vendor logo for Claude Code / Codex / Antigravity, an automatic glyph otherwise; no
  * colour for the vendor logos and sprites (those draw their own).
  */
 function RoleIconPicker({ d, onChange }: { d: Draft; onChange: (p: Partial<Draft>) => void }) {
-  const vendor = d.kind === "claude" || d.kind === "codex";
+  const vendor = vendorEngine(d);
   return (
     <IconPicker
       icon={d.icon}
@@ -1035,8 +1036,8 @@ function RoleIconPicker({ d, onChange }: { d: Draft; onChange: (p: Partial<Draft
       onChange={onChange}
       colorable={hasGlyph(d)}
       def={{
-        title: vendor ? t("agentSettings.iconDefaultVendor", { name: kindName(d.kind) }) : t("agentSettings.iconDefaultAuto"),
-        node: vendor ? <AgentIcon agent={d.kind} className="size-5" /> : <AgentGlyph name={autoGlyph(d.id)} color={d.color} className="size-5" />,
+        title: vendor ? t("agentSettings.iconDefaultVendor", { name: BUILTIN_NAME[vendor] }) : t("agentSettings.iconDefaultAuto"),
+        node: vendor ? <EngineIcon agent={vendor} className="size-5" /> : <AgentGlyph name={autoGlyph(d.id)} color={d.color} className="size-5" />,
         glyph: autoGlyph(d.id),
       }}
     />
