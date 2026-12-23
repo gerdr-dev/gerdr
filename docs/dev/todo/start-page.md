@@ -15,6 +15,9 @@ share is in the code twice.
   its setup steps, from the function it names there. A step is a message sent to the AI, never a link to settings (the
   person: nobody clicks those, and it is the AI's work), and one Skip is for all of them; `startOver` in config.json has
   the ones that are done with.
+- With no agent on the computer there is no one to send a step to: `InstallAgents` stands there instead, with each maker's
+  own installer (`install` in the agent list, from sysenv's `NotFoundError`), run in a terminal beside the page. The page
+  looks for agents again every few seconds until there is one.
 - `ui/src/lib/startOptions.ts`: the model, effort and mode picked before there is a conversation, and bringing a
   conversation a panel started to them. What the pickers show unpicked is what the agent starts in by itself: the hub
   keeps that apart from what conversations were set to (`keepOwn`, internal/hub/commands.go).
@@ -40,6 +43,8 @@ The site (gerdr.dev) has pictures and clips of the old page: to record again onc
   the page shows once the conversation is there (`applyOptions`).
 - An agent that never ran on this computer has no model menu: only it knows its models, and tells them once started.
   From the first conversation on it is there (`learnOptions` tells the open pages).
+- The install commands were tried on macOS only. On Windows they go through PowerShell, and `FindClaude` / `FindCodex` look
+  in the folders the installers use, as a PATH they change doesn't reach a running Gerdr.
 - A step that was sent doesn't come back when the AI didn't finish it. The panel's function would say it still isn't set
   up, but asking again right after someone was told "done" or stopped it reads as nagging; `gerdr config set startOver
   '{}'` brings them all back.

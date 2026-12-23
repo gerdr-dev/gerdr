@@ -20,18 +20,18 @@ import { DraftComposer } from "@/core/DraftComposer";
 import { sendComposer, setComposerText } from "@/lib/composerText";
 import { MODE } from "@/lib/defaults";
 import { t } from "@/lib/i18n";
-import { activeTab, allLeaves, leaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
-import { dialogOver, hasHwKeyboard, isCoarse, keyboardUp } from "@/lib/phone";
+import { activeTab, allLeaves, blankLeaf, leaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
+import { dialogOver, hasHwKeyboard, isCoarse, isPhone, keyboardUp } from "@/lib/phone";
 import { applyOptions, chosenOptions, useStartOptions } from "@/lib/startOptions";
 import { startWordsOf, stepOver, useStartSteps, type StartStep } from "@/lib/startPages";
-import { CODE, codeShown, get, holdPane, hostDirs, hostStart, sendShown, set, useStore, type AgentDef } from "@/lib/store";
+import { CODE, codeShown, get, holdPane, hostDirs, hostStart, refreshAgents, sendShown, set, useStore, type AgentDef } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { panelFolder, workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
 import { AgentPluginPicker } from "./AgentPlugins";
 import { keyText } from "./KeyCaps";
 import { ago, ensureDir, expand, onlyPage, roleHint, setStarting, startingPanes, tilde, trimSlash, useStarting, within } from "./NewSession";
-import { AgentMenu, FolderMenu, HostMenu, OptionPick, StartHead, StartSteps } from "./StartParts";
+import { AgentMenu, FolderMenu, HostMenu, InstallAgents, OptionPick, StartHead, StartSteps } from "./StartParts";
 
 const NO_DEFS: AgentDef[] = [];
 
@@ -98,12 +98,20 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   // Whose page it is, for its own words
   const [owner] = useState(() => panelOfPane(pane.id));
   // The page goes as soon as it's left (layout.dropIdleBlanks), and the next one is another pane: what was typed and
-  // not sent waits here for the page of this panel that is looked at next
+  // not sent waits here for the page of this panel that is looked at next. Also when the pane became a terminal or a
+  // browser; the conversation started in it has the same box
   const unsent = "new:" + owner;
   useLayoutEffect(() => {
     if (focused && !written(pane.id)) moveDraft(unsent, pane.id);
   }, [focused, pane.id, unsent]);
-  useLayoutEffect(() => () => void (!layoutWith(pane.id) && moveDraft(pane.id, unsent)), [pane.id, unsent]);
+  useLayoutEffect(
+    () => () => {
+      const l = layoutWith(pane.id)?.[1];
+      const now = l && allLeaves(l).find((x) => x.pane.id === pane.id)?.pane;
+      if (!now || !(blankLeaf(now) || now.sessionId)) moveDraft(pane.id, unsent);
+    },
+    [pane.id, unsent],
+  );
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
   // Which computer it starts on: "" = this one (docs/dev/MULTIHOST.md)
@@ -133,6 +141,23 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   const [picks, setPicks] = useState<Record<string, string>>(() => ({ ...pane.draft?.config, ...(pane.draft?.mode ? { [MODE]: pane.draft.mode } : {}) }));
   const options = useStartOptions(agent, picks, (id, v) => setPicks((p) => ({ ...p, [id]: v })));
   const shownOptions = host ? [] : options;
+  // No agent on this computer: looked for again while the page is open, so the page is ready as soon as one is
+  // installed, from here or by hand
+  const noAgent = !host && agents.length > 0 && !agents.some((a) => a.available);
+  useEffect(() => {
+    if (!noAgent) return;
+    const look = () => void (!document.hidden && refreshAgents());
+    look();
+    const timer = setInterval(look, 3000);
+    return () => clearInterval(timer);
+  }, [noAgent]);
+  // An agent that isn't installed can't be started: the first that is, which may be the one just installed
+  useEffect(() => {
+    const other = agents.find((a) => a.available);
+    if (host || !other || agents.find((a) => a.id === agent)?.available !== false) return;
+    setPicks({}); // the other one's models
+    setAgent(other.id);
+  }, [host, agents, agent]);
   // The hosting panel's usual place, when it marks one (core useCodeDirs, default), before the home folder; also in place
   // of the focused one's folder when that is inside it: each folder there is one task's own (an article's), not a place
   // to start another in. Nor is the panel's own folder, with its assistant in front: a task given to the Superagent
@@ -254,6 +279,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
       throw new Error(t("panes.starting", { agent: agentName }));
     }
     if (host && !home) throw new Error(t("newSession.hostUnreachable", { error: host }));
+    if (noAgent) throw new Error(t("newSession.noAgent"));
     setSaid(content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" "));
     setBusy(true);
     try {
@@ -285,6 +311,13 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
     } finally {
       setBusy(false);
     }
+  };
+
+  // The terminal opens beside the page, which stays, the caret in its box. A phone shows only one of two side by side:
+  // there it is the terminal, or the tap would seem to do nothing
+  const install = async (command: string) => {
+    await holdPane(pane.id, openTerminal("right", command));
+    if (!isPhone()) focusPane(pane.id);
   };
 
   // A step is said as if it were typed and sent: it shows in the box on its way, and is back there when it didn't get
@@ -370,6 +403,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
                 <AgentMenu
                   agents={agents}
                   value={agent}
+                  missing={noAgent}
                   onChange={(id) => {
                     if (id !== agent) setPicks({}); // another agent's models
                     setAgent(id);
@@ -414,7 +448,11 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
             </div>
           </div>
         </div>
-        <StartSteps steps={steps} busy={busy} onSend={say} onSkip={() => stepOver(owner, ...steps.map((s) => s.id))} />
+        {noAgent ? (
+          <InstallAgents agents={agents} onInstall={install} />
+        ) : (
+          <StartSteps steps={steps} busy={busy} onSend={say} onSkip={() => stepOver(owner, ...steps.map((s) => s.id))} />
+        )}
         {old.length > 0 && (
           <div>
             <div className="mb-1.5 flex items-center gap-1.5 px-4.25 text-[12px] text-muted-foreground">

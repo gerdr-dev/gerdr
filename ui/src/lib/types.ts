@@ -6,6 +6,8 @@ export type AgentInfo = {
   name: string;
   available: boolean;
   error?: string;
+  /** Not on that computer: the command that installs it there (sysenv.NotFoundError). */
+  install?: string;
   base?: string;
   /** the built-in glyph the role picked (components/AgentGlyph.tsx); none = vendor logo / automatic */
   icon?: string;

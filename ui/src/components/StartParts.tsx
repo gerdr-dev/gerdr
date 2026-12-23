@@ -1,4 +1,4 @@
-import { ArrowUp, Check, ChevronDown, Folder, Laptop, Server, Settings2, Sparkles } from "lucide-react";
+import { ArrowUp, Check, ChevronDown, Download, Folder, Laptop, Server, Settings2, Sparkles } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { OptionMenu, OptionsMenu, type OptGroup } from "@gerdr/chat/components/OptionMenu";
 import { useTouchMenu } from "@gerdr/chat/ui/touch-menu";
@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { setDefaults } from "@/lib/defaults";
 import { set, type AgentDef } from "@/lib/store";
 import type { StartStep, StartWords } from "@/lib/startPages";
+import type { AgentInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
 import { AgentIcon } from "./AgentIcon";
@@ -99,14 +100,57 @@ export function StartSteps({
   );
 }
 
+/**
+ * On a computer with no agent, in place of the setup steps, which have no one to go to: how to get one. The command is
+ * its maker's own installer, run in a terminal beside the page, so the person sees what it does.
+ */
+export function InstallAgents({ agents, onInstall }: { agents: AgentInfo[]; onInstall: (command: string) => Promise<void> }) {
+  const [opening, setOpening] = useState(false);
+  const list = agents.filter((a) => a.install);
+  if (!list.length) return null;
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-1.5 px-4.25 text-[12px] text-muted-foreground">
+        <Download className="size-3.5 shrink-0" />
+        {t("newSession.noAgent")}
+      </div>
+      <div className="divide-y rounded-xl border bg-card">
+        {list.map((a) => (
+          <div key={a.id} className="flex items-center gap-3 py-2 pr-2.5 pl-4">
+            <AgentIcon agent={a.id} className="size-4" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] leading-5">{a.name}</span>
+              <span className="block truncate font-mono text-[11px] text-muted-foreground" title={a.install}>
+                {a.install}
+              </span>
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 shrink-0 px-2 text-[12px]"
+              disabled={opening}
+              onClick={() => (setOpening(true), void onInstall(a.install!).finally(() => setOpening(false)))}
+            >
+              {t("newSession.install")}
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function AgentMenu({
   agents,
   value,
+  missing,
   onChange,
   hint,
 }: {
   agents: { id: string; name: string; available: boolean; error?: string; addon?: string }[];
   value: string;
+  /** None of them is installed, the one it shows included. */
+  missing: boolean;
   onChange: (id: string) => void;
   hint: (d?: AgentDef["id"]) => string;
 }) {
@@ -119,6 +163,7 @@ export function AgentMenu({
           <AgentIcon agent={value} className="size-4" />
           {/* A phone or a narrow split: the icon says it, as in a conversation's box, and the model beside it has room */}
           <span className="truncate @max-md:hidden">{cur?.name ?? value}</span>
+          {missing && <span className="shrink-0 text-muted-foreground">{t("newSession.notInstalled")}</span>}
         </PickButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={backToBox} onInteractOutside={menu.onInteractOutside}>

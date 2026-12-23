@@ -13,8 +13,10 @@ import { t } from "../i18n";
  * 先在服务端建好再放进布局：布局是几个客户端共用的，「pane 里有终端但还没建」这种中间态让别的客户端看见，
  * 它们会各自去建一个。
  */
-/** host (with a pane): the computer the shell runs on, unset = this one (docs/dev/MULTIHOST.md). */
-export async function openTerminal(where: "right" | "down" | "tab" | { pane: string; cwd?: string; host?: string }) {
+/**
+ * host (with a pane): the computer the shell runs on, unset = this one (docs/dev/MULTIHOST.md). command: run in it at once.
+ */
+export async function openTerminal(where: "right" | "down" | "tab" | { pane: string; cwd?: string; host?: string }, command?: string) {
   const l = get().layout;
   const p = focusedLeaf(l);
   const here = typeof where === "object" ? where : undefined;
@@ -27,7 +29,7 @@ export async function openTerminal(where: "right" | "down" | "tab" | { pane: str
   let info;
   try {
     // 从终端旁边开的：跟着它 shell 现在的目录（cd 过之后分屏，和 tmux 一样）
-    info = await api.termCreate({ cwd, from: !here && p?.term ? p.term.id : undefined, host });
+    info = await api.termCreate({ cwd, from: !here && p?.term ? p.term.id : undefined, host, input: command && command + "\r" });
     // 后端太旧（没有终端接口）时可能回一页 HTML 而不是报错：没 id 就当失败，别把空终端写进布局
     if (!info?.id) throw new Error(t("actionsTerminal.noBackend"));
   } catch (e: any) {
