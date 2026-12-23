@@ -240,6 +240,11 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
   opens `https://127.0.0.1:<that port>` instead of a direct address, the same port every launch (`connectPort.<device>`
   in UserDefaults), so such a computer works from anywhere there too. `make ios-typecheck` has no Gconnect: the calls
   in GConnect.swift are under `#if canImport(Gconnect)` and only Xcode checks them.
+- **No UI file cache of our own, on purpose** (Android has one, `UiCache.kt`): Chromium refuses to store a response
+  whose certificate had an error, WebKit stores it once the challenge above accepted the certificate. Measured
+  2026-12-23, new process each time: the real UI in a macOS WKWebView through a CONNECT proxy to a name that doesn't
+  resolve asked for 378 UI files, then 3, then none; 120 `immutable` modules in the iOS 26.3 Simulator (no proxy), 120,
+  then 0, 0. Sign in when measuring: signed out, the page keeps reloading itself, which fetches style.css again each time.
 - **Passkeys don't work on these origins** (no real domain, no certificate a browser trusts); the App key (Face ID)
   is the re-verification factor. Adding a relay later changes the host name: the phone has to pair again.
 - Tested: in the iOS 26.3 Simulator against a throwaway Gerdr (direct path): pairing from the link, the UI loading,
