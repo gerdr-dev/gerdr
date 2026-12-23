@@ -686,7 +686,7 @@ const ComposerImpl = forwardRef<
     setBusy(true);
     const prev = text;
     const prevImgs = imgs;
-    const ctl = { id: newId(), abort: new AbortController(), prev, prevImgs };
+    const ctl = { id: newId(), abort: new AbortController(), giveBack: () => giveBack(prev, prevImgs, content) };
     sendCtl.current = ctl;
     setText("");
     setImgs([]);
@@ -719,8 +719,7 @@ const ComposerImpl = forwardRef<
       escPending.current = false;
       setStopping(false);
       // 没发出去：原样放回输入框（字和图都在），人可以再按一次。
-      if (!drafts.getText(paneId)) setText(prev);
-      setImgs((cur) => (cur.length ? cur : prevImgs));
+      ctl.giveBack();
       if (draft || !hooks.onSendError?.(session, e, () => sendRef.current()))
         toast.error(isNetworkError(e) ? tr("composer.sendOffline") : (e.message ?? String(e)));
     } finally {
@@ -733,7 +732,7 @@ const ComposerImpl = forwardRef<
 
   // The message on its way (busy): the stop button and Esc call it off right away instead of leaving the composer
   // stuck on "Sending…" until the send returns, which can take long while the agent starts (the UI answers at once).
-  const sendCtl = useRef<{ id: string; abort: AbortController; prev: string; prevImgs: Img[] } | null>(null);
+  const sendCtl = useRef<{ id: string; abort: AbortController; giveBack: () => void } | null>(null);
   const cancelSend = async () => {
     const ctl = sendCtl.current;
     if (!ctl || escaping.current) return;
@@ -765,8 +764,7 @@ const ComposerImpl = forwardRef<
     toast.dismiss(`send-${session.id}`);
     setBusy(false);
     setStopping(false);
-    if (!drafts.getText(paneId)) setText(ctl.prev);
-    setImgs((cur) => (cur.length ? cur : ctl.prevImgs));
+    ctl.giveBack();
     ta.current?.focus();
   };
 
@@ -790,14 +788,24 @@ const ComposerImpl = forwardRef<
       .reverse();
   // 收回来的消息（Esc / ↑ / 「排队中」那行的撤回）放回输入框：字接在已有的前面，图片也放回来 ——
   // 原来 ↑ 和撤回按钮只放字，截图就丢了（用户报的）
-  const putBack = (blocks0: ContentBlock[]) => {
+  const putBack = (blocks: ContentBlock[]) => {
+    putInFront(blocks);
+    ta.current?.focus();
+  };
+  const putInFront = (blocks0: ContentBlock[]) => {
     const blocks = dropShellContext(blocks0); // 同 setContent：`!命令` 的输出不放回输入框
     const cur = drafts.getText(paneId);
     const draftNs = [...tokensIn(cur).map((x) => x.n), ...drafts.getImages(paneId).map((im) => im.n ?? 0), ...gone.current.keys()];
     const { text: back, imgs: images } = backInBox(blocks, host, "\n\n", new Set(draftNs), usedN());
     if (back) setText(cur ? `${back}\n\n${cur}` : back);
     if (images.length) setImgs((x) => [...images, ...x]);
-    ta.current?.focus();
+  };
+  // What didn't go out: as it was, or in front of what has been typed since. It used to be dropped then, with only the
+  // toast to say it was "back in the composer"
+  const giveBack = (prev: string, prevImgs: Img[], content: ContentBlock[]) => {
+    if (drafts.getText(paneId) || drafts.getImages(paneId).length) return putInFront(content);
+    setText(prev);
+    setImgs(prevImgs);
   };
   const recallUp = async () => {
     // 撤回还在路上时再按 ↑ 不管：第二下撤不到东西（第一下已经收走了），会落到翻历史、把同一句话填进输入框，
