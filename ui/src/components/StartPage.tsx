@@ -26,7 +26,7 @@ import { applyOptions, chosenOptions, useStartOptions } from "@/lib/startOptions
 import { startWordsOf, stepOver, useStartSteps, type StartStep } from "@/lib/startPages";
 import { CODE, get, holdPane, hostDirs, hostStart, sendShown, set, useStore, type AgentDef } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { workProjectOf } from "@/lib/work";
+import { panelFolder, workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
 import { AgentPluginPicker } from "./AgentPlugins";
 import { keyText } from "./KeyCaps";
@@ -114,12 +114,14 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   const shownOptions = host ? [] : options;
   // The hosting panel's usual place, when it marks one (core useCodeDirs, default), before the home folder; also in place
   // of the focused one's folder when that is inside it: each folder there is one task's own (an article's), not a place
-  // to start another in
+  // to start another in. Nor is the panel's own folder, with its assistant in front: a task given to the Superagent
+  // after a word with its secretary would have worked in the panel's code, and the small button hardly shows it
   const [cwd, setCwd] = useState(() => {
     const usual = host ? undefined : hostDirs()?.find((d) => d.default)?.path;
-    const inUsual = (d: string) => !!usual && within(d.startsWith("~") ? home + d.slice(1) : d, usual);
+    const own = panelFolder(owner);
+    const elsewhere = (d: string) => ![usual, own].some((p) => p && within(expand(d, home), p));
     const draft = pane.draft?.cwd;
-    return tilde((draft && !inUsual(draft) ? draft : usual) ?? home, home);
+    return tilde((draft && elsewhere(draft) ? draft : usual) ?? home, home);
   });
   const busy = useStarting(pane.id);
   const setBusy = (on: boolean) => setStarting(pane.id, on);

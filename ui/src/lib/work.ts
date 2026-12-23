@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { get as getApp, panelKeyOn, set as setApp, setConfig, useStore } from "@/lib/store";
+import { CODE, get as getApp, panelKeyOn, set as setApp, setConfig, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { mountInfo } from "@/lib/mounts";
 import type { SessionSummary } from "@/lib/types";
@@ -35,8 +35,17 @@ export function workDir(project = workProject()): Promise<string> {
 /** Gerdr's own data folder, "" when unknown: its panels, add-ons and interface are in it, not places the person keeps work. */
 export function gerdrDir(): string {
   const addons = getApp().addonsDir; // <GERDR_DIR>/addons
-  const root = addons.replace(/\/addons\/?$/, "");
+  const root = addons.replace(/[\\/]addons[\\/]?$/, "");
   return root === addons ? "" : root;
+}
+
+/** The folder panel `key` is in, which its assistant works in (server work.Runner.Dir); "" for Code, or when unknown. */
+export function panelFolder(key: string): string {
+  const [space, panel] = [spaceOfKey(key), panelOfKey(key)];
+  const root = gerdrDir();
+  if (!root || !panel || panel === CODE) return "";
+  const at = space === "default" ? ["panels", panel] : ["projects", space, "panels", panel];
+  return [root, ...at].join(root.includes("\\") ? "\\" : "/");
 }
 
 /**
