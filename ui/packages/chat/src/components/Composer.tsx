@@ -1243,8 +1243,11 @@ const ComposerImpl = forwardRef<
       ctrlC();
       return;
     }
+    // A draft on its way can't be called off (its button only spins): cancelSend put the words back in the box while
+    // they went on to start a conversation all the same, and the next Enter sent them twice
+    if (e.key === "Escape" && draft && busy) return e.preventDefault();
     // Esc 按得快的两种：消息还在发（等发完再撤）、刚发完界面还没收到「在跑」（服务端其实已经在跑了）
-    if (e.key === "Escape" && (running || busy || Date.now() - sentAt.current < 5000)) {
+    if (e.key === "Escape" && !draft && (running || busy || Date.now() - sentAt.current < 5000)) {
       e.preventDefault();
       if (busy) void cancelSend();
       else escape();

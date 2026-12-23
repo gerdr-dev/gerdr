@@ -8,8 +8,8 @@ import { get, useStore } from "@/lib/store";
  * The chat's composer for a page with no conversation behind it yet (core DraftComposer): what is typed there starts
  * one, as a to-do is assigned with the person's words (the Superagent's to-do page). It is the same box a conversation
  * has, not a look-alike: images, files, paste and drop, the add-ons' buttons and overlays (voice input), the draft kept
- * per `id` across devices, ⌘S, copy-on-select putting the caret back. A page drew its own textarea before and lacked
- * all of these (the person, 2026-12-14: 「这个输入框应该只是使用 ai 对话的输入框，否则好多能力都跟不上」).
+ * per `id`, ⌘S, copy-on-select putting the caret back. A page drew its own textarea before and lacked all of these (the
+ * person, 2026-12-14: 「这个输入框应该只是使用 ai 对话的输入框，否则好多能力都跟不上」).
  *
  * `id` is the draft's key and the composer's pane id (textarea[data-composer]): the pane's id when the page is in a
  * pane, so Gerdr's pane-wide behaviours find it. `submit` gets what would be sent; throwing puts it back in the box.

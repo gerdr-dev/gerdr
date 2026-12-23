@@ -102,7 +102,8 @@ const savingBlobs = new Set<string>();
  * Same composer on every device looking at this session: text, caret and attachments. Whatever ends up in this pane's
  * draft (typing, sending clears it, ⌘S stash…) is pushed out, and changes from elsewhere are copied in. On mount the
  * shared draft wins over this pane's local copy, which may be stale from before the tab was switched away. Caret moves
- * alone are pushed from onSelect.
+ * alone are pushed from onSelect. A page with no conversation yet (core DraftComposer) stays out of it: they all have
+ * the empty id, so what was typed on one and not sent turned up on every other one.
  */
 function useSharedDraft({ session, textarea: ta, text, images: imgs, setText, setImages: setImgs, get: latest }: ComposerContext) {
   const shared = useStore((s) => s.sharedDrafts[session.id]);
@@ -155,6 +156,7 @@ function useSharedDraft({ session, textarea: ta, text, images: imgs, setText, se
     });
   };
   useEffect(() => {
+    if (!session.id) return;
     const prev = seen.current?.id === session.id ? seen.current.d : undefined;
     seen.current = { id: session.id, d: shared };
     const mine = localDraft();
@@ -182,7 +184,7 @@ function useSharedDraft({ session, textarea: ta, text, images: imgs, setText, se
   }, [imgs]);
   return {
     onSelect: () => {
-      if (applying.current) return;
+      if (applying.current || !session.id) return;
       const mine = localDraft();
       if (!mine.sel || (!shared && !mine.text)) return;
       if (!sameDraft(mine, shared)) pushDraft(session.id, mine);
