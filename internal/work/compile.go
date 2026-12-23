@@ -3,6 +3,7 @@ package work
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -33,8 +34,15 @@ func compile(path string) (*moejs.Script, error) {
 		return nil, err
 	}
 	c = &compiledFile{prog: prog, stamps: map[string]stamp{}}
+	// require("./scripts/" + name + ".ts") takes in whatever matches (esbuild's __glob): a file added later changes no
+	// file built from, only its directory
+	glob := strings.Contains(code, "__glob(")
 	for _, in := range append(inputs, path) {
 		c.stamps[in] = stampOf(in)
+		if glob {
+			dir := filepath.Dir(in)
+			c.stamps[dir] = stampOf(dir)
+		}
 	}
 	compiled.mu.Lock()
 	if len(compiled.m) >= 256 { // projects × local/ files; past that, start over rather than track use
