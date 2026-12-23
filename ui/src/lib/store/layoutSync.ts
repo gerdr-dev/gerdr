@@ -66,6 +66,24 @@ export function loadView(owner = ""): View | null {
   }
 }
 
+/**
+ * Panel `from`'s directory was renamed: its panes here go by `to`, and so does where this device was looking in them.
+ * The names inside the layout are the server's to change (server/panelrename.go), which sends it again right after.
+ */
+export function renameLayoutOwner(from: string, to: string) {
+  try {
+    const view = localStorage.getItem(viewKey(from));
+    if (view != null && localStorage.getItem(viewKey(to)) == null) localStorage.setItem(viewKey(to), view);
+    localStorage.removeItem(viewKey(from));
+  } catch {}
+  const st = get();
+  if (st.layoutOwner === from) set({ layoutOwner: to });
+  else if (st.stashed[from]) {
+    const { [from]: l, ...rest } = st.stashed;
+    set({ stashed: { [to]: l, ...rest } });
+  }
+}
+
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 // A start is local until a save containing the session succeeds. An earlier save of
 // the blank tab can finish in between, so acknowledge only the bindings it sent.

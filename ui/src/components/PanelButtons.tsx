@@ -10,6 +10,7 @@ import { PanelIcon } from "./PanelIcon";
 import { t } from "@/lib/i18n";
 import { askAgentToEditPanel, removePanel, updatePanel } from "@/lib/panelActions";
 import { useBadges } from "@/lib/badges";
+import { canonPanel } from "@/lib/panelRename";
 import { SpaceDropLine, startSpaceDrag } from "./SpaceDrag";
 import { continueOpenDrag } from "./TabDrag";
 import { placeLeaf } from "@/lib/actions";
@@ -35,8 +36,9 @@ export function PanelButtons({ className, size = "rail" }: { className: (on: boo
   const chosen = useStore((s) => panelOn(s, space));
   // A panel on its base's screen (lib/compose.ts) is the one lit, not its base, which is what workPanels shows
   const composed = useStore((s) => s.composed[space] ?? "");
-  // The chosen one is gone (removed here or elsewhere, the project's own Work too): Code
-  const cur = !loaded || chosen === CODE || panels.some((p) => p.name === chosen) ? chosen : CODE;
+  // The chosen one is gone (removed here or elsewhere, the project's own Work too): Code. Renamed isn't gone: this list
+  // and what is chosen learn the new name a moment apart
+  const cur = !loaded || chosen === CODE || panels.some((p) => p.name === chosen || canonPanel(p.key) === canonPanel(`${space}/${chosen}`)) ? chosen : CODE;
   useEffect(() => {
     if (cur !== chosen) setWorkPanel(space, cur);
   }, [cur, chosen, space]);

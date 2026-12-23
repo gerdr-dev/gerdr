@@ -1,10 +1,10 @@
 import { api } from "@/lib/api";
 import { renamePanelItems } from "@/lib/inbox";
-import { get as getApp, setWorkPanel } from "@/lib/store";
+import { get as getApp, renameLayoutOwner, setComposed, setWorkPanel } from "@/lib/store";
 
 /**
  * Panels whose directory was renamed (server work/rename.go: `gerdr panel rename --dir`), old key → new key. Their
- * key changed, and this device keeps things by it: which panel each project shows, a panel's last path, its folded
+ * key changed, and this device keeps things by it: which panel each project shows, its panes, a panel's last path, its folded
  * agent column, the inbox's items (`pan:<key>:<id>`) and the ones ×'d. They move over when the server says so (the
  * "panel_renamed" message, before it moves the inbox) or, for a device that was away, when the page opens
  * (loadRenamed, before the inbox's first fetch). Moving is idempotent: a key that is already new is left alone.
@@ -28,7 +28,11 @@ export function applyPanelRename(from: string, to: string) {
   const [space, oldName] = from.split("/");
   const newName = to.split("/")[1] ?? "";
   try {
+    if (getApp().composed[space] === oldName) setComposed(space, newName);
     if (getApp().workPanels[space] === oldName) setWorkPanel(space, newName);
+    // After the panel shown: with its panes moved first, the old key was still the one on screen and had none, so it got
+    // an empty layout, saved over the real one (lib/hostView.ts, showLayout)
+    renameLayoutOwner(from, to);
     const path = localStorage.getItem(`gerdr.workPath.${from}`);
     if (path != null) {
       if (localStorage.getItem(`gerdr.workPath.${to}`) == null) localStorage.setItem(`gerdr.workPath.${to}`, path);

@@ -55,6 +55,12 @@ func TestRenamePanelDir(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Its own panes, showing its pages; and Code's, one with another panel whose key starts the same
+	own := `{"version":1,"slots":{"default/fusion#right":{"width":300}},"workspaces":[{"id":"p","tabs":[{"id":"t","root":{"type":"split","a":{"type":"pane","panel":{"key":"default/fusion","path":"/x","title":"default/fusion"},"block":"default/fusion#list","from":"default/fusion:/list"},"b":{"type":"pane","panel":{"key":"default/fusion2"}}}}]}]}`
+	if err := s.putPanelLayout(key, json.RawMessage(own), ""); err != nil {
+		t.Fatal(err)
+	}
+
 	out, err := s.renamePanelDir("fusion", "superagent")
 	if err == nil {
 		t.Fatal("a bare name isn't a key; the CLI makes it one")
@@ -88,6 +94,15 @@ func TestRenamePanelDir(t *testing.T) {
 	}
 	if l := compact(s.Layout.Get()); !strings.Contains(l, `"cwd":"`+ndir+`"`) || !strings.Contains(l, `"cwd":"`+dir+`x"`) {
 		t.Errorf("layout = %s", l)
+	}
+	l := compact(s.PanelLayouts()["default/superagent"])
+	for _, want := range []string{
+		`"key":"default/superagent"`, `"key":"default/fusion2"`, `"title":"default/fusion"`,
+		`"block":"default/superagent#list"`, `"from":"default/superagent:/list"`, `"default/superagent#right":{"width":300}`,
+	} {
+		if !strings.Contains(l, want) {
+			t.Errorf("panel layout lacks %s: %s", want, l)
+		}
 	}
 	if got := s.Artifacts.ForOwner("default", "default", artifacts.Owner{Panel: "default/superagent", Task: "t1"}, "", "t1"); got != p {
 		t.Errorf("artifacts folder = %s, want the task's own %s", got, p)
