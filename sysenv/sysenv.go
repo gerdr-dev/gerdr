@@ -316,11 +316,27 @@ func FindClaude() (string, error) {
 	}
 	home, _ := os.UserHomeDir()
 	for _, p := range []string{filepath.Join(home, ".local/bin/claude"), filepath.Join(home, ".claude/local/claude")} {
-		if isExec(p) {
+		if p, err := exec.LookPath(p); err == nil { // claude.exe on Windows
 			return p, nil
 		}
 	}
-	return "", &NotFoundError{Name: "claude", Hint: i18n.S("安装 Claude Code：curl -fsSL https://claude.ai/install.sh | bash，或设 GERDR_CLAUDE_BIN", "Install Claude Code: curl -fsSL https://claude.ai/install.sh | bash, or set GERDR_CLAUDE_BIN")}
+	return "", notInstalled("claude", "Claude Code", "GERDR_CLAUDE_BIN")
+}
+
+// Its maker's installer for each built-in agent: on macOS / Linux, on Windows. They need nothing installed before them
+// (npm, brew). Windows' name PowerShell, as the shell there may be Git Bash (native.Shell).
+var installers = map[string][2]string{
+	"claude": {"curl -fsSL https://claude.ai/install.sh | bash", `powershell -ExecutionPolicy ByPass -c "irm https://claude.ai/install.ps1 | iex"`},
+	"codex":  {"curl -fsSL https://chatgpt.com/codex/install.sh | sh", `powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"`},
+}
+
+// notInstalled: built-in agent `name` was found nowhere. env: the variable that says where it is.
+func notInstalled(name, title, env string) error {
+	cmd := installers[name][0]
+	if runtime.GOOS == "windows" {
+		cmd = installers[name][1]
+	}
+	return &NotFoundError{Name: name, Install: cmd, Hint: fmt.Sprintf(i18n.S("安装 %s：%s，或设 %s", "Install %s: %s, or set %s"), title, cmd, env)}
 }
 
 // FindBin 找设置里配的可执行文件：绝对路径（~/ 展开）直接用，光秃秃的名字按登录 shell 的 PATH 找。
@@ -361,8 +377,12 @@ func FindCodex() (string, error) {
 	}
 	AdoptLoginPath()
 	p, err := exec.LookPath("codex")
+	if err != nil && runtime.GOOS == "windows" {
+		// Its installer's folder there: the PATH it adds that to reaches only programs started later
+		p, err = exec.LookPath(filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs/OpenAI/Codex/bin/codex"))
+	}
 	if err != nil {
-		return "", &NotFoundError{Name: "codex", Hint: i18n.S("安装 Codex CLI：npm i -g @openai/codex 或 brew install codex，或设 GERDR_CODEX_BIN", "Install Codex CLI: npm i -g @openai/codex or brew install codex, or set GERDR_CODEX_BIN")}
+		return "", notInstalled("codex", "Codex", "GERDR_CODEX_BIN")
 	}
 	if native := nativeCodex(p); native != "" {
 		return native, nil
@@ -448,7 +468,9 @@ func isScript(p string) bool {
 	return strings.HasPrefix(line, "#!")
 }
 
-type NotFoundError struct{ Name, Hint string }
+// NotFoundError: a program that isn't where it was looked for. Install: the command that installs it, for a person to
+// run in a terminal; "" where there is none to offer, or installing it isn't what is missing (a path set by hand).
+type NotFoundError struct{ Name, Hint, Install string }
 
 func (e *NotFoundError) Error() string { return e.Name + " not found: " + e.Hint }
 

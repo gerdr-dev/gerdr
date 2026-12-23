@@ -2,10 +2,17 @@ package hub
 
 import (
 	"context"
+	"errors"
+	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/coder/acp-go-sdk"
+
+	"github.com/gerdr-dev/gerdr/internal/agenthost"
 )
 
 func TestAgentVariants(t *testing.T) {
@@ -237,3 +244,32 @@ func TestReadBranch(t *testing.T) {
 func noPresets(string) (string, error) { return "", os.ErrNotExist }
 
 func init() { findPresetBin = noPresets }
+
+type failingNew struct{ fakeAgent }
+
+func (*failingNew) NewSession(context.Context, acp.NewSessionRequest) (acp.NewSessionResponse, error) {
+	return acp.NewSessionResponse{}, acp.NewInternalError(map[string]any{"error": "no disk space"})
+}
+
+// What the agent says went wrong is what the person reads, not the protocol's JSON around it; the error itself is still
+// there for code that asks for it.
+func TestFailedStartSaysWhy(t *testing.T) {
+	src, _ := startFake(t, false)
+	h := src.h
+	host, err := agenthost.StartInProc(context.Background(), &failingNew{}, &agentHandler{h: h, agent: "claude"}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { host.Close() })
+	h.mu.Lock()
+	h.hosts["claude"] = host
+	h.mu.Unlock()
+	_, err = h.Create(context.Background(), CreateOptions{Agent: "claude", Cwd: t.TempDir()})
+	if err == nil || err.Error() != "no disk space" {
+		t.Fatalf("got %v", err)
+	}
+	var re *acp.RequestError
+	if !errors.As(err, &re) {
+		t.Fatalf("the agent's own error is gone: %T", err)
+	}
+}

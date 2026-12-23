@@ -1,6 +1,13 @@
 package sysenv
 
-import "testing"
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
 
 func TestSafeGerdrCLI(t *testing.T) {
 	for cmd, want := range map[string]bool{
@@ -47,6 +54,47 @@ func TestSafeGerdrCLI(t *testing.T) {
 	} {
 		if got := SafeGerdrCLI(cmd); got != want {
 			t.Errorf("%q: got %v want %v", cmd, got, want)
+		}
+	}
+}
+
+// On a computer with neither, both say how to install them; once their installers have put them in ~/.local/bin they are
+// found without a restart. A path set by hand that is wrong is another matter: installing wouldn't mend it.
+func TestNotInstalled(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell scripts stand in for the programs")
+	}
+	home := t.TempDir()
+	bin := filepath.Join(home, ".local", "bin")
+	t.Setenv("HOME", home)
+	t.Setenv("PATH", bin) // FallbackDirs has it on everyone's
+	t.Setenv("GERDR_CLAUDE_BIN", "")
+	t.Setenv("GERDR_CODEX_BIN", "")
+	pathMu.Lock()
+	was := pathDone
+	pathDone = true // the person's own login shell stays out of it
+	pathMu.Unlock()
+	t.Cleanup(func() { pathMu.Lock(); pathDone = was; pathMu.Unlock() })
+
+	for name, find := range map[string]func() (string, error){"claude": FindClaude, "codex": FindCodex} {
+		var nf *NotFoundError
+		if _, err := find(); !errors.As(err, &nf) || !strings.HasPrefix(nf.Install, "curl ") || !strings.Contains(nf.Hint, nf.Install) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		SetAgentBin(name, filepath.Join(home, "gone"))
+		if _, err := find(); !errors.As(err, &nf) || nf.Install != "" {
+			t.Fatalf("%s set by hand: %v, install %q", name, err, nf.Install)
+		}
+		SetAgentBin(name, "")
+		if err := os.MkdirAll(bin, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(bin, name)
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := find(); err != nil || got != p {
+			t.Fatalf("%s installed: %q %v", name, got, err)
 		}
 	}
 }

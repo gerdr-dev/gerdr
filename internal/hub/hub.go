@@ -643,15 +643,23 @@ presets:
 		if a.Color != "" {
 			m["color"] = a.Color
 		}
+		// install: the command that installs it, where that is all it takes (sysenv.NotFoundError)
+		builtin := func(err error) {
+			m["available"], m["error"] = err == nil, errStr(err)
+			var nf *sysenv.NotFoundError
+			if errors.As(err, &nf) && nf.Install != "" && builtinAgent(a.ID) {
+				m["install"] = nf.Install
+			}
+		}
 		switch {
 		case a.Base != "" && a.Base != "native" && a.Bin != "":
 			if _, err := sysenv.FindBin(a.Bin); err != nil {
 				m["available"], m["error"] = false, err.Error()
 			}
 		case a.Base == "claude":
-			m["available"], m["error"] = cerr == nil, errStr(cerr)
+			builtin(cerr)
 		case a.Base == "codex":
-			m["available"], m["error"] = xerr == nil, errStr(xerr)
+			builtin(xerr)
 		case a.Base == "native":
 			err := native.Available(h.llm().Only(a.Providers))
 			if err != nil && a.Addon != "" {
@@ -1498,7 +1506,7 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		s.endLoading()
 		if err != nil {
 			h.unregister(s)
-			return nil, err
+			return nil, agentError{err}
 		}
 		s.mu.Lock()
 		s.attached = true
@@ -1512,7 +1520,7 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		}
 		res, err := c.Conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(req)})
 		if err != nil {
-			return nil, err
+			return nil, agentError{err}
 		}
 		// 各家适配器遇到不认识的模式都是悄悄按默认模式开（比如给 native 填了 codex 的 full-access），
 		// 调用方（`gerdr session new --mode`）以为放开了权限、其实每步都要人批 —— 这里对着 agent 报的可选模式查，不对就报错。

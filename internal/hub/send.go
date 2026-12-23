@@ -493,6 +493,13 @@ func clearOnly(evs []*Event) bool {
 	return false
 }
 
+// agentError is an error an agent answered with, reading as what it says. The protocol's own reads as its JSON, which
+// reached people where a start failed: the new-conversation page, a panel's card.
+type agentError struct{ error }
+
+func (e agentError) Error() string { return errText(e.error) }
+func (e agentError) Unwrap() error { return e.error }
+
 func errText(err error) string {
 	var re *acp.RequestError
 	if errors.As(err, &re) {
