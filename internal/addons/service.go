@@ -71,6 +71,7 @@ import (
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/events"
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 type ServiceSpec struct {
@@ -492,7 +493,7 @@ func (s *Services) run(p *svcProc) {
 	}
 }
 
-func (s *Services) resolve(p *svcProc) (string, error) {
+func (s *Services) resolve(p *svcProc) (string, []string, error) {
 	c := strings.NewReplacer("{os}", runtime.GOOS, "{arch}", runtime.GOARCH).Replace(p.spec.Command)
 	if home, _ := os.UserHomeDir(); home != "" && (c == "~" || strings.HasPrefix(c, "~/")) {
 		c = filepath.Join(home, c[1:])
@@ -504,22 +505,22 @@ func (s *Services) resolve(p *svcProc) (string, error) {
 		if _, err := os.Stat(c); err != nil {
 			if runtime.GOOS == "windows" && filepath.Ext(c) == "" {
 				if _, err := os.Stat(c + ".exe"); err == nil {
-					return c + ".exe", nil
+					return c + ".exe", nil, nil
 				}
 			}
-			return "", fmt.Errorf("command %s not found", c)
+			return "", nil, fmt.Errorf("command %s not found", c)
 		}
-		return c, nil
+		return c, nil, nil
 	}
-	path, err := exec.LookPath(c)
+	path, env, err := sysenv.LookCommand(c)
 	if err != nil {
-		return "", fmt.Errorf("command %q not found on PATH", c)
+		return "", nil, fmt.Errorf("command %q not found on PATH", c)
 	}
-	return path, nil
+	return path, env, nil
 }
 
 func (s *Services) runOnce(p *svcProc) error {
-	bin, err := s.resolve(p)
+	bin, need, err := s.resolve(p)
 	if err != nil {
 		return err
 	}
@@ -534,6 +535,7 @@ func (s *Services) runOnce(p *svcProc) error {
 	data := filepath.Join(s.dataDir, p.id)
 	_ = os.MkdirAll(data, 0o700)
 	env = append(env, "GERDR_ADDON="+p.id, "GERDR_ADDON_DIR="+p.dir, "GERDR_ADDON_DATA="+data)
+	env = append(env, need...)
 	for k, v := range p.spec.Env {
 		env = append(env, k+"="+v)
 	}

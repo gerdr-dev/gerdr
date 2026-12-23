@@ -73,17 +73,18 @@ func (r *runner) exec(name string, args, opts jsValue) *promise {
 	}
 
 	path := name
+	var cmdEnv []string
 	if strings.ContainsAny(name, `/\`) {
 		if !filepath.IsAbs(name) {
 			path = filepath.Join(dir, name)
 		}
 	} else {
 		sysenv.AdoptLoginPath()
-		p, err := exec.LookPath(name)
+		p, need, err := sysenv.LookCommand(name)
 		if err != nil {
 			return r.rejected(fmt.Errorf("command not found: %s (not installed on this computer, or not on PATH)", name))
 		}
-		path = p
+		path, cmdEnv = p, need
 	}
 
 	timeout := execTimeout
@@ -91,7 +92,7 @@ func (r *runner) exec(name string, args, opts jsValue) *promise {
 		timeout = min(time.Duration(ms)*time.Millisecond, execMaxTimeout)
 	}
 	// The panel itself first, so `gerdr panel run …` in the command reaches it (PanelEnv); the caller's env may override
-	env := []string{PanelEnv + "=" + r.project}
+	env := append(cmdEnv, PanelEnv+"="+r.project)
 	if m, ok := o["env"].(map[string]any); ok {
 		for k, v := range m {
 			if v != nil {

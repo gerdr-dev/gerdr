@@ -536,7 +536,14 @@ removed.
 
 `command` is a name on the login shell's PATH, an absolute path, or `./…` relative to the folder. `{os}` and `{arch}`
 in it become Go's names for the computer (`darwin` / `windows` / `linux`, `arm64` / `amd64`), so a compiled program
-can ship one file per platform: `"./bin/proxy-{os}-{arch}"`; on Windows `.exe` is added when the file has none. It talks JSON lines:
+can ship one file per platform: `"./bin/proxy-{os}-{arch}"`; on Windows `.exe` is added when the file has none.
+
+Prefer `"command": "node", "args": ["service.mjs"]` with Node's own modules only: one copy for every platform and nothing
+to compile. When the computer has no Node, Gerdr runs it with the App's own (Electron's, Node 24; not on Linux, which has
+no App). The same goes for `ctx.exec("node", …)` in a panel. Start further Node processes with `process.execPath`, not
+`node`. There is no npm / npx there.
+
+The process talks JSON lines:
 
 - stdin: `{"type":"hello",…,"lang":"zh"}` first (`lang`: the computer's language, zh / en — what Gerdr's own texts it hands you are in), then `{"type":"settings","settings":{…}}` (your [settings](#settings), secrets in
   the clear — that's how a service gets its token; sent again whenever they change), `{"type":"sessions","sessions":[…]}`
