@@ -68,6 +68,13 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   reach 40 s.
 - On the phone, `adb logcat -s LanRoute GoLog` says per connection how long it took and which way it went, and per
   Connect session how long the control plane and the session took and whether it ended up direct or on TURN.
+- An App frozen in the background (Android, MIUI within seconds of leaving it) wakes with a session the other side gave
+  up long ago, and can't tell from its timestamps: the kernel kept receiving meanwhile, so the packets queued in the
+  sockets are read on waking and look like fresh answers. The page then hung on it for 13-30 s. dialhome's
+  `connect/wake.go` notices the sleep itself (a 2 s beat coming late by the wall clock): after 33 s or more (when the
+  other side's ICE has failed for sure) it ends the sessions and the control-plane connection at once and starts over;
+  after less it asks for a sign of life newer than the wake. `TestFrozenProcess` does it for real (SIGSTOP). In logcat:
+  `connect: didn't run for 46s`.
 - mDNS candidates are off: they hide host addresses behind `.local` names only resolvable on the same LAN.
 - Hand devices public STUN servers besides the connector's (Cloudflare, Google): one network (the home Mac, 2026-12-07)
   got no answer from the connector's UDP at all, so it never learnt its public address and two hole-punchable NATs
