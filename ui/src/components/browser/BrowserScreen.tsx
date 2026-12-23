@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   ArrowRight,
+  Bot,
   Check,
   Compass,
   Globe,
@@ -24,6 +25,7 @@ import { copyText } from "@/lib/clipboard";
 import {
   useBrowserWindows,
   claimNative,
+  endAgentSize,
   focusPane,
   loadBrowserTabs,
   noteBrowserURL,
@@ -245,6 +247,11 @@ export function BrowserScreen({
   const nativeView = canNative && owner === nativeOwnerId;
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  // An agent's size for the page (gerdr browser resize): the page is laid out at it and shown whole, whatever was picked
+  // here, which comes back when the agent resets it or a size is picked in the menu (chromeext phone.go)
+  const agentSize = cur?.size;
+  const agentRef = useRef(agentSize);
+  agentRef.current = agentSize;
   const [boxSize, setBoxSize] = useState({ w: 0, h: 0 });
   // Floating: the page laid out at the picked size, whatever the box's (shrunk to it, sites showed their phone
   // layout). Cleared here only when it stops floating while shown, or the pane moves to another page; not when the
@@ -274,7 +281,7 @@ export function BrowserScreen({
     // send its box's size again, over the one just picked there (user report)
   }, [fixed, !!fit, tab, live, nativeView]);
   // a size picked or dropped: the real page placed again (narrower, centred)
-  useEffect(() => placeNow.current?.(), [size]);
+  useEffect(() => placeNow.current?.(), [size, agentSize?.w, agentSize?.h]);
   const fixedOnce = useRef(fixed);
   useEffect(() => {
     if (fixedOnce.current === fixed) return;
@@ -517,6 +524,7 @@ export function BrowserScreen({
     let sentFit = ""; // the emulated size last asked for (nativeLayout)
     let raf = 0;
     let covered = false; // one of ours is over the box: the still shows, the page is off
+    let backNow = false; // just uncovered: the page isn't on screen again yet
     let shot = 0; // which cover the still being taken is for
     // A still kept warm for when one of ours comes up over the box: taken when the pointer comes back from the page to
     // our UI (it has to, before anything of ours is clicked) and again at each press. A menu opens on the press itself,
@@ -563,7 +571,7 @@ export function BrowserScreen({
     let quiet: ReturnType<typeof setTimeout> | undefined;
     const settle = () => {
       clearTimeout(quiet);
-      quiet = setTimeout(() => placedOnScreen() && void take(), 500);
+      quiet = setTimeout(() => placedOnScreen() && void take().then((b) => !b && placedOnScreen() && drop()), 500);
     };
     const idle = (e: Event) => (e as CustomEvent).detail === tab && placedOnScreen() && void take();
     window.addEventListener("gerdr:browseridle", idle);
@@ -645,23 +653,25 @@ export function BrowserScreen({
       // the box, so the still moves with it
       // A size picked (sizeRef): the page as wide as that size and centred, or the whole box when the size is wider
       // (the page is then shrunk to it). Not against the pane's corners when narrower: no rounding
-      const lay0 = nativeLayout(r.width, r.height, sizeRef.current);
-      const spot = lay0.w < r.width ? new DOMRect(r.x + lay0.x, r.y, lay0.w, r.height) : r;
-      const round = lay0.w < r.width ? 0 : radius;
+      const lay0 = nativeLayout(r.width, r.height, sizeRef.current, agentRef.current);
+      const spot = lay0.w < r.width || lay0.h < r.height ? new DOMRect(r.x + lay0.x, r.y, lay0.w, lay0.h) : r;
+      const round = spot === r ? radius : 0;
       // The page's emulated size follows the box with the placing, from the same numbers: computed apart (the box's
       // size in a state, a stale one in another window) the emulated area and the view differed, and the view's
       // unpainted part showed the still under it (user report). This pane has the real page, so its size is the page's:
       // none clears one another pane or window left (a page moved to its own window kept the column's scale)
-      const fk = lay0.fit ? JSON.stringify(lay0.fit) : "none";
+      // The box goes with it, for an agent's size, which the backend shrinks to it by itself (nativeLayout has the same sum)
+      const at = { w: r.width, h: r.height };
+      const fk = JSON.stringify([lay0.fit, at]);
       if (shown && fk !== sentFit) {
         sentFit = fk;
-        queueFit(tab, lay0.fit);
+        queueFit(tab, lay0.fit, at);
         // the still under the page is the old shape now: off until a fresh one (settle), or it shows round the new
         // page while the browser catches up
         if (upSince && !covered) drop();
         settle();
       }
-      const place = () => {
+      const place = (still: boolean) => {
         const left = Math.ceil(spot.x),
           top = Math.ceil(spot.y);
         placed.current = {
@@ -671,7 +681,7 @@ export function BrowserScreen({
           height: Math.floor(spot.y + spot.height) - top,
           radius: round,
         };
-        lay();
+        if (still) lay();
       };
       if (over && !covered) {
         covered = true;
@@ -682,6 +692,7 @@ export function BrowserScreen({
         void take().then((b) => b && covered && n === shot && !had && cover(n));
       } else if (!over && covered) {
         covered = false;
+        backNow = true;
         ++shot;
         last = ""; // placed again below, over the still, which stays
       }
@@ -691,11 +702,16 @@ export function BrowserScreen({
       last = key;
       if (shown) {
         const was = placed.current;
-        place();
+        // Coming back from under a menu at another size (one picked in it, or an agent's meanwhile): the page takes a few
+        // hundred ms to draw there, so the old still stays as it was until settle's fresh one replaces it. Dropped at
+        // once, the pane was blank that long (seen on every size picked in the menu).
+        const wait = backNow && upSince > 0;
+        backNow = false;
+        place(!wait);
         // A new size (the window zoomed, a split dragged): the still under the page is the old size, stretched to the
         // new box. Off until a fresh one (settle), or it showed round the page while the page caught up, and a second
         // copy of the page at another scale read as a bug (user report, a window zoomed from its title bar).
-        if (upSince && (was.width !== placed.current.width || was.height !== placed.current.height)) drop();
+        if (upSince && !wait && (was.width !== placed.current.width || was.height !== placed.current.height)) drop();
         settle();
       }
       nativeBrowserView(tab, shown ? spot : null, round);
@@ -1041,8 +1057,9 @@ export function BrowserScreen({
   // blown up), centred; on a desktop also no taller than the box, so the whole page shows. A phone keeps width-fit
   // (the keyboard shortens the box, see the canvas) and pinch-zooms
   let picStyle: React.CSSProperties | undefined;
-  if (size && !floating && boxSize.w > 0) {
-    const f = FLOAT_FITS[size];
+  const laid = agentSize ?? (size && FLOAT_FITS[size]);
+  if (laid && !floating && boxSize.w > 0) {
+    const f = laid;
     const w = Math.min(boxSize.w, f.w, coarse ? Infinity : (boxSize.h * f.w) / f.h);
     picStyle = { width: w, left: Math.max(0, (boxSize.w - w) / 2) };
   }
@@ -1187,17 +1204,26 @@ export function BrowserScreen({
         {onSize && !floating && (
           <>
             <DropdownMenuSeparator />
+            {agentSize && (
+              <DropdownMenuItem disabled>
+                <Bot /> {t("browser.fitAgent")}
+                <span className="ml-auto text-[11px] text-muted-foreground">
+                  {agentSize.w}×{agentSize.h}
+                </span>
+                <Check />
+              </DropdownMenuItem>
+            )}
             {([undefined, "pc", "pad", "mobile"] as (FloatFit | undefined)[]).map((f) => {
               const Icon = f ? SIZE_ICONS[f] : Maximize;
               return (
-                <DropdownMenuItem key={f ?? "auto"} onClick={() => onSize(f)}>
+                <DropdownMenuItem key={f ?? "auto"} onClick={() => (tab && agentSize && void endAgentSize(tab), onSize(f))}>
                   <Icon /> {f ? t(`panes.fit.${f}`) : t("browser.fitAuto")}
                   {f && (
                     <span className="ml-auto text-[11px] text-muted-foreground">
                       {FLOAT_FITS[f].w}×{FLOAT_FITS[f].h}
                     </span>
                   )}
-                  {f === size ? <Check className={cn(!f && "ml-auto")} /> : <span className="size-4" />}
+                  {f === size && !agentSize ? <Check className={cn(!f && "ml-auto")} /> : <span className="size-4" />}
                 </DropdownMenuItem>
               );
             })}
@@ -1242,7 +1268,7 @@ export function BrowserScreen({
           onPointerDown={viewOnly ? onHeadPointerDown : undefined}
           className={cn(
             "group/view relative h-full w-full overflow-hidden",
-            nativeView && size ? "bg-muted" : "bg-background",
+            nativeView && laid ? "bg-muted" : "bg-background",
             viewOnly && "cursor-grab touch-none",
           )}
         >
@@ -1365,8 +1391,12 @@ const SIZE_ICONS: Record<FloatFit, typeof Monitor> = { pc: Monitor, pad: Tablet,
 
 // One request at a time per page, so a clear and the next set (another size picked) land in that order
 const fitQueue = new Map<number, Promise<unknown>>();
-function queueFit(tab: number, f: { w: number; h: number; mobile: boolean; device?: string; pin?: boolean; scale?: number } | null) {
-  const next = (fitQueue.get(tab) ?? Promise.resolve()).then(() => api.browserFit(tab, f).catch(() => {}));
+function queueFit(
+  tab: number,
+  f: { w: number; h: number; mobile: boolean; device?: string; pin?: boolean; scale?: number } | null,
+  box?: { w: number; h: number },
+) {
+  const next = (fitQueue.get(tab) ?? Promise.resolve()).then(() => api.browserFit(tab, f, box).catch(() => {}));
   fitQueue.set(tab, next);
   void next.finally(() => fitQueue.get(tab) === next && fitQueue.delete(tab));
   return next;
@@ -1375,16 +1405,28 @@ function queueFit(tab: number, f: { w: number; h: number; mobile: boolean; devic
 /**
  * Where the App's real page goes in a box of w x h with size picked, and the size it is emulated at: as Chrome's device
  * toolbar, the device's width shrunk to fit (scale) and centred, its height the box's (a page scrolls). No size: the
- * whole box, nothing emulated. x / w in CSS px of the box.
+ * whole box, nothing emulated. x / w / h in CSS px of the box. fit: what the person's size asks for; agent: an agent's
+ * size, which wins (the backend sets it, at the scale worked out here: chromeext applyPhone) and shows whole, its height too.
  */
-function nativeLayout(w: number, h: number, size?: FloatFit) {
-  if (!size || w <= 0 || h <= 0) return { x: 0, w, fit: null };
+function nativeLayout(
+  w: number,
+  h: number,
+  size?: FloatFit,
+  agent?: { w: number; h: number },
+): { x: number; w: number; h: number; fit: Parameters<typeof queueFit>[1] } {
+  if (agent && w > 0 && h > 0) {
+    const k = Math.min(1, w / agent.w, h / agent.h);
+    const vw = Math.min(w, Math.round(agent.w * k));
+    return { ...nativeLayout(w, h, size), x: (w - vw) / 2, w: vw, h: Math.min(h, Math.round(agent.h * k)) };
+  }
+  if (!size || w <= 0 || h <= 0) return { x: 0, w, h, fit: null };
   const f = FLOAT_FITS[size];
   const scale = Math.min(1, w / f.w);
   const vw = Math.min(w, Math.round(f.w * scale));
   return {
     x: (w - vw) / 2,
     w: vw,
+    h,
     fit: { w: f.w, h: Math.round(h / scale), mobile: f.mobile, device: f.device, pin: true, scale: scale < 1 ? Math.round(scale * 1000) / 1000 : undefined },
   };
 }

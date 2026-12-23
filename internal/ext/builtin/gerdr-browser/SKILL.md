@@ -69,7 +69,8 @@ gerdr browser close                        # its Browser pane closes too; --keep
 - Your project's other conversations share its browser: pass `-t` when you have several pages. Refs come from the latest snapshot; after the page changes,
   take a new one (an old ref that is gone says so). `snapshot --find 发送` narrows a long page.
 - Also: `hover`, `drag <from> <to>`, `upload <ref> <files>`, `goto / back / forward / reload`, `eval <js>`,
-  `resize 390x844 --mobile`, `dialog accept|dismiss` (the page is paused while an alert / confirm is open), `cdp`.
+  `resize 390x844 --mobile` (the user still sees the whole page, shrunk to their pane; `resize reset` when done gives
+  back the size they picked), `dialog accept|dismiss` (the page is paused while an alert / confirm is open), `cdp`.
 - `--chrome`: the first time a site is used, the extension pops a window asking the user to Allow: `open` waits (up
   to 10 minutes). Tell the user to look at Chrome. Going to a site that isn't allowed stops the window. Cookies and
   storage are refused by the extension, by design, and tabs the page opens by itself aren't taken over (in the

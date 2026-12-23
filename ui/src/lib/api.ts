@@ -83,6 +83,8 @@ export type BrowserTab = {
   opener?: number;
   native?: boolean;
   replaces?: number;
+  /** the size an agent gave the page (chromeext Tab.Size): shown whole, shrunk to fit, until it or the user ends it */
+  size?: { w: number; h: number };
   /** the agent session that opened it, or the page it came from (chromeext Tab.Session) */
   session?: string;
 };
@@ -551,8 +553,19 @@ export const api = {
   browserClose: (tab: number) => req("POST", "/api/browser/close", { tab }),
   /** A page's fixed size (null: back to the pane's own size; server/browserapi.go, chromeext SetFit). pin: picked in the
    * pane's menu, which wins over a phone's own layout; a floating box's size doesn't */
-  browserFit: (tab: number, f: { w: number; h: number; mobile: boolean; device?: string; pin?: boolean; scale?: number } | null) =>
-    req("POST", "/api/browser/fit", f ? { tab, width: f.w, height: f.h, mobile: f.mobile, device: f.device, pin: !!f.pin, scale: f.scale } : { tab }),
+  /** box: the pane showing the App's real page, which an agent's size is shrunk to fit */
+  browserFit: (
+    tab: number,
+    f: { w: number; h: number; mobile: boolean; device?: string; pin?: boolean; scale?: number } | null,
+    box?: { w: number; h: number },
+  ) =>
+    req("POST", "/api/browser/fit", {
+      tab,
+      ...(f && { width: f.w, height: f.h, mobile: f.mobile, device: f.device, pin: !!f.pin, scale: f.scale }),
+      ...(box && { boxW: box.w, boxH: box.h }),
+    }),
+  /** The user picked a size for the page: an agent's (BrowserTab.size) ends, also when it is the size picked before */
+  browserSizePicked: (tab: number) => req("POST", "/api/browser/fit", { tab, picked: true }),
   /** A still of a page as it is now (an object URL; revoke it when done): shown in place of the App's real page while
    * one of our menus / dialogs is over it (server/browserapi.go) */
   browserShot: async (tab: number) => {

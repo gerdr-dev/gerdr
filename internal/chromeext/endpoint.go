@@ -22,6 +22,9 @@ import (
 // events come back tagged with the session id. Ported from Annulo's extbridge/endpoint.go, which was written against
 // chromedp; other clients may ask for more than it answers.
 type Endpoint struct {
+	// via: how a client\'s command reaches the page when not straight (an App page, Tab.clientSend). Set before the URL
+	// is handed out
+	via func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error)
 	URL string // ws://127.0.0.1:<port>/devtools/browser/<random>
 
 	c      *Conn
@@ -201,7 +204,13 @@ func (e *Endpoint) handle(ctx context.Context, m cdpMsg) {
 	}
 	cctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	res, err := cdp(cctx, e.c, e.tab, m.Method, m.Params)
+	send := e.via
+	if send == nil {
+		send = func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+			return cdp(ctx, e.c, e.tab, method, params)
+		}
+	}
+	res, err := send(cctx, m.Method, m.Params)
 	if err != nil {
 		e.fail(m, err)
 		return

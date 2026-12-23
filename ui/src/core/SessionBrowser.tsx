@@ -8,7 +8,7 @@ import { BrowserOutCard } from "@/components/browser/BrowserOut";
 import { NewsDot } from "@/components/browser/NewsDot";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
-import { loadBrowserTabs, openBrowserWindow, pageKey, tabMoves, useBrowserOpens, useBrowserTabs, useBrowserWindows } from "@/lib/actions";
+import { endAgentSize, loadBrowserTabs, openBrowserWindow, pageKey, tabMoves, useBrowserOpens, useBrowserTabs, useBrowserWindows } from "@/lib/actions";
 import type { BrowserTab } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { FLOAT_FITS, FLOAT_OPERABLE, type FloatEdge, type FloatFit } from "@/lib/layout";
@@ -369,6 +369,7 @@ export function PanelBrowser({
     const fit = st.fit ?? "pc";
     // another size: the box takes its shape at its default width (a phone's box at a desktop's width ran off the panel)
     const pick = (f: FloatFit) => {
+      if (tab) void endAgentSize(tab);
       if (f === fit) return;
       const c = useColumns.getState()[panel] ?? st;
       save({ ...c, fit: f, box: c.box && { ...c.box, w: FLOAT_FITS[f].pw[1] + 2 } });

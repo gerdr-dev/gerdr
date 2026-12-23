@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"regexp"
 	"strings"
 	"sync"
@@ -31,9 +32,15 @@ type phoneLayout struct {
 	mu      sync.Mutex
 	desktop bool // the App's pane shows the page now
 	viewers map[*View][2]int
-	fit     *Fit   // a floating pane's fixed size
-	engine  string // the browser's Chrome version (engineVersion)
-	on      Fit    // the override set now; zero = none
+	fit     *Fit // a floating pane's fixed size
+	// agent: the size an agent (or a DevTools client) gave the page, kept apart from the person's (fit). It wins while
+	// set, as the agent tests at it, but is drawn shrunk to fit box, so the person still sees the whole page. Sent
+	// straight to the page as it was, it replaced the scale of the size the person had picked: a 1440 px page at full
+	// size in a 750 px pane, its right half cut off (user report). Ends with the agent's reset or the person picking a size.
+	agent  *Fit
+	box    [2]float64 // the App's pane showing the real page (CSS px), what an agent's size is shrunk to; 0 = none
+	engine string     // the browser's Chrome version (engineVersion)
+	on     Fit        // the override set now; zero = none
 	// what each cross-site iframe gets too while the page plays a device (frameDevice); nil = nothing
 	frameCmds []frameCmd
 	unframe   func()
@@ -58,6 +65,8 @@ type Fit struct {
 	// narrower than the size picked (a desktop page in a 600 px pane): the page keeps that layout and is shrunk to
 	// fit, as pictures would be, but stays the real page. 0 = 1. Headless pages show as pictures, scaled by the viewer.
 	Scale float64 `json:"-"`
+	// Raw: an agent's own Emulation.setDeviceMetricsOverride parameters, for what Fit doesn't carry (screenOrientation…)
+	Raw string `json:"-"`
 }
 
 func (t *Tab) phone() *phoneLayout {
@@ -292,8 +301,9 @@ func fitUA(device, version string) map[string]any {
 }
 
 // applyPhone sets or clears the override to match: a phone layout while a remote viewer is there and the desktop
-// isn't showing the page, at the newest viewer's size; else a floating pane's Fit when it has one.
-func (t *Tab) applyPhone() {
+// isn't showing the page, at the newest viewer's size; else a floating pane's Fit when it has one. An agent's size
+// comes before all of them.
+func (t *Tab) applyPhone() error {
 	p := t.phone()
 	p.mu.Lock()
 	var size [2]int
@@ -301,7 +311,15 @@ func (t *Tab) applyPhone() {
 		size = s
 	}
 	var want Fit
-	if p.fit != nil && p.fit.Pin {
+	if p.agent != nil {
+		want = *p.agent
+		if p.box[0] > 0 && p.box[1] > 0 {
+			// the same numbers as the pane places the page by (BrowserScreen nativeLayout)
+			if k := min(p.box[0]/float64(want.W), p.box[1]/float64(want.H)); k < 1 {
+				want.Scale = max(math.Round(k*1000)/1000, 0.05)
+			}
+		}
+	} else if p.fit != nil && p.fit.Pin {
 		want = *p.fit
 	} else if !p.desktop && size[0] > 0 {
 		want = Fit{W: size[0], H: size[1], Mobile: true}
@@ -312,7 +330,7 @@ func (t *Tab) applyPhone() {
 	p.on = want
 	p.mu.Unlock()
 	if want == was && want.W > 0 {
-		return
+		return nil
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -325,21 +343,158 @@ func (t *Tab) applyPhone() {
 		t.sendBg(ctx, "Emulation.setTouchEmulationEnabled", params)
 	}
 	if want.W > 0 {
-		m := map[string]any{"width": want.W, "height": want.H, "deviceScaleFactor": 0, "mobile": want.Mobile}
+		m := map[string]any{"deviceScaleFactor": 0}
+		if want.Raw != "" {
+			json.Unmarshal([]byte(want.Raw), &m)
+			delete(m, "scale")
+		}
+		m["width"], m["height"], m["mobile"] = want.W, want.H, want.Mobile
 		if want.Scale > 0 && want.Scale < 1 {
 			m["scale"] = want.Scale
 		}
 		params, _ := json.Marshal(m)
-		t.sendBg(ctx, "Emulation.setDeviceMetricsOverride", params)
+		if _, err := t.sendBg(ctx, "Emulation.setDeviceMetricsOverride", params); err != nil {
+			p.mu.Lock()
+			if p.on == want {
+				p.on = was
+			}
+			p.mu.Unlock()
+			return err
+		}
 		if want.Mobile != (was.W > 0 && was.Mobile) {
 			touch(want.Mobile)
 		}
-		return
+		return nil
 	}
 	if was.W > 0 {
 		t.sendBg(ctx, "Emulation.clearDeviceMetricsOverride", nil)
 		touch(false)
 	}
+	return nil
+}
+
+// ours: a page of Gerdr's own browsers, whose size the panes and agents share (phoneLayout). A window of the user's
+// Chrome has no pane laying it out, so an agent's size goes straight to it.
+func (t *Tab) ours() bool { return t.Native || t.resize != nil }
+
+// setAgentSize: the size an agent wants the page at; nil = back to the person's (or the pane's own).
+func (t *Tab) setAgentSize(f *Fit) error {
+	p := t.phone()
+	p.mu.Lock()
+	had := p.agent
+	p.agent = f
+	p.mu.Unlock()
+	err := t.applyPhone()
+	if err != nil {
+		p.mu.Lock()
+		if p.agent == f {
+			p.agent = had
+		}
+		p.mu.Unlock()
+		return err
+	}
+	if (had != nil || f != nil) && t.onNav != nil {
+		t.onNav() // the page list carries it: the panes place the page by it
+	}
+	return nil
+}
+
+// agentSize: for the page list (Tab.Size).
+func (t *Tab) agentSize() *Size {
+	p := t.phone()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.agent == nil {
+		return nil
+	}
+	return &Size{W: p.agent.W, H: p.agent.H}
+}
+
+// setBox: the App's pane showing the real page is w x h now (0 = not shown as the real page).
+func (t *Tab) setBox(w, h float64) {
+	p := t.phone()
+	p.mu.Lock()
+	p.box = [2]float64{w, h}
+	p.mu.Unlock()
+}
+
+// scale the page is drawn at; 1 = its own size.
+func (t *Tab) scale() float64 {
+	p := t.phone()
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.on.W > 0 && p.on.Scale > 0 && p.on.Scale < 1 {
+		return p.on.Scale
+	}
+	return 1
+}
+
+// scaleInput: Chrome takes the points of Input.dispatch* on the page as drawn, so under Emulation's scale a click at
+// CSS px 140,120 landed at 280,240 of a page at half size (measured, mouse and touch): every agent click missed in a
+// pane with a size wider than it. Callers all give CSS px; made the drawn page's here.
+func (t *Tab) scaleInput(method string, params json.RawMessage) json.RawMessage {
+	switch method {
+	case "Input.dispatchMouseEvent", "Input.dispatchTouchEvent", "Input.dispatchDragEvent":
+	default:
+		return params
+	}
+	k := t.scale()
+	var m map[string]any
+	if k == 1 || json.Unmarshal(params, &m) != nil {
+		return params
+	}
+	at := func(p map[string]any) {
+		for _, c := range []string{"x", "y"} {
+			if n, ok := p[c].(float64); ok {
+				p[c] = n * k
+			}
+		}
+	}
+	at(m)
+	if ps, ok := m["touchPoints"].([]any); ok {
+		for _, p := range ps {
+			if p, ok := p.(map[string]any); ok {
+				at(p)
+			}
+		}
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return params
+	}
+	return out
+}
+
+// sizeCmd: a raw DevTools command that sets or clears the page's size is an agent's size like the resize action's
+// (setAgentSize); done = it was one.
+func (t *Tab) sizeCmd(method string, params json.RawMessage) (done bool, err error) {
+	if !t.ours() {
+		return false, nil
+	}
+	switch method {
+	case "Emulation.clearDeviceMetricsOverride":
+		return true, t.setAgentSize(nil)
+	case "Emulation.setDeviceMetricsOverride":
+		var m struct {
+			Width, Height int
+			Mobile        bool
+		}
+		// no size in it (only a pixel ratio, say): not about the layout, passed on as it is
+		if json.Unmarshal(params, &m) != nil || m.Width <= 0 || m.Height <= 0 {
+			return false, nil
+		}
+		return true, t.setAgentSize(&Fit{W: m.Width, H: m.Height, Mobile: m.Mobile, Raw: string(params)})
+	}
+	return false, nil
+}
+
+// clientSend: a command of a DevTools client on the page's endpoint (Playwright, endpoint.go), by the same rules as
+// the actions'.
+func (t *Tab) clientSend(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
+	if done, err := t.sizeCmd(method, params); done {
+		return json.RawMessage("{}"), err
+	}
+	return t.send(ctx, method, t.scaleInput(method, params))
 }
 
 // DesktopShown: the desktop App's pane shows (or stopped showing) tab id as the real window.
@@ -352,14 +507,27 @@ func (b *Bridge) DesktopShown(id int, on bool) {
 	}
 }
 
-// SetFit lays tab id out at a fixed size while a pane floats it (nil = back to the pane's own size).
-func (b *Bridge) SetFit(id int, f *Fit) error {
+// EndAgentSize: the person picked a size for tab id, so an agent's no longer holds.
+func (b *Bridge) EndAgentSize(id int) error {
 	b.mu.Lock()
 	t := b.tabs[id]
 	b.mu.Unlock()
 	if t == nil {
 		return errors.New("no such tab")
 	}
+	return t.setAgentSize(nil)
+}
+
+// SetFit lays tab id out at a fixed size while a pane floats it (nil = back to the pane's own size). boxW x boxH: the
+// App's pane that shows it as the real page, 0 when it shows as pictures.
+func (b *Bridge) SetFit(id int, f *Fit, boxW, boxH float64) error {
+	b.mu.Lock()
+	t := b.tabs[id]
+	b.mu.Unlock()
+	if t == nil {
+		return errors.New("no such tab")
+	}
+	t.setBox(boxW, boxH)
 	t.setFit(f)
 	return nil
 }

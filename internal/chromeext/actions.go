@@ -248,6 +248,22 @@ func (t *Tab) act(ctx context.Context, action string, a ActArgs) (*ActResult, er
 	case "upload":
 		return t.upload(ctx, a)
 	case "resize":
+		if t.ours() {
+			var f *Fit
+			if !a.Reset {
+				if a.Width <= 0 || a.Height <= 0 {
+					return nil, errors.New("width and height are required (or reset)")
+				}
+				f = &Fit{W: a.Width, H: a.Height, Mobile: a.Mobile}
+			}
+			if err := t.setAgentSize(f); err != nil {
+				return nil, err
+			}
+			if f == nil {
+				return &ActResult{Text: "viewport back to the pane's size"}, nil
+			}
+			return &ActResult{Text: fmt.Sprintf("viewport %dx%d", a.Width, a.Height)}, nil
+		}
 		if a.Reset {
 			if err := t.call(ctx, "Emulation.clearDeviceMetricsOverride", map[string]any{}, nil); err != nil {
 				return nil, err
@@ -289,6 +305,12 @@ func (t *Tab) act(ctx context.Context, action string, a ActArgs) (*ActResult, er
 		var params any = a.Params
 		if len(a.Params) == 0 {
 			params = map[string]any{}
+		}
+		if done, err := t.sizeCmd(a.Method, a.Params); done {
+			if err != nil {
+				return nil, err
+			}
+			return &ActResult{Text: "{}"}, nil
 		}
 		if err := t.call(ctx, a.Method, params, &raw); err != nil {
 			return nil, err
@@ -336,6 +358,7 @@ func (t *Tab) callVia(ctx context.Context, send func(context.Context, string, js
 	if err != nil {
 		return err
 	}
+	p = t.scaleInput(method, p)
 	type reply struct {
 		raw json.RawMessage
 		err error
@@ -624,6 +647,13 @@ func (t *Tab) screenshot(ctx context.Context, a ActArgs) (*ActResult, error) {
 	}
 	var r struct {
 		Data string `json:"data"`
+	}
+	// Under Emulation's scale the first capture after the size changed comes out as the page's top left part repeated
+	// over the picture, the next one right (measured on a parked App page, 1 s and 3 s after the change alike)
+	if t.scale() < 1 {
+		if err := t.call(ctx, "Page.captureScreenshot", map[string]any{"format": "jpeg", "quality": 1}, nil); err != nil {
+			return nil, err
+		}
 	}
 	if err := t.call(ctx, "Page.captureScreenshot", p, &r); err != nil {
 		return nil, err

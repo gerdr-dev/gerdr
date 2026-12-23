@@ -276,9 +276,22 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 			Pin bool `json:"pin"`
 			// scale: the App's real page shrunk to fit a pane narrower than width (chromeext Fit.Scale)
 			Scale float64 `json:"scale"`
+			// box: the pane showing the App's real page, which an agent's size is shrunk to fit (chromeext phoneLayout.box)
+			BoxW float64 `json:"boxW"`
+			BoxH float64 `json:"boxH"`
+			// picked: only this: the person picked a size, which ends an agent's
+			Picked bool `json:"picked"`
 		}
 		if err := decode(r, &in); err != nil {
 			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if in.Picked {
+			if err := b.EndAgentSize(in.Tab); err != nil {
+				httpError(w, http.StatusNotFound, err.Error())
+				return
+			}
+			writeJSON(w, map[string]any{"ok": true})
 			return
 		}
 		var f *chromeext.Fit
@@ -291,7 +304,7 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 				f.Device = in.Device
 			}
 		}
-		if err := b.SetFit(in.Tab, f); err != nil {
+		if err := b.SetFit(in.Tab, f, in.BoxW, in.BoxH); err != nil {
 			httpError(w, http.StatusNotFound, err.Error())
 			return
 		}

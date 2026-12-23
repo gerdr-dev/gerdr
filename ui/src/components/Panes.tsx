@@ -83,6 +83,7 @@ import {
   setBrowserFit,
   fitPaneWidth,
   useBrowserWindows,
+  endAgentSize,
   useBrowserTabs,
   useBrowserNews,
 } from "@/lib/actions";
@@ -784,7 +785,13 @@ function FitItems({ pane, tab }: { pane: PaneLeaf; tab: Tab }) {
       {(Object.keys(FLOAT_FITS) as FloatFit[]).map((f) => {
         const Icon = FIT_ICONS[f];
         return (
-          <DropdownMenuItem key={f} onClick={() => setLayout((l) => updateTab(l, tab.id, (x) => setFloatFit(x, pane.id, f)))}>
+          <DropdownMenuItem
+            key={f}
+            onClick={() => {
+              if (pane.browser?.tab) void endAgentSize(pane.browser.tab);
+              setLayout((l) => updateTab(l, tab.id, (x) => setFloatFit(x, pane.id, f)));
+            }}
+          >
             <Icon /> {t(`panes.fit.${f}`)}
             <span className="ml-auto text-[11px] text-muted-foreground">
               {FLOAT_FITS[f].w}×{FLOAT_FITS[f].h}

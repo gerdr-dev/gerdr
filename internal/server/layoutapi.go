@@ -348,7 +348,7 @@ func (c *layoutCall) run(method string, p LayoutParams) (any, error) {
 			return nil, errors.New("fit is auto, pc, pad or mobile")
 		}
 		c.changed = true
-		return node{"ok": true}, nil
+		return node{"ok": true, "tab": b["tab"]}, nil
 	case "pane.swap":
 		_, ta, a, err := c.pane(p.ID)
 		if err != nil {
@@ -1425,6 +1425,12 @@ func (s *Server) layoutOp(w http.ResponseWriter, r *http.Request) {
 		if err := s.setLayoutAll(out); err != nil {
 			httpError(w, 500, err.Error())
 			return
+		}
+	}
+	if b.Method == "pane.fit" && s.Browser != nil {
+		// a size picked, as in the pane's menu: one an agent gave the page (browser resize) no longer holds
+		if tab, ok := asNode(res)["tab"].(float64); ok && tab > 0 {
+			_ = s.Browser.EndAgentSize(int(tab))
 		}
 	}
 	writeJSON(w, res)

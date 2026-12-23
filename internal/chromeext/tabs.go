@@ -51,6 +51,8 @@ type Tab struct {
 	// Title: the page's title as last seen (Tabs fills it in): the Browser pane's page list names every page by it,
 	// not only the one it shows (user report: a list of "localhost:8770"s, the shown page alone by its name)
 	Title string `json:"title,omitempty"`
+	// Size: the size an agent gave the page (resize; phone.go), filled in by Tabs. The panes show the whole page at it
+	Size *Size `json:"size,omitempty"`
 
 	// send runs one DevTools command in the page: through the extension, or the project browser's pipe
 	send func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error)
@@ -75,6 +77,12 @@ type Tab struct {
 	phoneOnce *sync.Once
 	phoneL    *phoneLayout
 	trace     *recording // its running performance trace (trace.go); Bridge.mu
+}
+
+// Size in CSS px.
+type Size struct {
+	W int `json:"w"`
+	H int `json:"h"`
 }
 
 // watchers get a tab's DevTools events (the Browser pane's screencast, view.go).
@@ -364,6 +372,7 @@ func (b *Bridge) Tabs() []Tab {
 		// left long ago (user report: "www.baidu.com" for a page at talizen.com)
 		c.URL = t.CurrentURL()
 		c.Title, _ = t.title.Load().(string)
+		c.Size = t.agentSize()
 		out = append(out, c)
 	}
 	b.mu.Unlock()

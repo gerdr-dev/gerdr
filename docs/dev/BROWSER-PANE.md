@@ -337,6 +337,17 @@ projbrowser.Open: the App connected → OpenNative in the project's profile; els
 - **The still is taken with the view's own rect** (`gerdr:shot` in shell/main.js). With no rect, Electron 45's
   `capturePage` takes the widget's size, which under an emulated size with `scale` (a size picked for a narrow pane)
   is the emulated one: 1280x1559 for a 531x647 view, the page in its top-left corner (measured in a bare Electron).
+- **An agent's size is kept apart from the person's** (2026-12-23, user report: a desktop size picked, the page whole;
+  the agent acted and its right side was cut off). `gerdr browser resize`, and a raw `setDeviceMetricsOverride` (`cdp`,
+  Playwright on the page's endpoint), used to go straight to the page and replaced the picked size's `scale`: 1440 px at
+  full size in a 750 px pane. Now it is its own slot (`phoneLayout.agent`), wins while set (the agent tests at it), and
+  is shrunk to the pane, width and height, by the box the pane sends with its size (`boxW` / `boxH`); the page list
+  carries it (`Tab.Size`), so the pane places the page over exactly that area. The agent's `resize reset`, or picking
+  any size in the menu (`picked`), the same one too, goes back to the person's.
+  What drove the agent to resize was a second bug: under Emulation's `scale` Chrome takes `Input.dispatch*` points on the
+  page as drawn, so every agent click missed (140,120 landed at 280,240 at half size). `Tab.scaleInput` converts them.
+  And the first `captureScreenshot` after such a size change repeats the page's top left part over the picture, so a
+  screenshot of a scaled page takes one to throw away first.
 - **A resize that doesn't show** (Electron, 2026-11-20, user report, not reproduced on demand): a page in its own
   window, the window zoomed and unzoomed by double clicks on its title bar, sometimes kept showing a frame of another
   size in a corner of the box, the still under it showing round it. The UI's report and the core's placing were right

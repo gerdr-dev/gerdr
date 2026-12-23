@@ -165,6 +165,7 @@ func (b *Bridge) nativeTab(c *Conn, id int, project, raw string, opener, replace
 		c.Close(id)
 		return nil, err
 	}
+	ep.via = t.clientSend
 	t.ep, t.WS, t.HTTP = ep, ep.URL, ep.HTTPURL()
 	t.close = func(bool) {
 		ep.Close()

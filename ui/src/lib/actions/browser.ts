@@ -189,6 +189,9 @@ export function tabMoves(prev: BrowserTab[], next: BrowserTab[]): Map<number, nu
   return moves;
 }
 
+/** The user picked a size for page tab: an agent's size for it (BrowserTab.size) ends. */
+export const endAgentSize = (tab: number) => api.browserSizePicked(tab).catch(() => {});
+
 export async function loadBrowserTabs() {
   try {
     setBrowserTabs((await api.browserTabs()).tabs);

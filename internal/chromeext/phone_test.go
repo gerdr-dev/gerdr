@@ -352,3 +352,69 @@ func TestFrameDevice(t *testing.T) {
 		t.Fatalf("set up after the device ended: %v", got)
 	}
 }
+
+// An agent's size (resize, or a raw override) wins over the one the person picked but is drawn shrunk to the pane, its
+// clicks land where it means, and the picked size comes back after it.
+func TestAgentSize(t *testing.T) {
+	tab := newTab(2000006, "https://example.com/")
+	tab.Native = true
+	var mu sync.Mutex
+	var got []string
+	tab.send = func(_ context.Context, method string, p json.RawMessage) (json.RawMessage, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		var m struct {
+			Width, Height int
+			Scale, X, Y   float64
+		}
+		json.Unmarshal(p, &m)
+		switch method {
+		case "Emulation.setDeviceMetricsOverride":
+			got = append(got, fmt.Sprintf("%dx%d@%g", m.Width, m.Height, m.Scale))
+		case "Emulation.clearDeviceMetricsOverride":
+			got = append(got, "clear")
+		case "Input.dispatchMouseEvent":
+			got = append(got, fmt.Sprintf("mouse %g,%g", m.X, m.Y))
+		}
+		return json.RawMessage(`{}`), nil
+	}
+	want := func(what, w string) {
+		t.Helper()
+		mu.Lock()
+		defer mu.Unlock()
+		if len(got) == 0 || got[len(got)-1] != w {
+			t.Fatalf("%s: %v, want %s", what, got, w)
+		}
+	}
+	ctx := context.Background()
+	picked := &Fit{W: 1280, H: 1200, Pin: true, Scale: 0.5}
+	tab.setBox(720, 600)
+	tab.setFit(picked)
+	want("picked", "1280x1200@0.5")
+	if _, err := tab.act(ctx, "resize", ActArgs{Width: 1440, Height: 900}); err != nil {
+		t.Fatal(err)
+	}
+	want("the agent's, shrunk to the pane's width", "1440x900@0.5")
+	if s := tab.agentSize(); s == nil || *s != (Size{1440, 900}) {
+		t.Fatalf("page list: %v", s)
+	}
+	tab.mouse(ctx, "mouseMoved", 140, 120, "none", 0, 0)
+	want("a click in CSS px, on the page as drawn", "mouse 70,60")
+	tab.setBox(720, 300) // the pane shorter: its height counts too
+	tab.setFit(picked)
+	want("a shorter pane", "1440x900@0.333")
+	if _, err := tab.act(ctx, "resize", ActArgs{Reset: true}); err != nil {
+		t.Fatal(err)
+	}
+	want("reset: the person's", "1280x1200@0.5")
+	raw := json.RawMessage(`{"width":2880,"height":600,"deviceScaleFactor":2,"mobile":false}`)
+	if _, err := tab.act(ctx, "cdp", ActArgs{Method: "Emulation.setDeviceMetricsOverride", Params: raw}); err != nil {
+		t.Fatal(err)
+	}
+	want("a raw override", "2880x600@0.25")
+	tab.setAgentSize(nil)
+	want("a size picked in the menu", "1280x1200@0.5")
+	if tab.agentSize() != nil {
+		t.Fatal("still in the page list")
+	}
+}
