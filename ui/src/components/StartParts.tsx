@@ -49,7 +49,8 @@ export function StartHead({ words, small }: { words: StartWords; small?: boolean
   return (
     <div className={cn("text-center", small ? "space-y-1.5" : "space-y-2.5")}>
       <h1 className={cn("font-semibold tracking-tight text-balance", small ? "text-[16px]" : "text-[26px] leading-tight max-md:text-[22px]")}>{words.title}</h1>
-      {words.text && <p className="mx-auto max-w-md text-[13px] leading-6 text-pretty text-muted-foreground">{words.text}</p>}
+      {/* break-keep: Chinese turns to the next line after a comma or a full stop, not in the middle of a word */}
+      {words.text && <p className="mx-auto max-w-md text-[13px] leading-6 text-balance break-keep wrap-anywhere text-muted-foreground">{words.text}</p>}
     </div>
   );
 }
@@ -76,7 +77,7 @@ export function StartSteps({
       <div className="divide-y rounded-xl border bg-card">
         {steps.map((x) => (
           <div key={x.id} className="flex items-center gap-1 py-2 pr-2.5 pl-4">
-            <span className="min-w-0 flex-1 text-[13px] leading-5">{x.say}</span>
+            <span className="min-w-0 flex-1 text-[13px] leading-5 text-pretty">{x.say}</span>
             <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[12px] text-muted-foreground" disabled={busy} onClick={() => onSkip(x)}>
               {t("newSession.stepSkip")}
             </Button>
