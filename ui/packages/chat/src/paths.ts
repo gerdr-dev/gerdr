@@ -47,7 +47,7 @@ export type PathHit = {
   start: number;
   end: number;
   /**
-   * A longer reading of the same path, only linked once it is known to exist: read on across spaces up to a file
+   * A longer reading of the same path, only linked once it is known to exist: read on across spaces / brackets up to a file
    * extension, and / or back over a word glued to its front (start, see PREFIX).
    */
   long?: { path: string; start?: number; end: number };
@@ -61,8 +61,16 @@ export type PathHit = {
  * stop, a quote, a bracket, a new line or a word that starts a path of its own; at most 200 characters.
  * Full-width `：，；、` are allowed inside the name: agents title files like `Gerdr 顶层结构：四个场景怎么放.md`, and the
  * link stopped at `/设计/Gerdr` (user report). Prose read on by mistake costs nothing: the long path doesn't exist.
+ * The same reading on starts at a bracket or full-width punctuation glued to the path (GLUE), no space needed:
+ * `…/3-剧情故事脚本（最新）.md` stopped at the `（` (user report).
  */
-const LONG_TAIL = /^((?: +(?!~?\.{0,2}\/)[^\s"'`<>|。！？…]+?)+?\.[A-Za-z0-9]{1,10})(?=\.?(?:$|[\s"'`<>|。，；：！？、）)\]】」』,;:!?]))/;
+const GLUE = "（(\\[【《「『“‘：，；、";
+const NOT_PATH = "(?!~?\\.{0,2}/)"; // what follows doesn't start a path of its own
+const LONG_CHAR = `(?:[${GLUE}]${NOT_PATH}|[^\\s"'\`<>|。！？…${GLUE}])`;
+const LONG_TAIL = new RegExp(
+  `^((?=[ ${GLUE}])${LONG_CHAR}*?(?: +${NOT_PATH}${LONG_CHAR}+?)*?\\.[A-Za-z0-9]{1,10})` + //
+    `(?=\\.?(?:$|[\\s"'\`<>|。，；：！？、（）)\\]】」』,;:!?]))`,
+);
 
 export function findPaths(line: string): PathHit[] {
   const out: PathHit[] = [];
