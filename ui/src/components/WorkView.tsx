@@ -1233,6 +1233,7 @@ function WorkViewBody() {
 function usePanelSessions(project: string): Set<string> {
   const own = useWorkChats();
   const workers = useSessions((s) => s.tags?.panel === project);
-  const ids = [...own.map((c) => c.id), ...workers.map((s) => s.id)].join("\n");
+  // and the pages its functions opened with no conversation calling them (ctx.browser: server/workbrowser.go panelPages)
+  const ids = [...own.map((c) => c.id), ...workers.map((s) => s.id), "panel:" + project].join("\n");
   return useMemo(() => new Set(ids.split("\n").filter(Boolean)), [ids]);
 }

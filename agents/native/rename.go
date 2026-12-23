@@ -91,6 +91,24 @@ func (a *Agent) complete(ctx context.Context, model, prompt string, images []acp
 	return strings.TrimSpace(res.Message.Text), nil
 }
 
+// ask is complete with the model and instructions the caller names (acpx.CompleteRequest; "" / "default" = the default
+// model) and the model's own thinking: a question asked for its answer rather than a name for something.
+func (a *Agent) ask(ctx context.Context, q acpx.CompleteRequest) (acpx.CompleteResponse, error) {
+	model := q.Model
+	if model == "default" {
+		model = ""
+	}
+	parts := []llm.Part{llm.TextPart(q.Prompt)}
+	for _, im := range q.Images {
+		parts = append(parts, a.imagePartB64(im.MimeType, im.Data))
+	}
+	res, err := Complete(ctx, a.config(), model, "", llm.Request{System: q.System, Messages: []llm.Message{llmUser(parts)}})
+	if err != nil {
+		return acpx.CompleteResponse{}, err
+	}
+	return acpx.CompleteResponse{Text: strings.TrimSpace(res.Message.Text), Model: model}, nil
+}
+
 // smallFor picks the cheap model for small jobs when smallModel isn't set: a lighter one of the same family from the
 // same provider (Opus → Sonnet / Haiku, gpt-x → gpt-x-mini, Gemini Pro → Flash), else m itself. Same provider so it
 // is billed to the account the person already uses for that session; same family so the guess about "lighter" holds.

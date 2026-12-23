@@ -21,6 +21,16 @@ projbrowser (internal/projbrowser): the installed Chrome / Edge / Brave / Chromi
   once keeps that project signed in. One headless browser per project, started on its first page, stopped after
   10 minutes with none (`idleClose`), and when Gerdr exits. A browser left behind by a Gerdr that crashed holds the
   profile's lock; the next start stops it (`killStale`: the lock's pid).
+- **More than one browser in a project** when a panel works with several accounts of one site: `projbrowser.Key`
+  ("<project>/<name>", "/" can't be in a project id) stands wherever the package takes a project, with a profile of its
+  own (`projects/<id>/browsers/<name>`, or its own name in the App's data directory). `Tab.project` stays the project, so
+  scoping and the page lists don't change; `Tab.browserProfile` says which.
+- **Panels' functions open pages too** (`ctx.browser`: work/browser.go, server/workbrowser.go), through the same bridge
+  and actions. A page opens blank and is sent to its address after the capture is on, so its first requests are kept
+  (`chromeext.Capture`: the bodies of what the page's scripts fetched, taken as each finishes, since Chrome drops them
+  once the page moves on). Nothing comes on screen unless the function asks (`show`): a schedule reading a list every
+  hour must not pop a pane up. With no conversation calling, the page's session is `panel:<key>`, which the panel's
+  browser column and `browserOpened` know. Every page closes with its run unless kept.
 - **Its pages are ordinary tabs of chromeext** (`Bridge.Adopt`, owned.go): every `gerdr browser` action, the MCP
   server and the console / network logs work on them unchanged. Only the transport differs (`Tab.send`: the
   extension, or the project browser's pipe). Agents get them by default: `gerdr browser open` opens in the

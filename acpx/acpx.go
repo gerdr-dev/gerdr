@@ -87,6 +87,12 @@ type CompleteRequest struct {
 	Prompt string `json:"prompt"`
 	// Images go with the prompt (a conversation opened with only a screenshot is named from it)
 	Images []CompleteImage `json:"images,omitempty"`
+	// The rest is a question a program asks for its own sake (a panel's ctx.llm), not a title: all empty keeps the
+	// small, quick model above.
+	System string `json:"system,omitempty"` // instructions, in place of the default ones
+	Model  string `json:"model,omitempty"`  // as the agent's model list names it; "default": what its conversations use
+	// WebSearch: it may search the web first, with the agent's own search; the answer then says what it read
+	WebSearch bool `json:"webSearch,omitempty"`
 }
 
 type CompleteImage struct {
@@ -95,7 +101,18 @@ type CompleteImage struct {
 }
 
 type CompleteResponse struct {
-	Text string `json:"text"`
+	Text     string           `json:"text"`
+	Searches []CompleteSearch `json:"searches,omitempty"` // WebSearch: what it looked up, in order
+	Model    string           `json:"model,omitempty"`    // which model answered, when the agent says
+	Tokens   int              `json:"tokens,omitempty"`   // read and written together, when the agent says
+}
+
+// CompleteSearch is one step of looking something up: a search (Queries, and the pages it gave) or a page opened (URL).
+type CompleteSearch struct {
+	Type    string   `json:"type"` // search / open_page
+	Queries []string `json:"queries"`
+	URL     string   `json:"url,omitempty"`
+	Sources []string `json:"sources"`
 }
 
 type UsageResponse struct {

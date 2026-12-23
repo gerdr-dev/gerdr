@@ -156,7 +156,8 @@ func (b *Bridge) OpenNative(ctx context.Context, project, profile, raw string, w
 func (b *Bridge) nativeTab(c *Conn, id int, project, raw string, opener, replaces int) (*Tab, error) {
 	t := newTab(id, raw)
 	t.onNav = b.tabsChanged
-	t.Project, t.Native, t.Opener, t.Replaces = project, true, opener, replaces
+	t.setBrowser(project)
+	t.Native, t.Opener, t.Replaces = true, opener, replaces
 	t.send = func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error) {
 		return cdp(ctx, c, id, method, params)
 	}
@@ -191,7 +192,7 @@ func (b *Bridge) appPopup(c *Conn, tab, opener int, raw string) {
 	b.mu.Unlock()
 	project := ""
 	if parent != nil {
-		project = parent.Project
+		project = parent.browserKey()
 	}
 	if _, err := b.nativeTab(c, tab, project, raw, opener, 0); err != nil {
 		b.Log.Warn("chromeext: the App's popup", "err", err)
@@ -201,7 +202,7 @@ func (b *Bridge) appPopup(c *Conn, tab, opener int, raw string) {
 // TabInfo: an open page, for moving it elsewhere (projbrowser).
 type TabInfo struct {
 	ID      int
-	Project string
+	Project string // the browser it is in (Tab.browserKey)
 	URL     string // where it is now
 }
 
@@ -211,7 +212,7 @@ func (b *Bridge) ProjectTabs(project string) []TabInfo {
 	defer b.mu.Unlock()
 	var out []TabInfo
 	for _, t := range b.tabs {
-		if t.Project == project && !t.Native && t.Gone == "" {
+		if t.browserKey() == project && !t.Native && t.Gone == "" {
 			out = append(out, TabInfo{ID: t.ID, Project: project, URL: t.CurrentURL()})
 		}
 	}

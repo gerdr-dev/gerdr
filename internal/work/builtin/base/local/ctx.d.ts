@@ -115,8 +115,12 @@ interface Ctx {
     stat(path: string): FileInfo | null;
     /** The text, 10 MB at most. */
     read(path: string): string;
-    /** Creates directories. With the etag you read, a file changed since isn't overwritten: it throws. */
-    write(path: string, text: string, opts?: { etag?: string }): { etag: string };
+    /**
+     * Creates directories. With the etag you read, a file changed since isn't overwritten: it throws. With create,
+     * only a new file is written: of two runs at once one gets it and the other throws (a lock, a name to take).
+     * Both throw an Error with code "PRECONDITION".
+     */
+    write(path: string, text: string, opts?: { etag?: string; create?: boolean }): { etag: string };
     mkdir(path: string): void;
     /** Throws if `to` exists. */
     move(from: string, to: string): void;
@@ -126,6 +130,44 @@ interface Ctx {
     trash(path: string): void;
     /** Opens it with its app; reveal: shows it in Finder instead. */
     open(path: string, opts?: { reveal?: boolean }): void;
+  };
+
+  /**
+   * A file anywhere on this computer, whatever is in it and however big: its facts, and what `fetch` takes as a body
+   * (`fetch(url, { method: "PUT", body: ctx.file(path) })` sends the file itself, read as it goes). A relative path is
+   * in this panel's directory. `fetch("file:///…")` reads one as if from the web.
+   */
+  file(path: string): { path: string; name: string; size: number; type: string; sha256: string };
+
+  /**
+   * One question to a model, answered as text: no tools, no conversation (for work, `ctx.sessions`). It goes through the
+   * agents set up in Gerdr with their own accounts, so no key is needed. A string, or:
+   * - agent: an id from `ctx.sessions.agents()`; left out, the default agent, or the first one that answers
+   * - model: as that agent names it; left out, what its conversations use
+   * - fast: a small quick model instead, for many simple questions
+   * - web_search: it searches the web first (Claude Code, Codex); the answer is then an object, see LLMSearchAnswer
+   */
+  llm(q: string | (LLMQuestion & { web_search?: false })): Promise<string>;
+  llm(q: LLMQuestion & { web_search: true }): Promise<LLMSearchAnswer>;
+
+  /**
+   * Web pages the function works on by itself, for sites with no API. The pages and actions of `gerdr browser`; pages
+   * close when the run ends unless kept. Don't publish, send or pay on a site unless the user asked for exactly that.
+   */
+  browser: {
+    /**
+     * - profile: another of this project's browsers, with sign-ins of its own (one per account; letters, digits, `-`,
+     *   `_`); left out, the project's own, which its agents and the Browser pane share
+     * - chrome: true for the user's own Chrome (its extension asks them the first time a site is used), or a profile's
+     *   id from `chrome()`; needs a url
+     * - show: bring it up beside the panel for the user (a sign-in, a last look); they may click and type in it too
+     * - keep: leave it open when the run ends
+     */
+    open(o: { url?: string; profile?: string; chrome?: boolean | string; show?: boolean; keep?: boolean; width?: number; height?: number }): Promise<BrowserPage>;
+    /** The user's Chrome profiles connected now (Gerdr's extension in them), last used first. */
+    chrome(): { id: string; name?: string; email?: string; sites?: string[] }[];
+    /** Names of this project's own browsers opened before (`profile`). */
+    profiles(): string[];
   };
 
   /**
@@ -545,6 +587,54 @@ interface Ctx {
    * computer's (Gerdr's backend texts use it too). A page's own text follows `locale()` from "@gerdr/core".
    */
   locale: "zh" | "en";
+}
+
+interface LLMQuestion {
+  prompt: string;
+  system?: string;
+  agent?: string;
+  model?: string;
+  fast?: boolean;
+}
+
+interface LLMSearchAnswer {
+  text: string;
+  /** The pages the answer links to. */
+  sources: { url: string; title: string }[];
+  /** What it looked up, in order: searches (queries, the pages they gave) and pages opened (url). */
+  searches: { type: "search" | "open_page"; queries: string[]; url: string; sources: string[] }[];
+  /** "" and 0 when the agent doesn't say. */
+  model: string;
+  tokens: number;
+  /** The agent that answered. */
+  agent: string;
+}
+
+/** A page opened with `ctx.browser.open`. */
+interface BrowserPage {
+  id: number;
+  /**
+   * Any `gerdr browser` action with its arguments: snapshot (an outline with refs) / text / screenshot / click / hover /
+   * drag / type / key / fill / scroll / wait / goto / back / forward / reload / console / network / body / upload /
+   * resize / dialog. E.g. `act("goto", { url })`, `act("click", { target: "e12" })`, `act("wait", { selector, timeout })`,
+   * `act("key", { keys: ["Enter"] })`, `act("upload", { target, files })`. image: base64, for screenshot.
+   */
+  act(action: string, args?: object): Promise<{ text: string; image?: string; mime?: string }>;
+  /** Any Chrome DevTools command: `cdp("Page.captureScreenshot", { format: "png" })`. */
+  cdp(method: string, params?: object): Promise<any>;
+  /** JavaScript in the page; its value (promises are awaited). A string: the page can't see the function's variables. */
+  eval(expr: string): Promise<any>;
+  /** The page's address now. */
+  url(): string;
+  /** Keep the answers the page's own scripts get (fetch / XHR) from addresses containing this. Call it before they ask. */
+  listen(pattern: string): void;
+  /** The kept ones whose address contains pattern, once there are `min` (1; 0 doesn't wait), else it fails after timeout ms (30000). */
+  responses(pattern: string, opts?: { min?: number; timeout?: number }): Promise<{ url: string; status: number; text: string; json?: any }[]>;
+  /** Bring it up beside the panel for the user. */
+  show(): Promise<void>;
+  /** Leave it open when the run ends. */
+  keep(): void;
+  close(opts?: { keep?: boolean }): Promise<void>;
 }
 
 interface ExecOptions {

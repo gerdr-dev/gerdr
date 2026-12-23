@@ -25,6 +25,9 @@ Two browsers, the same actions on both:
   `gerdr browser show` first: it docks as the **Browser pane** beside the chat, the real page they can click and type
   in; then ask them, and carry on when they say so. To show the user a page (a dev server you started, a report):
   `open --show`. `close` when done: its pane goes too.
+- **Another of the project's browsers** (`open --account <name>`): sign-ins of its own, one browser per account. Panels
+  that work with several accounts of a site keep them so (`ctx.browser.open({ profile })`); pass the panel's name for
+  the account to be signed in as it.
 - **The user's own Chrome** (`open --chrome`, or `--profile`): their everyday Chrome through the Gerdr browser
   extension, signed in as they already are (their ChatGPT / Doubao / a company back office). Only when the user asks
   for it or the work needs their own accounts. Every page you open there is a window in the user's own Chrome that

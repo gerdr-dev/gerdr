@@ -9,6 +9,7 @@ package codex
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1127,41 +1128,122 @@ func (a *Agent) Cancel(ctx context.Context, p acp.CancelNotification) error {
 // --ephemeral 不留 rollout（不然「接着之前的聊」列表里会多出一堆起标题的会话），只读沙箱、在临时目录里跑。
 // 不带 opts.Args：那是给 app-server 的参数，exec 不一定认。一次大约 15 秒、1 万多 token（多半是 codex 自带的
 // 系统提示，走缓存），所以 hub 只在几个节点上调它。
-func (a *Agent) complete(ctx context.Context, prompt string, images []acpx.CompleteImage) (string, error) {
+func (a *Agent) complete(ctx context.Context, q acpx.CompleteRequest) (acpx.CompleteResponse, error) {
+	var res acpx.CompleteResponse
 	bin, err := sysenv.FindCodex()
 	if a.opts.Bin != "" {
 		bin, err = sysenv.FindBin(a.opts.Bin)
 	}
 	if err != nil {
-		return "", err
+		return res, err
 	}
 	f, err := os.CreateTemp("", "gerdr-complete-*.txt")
 	if err != nil {
-		return "", err
+		return res, err
 	}
 	f.Close()
 	defer os.Remove(f.Name())
-	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
+	limit := 90 * time.Second
+	if q.Model != "" || q.WebSearch {
+		limit = 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	// 结果从 -o 的文件拿：stdout 上还混着进度和 hook 的输出
-	args := []string{"exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only", "-c", "model_reasoning_effort=low"}
-	for _, im := range images { // exec takes images as files; it tells the format from the bytes
+	args := []string{"exec", "--ephemeral", "--skip-git-repo-check", "-s", "read-only"}
+	if q.Model == "" {
+		args = append(args, "-c", "model_reasoning_effort=low")
+	} else if q.Model != "default" {
+		args = append(args, "-m", q.Model)
+	}
+	if q.WebSearch {
+		args = append(args, "-c", `web_search="live"`)
+	} else {
+		args = append(args, "-c", `web_search="disabled"`)
+	}
+	for _, im := range q.Images { // exec takes images as files; it tells the format from the bytes
 		p, err := completeImageFile(im)
 		if err != nil {
-			return "", err
+			return res, err
 		}
 		defer os.Remove(p)
 		args = append(args, "--image="+p)
 	}
-	cmd := exec.CommandContext(ctx, bin, append(args, "-o", f.Name(), "-")...)
+	cmd := exec.CommandContext(ctx, bin, append(args, "--json", "-o", f.Name(), "-")...)
+	prompt := q.Prompt
+	if q.System != "" { // exec has no flag for instructions
+		prompt = q.System + "\n\n" + prompt
+	}
 	cmd.Stdin = strings.NewReader(prompt)
+	var events bytes.Buffer
+	cmd.Stdout = &events
 	cmd.Dir = os.TempDir()
 	cmd.Env = append(sysenv.ChildEnv(), a.opts.Env...)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("codex exec: %w: %s", err, oneLineTail(out))
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return res, fmt.Errorf("codex exec: %w: %s", err, oneLineTail(append(stderr.Bytes(), events.Bytes()...)))
 	}
 	b, err := os.ReadFile(f.Name())
-	return strings.TrimSpace(string(b)), err
+	res = completeEvents(events.Bytes())
+	res.Text = strings.TrimSpace(string(b))
+	return res, err
+}
+
+// completeEvents: what `codex exec --json` says it looked up, and what the turn cost.
+func completeEvents(out []byte) acpx.CompleteResponse {
+	var res acpx.CompleteResponse
+	for _, line := range bytes.Split(out, []byte("\n")) {
+		var m struct {
+			Type string `json:"type"`
+			Item struct {
+				Type   string `json:"type"`
+				Query  string `json:"query"`
+				Action struct {
+					Type    string   `json:"type"`
+					Query   string   `json:"query"`
+					Queries []string `json:"queries"`
+					URL     string   `json:"url"`
+				} `json:"action"`
+				Results []struct {
+					URL string `json:"url"`
+				} `json:"results"`
+			} `json:"item"`
+			Usage struct {
+				In  int `json:"input_tokens"`
+				Out int `json:"output_tokens"`
+			} `json:"usage"`
+		}
+		if json.Unmarshal(line, &m) != nil {
+			continue
+		}
+		if m.Type == "turn.completed" {
+			res.Tokens += m.Usage.In + m.Usage.Out
+		}
+		if m.Type != "item.completed" || m.Item.Type != "web_search" {
+			continue
+		}
+		s := acpx.CompleteSearch{Type: "search", Queries: m.Item.Action.Queries, Sources: []string{}}
+		if m.Item.Action.Type == "open_page" {
+			s.Type, s.URL = "open_page", m.Item.Action.URL
+		} else if len(s.Queries) == 0 {
+			if q := cmp.Or(m.Item.Action.Query, m.Item.Query); q != "" {
+				s.Queries = []string{q}
+			}
+		}
+		if s.Queries == nil {
+			s.Queries = []string{}
+		}
+		for _, r := range m.Item.Results {
+			if r.URL != "" {
+				s.Sources = append(s.Sources, r.URL)
+			}
+		}
+		if len(s.Queries) > 0 || s.URL != "" || len(s.Sources) > 0 {
+			res.Searches = append(res.Searches, s)
+		}
+	}
+	return res
 }
 
 func completeImageFile(im acpx.CompleteImage) (string, error) {
@@ -1203,8 +1285,7 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, acp.NewInvalidParams(err.Error())
 		}
-		t, err := a.complete(ctx, p.Prompt, p.Images)
-		return acpx.CompleteResponse{Text: t}, err
+		return a.complete(ctx, p)
 	case acpx.MethodTranscriptStat:
 		// 别处（终端 / Codex App）接着聊过：rollout 文件会长（hub 的 CatchUp 拿它判断要不要重新载入）
 		var p acpx.TranscriptStatRequest

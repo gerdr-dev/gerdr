@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,6 +46,7 @@ type fetchRequest struct {
 	Method  string
 	Headers map[string]string
 	Body    string
+	File    string // the body is this file (ctx.file), read as it is sent
 }
 
 func (r *runner) request(u string, init map[string]any) fetchRequest {
@@ -61,6 +63,13 @@ func (r *runner) request(u string, init map[string]any) fetchRequest {
 	case string:
 		req.Body = b
 	case nil:
+	case map[string]any:
+		if p, _ := b["path"].(string); p != "" && r.files[p] != "" && r.files[p] == b["sha256"] {
+			req.File = p
+			break
+		}
+		j, _ := json.Marshal(toPlain(b))
+		req.Body = string(j)
 	default:
 		j, _ := json.Marshal(toPlain(b))
 		req.Body = string(j)
@@ -89,9 +98,23 @@ func newHTTPRequest(ctx context.Context, r fetchRequest) (*http.Request, error) 
 	if r.Body != "" {
 		body = strings.NewReader(r.Body)
 	}
+	var size int64
+	if r.File != "" {
+		f, err := os.Open(r.File)
+		if err != nil {
+			return nil, err
+		}
+		if st, err := f.Stat(); err == nil {
+			size = st.Size()
+		}
+		body = f // closed by the transport
+	}
 	req, err := http.NewRequestWithContext(ctx, r.Method, r.URL, body)
 	if err != nil {
 		return nil, err
+	}
+	if r.File != "" { // told in full: storage services refuse a body of unknown length
+		req.ContentLength = size
 	}
 	for k, v := range r.Headers {
 		req.Header.Set(k, v)
@@ -112,6 +135,9 @@ func headersOf(h http.Header) map[string]string {
 
 // doStream returns at the headers; the body is read as the function goes, cut after fetchIdleWait without data.
 func doStream(ctx context.Context, r fetchRequest) (*fetchResponse, error) {
+	if strings.HasPrefix(r.URL, "file://") {
+		return openFileURL(r)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	idle := &idleBody{d: fetchIdleWait, cancel: cancel}
 	idle.timer = time.AfterFunc(fetchHeaderWait, idle.expire)
@@ -137,6 +163,17 @@ func doStream(ctx context.Context, r fetchRequest) (*fetchResponse, error) {
 
 // doFull reads the whole response (fetchAll): 90 seconds and 10MB at most; a body cut short still comes back, marked truncated.
 func doFull(ctx context.Context, r fetchRequest) (*fetchResponse, error) {
+	if strings.HasPrefix(r.URL, "file://") {
+		resp, err := openFileURL(r)
+		if err != nil {
+			return nil, err
+		}
+		defer resp.Stream.Close()
+		b, err := io.ReadAll(io.LimitReader(resp.Stream, maxFetchBody+1))
+		resp.Stream, resp.Truncated = nil, err != nil || len(b) > maxFetchBody
+		resp.Body = b[:min(len(b), maxFetchBody)]
+		return resp, nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, 90*time.Second)
 	defer cancel()
 	req, err := newHTTPRequest(ctx, r)

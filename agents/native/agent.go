@@ -607,6 +607,13 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, acp.NewInvalidParams(err.Error())
 		}
+		if p.WebSearch {
+			// its providers are plain model APIs: which of them search, and how, isn't known here
+			return nil, errors.New(i18n.S("Gerdr Agent 还不能联网搜索，换成 Claude Code 或 Codex", "Gerdr Agent can't search the web here: use Claude Code or Codex"))
+		}
+		if p.Model != "" || p.System != "" {
+			return a.ask(ctx, p)
+		}
 		t, err := a.complete(ctx, "", p.Prompt, p.Images)
 		return acpx.CompleteResponse{Text: t}, err
 	case acpx.MethodSteer:

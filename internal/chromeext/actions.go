@@ -320,6 +320,29 @@ func (t *Tab) act(ctx context.Context, action string, a ActArgs) (*ActResult, er
 	return nil, fmt.Errorf("unknown action %q (one of %s)", action, strings.Join(Actions, ", "))
 }
 
+// CDP sends one DevTools command to page id and returns its result; Eval runs JavaScript there (as call and eval do).
+func (b *Bridge) CDP(ctx context.Context, id int, method string, params json.RawMessage) (json.RawMessage, error) {
+	res, err := b.Act(ctx, id, "cdp", ActArgs{Method: method, Params: params})
+	if err != nil {
+		return nil, err
+	}
+	raw := json.RawMessage(res.Text)
+	if !json.Valid(raw) { // a dialog opened: a note for an agent follows the result
+		if json.NewDecoder(strings.NewReader(res.Text)).Decode(&raw) != nil {
+			return json.RawMessage("{}"), nil
+		}
+	}
+	return raw, nil
+}
+
+func (b *Bridge) Eval(ctx context.Context, id int, expr string) (json.RawMessage, error) {
+	t, err := b.tab(id)
+	if err != nil {
+		return nil, err
+	}
+	return t.eval(ctx, expr)
+}
+
 // ---------- plumbing ----------
 
 // call sends one DevTools command. While a JavaScript dialog is open the page is paused and most commands never

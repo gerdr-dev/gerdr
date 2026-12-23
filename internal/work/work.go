@@ -59,6 +59,8 @@ type Runner struct {
 	MCPServers func() []MCPServer       // ctx.mcp.servers()
 	Secret     func(name string) string // ctx.secrets.get; "" = none
 	Host       Host                     // ctx.sessions / ctx.workspaces / ctx.dirs.recent (host.go); nil = not available
+	Browser    Browser                  // ctx.browser (browser.go); nil = not available
+	LLM        AskLLM                   // ctx.llm (llm.go); nil = not available
 	Events     EventBus                 // ctx.events (trigger.go); nil = not available
 	// States: a source's latest state of one thing (ctx.states.get, triggers waiting for a state); nil = not available
 	States func(source, key string) (StateNow, bool)

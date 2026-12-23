@@ -380,7 +380,9 @@ export function browserOpened(m: { tab: number; project: string; session?: strin
  */
 function besideAssistant(session: string) {
   const { layout, layoutOwner } = get();
-  if (!layoutOwner || !codeShown() || workProjectOf(session) !== layoutOwner) return undefined;
+  // "panel:<key>": the panel's own functions opened it (ctx.browser), no conversation of it
+  const panel = session.startsWith("panel:") ? session.slice("panel:".length) : workProjectOf(session);
+  if (!layoutOwner || !codeShown() || panel !== layoutOwner) return undefined;
   const tab = activeTab(layout);
   return allLeaves(layout).find((x) => x.tab.id === tab.id && x.pane.id === tab.focus);
 }

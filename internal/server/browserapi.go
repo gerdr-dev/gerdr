@@ -14,7 +14,9 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/auth"
 	"github.com/gerdr-dev/gerdr/internal/chromeext"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/projbrowser"
 	"github.com/gerdr-dev/gerdr/internal/screen"
+	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
 // /api/browser: the user's own Chrome through Gerdr's browser extension (internal/chromeext,
@@ -70,6 +72,8 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 			Show bool `json:"show"`
 			// New: a new page even when the caller already has one on this site (see sameSitePage)
 			New bool `json:"new"`
+			// Account: another of the project's browsers, with sign-ins of its own (projbrowser.Key)
+			Account string `json:"account"`
 		}
 		if err := decode(r, &in); err != nil {
 			httpError(w, http.StatusBadRequest, err.Error())
@@ -100,8 +104,14 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 			}
 		} else {
 			project := s.browserProject(in.Caller)
+			if in.Account != "" {
+				if err := work.BrowserProfileName(in.Account); err != nil {
+					httpError(w, http.StatusBadRequest, err.Error())
+					return
+				}
+			}
 			if !in.New {
-				if old := sameSitePage(b.Tabs(), project, in.Caller.Session, in.URL); old != 0 {
+				if old := sameSitePage(b.Tabs(), projbrowser.Key(project, in.Account), in.Caller.Session, in.URL); old != 0 {
 					if _, err := b.Act(r.Context(), old, "goto", chromeext.ActArgs{URL: in.URL}); err == nil {
 						id, reused = old, true
 						b.Reopened(old)
@@ -109,7 +119,7 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 				}
 			}
 			if id == 0 {
-				tab, err := s.ProjBrowser.Open(r.Context(), project, in.URL, in.Width, in.Height)
+				tab, err := s.ProjBrowser.Open(r.Context(), projbrowser.Key(project, in.Account), in.URL, in.Width, in.Height)
 				if err != nil {
 					httpError(w, http.StatusBadGateway, err.Error())
 					return
@@ -409,7 +419,7 @@ func sameSitePage(tabs []chromeext.Tab, project, session, target string) int {
 	}
 	for i := len(tabs) - 1; i >= 0; i-- {
 		t := tabs[i]
-		if t.Project != project || t.Session != session || t.Gone != "" {
+		if projbrowser.Key(t.Project, t.BrowserProfile) != project || t.Session != session || t.Gone != "" {
 			continue
 		}
 		if u, err := url.Parse(t.URL); err == nil && u.Scheme == want.Scheme && u.Host == want.Host {

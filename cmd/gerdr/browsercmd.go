@@ -103,7 +103,7 @@ Janky or slow: trace start → do it → trace stop records a performance trace 
 		RunE:  func(_ *cobra.Command, _ []string) error { return browserStatus(asJSON) },
 	})
 
-	var why, profile, size string
+	var why, profile, account, size string
 	var focus, chrome, dock, fresh bool
 	open := &cobra.Command{
 		Use:   "open <url>",
@@ -127,7 +127,7 @@ Chrome, left in their way until closed). For a second page on the same site (to 
 					return err
 				}
 			}
-			t, err := browserOpen(args[0], why, profile, chrome, focus, dock, fresh, w, h)
+			t, err := browserOpen(args[0], why, profile, account, chrome, focus, dock, fresh, w, h)
 			if err != nil {
 				return err
 			}
@@ -154,6 +154,7 @@ Chrome, left in their way until closed). For a second page on the same site (to 
 	}
 	open.Flags().BoolVar(&dock, "show", false, i18n.S("面板直接停在对话旁边（真页面，用户要操作时用）；默认浮在角落", "dock the pane beside the chat (the real page, for the user to act in); default: floating in a corner"))
 	open.Flags().BoolVar(&fresh, "new", false, i18n.S("另开一页，即使你已经开着这个网站的页面（默认复用那一页）", "a new page even when you already have one on this site (default: that one is reused)"))
+	open.Flags().StringVar(&account, "account", "", i18n.S("在项目的另一个浏览器里开，登录和主浏览器分开，一个账号一个（面板用 ctx.browser 的 profile 开过的那些）", "in another of the project's browsers, with sign-ins of its own: one per account (the ones panels open with ctx.browser's profile)"))
 	open.Flags().BoolVar(&chrome, "chrome", false, i18n.S("在用户自己的 Chrome 里开（经浏览器插件，用户已登录的账号）", "open in the user's own Chrome (through the browser extension, their signed-in accounts)"))
 	open.Flags().StringVar(&why, "why", "", i18n.S("--chrome：问用户允许网站时窗口上写的理由", "--chrome: the reason shown when the user is asked to allow the site"))
 	open.Flags().StringVar(&profile, "profile", "", i18n.S("--chrome：用哪个 Chrome profile，用户在插件弹窗里起的名字（如 Work）或 status 里的 id；默认按网站选", "--chrome: which Chrome profile, the name the user gave it in the extension's popup (like Work) or an id from status; default: picked by site"))
@@ -451,7 +452,8 @@ type browserOpened struct {
 // show: the pane docked beside the agent as the real page, not the floating corner it gets by default (the user is to
 // act in it: sign in, a captcha)
 // fresh: a new page even when the caller already has one on this site (else that one goes to url)
-func browserOpen(url, why, profile string, chrome, focus, show, fresh bool, w, h int) (*browserOpened, error) {
+// account: which of the project's browsers, "" = its own
+func browserOpen(url, why, profile, account string, chrome, focus, show, fresh bool, w, h int) (*browserOpened, error) {
 	c, err := newAPIClient()
 	if err != nil {
 		return nil, err
@@ -459,7 +461,7 @@ func browserOpen(url, why, profile string, chrome, focus, show, fresh bool, w, h
 	c.http.Timeout = 11 * time.Minute // the user may have to allow the site first
 	cl := c.caller()
 	body := map[string]any{"url": url, "why": why, "profile": profile, "chrome": chrome, "focused": focus,
-		"project": cl.Project, "from": cl.Session, "term": cl.Term, "show": show, "new": fresh}
+		"project": cl.Project, "from": cl.Session, "term": cl.Term, "show": show, "new": fresh, "account": account}
 	if w > 0 && h > 0 {
 		body["width"], body["height"] = w, h
 	}

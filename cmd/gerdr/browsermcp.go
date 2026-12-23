@@ -55,7 +55,8 @@ func browserTools() []mcpTool {
 	return []mcpTool{
 		tool("status", "", "The pages open now, the Chrome profiles connected through the Gerdr extension and the sites the user allowed there.", nil),
 		tool("open", "", "Open a page on a URL and wait for it to load; returns its number (tab). By default in the project's own browser: a profile per project that stays signed in, shown to the user floating in a corner of Gerdr; before asking them to act in it (sign in, a captcha) call show, or open with show. With chrome (or profile): in the user's own Chrome through the Gerdr extension, signed in as they are; the first time a site is used there the extension asks the user to Allow it and this waits (up to 10 minutes): tell the user to look at Chrome. When you already have a page on the same site (scheme + host + port), in either browser, that page goes to the URL instead of a new one opening (new: a new one anyway); to look again after a change use reload, and close when done: a chrome page is a tab left in the user's own Chrome (in its Gerdr window) until you close it.",
-			map[string]any{"url": str("http(s) URL"), "chrome": boolean("Open in the user's own Chrome instead of the project's browser"), "size": str("Window size like 1440x900"),
+			map[string]any{"url": str("http(s) URL"), "chrome": boolean("Open in the user's own Chrome instead of the project's browser"),
+				"account": str("Another of the project's browsers, with sign-ins of its own (one per account)"), "size": str("Window size like 1440x900"),
 				"why": str("chrome: shown to the user when asking to allow the site"), "focus": boolean("chrome: bring the window to the front"),
 				"profile": str("chrome: which Chrome profile, the name the user gave it (status lists them, like Work) or its id; default: one that allowed the site"),
 				"show":    boolean("Dock it beside the chat as the real page at once (the user is to act in it); default: floating in a corner"),
@@ -170,6 +171,7 @@ func callBrowserTool(byName map[string]mcpTool, name string, raw json.RawMessage
 		Focus   bool   `json:"focus"`
 		Keep    bool   `json:"keep"`
 		Profile string `json:"profile"`
+		Account string `json:"account"`
 		Chrome  bool   `json:"chrome"`
 		Show    bool   `json:"show"`
 		New     bool   `json:"new"`
@@ -192,7 +194,7 @@ func callBrowserTool(byName map[string]mcpTool, name string, raw json.RawMessage
 				return fail(err)
 			}
 		}
-		o, err := browserOpen(common.URL, common.Why, common.Profile, common.Chrome, common.Focus, common.Show, common.New, w, h)
+		o, err := browserOpen(common.URL, common.Why, common.Profile, common.Account, common.Chrome, common.Focus, common.Show, common.New, w, h)
 		if err != nil {
 			return fail(err)
 		}

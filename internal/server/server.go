@@ -138,7 +138,11 @@ func (s *Server) cookieName() string {
 func (s *Server) Handler() http.Handler {
 	s.startInboxWatch()
 	if s.Work != nil {
-		s.Work.Host = workHost{s}     // ctx.sessions / ctx.workspaces in local functions (workhost.go)
+		s.Work.Host = workHost{s}       // ctx.sessions / ctx.workspaces in local functions (workhost.go)
+		s.Work.Browser = workBrowser{s} // ctx.browser (workbrowser.go)
+		if s.Hub != nil {
+			s.Work.LLM = s.askLLM // ctx.llm
+		}
 		s.Work.Paused = s.spacePaused // a paused project's schedules / triggers / streams wait (pause.go)
 		if s.Hub != nil {
 			go s.watchPanelSessions() // their conversations' status → their "gerdr/session.*" triggers (panelsessions.go)

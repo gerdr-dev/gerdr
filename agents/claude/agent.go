@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -193,20 +194,44 @@ func (a *Agent) defaultEffort(cwd, model string) string {
 //
 // --system-prompt and --strict-mcp-config: without both, every title carried Claude Code's whole context and the
 // person's MCP servers along, 133k tokens measured on 2026-12-22 against 1.2k with them.
-func (a *Agent) complete(ctx context.Context, prompt string, images []acpx.CompleteImage) (string, error) {
+func (a *Agent) complete(ctx context.Context, q acpx.CompleteRequest) (acpx.CompleteResponse, error) {
+	var res acpx.CompleteResponse
 	bin, err := a.bin()
 	if err != nil {
-		return "", err
+		return res, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	limit := 60 * time.Second
+	if q.Model != "" || q.WebSearch { // a bigger model, or one that reads pages first
+		limit = 5 * time.Minute
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
+	system := q.System
+	if system == "" {
+		system = "Answer the request directly, with only what it asks for."
+	}
+	args := []string{"-p", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", system}
+	switch q.Model {
+	case "":
+		args = append(args, "--model", "haiku")
+	case "default":
+	default:
+		args = append(args, "--model", q.Model)
+	}
 	// 提示词走 stdin：--tools 是变长参数，提示词跟在它后面会被当成工具名吞掉（实测：报「没有输入」）
-	args := []string{"-p", "--model", "haiku", "--no-session-persistence", "--strict-mcp-config",
-		"--system-prompt", "Answer the request directly, with only what it asks for.", "--tools", ""}
-	stdin := prompt
-	if len(images) > 0 { // images only go in as stream-json, which the CLI pairs with stream-json output
-		args = append(args, "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
-		stdin = completeInput(prompt, images)
+	if q.WebSearch {
+		args = append(args, "--allowedTools", "WebSearch", "WebFetch", "--tools", "WebSearch,WebFetch")
+	} else {
+		args = append(args, "--tools", "")
+	}
+	stdin := q.Prompt
+	stream := q.WebSearch || len(q.Images) > 0
+	if len(q.Images) > 0 { // images only go in as stream-json, which the CLI pairs with stream-json output
+		args = append(args, "--input-format", "stream-json")
+		stdin = completeInput(q.Prompt, q.Images)
+	}
+	if stream {
+		args = append(args, "--output-format", "stream-json", "--verbose")
 	} else {
 		args = append(args, "--output-format", "text")
 	}
@@ -215,13 +240,20 @@ func (a *Agent) complete(ctx context.Context, prompt string, images []acpx.Compl
 	cmd.Dir = os.TempDir()
 	cmd.Env = append(sysenv.ChildEnv(), a.opts.Env...)
 	out, err := cmd.Output()
+	if stream && len(out) > 0 { // it says what went wrong on stdout, not only in the exit code
+		if r, rerr := completeResult(out); rerr == nil || err == nil {
+			return r, rerr
+		}
+	}
 	if err != nil {
-		return "", err
+		// `claude -p` says why on stdout ("Not logged in"), and the exit code alone tells nobody anything
+		if why := strings.TrimSpace(string(out)); why != "" && !stream && len(why) < 500 {
+			return res, fmt.Errorf("claude -p: %s", why)
+		}
+		return res, err
 	}
-	if len(images) > 0 {
-		return completeResult(out)
-	}
-	return strings.TrimSpace(string(out)), nil
+	res.Text = strings.TrimSpace(string(out))
+	return res, nil
 }
 
 // completeInput is complete's question with images, as one stream-json user message.
@@ -235,23 +267,101 @@ func completeInput(prompt string, images []acpx.CompleteImage) string {
 	return string(b) + "\n"
 }
 
-// completeResult takes the answer out of stream-json output.
-func completeResult(out []byte) (string, error) {
+// completeResult takes the answer out of stream-json output, with what was searched on the way.
+func completeResult(out []byte) (acpx.CompleteResponse, error) {
+	res := acpx.CompleteResponse{}
+	open := map[string]int{} // tool call id → its place in res.Searches
 	for _, line := range strings.Split(string(out), "\n") {
 		var m struct {
 			Type    string `json:"type"`
 			Result  string `json:"result"`
 			IsError bool   `json:"is_error"`
+			Usage   struct {
+				In    int `json:"input_tokens"`
+				Write int `json:"cache_creation_input_tokens"`
+				Read  int `json:"cache_read_input_tokens"`
+				Out   int `json:"output_tokens"`
+			} `json:"usage"`
+			Message struct {
+				Model   string          `json:"model"`
+				Content json.RawMessage `json:"content"`
+			} `json:"message"`
 		}
-		if json.Unmarshal([]byte(line), &m) != nil || m.Type != "result" {
+		if json.Unmarshal([]byte(line), &m) != nil {
 			continue
 		}
-		if m.IsError {
-			return "", errors.New(m.Result)
+		switch m.Type {
+		case "result":
+			if m.IsError {
+				return res, errors.New(m.Result)
+			}
+			res.Text = strings.TrimSpace(m.Result)
+			res.Tokens = m.Usage.In + m.Usage.Write + m.Usage.Read + m.Usage.Out
+			return res, nil
+		case "assistant", "user":
+			if m.Message.Model != "" {
+				res.Model = m.Message.Model
+			}
+			var parts []struct {
+				Type  string `json:"type"`
+				ID    string `json:"id"`
+				Input struct {
+					Query string `json:"query"`
+					URL   string `json:"url"`
+				} `json:"input"`
+				ToolUseID string          `json:"tool_use_id"`
+				Content   json.RawMessage `json:"content"`
+			}
+			if json.Unmarshal(m.Message.Content, &parts) != nil {
+				continue
+			}
+			for _, p := range parts {
+				switch p.Type {
+				case "tool_use":
+					s := acpx.CompleteSearch{Type: "search", Queries: []string{}, Sources: []string{}}
+					if p.Input.URL != "" {
+						s.Type, s.URL = "open_page", p.Input.URL
+					} else if p.Input.Query != "" {
+						s.Queries = []string{p.Input.Query}
+					} else {
+						continue
+					}
+					open[p.ID] = len(res.Searches)
+					res.Searches = append(res.Searches, s)
+				case "tool_result":
+					if i, ok := open[p.ToolUseID]; ok && res.Searches[i].Type == "search" {
+						res.Searches[i].Sources = searchLinks(p.Content)
+					}
+				}
+			}
 		}
-		return strings.TrimSpace(m.Result), nil
 	}
-	return "", errors.New("claude -p: no result")
+	return res, errors.New("claude -p: no result")
+}
+
+// searchLinks: the pages a WebSearch gave. Its result is text for the model, with them as `Links: [{"title","url"}…]`.
+func searchLinks(content json.RawMessage) []string {
+	urls := []string{}
+	var text string
+	if json.Unmarshal(content, &text) != nil {
+		return urls
+	}
+	for rest := text; ; {
+		_, after, ok := strings.Cut(rest, "Links: ")
+		if !ok {
+			return urls
+		}
+		rest = after
+		var links []struct {
+			URL string `json:"url"`
+		}
+		if json.NewDecoder(strings.NewReader(after)).Decode(&links) != nil {
+			continue
+		}
+		for _, l := range links {
+			urls = append(urls, l.URL)
+		}
+	}
 }
 
 func (a *Agent) bin() (string, error) {
@@ -788,8 +898,7 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, acp.NewInvalidParams(err.Error())
 		}
-		t, err := a.complete(ctx, p.Prompt, p.Images)
-		return acpx.CompleteResponse{Text: t}, err
+		return a.complete(ctx, p)
 	case acpx.MethodSteer:
 		var p acpx.SteerRequest
 		if err := json.Unmarshal(params, &p); err != nil {

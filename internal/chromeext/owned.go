@@ -16,7 +16,7 @@ const ownedBase = 100000
 
 // Page is how to reach a page Gerdr runs itself.
 type Page struct {
-	Project string
+	Project string // the browser it is in (Tab.browserKey)
 	URL     string
 	Opener  int // the tab whose page opened this one (target=_blank, window.open); 0 = none
 	Send    func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error)
@@ -42,7 +42,8 @@ func (b *Bridge) Adopt(p Page) *Owned {
 	}
 	t := newTab(id, p.URL)
 	t.onNav = b.tabsChanged
-	t.Project, t.Opener = p.Project, p.Opener
+	t.setBrowser(p.Project)
+	t.Opener = p.Opener
 	t.send = p.Send
 	t.resize = p.Resize
 	o := &Owned{b: b, t: t}

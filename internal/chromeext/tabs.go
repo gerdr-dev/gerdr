@@ -31,6 +31,9 @@ type Tab struct {
 	ID      int    `json:"tab"`
 	Profile string `json:"profile,omitempty"`
 	Project string `json:"project,omitempty"` // a project's own browser (projbrowser); "" = the user's Chrome
+	// BrowserProfile: which of the project's browsers, when it isn't its own one: a panel keeps a browser per account it
+	// works with, each with its own sign-ins (projbrowser.Key)
+	BrowserProfile string `json:"browserProfile,omitempty"`
 	// Opener: the tab whose page opened this one. A Browser pane showing the opener follows it here, as a browser
 	// does with a new tab, and back when it closes (ui/src/lib/actions/browser.ts)
 	Opener int `json:"opener,omitempty"`
@@ -116,6 +119,16 @@ func (w *watchers) emit(method string, params json.RawMessage) {
 		fn(method, params)
 	}
 }
+
+// browserKey: the browser the page is in, as projbrowser names it: "<project>", or "<project>/<profile>".
+func (t *Tab) browserKey() string {
+	if t.BrowserProfile == "" {
+		return t.Project
+	}
+	return t.Project + "/" + t.BrowserProfile
+}
+
+func (t *Tab) setBrowser(key string) { t.Project, t.BrowserProfile, _ = strings.Cut(key, "/") }
 
 func newTab(id int, url string) *Tab {
 	t := &Tab{ID: id, URL: url, Opened: time.Now().UnixMilli(), log: newTabLog(), watch: &watchers{fns: map[int]func(string, json.RawMessage){}}}
@@ -315,7 +328,7 @@ func (b *Bridge) tabEvent(t *Tab, ev Event) {
 		delete(b.tabs, t.ID)
 		// its browser went (the browser-only one quitting for the App): the App opens it again (TakeOrphans)
 		if t.Native && b.appOnly && t.Project != "" {
-			b.orphans = append(b.orphans, orphan{TabInfo{ID: t.ID, Project: t.Project, URL: t.CurrentURL()}, time.Now()})
+			b.orphans = append(b.orphans, orphan{TabInfo{ID: t.ID, Project: t.browserKey(), URL: t.CurrentURL()}, time.Now()})
 		}
 	}
 	b.mu.Unlock()

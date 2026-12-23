@@ -115,21 +115,59 @@ func ValidProject(id string) bool {
 	return !strings.ContainsFunc(id, func(c rune) bool { return c == '/' || c == '\\' || c == '.' || c < 0x20 })
 }
 
+// Key names one of a project's browsers: its own (profile ""), or one more kept apart from it, with sign-ins of its own
+// (a panel that works with several accounts of one site: ctx.browser.open's profile). Everything here that takes a
+// project takes a Key; "/" can't be in a project id, so the two never meet.
+func Key(project, profile string) string {
+	if profile == "" {
+		return project
+	}
+	return project + "/" + profile
+}
+
+// ValidKey: both halves are directory names.
+func ValidKey(key string) bool {
+	project, profile, named := strings.Cut(key, "/")
+	return ValidProject(project) && (!named || ValidProject(profile))
+}
+
 // ProfileDir is where a project's browser keeps its profile.
 func (m *Manager) ProfileDir(project string) string {
+	if p, name, ok := strings.Cut(project, "/"); ok {
+		return filepath.Join(m.Dir, "projects", p, "browsers", name)
+	}
 	return filepath.Join(m.Dir, "projects", project, "browser")
+}
+
+// Profiles: a project's named browsers that were opened before (Key), by name. Their sign-ins may be in the App's data
+// directory; a mark in the project's folder says which there are.
+func (m *Manager) Profiles(project string) []string {
+	ents, err := os.ReadDir(filepath.Join(m.Dir, "projects", project, "browsers"))
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, e := range ents {
+		if e.IsDir() {
+			out = append(out, e.Name())
+		}
+	}
+	return out
 }
 
 // Open a page on raw in the project's browser and return its tab id. width / height: the window (= viewport) in
 // CSS px; 0 = 1280 x 900.
 func (m *Manager) Open(ctx context.Context, project, raw string, width, height int) (int, error) {
-	if !ValidProject(project) {
+	if !ValidKey(project) {
 		return 0, fmt.Errorf(i18n.S("项目名 %q 不合法", "invalid project %q"), project)
 	}
 	if raw == "" {
 		raw = "about:blank"
 	} else if u, err := url.Parse(raw); err != nil || (u.Scheme != "http" && u.Scheme != "https" && raw != "about:blank") {
 		return 0, fmt.Errorf("%s: %q", i18n.S("只能打开 http / https 地址", "Only http / https URLs can be opened"), raw)
+	}
+	if strings.Contains(project, "/") {
+		_ = os.MkdirAll(m.ProfileDir(project), 0o700) // Profiles
 	}
 	// The desktop App running: the page opens in its browser, in the same profile, and the pane shows the real page
 	// (chromeext/app.go). A profile is one browser's at a time, so this project's headless browser goes first; its

@@ -209,6 +209,14 @@ func (r *runner) obj(m map[string]any) jsValue {
 // throw makes the host function being called throw err (as an Error with err's message).
 func (r *runner) throw(err error) { panic(jsThrow{err}) }
 
+// throwCode is throw with a code on the Error, for what a function handles rather than reports (err.code).
+func (r *runner) throwCode(err error, code string) {
+	realm := r.rt.Realm()
+	e := engine.ObjectValue(realm.NewError(engine.KindError, "%s", err.Error()))
+	_, _ = e.AsObject().Set(realm, engine.StringKey(realm.InternGoString("code")), moejs.String(code), e)
+	r.throw(realm.Throw(e))
+}
+
 // typeError is a TypeError to throw (return it from a host function, or r.throw it).
 func (r *runner) typeError(format string, args ...any) error {
 	realm := r.rt.Realm()

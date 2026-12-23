@@ -38,7 +38,8 @@ export async function open(input: { repo?: string }, ctx: Ctx) {
 **`ctx` is described in `local/ctx.d.ts`**: every member with its arguments, what it returns and its
 limits. Read it before writing a function and type the argument `ctx: Ctx` (no import needed). In short:
 `exec` (command-line tools), `mcp` (MCP tools), `fetchAll`, `html`, `secrets`, `fs` (files in this
-panel directory), `sessions` (hand a task to a coding agent and follow it), `workspaces` (the Code
+panel directory), `file` (any file as an upload), `llm` (one question to a model), `browser` (web pages, for sites
+with no API), `sessions` (hand a task to a coding agent and follow it), `workspaces` (the Code
 side's workspaces), `dirs` (directories anywhere on disk, read-only), `artifacts` (a folder per task under
 `~/Gerdr/` for what its work leaves that isn't committed, shown with `ArtifactsFolder` from @gerdr/core), `inbox`,
 `badge`, `progress`, `log`, `sleep`.
@@ -67,16 +68,29 @@ nothing has to poll. `tags` let a later run find "the session for this task / MR
 to letters, digits and `/ - _ . :`: the panel's agent types them into `gerdr session` commands, where an unquoted `!`
 or `#` makes the command wait for the user's approval.
 
+A site with no API is worked on in a browser: `ctx.browser.open({ url })` gives a page with every action of
+`gerdr browser` (`p.act("click", { target })`…), JavaScript (`p.eval`), DevTools commands (`p.cdp`) and the answers the
+page's own scripts got (`p.listen("/api/list")` before the page asks, then `await p.responses("/api/list")`: the data
+behind a list, better than reading its HTML). It is the project's own browser, signed in once in the Browser pane; give
+`profile` a name per account when the panel works with several of one site, and `chrome: true` uses the user's own
+Chrome. For a sign-in, open with `show: true` (the page comes up beside the panel) and wait until the page says so.
+Pages close when the run ends; `keep` leaves one for the user. Don't publish, send or pay on a site without the user
+having asked for exactly that.
+
+`ctx.llm({ prompt, system })` asks a model once and returns its text, through the agents set up in Gerdr (no key
+needed); `fast: true` for many simple questions, `web_search: true` for an answer from the web with its sources. For
+work with tools or several steps start a conversation instead (`ctx.sessions`).
+
 Globals: `fetch(url, { method, headers, body })` (there's no `ctx.fetch`; `body` can be an object, sent
-as JSON; bodies up to 10 MB; waits 2 minutes for the headers, then gives up after 1 minute without data; for
+as JSON, or a `ctx.file(path)`, sent as the file; `file://` addresses are read too; bodies up to 10 MB; waits 2 minutes for the headers, then gives up after 1 minute without data; for
 streams read `res.body.getReader()` as it comes; local and company-internal addresses are fine), `URL`,
 `TextEncoder` / `TextDecoder`, `btoa` / `atob` (binary strings, as in browsers), `console`, and `Intl`
 (`toLocaleString` with thousands separators, `Intl.DateTimeFormat`…). Modern JavaScript and regular expressions
 behave as in Node (lookbehind, `\p{…}`, the `v` / `d` flags). Builtins (`Array.prototype`, `JSON`, `Math`…) are
 frozen: a function can't patch them, and assigning to one throws a TypeError.
 
-Not available in Gerdr: `ctx.db`, `ctx.oauth`, `ctx.upload`, `ctx.file`,
-`ctx.folders` (use `ctx.artifacts`), `ctx.browser`, `ctx.llm`, `ctx.agent`, `ctx.user`, `ctx.chat_id`. Keep data in files
+Not available in Gerdr: `ctx.db`, `ctx.oauth`, `ctx.upload`,
+`ctx.folders` (use `ctx.artifacts`), `ctx.agent`, `ctx.user`, `ctx.chat_id`. Keep data in files
 (`ctx.fs`) or the platform it comes from.
 
 ## Calling it from a page

@@ -27,7 +27,9 @@ import (
 //	ctx.fs.stat(path)                    → { path, dir, size, mtime, etag } or null
 //	ctx.fs.read(path)                    → text (UTF-8, 10MB at most)
 //	ctx.fs.write(path, text, { etag }?)  creates missing dirs; with etag (from when it was read) a file changed since isn't
-//	                                       overwritten, it throws; returns { etag }
+//	                                       overwritten, it throws; with { create: true } only a new file is written
+//	                                       (of two runs at once one gets it, the other throws). Both throw with
+//	                                       code "PRECONDITION"; returns { etag }
 //	ctx.fs.mkdir(path)
 //	ctx.fs.move(from, to)                throws if to exists
 //	ctx.fs.copy(from, to)                throws if to exists
@@ -218,8 +220,24 @@ func (r *runner) fsObject() map[string]any {
 			defer fsWrite.Unlock()
 			if want, _ := opts["etag"].(string); want != "" {
 				if st, err := os.Stat(full); err != nil || etagOf(st) != want {
-					r.throw(fmt.Errorf("%s was changed since it was read (not the version you have): read it again, then change it", p))
+					r.throwCode(fmt.Errorf("%s was changed since it was read (not the version you have): read it again, then change it", p), "PRECONDITION")
 				}
+			}
+			if create, _ := opts["create"].(bool); create {
+				// A link fails when the name is taken, in one step for every process on this computer: the other run may
+				// be another Gerdr's
+				if err := os.Link(tmp.Name(), full); err != nil {
+					if errors.Is(err, fs.ErrExist) {
+						r.throwCode(fmt.Errorf("%s already exists", p), "PRECONDITION")
+					}
+					r.throw(err)
+				}
+				st, err := os.Stat(full)
+				if err != nil {
+					r.throw(err)
+				}
+				r.changed(rel)
+				return map[string]any{"etag": etagOf(st)}
 			}
 			if err := os.Rename(tmp.Name(), full); err != nil {
 				r.throw(err)

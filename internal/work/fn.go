@@ -24,8 +24,7 @@ import (
 
 // The function runtime, kept compatible with a hosted function platform's so a function written for one runs on the
 // other: same globals (fetch, URL, TextDecoder, btoa, console) and the same ctx members where gerdr has the thing behind
-// them. Left out on purpose: ctx.db (business tables), ctx.oauth / upload / file / folders (connections and an
-// asset store), ctx.browser (not ported yet), ctx.llm (batch 3).
+// them. Left out on purpose: ctx.db (business tables), ctx.oauth / upload / folders (connections and an asset store).
 //
 // Every host call finishes synchronously and hands back a settled promise, so `await` works and the function's own
 // promise has settled by the time it returns: there is no event loop (no setTimeout; ctx.sleep waits).
@@ -216,9 +215,11 @@ type runner struct {
 	project string
 	dir     string // the project's Work directory
 	emit    func(Event)
-	depth   int          // events this run emits: one deeper than the event that triggered it (trigger.go depthOf)
-	bodies  []*fetchBody // fetch response bodies, closed at the end if still open
-	getter  *jsValue     // defineGetter's helper, made on first use
+	depth   int               // events this run emits: one deeper than the event that triggered it (trigger.go depthOf)
+	bodies  []*fetchBody      // fetch response bodies, closed at the end if still open
+	getter  *jsValue          // defineGetter's helper, made on first use
+	pages   []*openPage       // ctx.browser pages, closed at the end unless kept (browser.go)
+	files   map[string]string // ctx.file's results: path → sha256, what fetch takes as a body (file.go)
 }
 
 type localeKey struct{}
@@ -285,6 +286,9 @@ func (run *runner) call(file, fn string, prog *moejs.Script, input any) (any, er
 func (r *runner) cleanup() {
 	for _, b := range r.bodies {
 		b.finish()
+	}
+	for _, p := range r.pages {
+		p.close(p.keep)
 	}
 }
 
@@ -411,6 +415,10 @@ func (r *runner) ctxObject() jsValue {
 		},
 		"exec": r.exec,
 		"fs":   r.fsObject(),
+		"file": r.file, // a file anywhere on this computer: its facts, and a body for fetch (file.go)
+		// Web pages in this project's browser or the user's Chrome (browser.go), and one question to a model (llm.go)
+		"browser": r.browserObject(),
+		"llm":     r.llm,
 		// Handing work to agents (host.go). ctx.workspace (singular, below) is this Work project; ctx.workspaces are Code's.
 		"sessions":   r.sessionsObject(),
 		"workspaces": r.workspacesObject(),

@@ -361,6 +361,39 @@ func (h *Hub) Complete(ctx context.Context, agent, prompt string, images ...acpx
 	return c.text, c.err
 }
 
+// Ask puts a program's own question (a panel's ctx.llm) to agent, or to the first agent that answers when agent is "":
+// Settings' default first (def), then claude, codex, native. Unlike Complete nothing is remembered: the same question
+// asked again is a new answer, and one agent named is that one or an error, never another account's model.
+func (h *Hub) Ask(ctx context.Context, agent, def string, q acpx.CompleteRequest) (acpx.CompleteResponse, string, error) {
+	tries := []string{agent}
+	if agent == "" {
+		tries = []string{def, "claude", "codex", "native"}
+	}
+	var first error
+	seen := map[string]bool{"": true}
+	for _, a := range tries {
+		if seen[a] {
+			continue
+		}
+		seen[a] = true
+		c, err := h.host(ctx, a)
+		var res acpx.CompleteResponse
+		if err == nil {
+			res, err = agenthost.Call[acpx.CompleteResponse](ctx, c, acpx.MethodComplete, q)
+		}
+		if err == nil {
+			return res, a, nil
+		}
+		if first == nil { // the agent the person set up first: its trouble is the one to say
+			first = err
+		}
+		if ctx.Err() != nil {
+			break
+		}
+	}
+	return acpx.CompleteResponse{}, "", first
+}
+
 func (h *Hub) complete(ctx context.Context, agent, prompt string, images []acpx.CompleteImage) (string, error) {
 	var tries []string
 	def, _ := h.agentDef(agent)
