@@ -347,6 +347,7 @@ export function PaneRow({
   time,
   timeBelow,
   untitled,
+  icon,
   splitDrag,
 }: {
   pane: string;
@@ -355,6 +356,7 @@ export function PaneRow({
   time?: number;
   timeBelow?: boolean;
   untitled?: string;
+  icon?: React.ReactNode;
   splitDrag?: boolean;
 }) {
   const layout = useStore((s) => s.layout);
@@ -387,6 +389,7 @@ export function PaneRow({
       time={time}
       timeBelow={timeBelow}
       untitled={untitled}
+      icon={icon}
       splitDrag={splitDrag}
       num={num}
     />
@@ -1225,7 +1228,10 @@ const Row = memo(function Row({
   untitled?: string;
   /** LooseRow: the title when there is no conversation to take it from. */
   label?: string;
-  /** LooseRow: drawn instead of the agent's icon when there is no conversation. */
+  /**
+   * Drawn instead of the kind's icon when there is no conversation (core CodeRow `icon`). A pane's row given one is an
+   * item of the panel's list, so its title isn't dimmed either: open sites read as the disabled ones beside closed ones.
+   */
   icon?: React.ReactNode;
   /** LooseRow: 在右侧分屏打开 for a conversation that has no pane to move. */
   onBeside?: () => void;
@@ -1305,9 +1311,12 @@ const Row = memo(function Row({
   const at = s ? (s.lastSeq ? s.updatedAt : undefined) : rowTime;
   const runningNow = s?.status === "running" && !!s.turn;
   // On desktop a running conversation already shows <Elapsed> on the title line; don't repeat it under the row
-  const timeText = runningNow ? (roomy ? <Elapsed since={s.turn!.startedAt} /> : null) : at ? ago(at, now) : null;
+  const timeText = runningNow ? roomy ? <Elapsed since={s.turn!.startedAt} /> : null : at ? ago(at, now) : null;
   const time = (roomy || timeLow) && timeText && (
-    <span className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums" title={at ? new Date(at).toLocaleString() : s ? new Date(s.updatedAt).toLocaleString() : ""}>
+    <span
+      className="shrink-0 text-[11px] font-normal text-muted-foreground tabular-nums"
+      title={at ? new Date(at).toLocaleString() : s ? new Date(s.updatedAt).toLocaleString() : ""}
+    >
       {timeText}
     </span>
   );
@@ -1389,7 +1398,7 @@ const Row = memo(function Row({
               // time left the title and time on different lines with the icon between them (reported)
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="flex items-center gap-1.5">
-                  <span className={cn("min-w-0 flex-1 truncate", term && "font-mono text-[11.5px]", !s && pane && !term && "text-muted-foreground")}>
+                  <span className={cn("min-w-0 flex-1 truncate", term && "font-mono text-[11.5px]", !s && pane && !term && !icon && "text-muted-foreground")}>
                     {title}
                   </span>
                   {oneLine && time}
@@ -1405,7 +1414,7 @@ const Row = memo(function Row({
               </span>
             ) : (
               <>
-                <span className={cn("min-w-0 flex-1 truncate", term && "font-mono text-[11.5px]", !s && pane && !term && "text-muted-foreground")}>
+                <span className={cn("min-w-0 flex-1 truncate", term && "font-mono text-[11.5px]", !s && pane && !term && !icon && "text-muted-foreground")}>
                   {title}
                 </span>
                 <HostTag session={s} className={cn("py-0.5", !noClose && "group-hover:hidden")} iconOnly />

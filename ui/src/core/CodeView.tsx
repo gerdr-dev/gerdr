@@ -250,7 +250,8 @@ export function CodeRow(props: CodeRowProps) {
   const inPane = !!useContext(PanelPaneContext);
   const found = useStore((s) => ((pane && !inPane) || !session ? undefined : locateSession(s.layout, session)?.pane.id));
   const id = inPane ? found : (pane ?? found);
-  if (id) return <PaneRow pane={id} where={where} below={below} time={time} timeBelow={timeBelow} untitled={untitled} splitDrag={splitDrag} />;
+  if (id)
+    return <PaneRow pane={id} where={where} below={below} time={time} timeBelow={timeBelow} untitled={untitled} icon={props.icon} splitDrag={splitDrag} />;
   if (!session && props.label == null) return null;
   return (
     <LooseRow
@@ -278,6 +279,10 @@ export type CodeRowProps = {
   untitled?: string;
   current?: boolean;
   label?: string;
+  /**
+   * Instead of the row's own icon, unless it is a conversation's (the agent's). On a page's pane too, which is then
+   * drawn like the same item's row without one: a list of the panel's items looks the same whether one is open or not.
+   */
   icon?: ReactNode;
   onPick?: () => void;
   menu?: () => CodeMenuItem[];

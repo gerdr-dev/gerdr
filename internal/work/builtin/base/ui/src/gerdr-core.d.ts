@@ -631,6 +631,7 @@ declare module "@gerdr/core" {
    * clicked, right-clicked and dragged with it). `time`: fallback timestamp (ms) when the row has no conversation.
    * `timeBelow`: the time it last moved ends `below` (on a phone instead of the second line; on desktop when idle).
    * `untitled`: what it reads while its conversation has no title yet.
+   * `icon` also works with `pane` for a page's row (2026-12-23), so an item of your list keeps its icon when it's open.
    * `session` and rows without a conversation are from 2026-12-01: check `codeRowLoose` before relying on them.
    */
   export function CodeRow(props: {
