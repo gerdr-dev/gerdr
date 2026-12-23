@@ -33,7 +33,7 @@ import {
   type Tab,
   type Workspace,
 } from "../layout";
-import { codeShown, get, hostStart, layoutOf, set, setLayout, setLayoutOf } from "../store";
+import { codeShown, get, hostNoun, hostStart, layoutOf, set, setLayout, setLayoutOf } from "../store";
 import type { SessionSummary } from "../types";
 import { addActive, focusTile, joinActiveOnStart, MAX_TILES, overviewFocus, overviewIds, placeTilesAfter, toggleOverview } from "../overview";
 import { spaceOfKey, workProjectOf } from "../work";
@@ -67,7 +67,7 @@ export function tabName(tab: Tab): string {
     if (p.panel) return panelViewTitle(p.panel.key, p.panel.path, undefined, p.panel.title);
     if (p.browser) return t("browser.empty");
   }
-  return "new";
+  return hostNoun() || t("panes.newSession"); // the new-conversation page, named as its own bar does (Panes.tsx)
 }
 
 export function splitFocused(dir: "right" | "down") {
