@@ -11,8 +11,9 @@ devices with `gerdr config set startPage true`.
 - `ui/src/components/StartPage.tsx`: the page. `StartParts.tsx`: its heading, setup steps and pickers (agent, computer,
   folder, model and effort, permissions). The box is `core/DraftComposer.tsx`, the one a panel's page uses.
 - `ui/src/lib/startPages.ts`: a panel's words, from `start` in its ui.json (internal/work/builtin/base/AGENTS.md), and
-  its setup steps, from the function it names there. A step is a message sent to the AI or skipped, never a link to
-  settings (the person: nobody clicks those, and it is the AI's work); `startOver` in config.json has the ones that are done with.
+  its setup steps, from the function it names there. A step is a message sent to the AI, never a link to settings (the
+  person: nobody clicks those, and it is the AI's work), and one Skip is for all of them; `startOver` in config.json has
+  the ones that are done with.
 - `ui/src/lib/startOptions.ts`: the model, effort and mode picked before there is a conversation, and bringing a
   conversation a panel started to them. What the pickers show unpicked is what the agent starts in by itself: the hub
   keeps that apart from what conversations were set to (`keepOwn`, internal/hub/commands.go).

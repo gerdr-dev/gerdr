@@ -55,7 +55,7 @@ export function StartHead({ words, small }: { words: StartWords; small?: boolean
   );
 }
 
-/** What the AI can set up first (startPages useStartSteps): the message itself, to send or to skip. */
+/** What the AI can set up first (startPages useStartSteps): each is the message itself, to send. */
 export function StartSteps({
   steps,
   busy,
@@ -65,22 +65,29 @@ export function StartSteps({
   steps: StartStep[];
   busy: boolean;
   onSend: (s: StartStep) => void;
-  onSkip: (s: StartStep) => void;
+  /** All of them, in one go: whoever wants none of this shouldn't have to say so line by line (the person, 2026-12-23). */
+  onSkip: () => void;
 }) {
   if (!steps.length) return null;
   return (
     <div>
       <div className="mb-1.5 flex items-center gap-1.5 px-4.25 text-[12px] text-muted-foreground">
-        <Sparkles className="size-3.5" />
-        {t("newSession.steps")}
+        <Sparkles className="size-3.5 shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{t("newSession.steps")}</span>
+        <button
+          type="button"
+          disabled={busy}
+          onMouseDown={(e) => e.preventDefault()} // it goes as it's clicked: the caret stays in the page's box
+          onClick={onSkip}
+          className="relative -my-1 -mr-1.5 shrink-0 rounded-md px-1.5 py-1 after:absolute after:-inset-x-2 after:-inset-y-1.5 hover:bg-accent hover:text-foreground disabled:opacity-50"
+        >
+          {t("newSession.stepSkip")}
+        </button>
       </div>
       <div className="divide-y rounded-xl border bg-card">
         {steps.map((x) => (
-          <div key={x.id} className="flex items-center gap-1 py-2 pr-2.5 pl-4">
+          <div key={x.id} className="flex items-center gap-3 py-2 pr-2.5 pl-4">
             <span className="min-w-0 flex-1 text-[13px] leading-5 text-pretty">{x.say}</span>
-            <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[12px] text-muted-foreground" disabled={busy} onClick={() => onSkip(x)}>
-              {t("newSession.stepSkip")}
-            </Button>
             <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[12px]" disabled={busy} onClick={() => onSend(x)}>
               <ArrowUp className="size-3.5" />
               {t("newSession.stepSend")}

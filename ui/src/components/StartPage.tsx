@@ -414,7 +414,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
             </div>
           </div>
         </div>
-        <StartSteps steps={steps} busy={busy} onSend={say} onSkip={(s) => stepOver(owner, s.id)} />
+        <StartSteps steps={steps} busy={busy} onSend={say} onSkip={() => stepOver(owner, ...steps.map((s) => s.id))} />
         {old.length > 0 && (
           <div>
             <div className="mb-1.5 flex items-center gap-1.5 px-4.25 text-[12px] text-muted-foreground">

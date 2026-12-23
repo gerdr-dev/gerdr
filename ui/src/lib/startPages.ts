@@ -21,8 +21,8 @@ export type StartWords = {
 };
 
 /**
- * One thing worth having set up first: a message, sent to the AI as it reads, which then does it with the person; or
- * skipped. Not a way into some settings page for them to work out by themselves (the person, 2026-12-23).
+ * One thing worth having set up first: a message, sent to the AI as it reads, which then does it with the person. Not a
+ * way into some settings page for them to work out by themselves (the person, 2026-12-23).
  */
 export type StartStep = { id: string; say: string };
 
@@ -67,8 +67,8 @@ export function useStartSteps(key: string, fn?: string): StartStep[] {
   return fn ? steps.filter((x) => !over?.includes(x.id)) : [];
 }
 
-/** Step `id` was sent or skipped: it doesn't come back, on any device. */
-export function stepOver(key: string, id: string) {
+/** The steps `ids` were sent or skipped: they don't come back, on any device. */
+export function stepOver(key: string, ...ids: string[]) {
   const over = get().config.startOver;
-  setConfig({ startOver: { ...over, [key]: [...(over?.[key] ?? []), id] } });
+  setConfig({ startOver: { ...over, [key]: [...(over?.[key] ?? []), ...ids] } });
 }
