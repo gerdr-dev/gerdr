@@ -472,6 +472,11 @@ export const api = {
   refreshAddonStore: (source: string) => req("POST", "/api/addon-stores/refresh", { source }),
   /** 409 with code "conflict": the folder isn't from a store, or was changed after installing; force overwrites. */
   installAddon: (source: string, id: string, force = false) => req("POST", "/api/addon-stores/install", { source, id, force }),
+  /** Every layout as the server has it now, in hello's shape (Code's, and the panels' own). */
+  layouts: async () => {
+    const [layout, panelLayouts] = await Promise.all([req<unknown>("GET", "/api/layout"), req<Record<string, unknown>>("GET", "/api/panel-layouts")]);
+    return { layout, panelLayouts };
+  },
   putLayout: (data: unknown, client: string) => req("PUT", "/api/layout", { data, client }),
   /** A panel's own panes (server/panellayout.go). */
   putPanelLayout: (key: string, data: unknown, client: string) => req("PUT", "/api/panel-layout", { key, data, client }),

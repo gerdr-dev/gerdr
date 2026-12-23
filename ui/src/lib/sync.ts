@@ -11,6 +11,7 @@ import {
   applyEvents,
   applyRemoteLayout,
   applyRemotePanelLayout,
+  freshLayouts,
   panelsApart,
   loadedLayouts,
   get,
@@ -443,7 +444,8 @@ setConnProbe(probe);
 
 async function refreshHello() {
   try {
-    const h = await api.hello(undefined, { slim: true, recent: INITIAL_RECENT_SESSIONS });
+    // The layouts apart: ones older than what was done here while the answer was on its way are asked for again
+    const { answer: h, layouts } = await freshLayouts(() => api.hello(undefined, { slim: true, recent: INITIAL_RECENT_SESSIONS }), api.layouts);
     const sessions: Record<string, SessionSummary> = h.sessionsPartial ? { ...get().sessions } : {};
     for (const s of h.sessions) sessions[s.id] = s;
     const config = mergeConfig(h.config);
@@ -465,8 +467,8 @@ async function refreshHello() {
     // The backend now keeps panels' panes apart and this page didn't (it loaded before the backend restarted onto a
     // new binary), or the other way round: start over with it rather than switch over mid-way (store/layoutSync.ts)
     if (!!h.panelLayouts !== panelsApart()) return void location.reload();
-    for (const [k, v] of Object.entries(h.panelLayouts ?? {})) applyRemotePanelLayout(k, v);
-    if (validLayout(h.layout)) applyRemoteLayout(h.layout);
+    for (const [k, v] of Object.entries(layouts?.panelLayouts ?? {})) applyRemotePanelLayout(k, v);
+    if (validLayout(layouts?.layout)) applyRemoteLayout(layouts.layout);
   } catch {}
 }
 

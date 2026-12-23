@@ -87,6 +87,15 @@ more: the panel on screen is `workPanels[project]`, Code when a project has none
 Only `list="replace"` panels have panes of their own. A `list="add"` panel draws its part above Code's own list and
 shows Code's layout; a panel that doesn't show Code opens its conversations in Code ("open in Code"), as before.
 
+## A layout coming in over what was just done here
+
+A device takes whole layouts from the server (another device's save, a reconnect's hello), so one from before a local
+change undoes it. On a phone reconnecting over a slow line that lost a new tab ("+ did nothing"), or a conversation
+started and already saved: its pane went and the screen fell back to the new-conversation page (2026-12-23).
+`store/layoutSync.ts` guards both: a blank tab or a start not saved yet is kept over whatever comes in (`fresh`,
+`pending`, `creating`), and a hello's layouts are read again when anything was changed or saved here while the answer
+was on its way (`freshLayouts`). Tests: `bun test tools/layouttest`.
+
 ## Upgrading
 
 The UI is synced before the backend restarts onto a new binary. Against a backend without `panelLayouts` it keeps the

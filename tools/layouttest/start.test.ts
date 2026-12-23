@@ -7,6 +7,7 @@ let state: any;
 let saved: Layout;
 mock.module("../../ui/src/lib/store", () => ({
   get: () => state,
+  rawGet: () => state,
   set: (patch: object) => Object.assign(state, patch),
   enterSpaceMode: () => ({}),
 }));
@@ -19,7 +20,7 @@ mock.module("../../ui/src/lib/api", () => ({
     },
   },
 }));
-const { applyRemotePanelLayout, flushLayout, holdPane, layoutBeforeCleanup, setCreatedSession, setLayout } = await import("../../ui/src/lib/store/layoutSync");
+const { applyRemotePanelLayout, flushLayout, freshLayouts, holdPane, layoutBeforeCleanup, setCreatedSession, setLayout } = await import("../../ui/src/lib/store/layoutSync");
 
 for (const timing of ["during start", "before save", "with a stale blank"]) {
   test("a remote layout cannot lose a new conversation " + timing, async () => {
@@ -115,4 +116,55 @@ test("an explicit close while starting is respected", async () => {
   await flushLayout();
   expect(locateSession(saved, "closed")).toBeUndefined();
   expect(activeTab(saved).id).toBe(activeTab(replacement).id);
+});
+
+/** A phone showing `old`, reconnecting: the hello it asks for has only `old`, whatever happens before it arrives. */
+function reconnecting() {
+  const l = defaultLayout();
+  const ws = l.workspaces[0];
+  const old = newTab(undefined, "old");
+  ws.tabs = [old];
+  ws.activeTab = old.id;
+  state = { layoutOwner: owner, layout: l, stashed: {}, starting: {} };
+  saved = l;
+  const add = () => {
+    const tab = newTab({ agent: "claude" });
+    setLayout((l) => ({ ...l, workspaces: [{ ...l.workspaces[0], tabs: [...l.workspaces[0].tabs, tab], activeTab: tab.id }] }));
+    return tab;
+  };
+  return { old, stale: l, add };
+}
+const fromServer = async () => ({ panelLayouts: { [owner]: saved } });
+
+test("a reconnect's older answer cannot take a started and saved conversation off the screen", async () => {
+  const { stale, add } = reconnecting();
+  const { layouts } = await freshLayouts(async () => {
+    const tab = add();
+    setCreatedSession(owner, tab.focus, "created");
+    await flushLayout(); // saved: nothing marks it as the phone's own any more
+    return { panelLayouts: { [owner]: stale } };
+  }, fromServer);
+  applyRemotePanelLayout(owner, layouts!.panelLayouts![owner]);
+  expect(locateSession(state.layout, "created")?.tab.id).toBe(activeTab(state.layout).id);
+});
+
+test("an answer nothing happened before is taken as it is", async () => {
+  const { stale } = reconnecting();
+  const { layouts } = await freshLayouts(
+    async () => ({ panelLayouts: { [owner]: stale } }),
+    () => Promise.reject(new Error("asked again")),
+  );
+  expect(layouts!.panelLayouts![owner]).toBe(stale);
+});
+
+test("a layout coming in right after + leaves the new page in front, and it is saved", async () => {
+  const { stale, add } = reconnecting();
+  const tab = add();
+  applyRemotePanelLayout(owner, stale);
+  expect(activeTab(state.layout).id).toBe(tab.id);
+  await flushLayout();
+  expect(activeTab(saved).id).toBe(tab.id);
+  // Saved: closed elsewhere, it goes
+  applyRemotePanelLayout(owner, stale);
+  expect(state.layout.workspaces[0].tabs).toHaveLength(1);
 });

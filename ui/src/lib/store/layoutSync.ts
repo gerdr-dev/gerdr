@@ -69,6 +69,9 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>();
 // A start is local until a save containing the session succeeds. An earlier save of
 // the blank tab can finish in between, so acknowledge only the bindings it sent.
 const pending = new Map<string, string>();
+// Blank tabs opened here (+) that no successful save contains yet: the same, or another layout coming in took the
+// new page away and the tap looked ignored.
+const fresh = new Set<string>();
 export function setCreatedSession(owner: string, paneId: string, sessionId: string) {
   setLayoutOf(owner, (l) => {
     const target = allLeaves(l).find(({ pane }) => pane.id === paneId);
@@ -78,17 +81,52 @@ export function setCreatedSession(owner: string, paneId: string, sessionId: stri
   });
 }
 
+// Counts local changes and finished saves: a layout asked for before one of them may not have it (freshLayouts)
+let moves = 0;
+const saving = new Set<Promise<void>>();
+
 function save(owner: string) {
   const l = layoutOf(owner);
   if (!l) return Promise.resolve();
-  return (owner ? api.putPanelLayout(owner, l, clientId) : api.putLayout(l, clientId))
+  const p: Promise<void> = (owner ? api.putPanelLayout(owner, l, clientId) : api.putLayout(l, clientId))
     .then(() => {
-      if (pending.size)
+      moves++;
+      if (pending.size || fresh.size)
         for (const { pane } of allLeaves(l)) {
+          fresh.delete(pane.id);
           if (pane.sessionId && pending.get(pane.id) === pane.sessionId) pending.delete(pane.id);
         }
     })
-    .catch(() => {});
+    .catch(() => {})
+    .finally(() => saving.delete(p));
+  saving.add(p);
+  return p;
+}
+
+type Layouts = { layout?: unknown; panelLayouts?: Record<string, unknown> };
+
+/**
+ * The server's layouts as read by `first` (a reconnect's hello), or read again when they are out of date by the time
+ * they arrive. On a slow phone the answer takes seconds; a tab opened and a conversation started meanwhile were saved,
+ * then the older answer put the layout from before them back: the conversation lost its pane and the screen fell back
+ * to the new-conversation page (2026-12-23). Undefined when it never settles (someone keeps changing things here, the
+ * network is gone): what is here stays, and the next reconnect asks again.
+ */
+export async function freshLayouts<T extends Layouts>(first: () => Promise<T>, again: () => Promise<Layouts>) {
+  let mark = moves;
+  const answer = await first();
+  let layouts: Layouts | undefined = answer;
+  for (let i = 0; layouts && (moves !== mark || timers.size || saving.size); i++) {
+    if (i === 3) layouts = undefined;
+    else {
+      // What is here goes first, so the next answer has it
+      for (const [o, timer] of [...timers]) (clearTimeout(timer), timers.delete(o), void save(o));
+      await Promise.all(saving);
+      mark = moves;
+      layouts = await again().catch(() => undefined);
+    }
+  }
+  return { answer, layouts };
 }
 function queueSave(owner: string) {
   clearTimeout(timers.get(owner));
@@ -148,6 +186,11 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
     return background.has(id);
   });
   if (next === prev) return;
+  moves++;
+  const had = new Set(allLeaves(prev).map(({ pane }) => pane.id));
+  const has = new Set(allLeaves(next).map(({ pane }) => pane.id));
+  for (const { pane } of allLeaves(next)) if (!had.has(pane.id) && blankLeaf(pane)) fresh.add(pane.id);
+  for (const id of had) if (!has.has(id)) fresh.delete(id);
   if (next !== requested) beforeCleanup.set(next, requested);
   if (pending.size) {
     // A local close or replacement wins even if the first save is still in flight.
@@ -234,10 +277,10 @@ export function applyRemotePanelLayout(key: string, l: unknown) {
 // or a reconnect can bring back a snapshot from before the start. Restore only
 // the local start, before withView tests whether its focused tab still exists.
 function keepStarts(local: Layout, incoming: Layout) {
-  if (!creating.size && !pending.size) return incoming;
+  if (!creating.size && !pending.size && !fresh.size) return incoming;
   let out = incoming;
   for (const { ws, tab, pane } of allLeaves(local)) {
-    const starting = creating.has(pane.id) && blankLeaf(pane);
+    const starting = (creating.has(pane.id) || fresh.has(pane.id)) && blankLeaf(pane);
     const unsaved = pane.sessionId && pending.get(pane.id) === pane.sessionId;
     if (!starting && !unsaved) continue;
     const remote = allLeaves(out);
@@ -255,7 +298,12 @@ function keepStarts(local: Layout, incoming: Layout) {
 function applyRemote(owner: string, l: Layout) {
   const st = get();
   const local = layoutOf(owner, st);
-  if (local) l = keepStarts(local, l);
+  if (local) {
+    const kept = keepStarts(local, l);
+    // Their own save may have failed (the connection dropped): the server still has to get them
+    if (kept !== l) queueSave(owner);
+    l = kept;
+  }
   if (st.layoutOwner === owner) {
     const prev = st.layout;
     const next = withView(l, viewOf(prev));
