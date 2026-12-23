@@ -302,3 +302,98 @@ func TestConversationWithoutLoading(t *testing.T) {
 		t.Fatalf("unexpected unloaded Conversation(2): %#v", gotLast)
 	}
 }
+
+// Startup caches scanLog results in sessions/scan-cache.json keyed by (size, mtime): unchanged logs skip scanning,
+// modified logs re-scan, open turns recover and cache their settled state, and a corrupt cache rebuilds cleanly.
+func TestScanCacheStartup(t *testing.T) {
+	dir := hubDir(t)
+	writeLog(t, dir, "settled",
+		&Event{Seq: 1, Kind: EvUser, MessageID: "m1"},
+		&Event{Seq: 2, Kind: EvTurnStart, MessageID: "m1"},
+		&Event{Seq: 3, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"all done"}}`)},
+		&Event{Seq: 4, Kind: EvTurnEnd, StopReason: "end_turn"},
+	)
+	writeLog(t, dir, "interrupted",
+		&Event{Seq: 5, Kind: EvUser, MessageID: "m2"},
+		&Event{Seq: 6, Kind: EvTurnStart, MessageID: "m2"},
+		&Event{Seq: 7, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"halfway"}}`)},
+	)
+
+	// First load: cold cache, recovers interrupted turn and writes scan-cache.json.
+	h1 := newHubWith(t, dir, "settled", "interrupted")
+	if h1.seq < 8 {
+		t.Fatalf("expected h1.seq >= 8 after recovery, got %d", h1.seq)
+	}
+	cachePath := filepath.Join(dir, "sessions", "scan-cache.json")
+	cache := loadScanCache(cachePath)
+	if len(cache) != 2 {
+		t.Fatalf("expected 2 cached entries, got %d", len(cache))
+	}
+	if cache["settled"].LastSeq != 4 || cache["settled"].LastText != "all done" || cache["settled"].StopReason != "end_turn" {
+		t.Fatalf("unexpected settled cache: %+v", cache["settled"])
+	}
+	if cache["interrupted"].StopReason != "cancelled" || cache["interrupted"].LastText != "halfway" || cache["interrupted"].LastSeq < 8 {
+		t.Fatalf("unexpected interrupted cache: %+v", cache["interrupted"])
+	}
+	h1.Close()
+
+	// Make settled unreadable to prove the second startup serves it from cache without opening the file.
+	settledPath := filepath.Join(dir, "sessions", "settled.jsonl")
+	if err := os.Chmod(settledPath, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(settledPath, 0o600) })
+
+	h2, err := New(Options{Dir: dir, noFlusher: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := h2.sessions["settled"].Summary()
+	if sum.LastSeq != 4 || sum.LastText != "all done" || sum.StopReason != "end_turn" {
+		t.Fatalf("cached startup summary mismatch: %+v", sum)
+	}
+	sum2 := h2.sessions["interrupted"].Summary()
+	if sum2.StopReason != "cancelled" || sum2.LastText != "halfway" {
+		t.Fatalf("cached interrupted summary mismatch: %+v", sum2)
+	}
+	if h2.seq != h1.seq {
+		t.Fatalf("h2.seq=%d, want %d", h2.seq, h1.seq)
+	}
+	h2.Close()
+
+	// Restore permissions and append to settled: cache must invalidate and pick up the new state.
+	if err := os.Chmod(settledPath, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	writeLog(t, dir, "settled",
+		&Event{Seq: 1, Kind: EvUser, MessageID: "m1"},
+		&Event{Seq: 2, Kind: EvTurnStart, MessageID: "m1"},
+		&Event{Seq: 3, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"all done"}}`)},
+		&Event{Seq: 4, Kind: EvTurnEnd, StopReason: "end_turn"},
+		&Event{Seq: 20, Kind: EvTurnStart, MessageID: "m3"},
+		&Event{Seq: 21, Kind: EvUpdate, Update: json.RawMessage(`{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"updated reply"}}`)},
+		&Event{Seq: 22, Kind: EvTurnEnd, StopReason: "max_tokens"},
+	)
+	h3, err := New(Options{Dir: dir, noFlusher: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum3 := h3.sessions["settled"].Summary()
+	if sum3.LastSeq != 22 || sum3.LastText != "updated reply" || sum3.StopReason != "max_tokens" {
+		t.Fatalf("invalidated summary mismatch: %+v", sum3)
+	}
+	h3.Close()
+
+	// Corrupt cache file: startup must ignore it and rebuild cleanly.
+	if err := os.WriteFile(cachePath, []byte("{bad json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h4, err := New(Options{Dir: dir, noFlusher: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h4.sessions["settled"].Summary().LastSeq != 22 {
+		t.Fatalf("rebuild after corrupt cache failed: %+v", h4.sessions["settled"].Summary())
+	}
+	h4.Close()
+}

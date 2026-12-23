@@ -6,8 +6,10 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"os"
+	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
@@ -274,6 +276,83 @@ func scanLog(path string) (logScan, error) {
 		}
 	}
 	return out, sc.Err()
+}
+
+// scanCacheEntry remembers the settled logScan of a session log keyed by its size and mtime.
+// Unchanged old sessions (the vast majority of ~/.gerdr/sessions/*.jsonl) skip scanLog on startup;
+// any file written since (active sessions, crashes, rewinds) misses and is scanned as usual.
+type scanCacheEntry struct {
+	Size       int64  `json:"size"`
+	ModNano    int64  `json:"modNano"`
+	LastSeq    int64  `json:"lastSeq"`
+	StopReason string `json:"stopReason,omitempty"`
+	StopError  string `json:"stopError,omitempty"`
+	LastText   string `json:"lastText,omitempty"`
+}
+
+const scanCacheVersion = 1
+
+type scanCacheFile struct {
+	Version int                       `json:"version"`
+	Entries map[string]scanCacheEntry `json:"entries"`
+}
+
+func loadScanCache(path string) map[string]scanCacheEntry {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]scanCacheEntry{}
+	}
+	var f scanCacheFile
+	if json.Unmarshal(b, &f) != nil || f.Version != scanCacheVersion || f.Entries == nil {
+		return map[string]scanCacheEntry{}
+	}
+	return f.Entries
+}
+
+func saveScanCache(path string, entries map[string]scanCacheEntry) {
+	b, err := json.Marshal(scanCacheFile{Version: scanCacheVersion, Entries: entries})
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err == nil {
+		_ = os.Rename(tmp, path)
+	}
+}
+
+type scanJob struct {
+	idx  int
+	path string
+	sc   logScan
+	err  error
+}
+
+// scanLogsParallel scans jobs with a small worker pool (at most 4 goroutines) so a cold start
+// doesn't serialize gigabytes of JSONL on one core or peg every core on the machine.
+func scanLogsParallel(jobs []scanJob) {
+	if len(jobs) <= 1 {
+		for i := range jobs {
+			jobs[i].sc, jobs[i].err = scanLog(jobs[i].path)
+		}
+		return
+	}
+	workers := min(len(jobs), min(4, max(1, runtime.NumCPU())))
+	ch := make(chan int, len(jobs))
+	for i := range jobs {
+		ch <- i
+	}
+	close(ch)
+	var wg sync.WaitGroup
+	wg.Add(workers)
+	for range workers {
+		go func() {
+			defer wg.Done()
+			for i := range ch {
+				jobs[i].sc, jobs[i].err = scanLog(jobs[i].path)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // inflate puts the bytes back into image blocks that slim pointed at blobs/ (content going back to the composer,

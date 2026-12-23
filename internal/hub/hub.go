@@ -954,7 +954,8 @@ func (a *agentHandler) OnAsk(ctx context.Context, req acpx.AskRequest) (acpx.Ask
 
 // ---- 持久化 ----
 
-func (h *Hub) indexPath() string { return filepath.Join(h.opt.Dir, "sessions", "index.json") }
+func (h *Hub) indexPath() string     { return filepath.Join(h.opt.Dir, "sessions", "index.json") }
+func (h *Hub) scanCachePath() string { return filepath.Join(h.opt.Dir, "sessions", "scan-cache.json") }
 
 func (h *Hub) load() error {
 	b, err := os.ReadFile(h.indexPath())
@@ -968,12 +969,46 @@ func (h *Hub) load() error {
 	if err := json.Unmarshal(b, &recs); err != nil {
 		return fmt.Errorf("sessions/index.json: %w", err)
 	}
-	for _, r := range recs {
+	cache := loadScanCache(h.scanCachePath())
+	sessions := make([]*Session, len(recs))
+	scans := make([]logScan, len(recs))
+	scanErrs := make([]error, len(recs))
+	prevSizes := make([]int64, len(recs))
+	var misses []scanJob
+	for i, r := range recs {
 		s := newSession(h, r)
 		s.loaded = false // read on first use (memory.go)
-		sc, err := scanLog(s.lf.Path)
+		sessions[i] = s
+		st, err := os.Stat(s.lf.Path)
 		if err != nil {
-			h.log.Warn("read session log", "id", r.ID, "err", err)
+			if !os.IsNotExist(err) {
+				misses = append(misses, scanJob{idx: i, path: s.lf.Path})
+			}
+			continue
+		}
+		prevSizes[i] = st.Size()
+		if ce, ok := cache[r.ID]; ok && st.Size() == ce.Size && st.ModTime().UnixNano() == ce.ModNano {
+			scans[i] = logScan{
+				lastSeq:    ce.LastSeq,
+				stopReason: ce.StopReason,
+				stopError:  ce.StopError,
+				lastText:   ce.LastText,
+			}
+			continue
+		}
+		misses = append(misses, scanJob{idx: i, path: s.lf.Path})
+	}
+	scanLogsParallel(misses)
+	for _, j := range misses {
+		scans[j.idx] = j.sc
+		scanErrs[j.idx] = j.err
+	}
+	nextCache := make(map[string]scanCacheEntry, len(recs))
+	for i, r := range recs {
+		s := sessions[i]
+		sc := scans[i]
+		if scanErrs[i] != nil {
+			h.log.Warn("read session log", "id", r.ID, "err", scanErrs[i])
 		}
 		h.seq = max(h.seq, sc.lastSeq)
 		s.orphanSince = s.recoverAfterRestart(sc)
@@ -981,6 +1016,25 @@ func (h *Hub) load() error {
 		if r.AgentSessionID != "" {
 			h.byAgent[r.Agent+":"+r.AgentSessionID] = s
 		}
+		if scanErrs[i] == nil {
+			if st, err := os.Stat(s.lf.Path); err == nil {
+				// If recoverAfterRestart needed to append recovery events, only cache when the append actually grew the file.
+				recovered := sc.open || len(sc.shells) > 0 || len(sc.unanswered) > 0
+				if !recovered || st.Size() > prevSizes[i] {
+					nextCache[r.ID] = scanCacheEntry{
+						Size:       st.Size(),
+						ModNano:    st.ModTime().UnixNano(),
+						LastSeq:    s.lastSeq,
+						StopReason: s.stopReason,
+						StopError:  s.stopError,
+						LastText:   s.lastText,
+					}
+				}
+			}
+		}
+	}
+	if len(misses) > 0 || len(nextCache) != len(cache) {
+		saveScanCache(h.scanCachePath(), nextCache)
 	}
 	h.migrateCleared()
 	return nil
