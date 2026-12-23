@@ -688,9 +688,10 @@ presets:
 		if !ok {
 			o, ok = h.opts.get(h.Base(id))
 		}
-		// An add-on's agent: what its providers have now. Never run, it would show the plain Gerdr Agent's models, none of
-		// them its own; and its list changes with the sign-in, without a conversation to report it
-		if d, _ := h.agentDef(id); d.Addon != "" {
+		// On Gerdr Agent's engine: what its providers have now. The last conversation's list goes stale without another
+		// one to report it, as providers change with an add-on's sign-in or settings; and an add-on's agent never run
+		// would show the plain Gerdr Agent's models, none of them its own.
+		if d, ok1 := h.agentDef(id); ok1 && h.Base(id) == "native" {
 			if o.Config = h.llm().Only(d.Providers).SessionOptions("", ""); o.Modes == nil {
 				o.Modes = native.SessionModes()
 			}

@@ -57,4 +57,15 @@ func TestAddonAgents(t *testing.T) {
 	if a["available"] != true || len(ms) != 1 || ms[0]["id"] != "acme/b" || a["modes"] == nil {
 		t.Fatalf("signed in: %+v", a)
 	}
+
+	// The plain Gerdr Agent too, whatever its last conversation was offered
+	h.opts.set("native", nil, cfg.SessionOptions("", ""), nil)
+	cfg.Providers = cfg.Providers[:1]
+	for _, a := range h.Agents() {
+		if a["id"] == "native" {
+			if ms, _ := a["models"].([]map[string]any); len(ms) != 1 || ms[0]["id"] != "mine/a" {
+				t.Fatalf("stale models: %+v", ms)
+			}
+		}
+	}
 }
