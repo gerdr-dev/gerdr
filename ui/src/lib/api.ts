@@ -1,4 +1,5 @@
 import type { AppUpdateStatus } from "./native";
+import { realId, standInIn } from "./begun";
 import { localizeAddon, localizeCategory } from "./i18n";
 import type { LLMModel, LLMProvider } from "./store";
 import type { AvailableCommand, ConfigOption, SessionMode } from "@gerdr/chat/types";
@@ -171,6 +172,9 @@ export function onAuthLost(f: () => void) {
 }
 
 async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  // About a conversation that is only being started: it waits for the real one (lib/begun.ts)
+  const early = standInIn(path);
+  if (early) path = path.replace(early, encodeURIComponent(await realId(decodeURIComponent(early))));
   const res = await fetch(path, {
     method,
     signal,
@@ -225,6 +229,7 @@ async function sendWithRetry(
   inPlace?: boolean,
 ) {
   const waits = [500, 1000, 2000, 4000, 8000, 15000, 30000];
+  id = await realId(id); // out here: a conversation that couldn't be started isn't tried again for a minute
   for (let i = 0; ; i++) {
     try {
       return await req<{ messageId: string; steered: boolean }>(

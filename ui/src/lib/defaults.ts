@@ -18,6 +18,12 @@ export function flatOptions(o: ConfigOption) {
 // (internal/hub/hub.go), which is what the backend applies, so the picker shows the mode sessions really get.
 const BUILTIN_MODES: Record<string, string> = { claude: "auto", native: "bypassPermissions" };
 
+/** The engine agent `id` runs on: a role's own, else the agent itself. */
+export function baseOf(id: string): string {
+  const { agents, config } = get();
+  return config.agents?.find((d) => d.id === id)?.base ?? agents.find((a) => a.id === id)?.base ?? id;
+}
+
 /** Use the engine's cached options for roles that have yet to open a session. */
 export function optionsOf(agents: AgentInfo[], id: string, base: string) {
   return agents.find((a) => a.id === id)?.options ?? agents.find((a) => a.id === base)?.options;
@@ -28,7 +34,7 @@ export function defaultsOf(agent: string): Record<string, string> {
   const { agents, config: c } = get();
   const out: Record<string, string> = { ...(c.defaultConfig?.[agent] ?? {}) };
   if (agent === "native" && c.llm?.defaultModel) out.model = c.llm.defaultModel;
-  const base = c.agents?.find((d) => d.id === agent)?.base ?? agents.find((a) => a.id === agent)?.base ?? agent;
+  const base = baseOf(agent);
   const mode = c.defaultModes[agent] || BUILTIN_MODES[base];
   if (mode) out[MODE] = mode;
   if (out.effort === undefined && (base === "claude" || base === "codex" || base === "native")) {

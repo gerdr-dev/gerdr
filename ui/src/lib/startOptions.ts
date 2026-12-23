@@ -1,8 +1,9 @@
 import type { OptGroup } from "@gerdr/chat/components/OptionMenu";
 import { api } from "./api";
-import { defaultsOf, flatOptions, MODE, optionsOf } from "./defaults";
+import { baseOf, defaultsOf, flatOptions, MODE, optionsOf } from "./defaults";
 import { t } from "./i18n";
 import { get, useStore } from "./store";
+import type { SessionSummary } from "./types";
 
 // What a conversation started from the new-conversation page will run on. Its first message goes out as it starts, so
 // the model, its effort and the permission mode are picked before there is a conversation to pick them in.
@@ -27,8 +28,8 @@ const OWN_MODE: Record<string, string> = { codex: "auto" };
  */
 export function useStartOptions(agent: string, picks: Record<string, string>, onPick: (id: string, value: string) => void): StartOption[] {
   const agents = useStore((s) => s.agents);
-  const config = useStore((s) => s.config); // read by defaultsOf
-  const base = config.agents?.find((d) => d.id === agent)?.base ?? agents.find((a) => a.id === agent)?.base ?? agent;
+  useStore((s) => s.config); // read by baseOf and defaultsOf
+  const base = baseOf(agent);
   const o = optionsOf(agents, agent, base);
   const defs = defaultsOf(agent);
   // own: what the agent starts in by itself (hub keepOwn)
@@ -55,6 +56,16 @@ export function useStartOptions(agent: string, picks: Record<string, string>, on
       : []),
     ...(o?.config ?? []).map((c) => group(c.id, label[c.id] ?? c.name, flatOptions(c), String(c.currentValue ?? ""))),
   ];
+}
+
+/** The same as a conversation has them, for one drawn before it is there (store/begun.ts): its buttons won't change. */
+export function optionsShown(agent: string, options: StartOption[]): Pick<SessionSummary, "modes" | "configOptions"> {
+  const o = options.length ? optionsOf(get().agents, agent, baseOf(agent)) : undefined;
+  const value = (id: string) => options.find((g) => g.id === id)?.value ?? "";
+  return {
+    modes: o?.modes && { ...o.modes, currentModeId: value(MODE) },
+    configOptions: o?.config?.map((c) => ({ ...c, currentValue: value(c.id) })),
+  };
 }
 
 /**

@@ -15,16 +15,17 @@ import {
   resumeInPane,
   runAction,
 } from "@/lib/actions";
-import { api } from "@/lib/api";
+import { api, isNetworkError } from "@/lib/api";
+import { realId } from "@/lib/begun";
 import { DraftComposer } from "@/core/DraftComposer";
 import { sendComposer, setComposerText } from "@/lib/composerText";
-import { MODE } from "@/lib/defaults";
+import { baseOf, MODE } from "@/lib/defaults";
 import { t } from "@/lib/i18n";
 import { activeTab, allLeaves, blankLeaf, leaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
 import { dialogOver, hasHwKeyboard, isCoarse, isPhone, keyboardUp } from "@/lib/phone";
-import { applyOptions, chosenOptions, useStartOptions } from "@/lib/startOptions";
+import { applyOptions, chosenOptions, optionsShown, useStartOptions } from "@/lib/startOptions";
 import { startWordsOf, stepOver, useStartSteps, type StartStep } from "@/lib/startPages";
-import { CODE, codeShown, get, holdPane, hostDirs, hostStart, refreshAgents, sendShown, set, useStore, type AgentDef } from "@/lib/store";
+import { begin, CODE, codeShown, get, giveUp, holdPane, hostDirs, hostStart, refreshAgents, sendShown, set, useStore, type AgentDef } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { panelFolder, workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
@@ -51,6 +52,13 @@ function inFront(id: string) {
 function panelOfPane(id: string) {
   const [owner, l] = layoutWith(id) ?? ["", get().layout];
   return owner || `${paneSpace(l, id)}/${CODE}`;
+}
+
+/** Whether pane `id` is gone, or a blank one out of sight, which goes too (layout.dropIdleBlanks): nobody will see what is in its box. */
+function pageLost(id: string) {
+  const l = layoutWith(id)?.[1];
+  const now = l && allLeaves(l).find((x) => x.pane.id === id)?.pane;
+  return !now || (blankLeaf(now) && !inFront(id));
 }
 
 /** Whether something is typed and not sent, words or pictures, in the box with this id (the store's drafts). */
@@ -99,7 +107,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   const [owner] = useState(() => panelOfPane(pane.id));
   // The page goes as soon as it's left (layout.dropIdleBlanks), and the next one is another pane: what was typed and
   // not sent waits here for the page of this panel that is looked at next. Also when the pane became a terminal or a
-  // browser; the conversation started in it has the same box
+  // browser; the conversation begun in it has the same box
   const unsent = "new:" + owner;
   useLayoutEffect(() => {
     if (focused && !written(pane.id)) moveDraft(unsent, pane.id);
@@ -167,7 +175,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
     const own = panelFolder(owner);
     const elsewhere = (d: string) => ![usual, own].some((p) => p && within(expand(d, home), p));
     const draft = pane.draft?.cwd;
-    return tilde((draft && elsewhere(draft) ? draft : usual) ?? home, home);
+    return tilde((draft && (pane.draft?.picked || elsewhere(draft)) ? draft : usual) ?? home, home);
   });
   const busy = useStarting(pane.id);
   const setBusy = (on: boolean) => setStarting(pane.id, on);
@@ -269,47 +277,64 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
     }
   };
 
-  // What is typed starts the conversation and is its first message; an empty box starts an empty one. Whatever goes
-  // wrong is thrown, never swallowed: the box then puts the words and pictures back and says why (Composer's send), in
-  // the conversation's own box when it got that far (it has this pane's id too).
-  const [said, setSaid] = useState("");
-  const start = async (content: ContentBlock[] = [], dir?: string) => {
-    if (startingPanes.has(pane.id)) {
-      if (!content.length) return; // Enter pressed twice
-      throw new Error(t("panes.starting", { agent: agentName }));
-    }
+  // What is typed starts the conversation and is its first message; an empty box starts an empty one. The pane shows the
+  // conversation from here on, before there is one (store/begun.ts), and this page is gone; when nothing could be
+  // started a new one comes back, set as this one was (the pane's draft). Whatever goes wrong is thrown, never
+  // swallowed: the box then puts the words and pictures back and says why (Composer's send), in the conversation's own
+  // box when it got that far (it has this pane's id too).
+  const start = async (content: ContentBlock[]) => {
+    if (busy) throw new Error(t("panes.starting", { agent: agentName })); // an earlier one is being handed over here
     if (host && !home) throw new Error(t("newSession.hostUnreachable", { error: host }));
     if (noAgent) throw new Error(t("newSession.noAgent"));
-    setSaid(content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join(" "));
-    setBusy(true);
-    try {
-      const cwd = trimSlash(dir !== undefined ? expand(dir, home) : abs);
-      // Kept while the folder is checked too: looking elsewhere meanwhile mustn't take the page (layout.dropIdleBlanks)
-      const id = await holdPane(
+    const cwd = trimSlash(abs);
+    // A panel hosting Code starts it as its own (createInPane, core useCodeStart): no workspace of Code's for it
+    if (host || !hostStart()) intoWorkspace(cwd);
+    // A folder a conversation already runs in is there: skip the round trip, which is most of a second on a phone going
+    // through the relay, before the one that starts the session
+    const inUse = Object.values(get().sessions).some((x) => !!x.cwd && trimSlash(x.cwd) === cwd && (x.host?.id ?? "") === host);
+    const at = Date.now();
+    const id = begin(
+      pane.id,
+      {
+        agent,
+        base: baseOf(agent),
+        cwd,
+        host: host ? { id: host, name: hosts.find((h) => h.id === host)?.name ?? host } : undefined,
+        ...optionsShown(agent, shownOptions),
+        agentSessionId: "",
+        status: "idle",
+        createdAt: at,
+        updatedAt: at,
+        lastSeq: 0,
+        pending: 0,
+      },
+      createInPane(
         pane.id,
-        (async () => {
-          // A folder a conversation already runs in is there: skip the round trip, which is most of a second on
-          // a phone going through the relay, before the one that starts the session
-          const inUse = Object.values(get().sessions).some((x) => !!x.cwd && trimSlash(x.cwd) === trimSlash(cwd) && (x.host?.id ?? "") === host);
-          if (!inUse) await ensureDir(cwd, host || undefined);
-          // A panel hosting Code starts it as its own (createInPane, core useCodeStart): no workspace of Code's for it
-          if (host || !hostStart()) intoWorkspace(cwd);
-          return createInPane(
-            pane.id,
-            {
-              agent,
-              cwd,
-              tags: plugins.length ? { agentPlugins: plugins.join(",") } : undefined,
-              host: host || undefined,
-              ...chosenOptions(shownOptions, !host && !!hostStart()),
-            },
-            { quiet: true, ready: (id) => applyOptions(id, shownOptions) },
-          );
-        })(),
-      );
-      if (content.length) await sendShown(id, content);
-    } finally {
-      setBusy(false);
+        {
+          agent,
+          cwd,
+          tags: plugins.length ? { agentPlugins: plugins.join(",") } : undefined,
+          host: host || undefined,
+          ...chosenOptions(shownOptions, !host && !!hostStart()),
+        },
+        { quiet: true, first: inUse ? undefined : ensureDir(cwd, host || undefined), ready: (id) => applyOptions(id, shownOptions) },
+      ),
+    );
+    try {
+      await (content.length ? sendShown(id, content) : realId(id));
+    } catch (e) {
+      // What was said after it is back in the box by now, and this goes before it: a box puts what failed in front of
+      // what is there. Then the page is back, or what is in the box waits for the next one
+      await new Promise((r) => setTimeout(r));
+      const lost = pageLost(pane.id);
+      setTimeout(() => {
+        giveUp(pane.id);
+        if (lost) moveDraft(pane.id, unsent);
+      });
+      if (!lost || !content.length) throw e;
+      // Said over whatever is looked at by now: the reason alone wouldn't say what it is about
+      const why = isNetworkError(e) ? t("newSession.offline") : ((e as Error).message ?? String(e));
+      throw new Error(t("newSession.notStarted", { error: why }));
     }
   };
 
@@ -387,17 +412,10 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
             handle={(h) => (box.current = h)}
             agent={agent}
             cwd={abs}
-            submit={(c) =>
-              start(c).catch((e) => {
-                // It failed with the person elsewhere: the box puts everything back on a page a panel's list doesn't show
-                if (!inFront(pane.id)) setTimeout(() => moveDraft(pane.id, unsent));
-                throw e;
-              })
-            }
+            submit={start}
             emptyOk
             sendLabel={t("newSession.start")}
-            // What was sent stays readable, in grey, until the conversation takes over: a second or two on a phone
-            placeholder={(busy && said) || words.placeholder}
+            placeholder={words.placeholder}
             bar={
               <>
                 <AgentMenu

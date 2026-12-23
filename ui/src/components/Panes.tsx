@@ -34,6 +34,7 @@ import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMem
 import { nativeTitleBar } from "@/lib/native";
 import { Button } from "@/components/ui/button";
 import { api, hostOfId, type FileStat } from "@/lib/api";
+import { keyOf } from "@/lib/begun";
 import { FileContent, FileMenuItems } from "./FileViewer";
 import { Folder } from "./folder/Folder";
 import { BrowserScreen } from "./browser/BrowserScreen";
@@ -133,7 +134,7 @@ import { SessionMenuItems } from "./SessionMenuItems";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
 import { HostTag } from "./HostTag";
 import { ChatView } from "./chat/ChatView";
-import { NewSession, useStarting } from "./NewSession";
+import { NewSession } from "./NewSession";
 import { StartPage } from "./StartPage";
 import { PixelLoader } from "./chat/PixelLoader";
 import { startPaneDrag, useDrag, type TabGhost } from "./TabDrag";
@@ -1732,14 +1733,12 @@ function HeldSessionPane(props: { pane: PaneLeaf; tab: Tab; framed: boolean; zoo
 
 function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
+  // What it draws: the conversation being started in it already, before there is one to do anything with (store/begun.ts)
+  const begun = useStore((s) => s.begun[pane.id]);
+  const chat = session ?? begun;
   const unread = useStore((s) => (pane.sessionId ? !!s.unread[pane.sessionId] : false));
   const starting = useStore((s) => !!s.starting[pane.id]);
   const startPage = useStore(startPageOn);
-  // Its key: its folder's, as NewSession's below, as long as nothing is starting. A start writes the folder into the
-  // draft, and a new key then drew the page anew under the person's words (NewSession startingPanes)
-  const startingHere = useStarting(pane.id);
-  const pageKey = useRef("");
-  if (!startingHere) pageKey.current = pane.id + (pane.draft?.cwd ?? "");
   const inTodo = useStore((s) => !!pane.sessionId && activeIds(s).includes(pane.sessionId));
   const noActive = useStore((s) => codeHost(s)?.list === "replace");
   // Read so the bar follows a panel taking close (it does once its list is up)
@@ -1763,7 +1762,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   }, [front, focused, pane.sessionId, unread]);
 
   const noun = useStore((s) => hostNoun(s)); // a hosting panel's word for a new one (core useCodeNoun)
-  const base = session ? session.title || basename(session.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");
+  const base = chat ? chat.title || basename(chat.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");
   const title = applyPaneTitle(pane, tab, base);
   const pickAgent = async (agent: string) => {
     if (!session || switchingAgent) return;
@@ -1866,14 +1865,14 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
     </DropdownMenu>
   );
   return (
-    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title, agent: session?.agent }}>
+    <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title, agent: chat?.agent }}>
       <PaneBar more={menu} noClose={taskOnly}>
-        {alone && session ? (
-          <PhonePath path={session.workdir ?? session.cwd} branch={session.branch} home={home} agent={session.agent} />
+        {alone && chat ? (
+          <PhonePath path={chat.workdir ?? chat.cwd} branch={chat.branch} home={home} agent={chat.agent} />
         ) : (
           <>
-            {session || (starting && pane.draft?.agent) ? (
-              <AgentIcon agent={session?.agent ?? pane.draft!.agent!} className="size-4" />
+            {chat || (starting && pane.draft?.agent) ? (
+              <AgentIcon agent={chat?.agent ?? pane.draft!.agent!} className="size-4" />
             ) : (
               <PanelTopOpen className="size-3.5 text-muted-foreground" />
             )}
@@ -1882,29 +1881,29 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             <StatusDot status={dotStatus(session)} unread={unread} />
           </>
         )}
-        <HostTag session={session} />
+        <HostTag session={chat} />
         <PaneTag pane={pane.id} session={pane.sessionId} />
         {session?.pending ? <span className="shrink-0 whitespace-nowrap rounded-sm bg-bad/15 px-1.5 text-[11px] text-bad">{t("panes.waiting")}</span> : null}
-        {session ? (
+        {chat ? (
           <PanePath>
             {/* Where the agent works now (it can move itself, e.g. Claude's EnterWorktree); the branch below is that place's */}
             <DirPathTrigger
-              dir={session.workdir ?? session.cwd}
-              host={session.host?.id}
+              dir={chat.workdir ?? chat.cwd}
+              host={chat.host?.id}
               paneId={pane.id}
-              title={session.workdir ? t("panes.workdir", { cwd: session.cwd }) : session.cwd}
+              title={chat.workdir ? t("panes.workdir", { cwd: chat.cwd }) : chat.cwd}
             />
             {/* 分支不许被截：窄的时候宁可截路径（路径的末段在标题里多半已经看得出来） */}
-            {session.branch && (
-              <span className="flex shrink-0 items-center gap-1" title={t("panes.branch", { branch: session.branch })}>
+            {chat.branch && (
+              <span className="flex shrink-0 items-center gap-1" title={t("panes.branch", { branch: chat.branch })}>
                 <GitBranch className="size-3" />
-                <span className="max-w-[16em] truncate">{session.branch}</span>
+                <span className="max-w-[16em] truncate">{chat.branch}</span>
               </span>
             )}
           </PanePath>
         ) : null}
         {/* The path is hidden on a phone: without it the ⋯ would follow the title, so a gap there, as in the terminal pane */}
-        <PaneGap className={session ? "md:hidden" : undefined} />
+        <PaneGap className={chat ? "md:hidden" : undefined} />
         <AddonSlot name="paneTitle" props={{ pane: paneSnapshot(pane), tab: tabSnapshot(tab) }} />
         {/* Only a panel's task has an artifacts folder; Code's own sessions have none (docs/dev/ARTIFACTS.md) */}
         {session?.artifactsDir && (
@@ -1914,15 +1913,15 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
         )}
       </PaneBar>
       <PaneBody>
-        {session ? (
-          <PaneChat session={session} paneId={pane.id} focused={focused} />
+        {chat ? (
+          <PaneChat session={chat} paneId={pane.id} focused={focused} />
         ) : starting ? (
           <div className="flex h-full items-center justify-center gap-2 text-[12px] text-muted-foreground">
             <PixelLoader className="size-4" />
             {t("panes.starting", { agent: agents.find((a) => a.id === pane.draft?.agent)?.name ?? pane.draft?.agent ?? "" })}
           </div>
         ) : startPage ? (
-          <StartPage key={pageKey.current} pane={pane} focused={focused} />
+          <StartPage key={pane.id + (pane.draft?.cwd ?? "")} pane={pane} focused={focused} />
         ) : (
           <NewSession key={pane.id + (pane.draft?.cwd ?? "")} pane={pane} focused={focused} />
         )}
@@ -2108,5 +2107,6 @@ function PaneChat({ session, paneId, focused }: { session: SessionSummary; paneI
     () => (jump ? { match: (p: GPart) => cardOf(p)?.ref === jump.ref, seq: jump.seq } : undefined),
     [jump?.ref, jump?.seq], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  return <ChatView key={session.id} session={session} paneId={paneId} focused={focused} focus={focus} />;
+  // The same chat before and after a conversation begun here is there (lib/begun.ts)
+  return <ChatView key={keyOf(session.id)} session={session} paneId={paneId} focused={focused} focus={focus} />;
 }

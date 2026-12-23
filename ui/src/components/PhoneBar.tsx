@@ -44,7 +44,7 @@ export function PhoneBar() {
   // stack another identical tab on top of it, so it's off.
   const drawn = layout.workspaces.flatMap((w) => w.tabs).find((x) => x.id === (swipe.shown ?? tab.id));
   const shown = drawn && findLeaf(drawn.root, drawn.zoom ?? drawn.focus);
-  const starting = useStore((s) => !!shown && !!s.starting[shown.id]);
+  const starting = useStore((s) => !!shown && (!!s.starting[shown.id] || !!s.begun[shown.id]));
   const onNewPage = !!shown && !shown.sessionId && !shown.sub && !shown.term && !shown.file && !shown.browser && !shown.panel && !starting;
   // A pane alone on the screen (its tab's only pane, or the side of a split a phone draws), of any kind: its × is here,
   // and with other panes in its tab the n/m that steps to them, in one spot and at one size whatever kind of pane is

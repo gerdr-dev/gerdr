@@ -2,7 +2,7 @@ import { toast } from "sonner";
 import { api } from "../api";
 import { askConfirm } from "../confirm";
 import { allLeaves, currentSpace, locateSession, mutedSession, paneSpace, setPane, spaceList, type PaneLeaf } from "../layout";
-import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setWorkPanel } from "../store";
+import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setWorkPanel, takeOver } from "../store";
 import { focusTile, overviewIds, replaceTile, toggleOverview } from "../overview";
 import { peekUnlessBeside } from "../compose";
 import { openWorkChat, panelOfKey, spaceOfKey, workProjectOf } from "../work";
@@ -33,8 +33,10 @@ type NewIn = {
 type How = {
   /** A failure is only thrown, for a caller that says it itself (the new-conversation page's box). */
   quiet?: boolean;
+  /** What has to be there before it can be started (its folder). */
+  first?: Promise<unknown>;
   /**
-   * Done to the conversation while the pane still shows its page (its model set), so the person sees one change. When
+   * Done to the conversation before it takes its place in the pane (its model set), so the person sees one change. When
    * it fails the pane shows the conversation all the same: it exists, and a second try would start another.
    */
   ready?: (id: string) => Promise<void>;
@@ -50,39 +52,40 @@ export function createInPane(paneId: string, o: NewIn, how: How = {}): Promise<s
   return holdPane(paneId, createIn(paneId, o, how));
 }
 
-async function createIn(paneId: string, o: NewIn, { quiet, ready }: How): Promise<string> {
+async function createIn(paneId: string, o: NewIn, { quiet, first, ready }: How): Promise<string> {
+  // All read before the first wait: by the end of it the person may be looking at another panel
   const owner = get().layoutOwner;
-  const show = async (id: string) => {
-    try {
-      await ready?.(id);
-    } finally {
-      setCreatedSession(owner, paneId, id);
-    }
-    return id;
-  };
-  setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host, mode: o.mode, config: o.config, plugins: o.tags?.agentPlugins?.split(",") } });
   // A panel hosting Code starts it as its own (core useCodeStart): a task's worker, not a Code conversation. Every
   // way a pane gets a new conversation comes here (the new-conversation page, ⌘D, a new tab that starts at once), so
   // this is the one place. Not an import of an agent's old conversation, nor on another computer: those stay Code's.
   const viaPanel = !o.import && !o.host ? hostStart() : undefined;
-  if (viaPanel)
-    try {
-      // The person started it here, so Settings' default mode is theirs to have, permissive ones included: the panel
-      // starts sessions as code an agent may have written (workHost FromCLI), which skips a permissive default on
-      // its own, and a Native agent set to full access came up asking. Settings win over the panel's own choice.
-      return await show(await viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] }));
-    } catch (e: any) {
-      if (!quiet) toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
-      throw e;
-    }
-  try {
+  // On another computer its projects aren't ours: no project
+  const project = o.host ? undefined : paneSpace(get().layout, paneId);
+  setPane0(paneId, {
+    draft: { agent: o.agent, cwd: o.cwd, host: o.host, mode: o.mode, config: o.config, plugins: o.tags?.agentPlugins?.split(","), picked: true },
+  });
+  const create = async () => {
+    // The person started it here, so Settings' default mode is theirs to have, permissive ones included: the panel
+    // starts sessions as code an agent may have written (workHost FromCLI), which skips a permissive default on
+    // its own, and a Native agent set to full access came up asking. Settings win over the panel's own choice.
+    if (viaPanel) return viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] });
     // 没给模式时后端按设置里的默认模式 / 模型开（hub.Create），这里不用管
-    // On another computer its projects aren't ours: no project
-    const s = await api.createSession({ ...o, project: o.host ? undefined : paneSpace(get().layout, paneId) });
+    const s = await api.createSession({ ...o, project });
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
-    return await show(s.id);
+    return s.id;
+  };
+  try {
+    await first;
+    const id = await create();
+    try {
+      await ready?.(id);
+    } finally {
+      setCreatedSession(owner, paneId, id);
+      takeOver(paneId, id);
+    }
+    return id;
   } catch (e: any) {
-    if (!quiet) toast.error(t("actionsSessions.openFailed", { error: e.message ?? e }));
+    if (!quiet) toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
     throw e;
   }
 }

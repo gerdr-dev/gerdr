@@ -123,6 +123,29 @@ test("an explicit close while starting is respected", async () => {
   expect(activeTab(saved).id).toBe(activeTab(replacement).id);
 });
 
+for (const left of [true, false]) {
+  test("a page nothing could be started in " + (left ? "goes when it was left meanwhile" : "stays in sight"), async () => {
+    const l = defaultLayout();
+    const ws = l.workspaces[0];
+    const old = newTab(undefined, "old");
+    const fresh = newTab({ agent: "claude" });
+    ws.tabs = [old, fresh];
+    ws.activeTab = fresh.id;
+    state = { layoutOwner: owner, layout: l, stashed: {}, starting: {} };
+    const start = holdPane(
+      fresh.focus,
+      Promise.resolve().then(() => {
+        if (left) setLayout((l) => ({ ...l, workspaces: [{ ...l.workspaces[0], activeTab: old.id }] }));
+        expect(state.layout.workspaces[0].tabs).toHaveLength(2);
+        throw new Error("disk full");
+      }),
+    );
+    await expect(start).rejects.toThrow("disk full");
+    expect(state.layout.workspaces[0].tabs.map((t: { id: string }) => t.id)).toEqual(left ? [old.id] : [old.id, fresh.id]);
+    await flushLayout();
+  });
+}
+
 /** A phone showing `old`, reconnecting: the hello it asks for has only `old`, whatever happens before it arrives. */
 function reconnecting() {
   const l = defaultLayout();

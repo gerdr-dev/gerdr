@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ConfigOption, ConfigSelectOption, SessionMode } from "@gerdr/chat/types";
 import { useLLMProviders } from "./llmProviders";
 import { api } from "./api";
@@ -102,7 +102,8 @@ function liveModelNames(config: ConfigOption[] | undefined, names: Map<string, s
 
 /**
  * The session's modes / configOptions as the chat package wants them: from its optsKey and current values, or as
- * they came inline (a host on an older Gerdr). Undefined fields until the lists are in.
+ * they came inline (a host on an older Gerdr, a conversation only being started). Undefined fields until the lists are
+ * in, but not once there were some: while a new key's are on their way the buttons would go and come back.
  */
 export function useSessionOptions(s: SessionSummary): Pick<SessionSummary, "modes" | "configOptions"> {
   const set = useOptionSet(s.optsKey);
@@ -112,7 +113,7 @@ export function useSessionOptions(s: SessionSummary): Pick<SessionSummary, "mode
   // Every pushed summary is a new object: rebuild only when a value really changed, so the composer isn't redrawn
   // on every streamed chunk
   const values = JSON.stringify(s.optValues ?? {});
-  return useMemo(() => {
+  const options = useMemo(() => {
     if (!s.optsKey || !set) return { modes: s.modes, configOptions: liveModelNames(s.configOptions, names) };
     const v: Record<string, string | boolean> = JSON.parse(values);
     return {
@@ -123,4 +124,7 @@ export function useSessionOptions(s: SessionSummary): Pick<SessionSummary, "mode
       ),
     };
   }, [set, s.optsKey, s.modeId, values, s.modes, s.configOptions, names]);
+  const last = useRef(options);
+  if (options.modes || options.configOptions) last.current = options;
+  return last.current;
 }

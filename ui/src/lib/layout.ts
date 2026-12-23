@@ -25,9 +25,10 @@ export type PaneLeaf = {
   sessionId?: string;
   /**
    * host: the computer it will run on (docs/dev/MULTIHOST.md); unset = this one. mode / config: picked on the page for
-   * the start under way, so a page drawn again after it failed still has them
+   * the start under way, so a page drawn again after it failed still has them. picked: the folder is that start's too,
+   * not the one of the pane it was opened from
    */
-  draft?: { agent?: string; cwd?: string; host?: string; plugins?: string[]; mode?: string; config?: Record<string, string> };
+  draft?: { agent?: string; cwd?: string; host?: string; plugins?: string[]; mode?: string; config?: Record<string, string>; picked?: boolean };
   sub?: { sessionId: string; toolCallId: string; title?: string };
   term?: { id: string; cwd: string };
   /** host: on another computer (docs/dev/MULTIHOST.md) */

@@ -165,9 +165,24 @@ export async function holdPane<T>(paneId: string, p: Promise<T>): Promise<T> {
   creating.add(paneId);
   try {
     return await p;
+  } catch (e) {
+    creating.delete(paneId);
+    dropUnseen(paneId);
+    throw e;
   } finally {
     creating.delete(paneId);
   }
+}
+
+/**
+ * Blank pane `paneId` goes when it is out of sight: left while it was held, it stayed when nothing could be started in
+ * it, an empty tab in the background that nobody had opened.
+ */
+function dropUnseen(paneId: string) {
+  const { layoutOwner, layout, stashed } = get();
+  const all = [[layoutOwner, layout] as const, ...Object.entries(stashed)];
+  const owner = all.find(([, l]) => allLeaves(l).some(({ pane }) => pane.id === paneId))?.[0];
+  if (owner !== undefined) setLayoutOf(owner, (l) => dropIdleBlanks(l, (id, looked) => looked || id !== paneId));
 }
 
 /** Change the layout on screen. */

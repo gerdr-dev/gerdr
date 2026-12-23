@@ -17,6 +17,7 @@ export * from "./store/config";
 export * from "./store/prefs";
 export * from "./store/layoutSync";
 export * from "./store/transcripts";
+export * from "./store/begun";
 
 type Dialog =
   | { kind: "palette" }
@@ -224,6 +225,8 @@ export type State = {
   extVersion: number;
   /** 正在直接开会话的 pane（⌘D 复制）：开好之前别画空面板（挑 agent 那一屏闪一下再变成对话，用户不想看见）。不存盘。 */
   starting: Record<string, true>;
+  /** The conversation being started in a pane, by pane id: what it draws until there is one (store/begun.ts). */
+  begun: Record<string, SessionSummary>;
 };
 
 /**
@@ -363,6 +366,7 @@ export const useStore = create<State>(() => ({
   addonStoresVersion: 0,
   extVersion: 0,
   starting: {},
+  begun: {},
 }));
 
 /** The store as it is, whatever asCode says (store/layoutSync.ts, which writes the layouts themselves). */

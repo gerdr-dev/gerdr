@@ -7,6 +7,7 @@ import { ToolCard, cardOf } from "@/components/chat/ToolCard";
 import { ChatProvider, type ChatHost, type ChatSession, type ChatSettings, type ComposerContext, type DraftImage, type DraftStore } from "@gerdr/chat";
 import { toast } from "sonner";
 import { api } from "./api";
+import { isStandIn } from "./begun";
 import { closeAgentInPane, focusSession, isRelative, openPath, openSubagent, refocusAfterDialog, withdrawSteer } from "./actions";
 import { defaultsOf, setDefault, setDefaults } from "./defaults";
 import { hasNativeFilePath, isNative, nativeFilePath, nativeOpenPath } from "./native";
@@ -103,7 +104,8 @@ const savingBlobs = new Set<string>();
  * draft (typing, sending clears it, ⌘S stash…) is pushed out, and changes from elsewhere are copied in. On mount the
  * shared draft wins over this pane's local copy, which may be stale from before the tab was switched away. Caret moves
  * alone are pushed from onSelect. A page with no conversation yet (core DraftComposer) stays out of it: they all have
- * the empty id, so what was typed on one and not sent turned up on every other one.
+ * the empty id, so what was typed on one and not sent turned up on every other one. So does a conversation only being
+ * started (lib/begun.ts): nothing else knows it yet, and what is typed goes out once it has its own id.
  */
 function useSharedDraft({ session, textarea: ta, text, images: imgs, setText, setImages: setImgs, get: latest }: ComposerContext) {
   const shared = useStore((s) => s.sharedDrafts[session.id]);
@@ -155,8 +157,9 @@ function useSharedDraft({ session, textarea: ta, text, images: imgs, setText, se
       setTimeout(() => (applying.current = false), 0);
     });
   };
+  const alone = !session.id || isStandIn(session.id);
   useEffect(() => {
-    if (!session.id) return;
+    if (alone) return;
     const prev = seen.current?.id === session.id ? seen.current.d : undefined;
     seen.current = { id: session.id, d: shared };
     const mine = localDraft();
@@ -184,7 +187,7 @@ function useSharedDraft({ session, textarea: ta, text, images: imgs, setText, se
   }, [imgs]);
   return {
     onSelect: () => {
-      if (applying.current || !session.id) return;
+      if (applying.current || alone) return;
       const mine = localDraft();
       if (!mine.sel || (!shared && !mine.text)) return;
       if (!sameDraft(mine, shared)) pushDraft(session.id, mine);
@@ -417,7 +420,8 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
           return card ? <ToolCard card={card} session={ctx.sessionId} /> : undefined;
         },
         send: (id, content, o) => sendShown(id, withScreen(id, content), o?.onRetry, o?.now || sendsNow(id), o?.messageId, o?.signal).then(() => {}),
-        cancelSend: (id, msg) => api.cancelSend(id, msg),
+        // Said to a conversation only being started: it is still here, waiting (lib/begun.ts)
+        cancelSend: async (id, msg) => isStandIn(id) || api.cancelSend(id, msg),
         stop: (id) => quickStop(id),
         withdrawLast: (id) => api.withdrawLast(id),
         withdraw: (id, msg, now) => withdrawSteer(id, msg, !!now),

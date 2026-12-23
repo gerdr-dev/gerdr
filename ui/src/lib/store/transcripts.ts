@@ -1,4 +1,5 @@
 import { api, uuid } from "../api";
+import { idNow, inTurn } from "../begun";
 import { localFold } from "../texts";
 import { Transcript } from "../transcript";
 import type { ContentBlock, HubEvent } from "../types";
@@ -189,28 +190,47 @@ export function setConnProbe(f: () => Promise<boolean>) {
   probeConn = f;
 }
 
+/** What was said to a conversation only being started (store/begun.ts) goes on in its own log, under its real id. */
+export function carryOn(from: string, to: string) {
+  const said = transcripts.get(from)?.sending ?? [];
+  const t = transcript(to);
+  t.sending = [...said, ...t.sending];
+  transcripts.delete(from);
+  set((s) => {
+    const { [from]: _, ...tv } = s.tv;
+    return { tv: { ...tv, [to]: (tv[to] ?? 0) + 1 } };
+  });
+}
+
 /**
  * 发一条消息，点下去就先在对话最底下画一条半透明的（见 Transcript.sending），日志里那条到了换掉。
  * 失败就拿掉、错误照旧抛给调用方（它负责把字放回输入框）。
+ * `id` may be of a conversation only being started: it goes out once there is one, and is drawn in that one's log by then.
  */
 export async function sendShown(id: string, content: ContentBlock[], onRetry?: (attempt: number) => void, now?: boolean, msgId = uuid(), signal?: AbortSignal) {
-  const t = transcript(id);
-  const bump = () => set((s) => ({ tv: { ...s.tv, [id]: (s.tv[id] ?? 0) + 1 } }));
-  t.addSending(msgId, content);
+  const bump = () => {
+    const at = idNow(id);
+    set((s) => ({ tv: { ...s.tv, [at]: (s.tv[at] ?? 0) + 1 } }));
+  };
+  const drop = () => {
+    transcript(idNow(id)).dropSending(msgId);
+    bump();
+  };
+  transcript(idNow(id)).addSending(msgId, content);
   bump();
   // Called off: the bubble goes at once, not when a retry's wait runs out (the text is back in the composer already)
-  signal?.addEventListener("abort", () => {
-    t.dropSending(msgId);
-    bump();
-  });
+  signal?.addEventListener("abort", drop);
   try {
-    // A stop shown before the server had it (quickStop): this goes after it, not past it on another connection
-    await afterStop(id);
-    const r = await api.send(id, content, onRetry, now, msgId, signal);
+    const r = await inTurn(id, async () => {
+      // A stop shown before the server had it (quickStop): this goes after it, not past it on another connection
+      await afterStop(idNow(id));
+      return api.send(id, content, onRetry, now, msgId, signal);
+    });
+    const t = transcript(idNow(id));
     // The user event drops the bubble and can arrive on its own just before turn_start. If both
     // already arrived, trust the log: a fast turn may even have finished before the HTTP reply.
     const bubblePending = () => t.sending.some((m) => m.id === msgId);
-    const last = rawEvents.get(id)?.at(-1);
+    const last = rawEvents.get(idNow(id))?.at(-1);
     if (!r.steered && !signal?.aborted && (bubblePending() || (last?.kind === "user" && last.messageId === msgId))) {
       awaitingStart.set(t, msgId);
       bump();
@@ -227,8 +247,7 @@ export async function sendShown(id: string, content: ContentBlock[], onRetry?: (
       if ((await probeConn()) || tries <= 0) {
         if (!pending()) return;
         if (awaitingStart.get(t) === msgId) awaitingStart.delete(t);
-        t.dropSending(msgId);
-        bump();
+        drop();
         return;
       }
       setTimeout(() => void check(tries - 1), 10_000);
@@ -236,8 +255,7 @@ export async function sendShown(id: string, content: ContentBlock[], onRetry?: (
     setTimeout(() => void check(5), 2_000);
     return r;
   } catch (e) {
-    t.dropSending(msgId);
-    bump();
+    drop();
     throw e;
   }
 }

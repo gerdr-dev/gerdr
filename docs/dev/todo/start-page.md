@@ -22,6 +22,13 @@ share is in the code twice.
   conversation a panel started to them. What the pickers show unpicked is what the agent starts in by itself: the hub
   keeps that apart from what conversations were set to (`keepOwn`, internal/hub/commands.go).
 
+- `ui/src/lib/begun.ts`, `store/begun.ts`: starting one is two to four round trips (the folder, the start, its model, the
+  message), about a second on a phone, and the page used to stand there until the end. The pane shows the conversation from
+  the moment send is pressed, under a made-up id; what is said or asked under that id waits for the real one, which then
+  takes its place in the same chat. Nothing could be started: the page is back with the words in its box. Tests:
+  `bun test tools/starttest`. ⌘D (`starting` in the store) and handing an earlier conversation to another agent
+  (`startingPanes`) still show that they are starting: they could show the conversation the same way.
+
 ## Taking the old one out
 
 1. Panes.tsx: always `StartPage`. store/layoutSync.ts: `written` without `startPageOn`.
