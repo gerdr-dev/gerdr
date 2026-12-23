@@ -16,7 +16,7 @@ export function flatOptions(o: ConfigOption) {
 
 // The mode a new session starts in when Settings has none for its agent, by engine: mirrors hub.BuiltinMode
 // (internal/hub/hub.go), which is what the backend applies, so the picker shows the mode sessions really get.
-const BUILTIN_MODES: Record<string, string> = { claude: "auto", codex: "auto", native: "bypassPermissions" };
+const BUILTIN_MODES: Record<string, string> = { claude: "auto", native: "bypassPermissions" };
 
 /** Use the engine's cached options for roles that have yet to open a session. */
 export function optionsOf(agents: AgentInfo[], id: string, base: string) {

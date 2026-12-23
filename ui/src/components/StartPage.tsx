@@ -243,7 +243,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
               cwd,
               tags: plugins.length ? { agentPlugins: plugins.join(",") } : undefined,
               host: host || undefined,
-              ...chosenOptions(shownOptions),
+              ...chosenOptions(shownOptions, !host && !!hostStart()),
             },
             { quiet: true, ready: (id) => applyOptions(id, shownOptions) },
           );

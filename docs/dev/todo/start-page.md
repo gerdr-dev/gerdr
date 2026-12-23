@@ -34,6 +34,9 @@ Dropping it: the same list the other way round, and `start` in the panels' ui.js
 
 - On another computer (`host`) the model and permissions can't be picked: its agents' choices aren't known here. The
   conversation starts in that computer's defaults, and they are picked in it.
+- A hosting panel's own defaults for what it starts (the Superagent's worker settings) aren't known here. The page shows
+  Gerdr's and tells the panel the mode it shows, so that one wins over the panel's; model and effort are brought to what
+  the page shows once the conversation is there (`applyOptions`).
 - An agent that never ran on this computer has no model menu: only it knows its models, and tells them once started.
   From the first conversation on it is there (`learnOptions` tells the open pages).
 - A step that was sent doesn't come back when the AI didn't finish it. The panel's function would say it still isn't set

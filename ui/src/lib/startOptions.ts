@@ -10,7 +10,14 @@ import { get, useStore } from "./store";
 export type StartOption = OptGroup & {
   /** What a conversation starts in when this isn't said: the person's default, else the agent's own; "" = not known. */
   unsaid: string;
+  /** That is certain, not only what the agent was last seen to start in. */
+  sure: boolean;
 };
+
+// The mode an engine starts in when none is asked of it (codex.SessionModes): what the hub has cached may be from before
+// it kept that apart (keepOwn), full access given to one conversation. Not one of defaults.ts's: those are said to a
+// panel that starts the conversation, and win over the mode it has for its own.
+const OWN_MODE: Record<string, string> = { codex: "auto" };
 
 /**
  * The agent's options as the chat's menus want them, the mode first. Each shows what was picked here, else what the
@@ -21,14 +28,16 @@ export type StartOption = OptGroup & {
 export function useStartOptions(agent: string, picks: Record<string, string>, onPick: (id: string, value: string) => void): StartOption[] {
   const agents = useStore((s) => s.agents);
   const config = useStore((s) => s.config); // read by defaultsOf
-  const o = optionsOf(agents, agent, config.agents?.find((d) => d.id === agent)?.base ?? agent);
+  const base = config.agents?.find((d) => d.id === agent)?.base ?? agent;
+  const o = optionsOf(agents, agent, base);
   const defs = defaultsOf(agent);
   // own: what the agent starts in by itself (hub keepOwn)
-  const group = (id: string, label: string, options: OptGroup["options"], own = ""): StartOption => {
+  const group = (id: string, label: string, options: OptGroup["options"], own = "", fixed = false): StartOption => {
     const has = (v?: string) => options.some((x) => x.value === v);
     const def = has(defs[id]) ? defs[id] : undefined; // one the agent no longer has isn't applied (hub.Create)
     const unsaid = def ?? (has(own) ? own : "");
-    return { id, label, options, defaultValue: def, unsaid, value: picks[id] ?? unsaid, onChange: (v) => onPick(id, v) };
+    const sure = def !== undefined || (fixed && has(own));
+    return { id, label, options, defaultValue: def, unsaid, sure, value: picks[id] ?? unsaid, onChange: (v) => onPick(id, v) };
   };
   const label: Record<string, string> = { model: t("agentSettings.model"), effort: t("agentSettings.effort") };
   const modes = o?.modes?.availableModes ?? [];
@@ -39,7 +48,8 @@ export function useStartOptions(agent: string, picks: Record<string, string>, on
             MODE,
             t("agentSettings.mode"),
             modes.map((m) => ({ value: m.id, name: m.name, description: m.description })),
-            o?.modes?.currentModeId,
+            OWN_MODE[base] ?? o?.modes?.currentModeId,
+            !!OWN_MODE[base],
           ),
         ]
       : []),
@@ -49,10 +59,12 @@ export function useStartOptions(agent: string, picks: Record<string, string>, on
 
 /**
  * What a start has to be told: only what it wouldn't start in anyway. With nothing to tell, the conversation is there at
- * once and its agent comes up behind it (hub.Create, PrepareInBackground).
+ * once and its agent comes up behind it (hub.Create, PrepareInBackground). `byPanel`: a hosting panel starts it, and may
+ * have a mode of its own for that: it is told the one the page shows.
  */
-export function chosenOptions(options: StartOption[]): { mode?: string; config?: Record<string, string> } {
-  const { [MODE]: mode, ...config } = Object.fromEntries(options.filter((g) => g.value !== g.unsaid).map((g) => [g.id, g.value]));
+export function chosenOptions(options: StartOption[], byPanel = false): { mode?: string; config?: Record<string, string> } {
+  const said = options.filter((g) => g.value !== g.unsaid || (byPanel && g.id === MODE && g.sure));
+  const { [MODE]: mode, ...config } = Object.fromEntries(said.map((g) => [g.id, g.value]));
   return { mode, config: Object.keys(config).length ? config : undefined };
 }
 
@@ -65,9 +77,9 @@ export async function applyOptions(id: string, options: StartOption[]) {
   await sessionHere(id);
   let remodelled = false;
   for (const g of options) {
-    // Nothing to bring it to; and a mode the person neither picked nor made the default is left as it came: permissions
-    // aren't changed on what the page takes for the agent's own
-    if (!g.value || (g.id === MODE && g.value === g.unsaid && !g.defaultValue)) continue;
+    // Nothing to bring it to; and a mode nobody picked is left as it came where the page only takes it for the agent's
+    // own: permissions aren't changed on that
+    if (!g.value || (g.id === MODE && g.value === g.unsaid && !g.sure)) continue;
     const s = get().sessions[id];
     const now = g.id === MODE ? s?.modeId : s?.optValues?.[g.id];
     if (!remodelled && (now === g.value || (now === undefined && g.value === g.unsaid))) continue;
