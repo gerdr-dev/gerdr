@@ -227,6 +227,16 @@ async function focusFromNotice(m: AndroidMsg) {
 }
 
 /**
+ * A box the page puts the caret in by itself brings the keyboard up only once the page has been touched (Chromium), so
+ * the new-conversation page did as it was opened, but not when the App started on it. Until that first touch the shell
+ * raises it. An App from before this message leaves the box waiting for a tap.
+ */
+function raiseKeyboard() {
+  if (navigator.userActivation?.hasBeenActive) return;
+  if (document.activeElement?.matches("input, textarea, [contenteditable='true']")) postAndroid({ t: "showKeyboard" });
+}
+
+/**
  * 页面起来之后接上壳：hello（壳收到它才有往回发的通道）、局域网候选、返回键、通知点开、音量键。
  * App.tsx 在 boot 之后调一次。
  */
@@ -280,7 +290,10 @@ export function initAndroid() {
   const arrowOffs = watchArrows();
   const keepOff = syncKeepConnected();
   document.addEventListener("touchstart", gateStretch, { capture: true, passive: true });
+  raiseKeyboard(); // a box drawn before this ran
+  document.addEventListener("focusin", raiseKeyboard);
   g.__gerdrAndroidOff = () => {
+    document.removeEventListener("focusin", raiseKeyboard);
     document.removeEventListener("touchstart", gateStretch, true);
     document.documentElement.style.overscrollBehavior = "";
     for (const ev of MEDIA_EVENTS) document.removeEventListener(ev, syncMedia, true);

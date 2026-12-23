@@ -679,7 +679,19 @@ open class MainActivity : ComponentActivity() {
         root.removeView(view)
         addressSetup = null
         web?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        web?.requestFocus()
         applyBars()
+    }
+
+    /**
+     * The keyboard for a box the page put the caret in by itself, before anything was touched: Chromium raises none
+     * then (android.ts raiseKeyboard asks). It needs the WebView to have the system's focus, which in touch mode nobody
+     * gives it: hence the requestFocus wherever it comes in front. Without that a touch does, but not one the page keeps
+     * for itself, like the "hold to talk" in the middle of a box: right after the App opened, tapping it only drew the
+     * box's ring, and no keyboard came.
+     */
+    fun showKeyboard() {
+        WindowInsetsControllerCompat(window, web ?: return).show(WindowInsetsCompat.Type.ime())
     }
 
     private fun selectServer(url: Uri) {
@@ -780,6 +792,7 @@ open class MainActivity : ComponentActivity() {
         web = w
         bridge = Bridge(this, w, o)
         root.addView(w, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        w.requestFocus()
         showLoading(server.host ?: o)
         // 「直连 / 中继」一变就告诉页面（顶栏那个标签）。连接开开关关很密（一个页面加载就是
         // 十几条），攒 150ms 发一次

@@ -163,6 +163,7 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
             // a buzz of a set length, which a phone's linear motor barely shows at 10ms and doesn't feel native
             "haptic" -> act.window.decorView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
             "arrows" -> arrows = m.optBoolean("on")
+            "showKeyboard" -> act.showKeyboard()
             // A live voice call started / ended in the page (android.ts beginCall): `on`, `title` for the notification
             "call" -> act.setCall(m.optBoolean("on"), m.optString("title"))
             "volkeys" -> {
