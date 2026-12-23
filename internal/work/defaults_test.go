@@ -15,6 +15,15 @@ func TestPendingDefaults(t *testing.T) {
 	if l := r.PendingDefaults(); len(l) != 1 || l[0].Key() != "default/superagent" {
 		t.Fatalf("new computer: %+v", l)
 	}
+	// A folder holding only a saved layout isn't the panel: cleared away, the panel still comes
+	stub, _ := r.Dir("default/superagent")
+	os.MkdirAll(filepath.Join(stub, "user"), 0o755)
+	if l := r.PendingDefaults(); len(l) != 1 {
+		t.Fatalf("with an empty folder: %+v", l)
+	}
+	if _, err := os.Stat(stub); err == nil {
+		t.Fatal("the empty folder still takes the name")
+	}
 	if err := r.MarkOffered("superagent"); err != nil {
 		t.Fatal(err)
 	}
@@ -82,5 +91,20 @@ func TestAdoptArchive(t *testing.T) {
 	b, _ := os.ReadFile(filepath.Join(dir, "b.txt"))
 	if string(a) != "v2" || string(b) != "mine" {
 		t.Fatalf("a %q, b %q", a, b)
+	}
+}
+
+// A default panel goes before Code on the rail, and after that stays where the person puts it.
+func TestDefaultPanelFirst(t *testing.T) {
+	r := New(t.TempDir(), nil)
+	key, err := r.NewPanel("", "superagent")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := r.MovePanel(key, 0); err != nil {
+		t.Fatal(err)
+	}
+	if l := r.RailOrder(DefaultProject); len(l) != 3 || l[0] != "superagent" || l[1] != CodeName {
+		t.Fatalf("order %q", l)
 	}
 }

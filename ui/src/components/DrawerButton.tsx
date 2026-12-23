@@ -128,13 +128,13 @@ export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void;
   return (
     <>
       {named && <div className="truncate px-2 pt-1 pb-0.5 text-[11px] font-medium text-muted-foreground">{sp.name}</div>}
+      {installing?.map((p) => (
+        <InstallingPanelRow key={p.key} p={p} className="h-8 rounded-sm px-2" />
+      ))}
       {/* In the rail's order, Code at its place among the panels */}
       {railItems(panels, codeAt, code).map((p) =>
         row(p.key, p.name, <PanelIcon icon={p.icon} color={p.color} title={p.title} className="size-3.5 shrink-0" />, p.title),
       )}
-      {installing?.map((p) => (
-        <InstallingPanelRow key={p.key} p={p} className="h-8 rounded-sm px-2" />
-      ))}
     </>
   );
 }

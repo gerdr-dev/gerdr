@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -22,6 +23,14 @@ func (s *Server) panelLayoutStore(key string) (*config.Store, error) {
 	p, err := s.Work.PanelLayoutPath(key)
 	if err != nil {
 		return nil, err
+	}
+	// Never make the panel's own folder: a page that remembers a panel this computer doesn't have (Gerdr set up anew
+	// with the browser's old state, a panel removed in another window) saves its layout, which left a folder holding
+	// nothing else, listed as a blank panel and taking the name from the real one being installed.
+	if _, panel := work.SplitKey(s.Work.Canon(key)); panel != "" && panel != work.CodeName {
+		if _, err := os.Stat(filepath.Dir(filepath.Dir(p))); err != nil {
+			return nil, fmt.Errorf("no panel %q", key)
+		}
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return nil, err

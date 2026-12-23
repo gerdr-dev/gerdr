@@ -76,11 +76,11 @@ export function PanelSettings() {
         </Button>
       </div>
       <div className="divide-y rounded-lg border">
-        {panels.map((p) => (
-          <PanelRow key={p.key} p={p} project={project} />
-        ))}
         {installing?.map((p) => (
           <InstallingPanelRow key={p.key} p={p} className="px-3 py-2.5" />
+        ))}
+        {panels.map((p) => (
+          <PanelRow key={p.key} p={p} project={project} />
         ))}
         {ownRemoved && (
           // The button goes under the text on a phone (it left the text a column four characters wide)

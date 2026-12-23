@@ -74,6 +74,15 @@ func (r *Runner) PendingDefaults() []DefaultPanel {
 		if slices.Contains(r.offered(), d.Name) {
 			continue
 		}
+		// A folder of its name with no UI in it was never a panel: an older Gerdr made it to save the layout of a panel
+		// that wasn't there (server/panellayout.go). To the trash, or the real one would be named superagent-2.
+		if dir, err := r.Dir(d.Key()); err == nil {
+			if _, err := os.Stat(dir); err == nil && !isPanel(dir) {
+				if _, err := r.RemovePanel(d.Key()); err != nil && r.Log != nil {
+					r.Log.Warn("panel: clearing an empty folder", "key", d.Key(), "err", err)
+				}
+			}
+		}
 		if r.hasPanel(d) {
 			_ = r.MarkOffered(d.Name)
 			continue
@@ -81,6 +90,11 @@ func (r *Runner) PendingDefaults() []DefaultPanel {
 		out = append(out, d)
 	}
 	return out
+}
+
+func isPanel(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, "ui"))
+	return err == nil
 }
 
 // hasPanel: it is in some project, or was and the person removed it (it's in the trash).
@@ -155,6 +169,10 @@ func (r *Runner) InstallDefault(ctx context.Context, d DefaultPanel, version str
 	})
 	if err != nil {
 		return "", err
+	}
+	// First on the rail, before Code (the person, 2026-12-23); from then on it moves like any other
+	if err := r.MovePanel(key, 0); err != nil && r.Log != nil {
+		r.Log.Warn("panel: putting the default panel first", "key", key, "err", err)
 	}
 	return key, r.MarkOffered(d.Name)
 }

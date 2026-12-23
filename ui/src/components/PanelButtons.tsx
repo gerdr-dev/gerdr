@@ -42,6 +42,10 @@ export function PanelButtons({ className, size = "rail" }: { className: (on: boo
   }, [cur, chosen, space]);
   return (
     <>
+      {/* First, where it will be once installed (work/defaults.go) */}
+      {installing?.map((p) => (
+        <InstallingPanelButton key={p.key} p={p} className={className(false)} size={size} />
+      ))}
       {railItems(panels, codeAt, code).map((p, i, all) => (
         <PanelButton
           key={p.key}
@@ -53,9 +57,6 @@ export function PanelButtons({ className, size = "rail" }: { className: (on: boo
           size={size}
           space={space}
         />
-      ))}
-      {installing?.map((p) => (
-        <InstallingPanelButton key={p.key} p={p} className={className(false)} size={size} />
       ))}
       <SpaceDropLine list={panelList(size)} axis={size === "rail" ? "y" : "x"} />
       {/* Add one: install it from a repository, or a blank one to build (WorkSourceDialog). Not on a phone's row: it

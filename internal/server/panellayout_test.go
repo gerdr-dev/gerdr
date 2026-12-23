@@ -57,6 +57,13 @@ func TestPanelLayout(t *testing.T) {
 	if got := wsIDs(s.Layout.Get()); len(got) != 1 || got["wc"] != "" {
 		t.Fatalf("layout.json after the move: %v, want only Code's wc", got)
 	}
+	// A layout saved for a panel that isn't here (a page's old state) makes no folder for it
+	if err := s.putPanelLayout("default/nope", json.RawMessage(`{"version":1}`), ""); err == nil {
+		t.Fatal("saved a layout for a panel that isn't there")
+	}
+	if l := wr.Panels(work.DefaultProject); len(l) != 1 {
+		t.Fatalf("panels %v, want only sa", l)
+	}
 	var cl map[string]any
 	_ = json.Unmarshal(s.Layout.Get(), &cl)
 	if cl["active"] != "wc" {
