@@ -9,6 +9,8 @@ import (
 	"io"
 	"sync"
 	"sync/atomic"
+
+	"github.com/gerdr-dev/gerdr/internal/chromeext"
 )
 
 // A minimal DevTools client over --remote-debugging-pipe (JSON messages each followed by a NUL byte; the browser
@@ -97,6 +99,7 @@ func (c *conn) call(ctx context.Context, session, method string, params any) (js
 	c.mu.Lock()
 	c.pending[id] = ch
 	c.mu.Unlock()
+	params = chromeext.CapPostData(method, params)
 	req := map[string]any{"id": id, "method": method}
 	if raw, ok := params.(json.RawMessage); ok {
 		if len(raw) > 0 && string(raw) != "null" {

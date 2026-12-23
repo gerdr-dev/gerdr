@@ -221,7 +221,7 @@ func cdpTo(ctx context.Context, c *Conn, tab int, method string, params json.Raw
 	if len(params) > 0 && string(params) != "null" {
 		p = params
 	}
-	args := map[string]any{"tab": tab, "method": method, "params": p}
+	args := map[string]any{"tab": tab, "method": method, "params": CapPostData(method, p)}
 	if quiet {
 		args["quiet"] = true
 	}

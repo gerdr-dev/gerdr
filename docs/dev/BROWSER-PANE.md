@@ -198,6 +198,10 @@ projbrowser.Open: the App connected → OpenNative in the project's profile; els
   program. DBSC is also switched off in both (`noBoundSessions`), so a sign-in is plain cookies either way.
 - **Agents drive it the same way**: the shell speaks the extension's protocol (`cdp` → `View.Call`, events from
   `OnEvent`), so its pages are ordinary tabs (`Tab.Native`, ids from 2000000) for every action and the stream.
+  Every event is stringified in Electron's main process and written to the core's stdin with no back-pressure, so a big
+  one costs the whole App: `Network.enable` without `maxPostDataSize` put whole request bodies in the events, and a page
+  posting raw video frames ran the main process out of V8 heap (2026-12-23). `chromeext.CapPostData` caps it on every
+  way a command reaches a page.
 - **The pane only reports where it is.** Its box's `getBoundingClientRect` and `devicePixelRatio` (so the UI's zoom
   counts), checked on resize, when a menu / dialog / toast of ours is added anywhere in the document (a Radix portal under `<body>`, the lightbox inside the chat: watching only `<body>`'s children left the page over the lightbox until the next timed check) and every 250 ms. It hides
   the window while the box isn't shown (another tab, the page hidden). The stream still runs with `pic=0`: no picture,
