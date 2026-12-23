@@ -27,6 +27,9 @@ import (
 // Label 是 launchd 的 Label，也是 plist 的文件名。
 const Label = "io.github.zbysir.gerdr"
 
+// appBundleID is the App's CFBundleIdentifier (desktop/pack.js).
+const appBundleID = "io.github.zbysir.gerdr"
+
 // Manager 管这台机器上的那个服务。Self：本进程就是那个服务（--service 起的）。
 type Manager struct {
 	Exec string // 要常驻的二进制（解过 symlink）
@@ -147,6 +150,13 @@ func (m *Manager) SetOptedOut(off bool) error {
 	return os.WriteFile(m.optOutPath(), nil, 0o600)
 }
 
+// Current: the installed plist is what this version would write, as far as macOS shows it: it names the App
+// (AssociatedBundleIdentifiers). One written before that key needs Install once; a kickstart doesn't re-read it.
+func (m *Manager) Current() bool {
+	b, err := os.ReadFile(m.PlistPath())
+	return err == nil && strings.Contains(string(b), "<key>AssociatedBundleIdentifiers</key>")
+}
+
 // InstalledExec is the binary the installed plist runs ("" = not installed / unreadable). The App can run a backend
 // it downloaded itself (desktop/updater.js) instead of the one in its bundle, so the service's binary can move;
 // a moved one needs the plist rewritten (Install), a kickstart alone would restart the old file.
@@ -207,6 +217,9 @@ func EnvSnapshot() map[string]string {
 
 // plist：
 //   - ProcessType=Interactive：不写会被 macOS 当后台任务限速（App Nap），agent 的输出一卡一卡的。
+//   - AssociatedBundleIdentifiers: without it macOS names a legacy LaunchAgent after its signing certificate, so the
+//     "App Background Activity" notification and Login Items showed a person's name instead of Gerdr. The App's bundle
+//     id (desktop/pack.js) happens to equal Label; both must be signed by the same team.
 //   - KeepAlive=true：崩了就拉起来。拿不到锁时服务是等着、不是退出（见包注释），不会被反复拉。
 //   - LaunchAgent 是登录时起，不是开机时起：系统级 daemon 跑成 root，agent 也就是 root 的，不做。
 func (m *Manager) plist() string {
@@ -226,6 +239,8 @@ func (m *Manager) plist() string {
 <dict>
   <key>Label</key>
   <string>` + Label + `</string>
+  <key>AssociatedBundleIdentifiers</key>
+  <string>` + appBundleID + `</string>
   <key>ProgramArguments</key>
   <array>
     <string>` + xmlEsc(m.Exec) + `</string>

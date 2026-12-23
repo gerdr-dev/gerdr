@@ -41,6 +41,12 @@ The UI asks `/api/busy`-style counts at the click and only confirms when somethi
   (`internal/doctor`) compares the service's PATH with a fresh login shell's and can re-read it without a restart.
 - `ProcessType=Interactive`：不写会被当后台任务限速（App Nap）。
 
+## The name macOS shows for it
+
+`AssociatedBundleIdentifiers` ties the LaunchAgent to the App. Without it macOS falls back to the signing certificate's
+name, so the "App Background Activity" notification said the software came from a person nobody had heard of. A plist
+from before that key is rewritten the next time an update restarts the service (`service.Current`, appAttach).
+
 ## 坑
 
 - 改了 plist 只 `kickstart` 不生效（launchd 不重读）：要 bootout + bootstrap，`service.Install` 就是这么做的。

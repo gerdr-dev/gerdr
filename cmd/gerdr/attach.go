@@ -82,8 +82,8 @@ func appAttach(env config.Env, parentPID int, svc *service.Manager) *os.File {
 				announceRestart()
 			}
 			switch {
-			case idle && moved:
-				// Rewrites the plist to our binary; bootout + bootstrap restarts it.
+			case idle && (moved || !svc.Current()):
+				// Rewrites the plist (our binary, or keys an older version didn't write); bootout + bootstrap restarts it.
 				if err := svc.Install(); err != nil {
 					fmt.Fprintln(os.Stderr, "restart background service:", err)
 				}

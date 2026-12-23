@@ -27,6 +27,10 @@ func TestPlistIsValid(t *testing.T) {
 	if strings.TrimSpace(string(out)) != `a<b>&c"d'e` {
 		t.Errorf("转义把值搞坏了：%q", out)
 	}
+	out, _ = exec.Command("plutil", "-extract", "AssociatedBundleIdentifiers", "raw", "-o", "-", p).Output()
+	if strings.TrimSpace(string(out)) != appBundleID {
+		t.Errorf("macOS would show the signing certificate's name, not Gerdr: %q", out)
+	}
 	out, _ = exec.Command("plutil", "-extract", "ProgramArguments.1", "raw", "-o", "-", p).Output()
 	if strings.TrimSpace(string(out)) != "--service" {
 		t.Error("少了 --service：拿不到锁时服务会退出，KeepAlive 每 10 秒拉一次")
@@ -84,6 +88,9 @@ func TestInstalledExec(t *testing.T) {
 	_ = os.MkdirAll(filepath.Dir(m.PlistPath()), 0o755)
 	if err := os.WriteFile(m.PlistPath(), []byte(m.plist()), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if !m.Current() {
+		t.Error("a plist we just wrote is current")
 	}
 	if got := m.InstalledExec(); got != m.Exec {
 		t.Errorf("InstalledExec = %q, want %q", got, m.Exec)
