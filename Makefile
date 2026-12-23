@@ -16,8 +16,11 @@ ui:
 	touch $(UISNAP)/.gitkeep
 	date +%s > $(UISNAP)/.gerdr-ui-built
 
-# 把仓库的 ui/ 同步到正在用的界面目录（默认 ~/.gerdr/ui）：开着的 gerdr 窗口直接热更新，不用重新打包、重启。
-# 清单一起更新，下次升级不会把它当成被人改过；那边被人改过就拒绝覆盖（要覆盖：go run ./cmd/gerdr ui sync ui --force）。
+# Puts the repository's ui/ into the interface directory in use (~/.gerdr/ui by default): open Gerdr windows hot-reload,
+# no packaging and no restart. The manifest goes along, so the next upgrade doesn't take it for edited by hand; one that
+# was edited there isn't overwritten (to do so: go run ./cmd/gerdr ui sync ui --force).
+# It takes the files as they are on disk: in a checkout other agents work in too, their unfinished edits go live with
+# yours (2026-12-23). Run it from your own worktree.
 sync-ui:
 	go run ./cmd/gerdr ui sync ui
 
