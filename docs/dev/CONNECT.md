@@ -68,6 +68,9 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   reach 40 s.
 - On the phone, `adb logcat -s LanRoute GoLog` says per connection how long it took and which way it went, and per
   Connect session how long the control plane and the session took and whether it ended up direct or on TURN.
+- Waking up, the first dial to the control plane can lose its packets while the mobile network is still coming back;
+  dialhome's `connect/dial.go` starts another beside it after 2 s rather than wait 15 s for that one (17.8 s to
+  reconnect, measured on a phone). What TURN refuses is in logcat too: `failed to allocate on TURN client …`.
 - An App frozen in the background (Android, MIUI within seconds of leaving it) wakes with a session the other side gave
   up long ago, and can't tell from its timestamps: the kernel kept receiving meanwhile, so the packets queued in the
   sockets are read on waking and look like fresh answers. The page then hung on it for 13-30 s. dialhome's

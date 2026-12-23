@@ -134,6 +134,23 @@ is the protocol). Added 2026-12-04; `Pinned.kt` holds the parts.
 - **Port subdomains** (`8765.<host>`, a local port shown in a frame: docs/dev/REMOTE.md "Frames inside the page") are
   the same computer: `Pinned.base` maps them to the pinned host, so LanRoute routes them alike and the TLS check
   takes the same pin. `GerdrPortFrames/1` in the User-Agent tells the server this App can.
+- **The UI's files are cached by the App** (`UiCache.kt`, from `shouldInterceptRequest`): Chromium doesn't store a
+  response whose certificate had an error, so the WebView downloaded all ~350 modules on every page load here. The App
+  takes the addresses that name one content for good (`/_ui/m/…?v=`, `/_ui/style.css?v=`, `/_esm/~vendor/`), keeps them in
+  OkHttp's disk cache and downloads through LanRoute's proxy over one HTTP/2 connection. Measured on
+  a phone through the relay, cold start to a working page: about 5 s with the files there; 11 to 14 s with all of them to
+  download, the same as without this cache (12 to 13 s in the same minutes, 30 s on a worse network, every time).
+  Three things that made it slower than no cache, or hang, when done wrong:
+  - The WebView reads intercepted responses on a few threads (3 files at a time measured), so downloading what it asks for
+    as it asks is slower than leaving it alone. The first missing file makes the App read the page's own list
+    (its `modulepreload` links) and get everything at once.
+  - Nothing a download needs may wait for one of the WebView's threads: `CookieManager.getCookie` does, and hung every
+    load until it was read before the stream is handed over.
+  - An intercepted response has no certificate error, and at such a response Chromium drops its memory of having let the
+    host through (`SSLManager::DidStartResourceResponse`). Every later connection asks `onReceivedSslError` again, the
+    page's WebSocket with a `wss:` address: refusing that one left a page that loads, then says it can't connect.
+  - A failed download turns the cache off for a minute, so the page's reload (`bootRetryScript`) goes the WebView's own
+    way: a fault here costs seconds, not the UI.
 - **Passkeys don't work there** (no real domain, no assetlinks), so the WebView's passkey support stays off for a
   pinned server (hello says `webauthn: false`); the App key is the factor. Downloads work like on any server
   (DownloadService goes through LanRoute's proxy and `Pinned.open`, "Downloads" below).

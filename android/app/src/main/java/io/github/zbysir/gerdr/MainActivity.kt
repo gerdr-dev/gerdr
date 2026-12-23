@@ -946,6 +946,10 @@ open class MainActivity : ComponentActivity() {
             }
         }
 
+        /** A pinned server's code files come from the App's own cache, as the WebView keeps none of them (UiCache.kt) */
+        override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? =
+            UiCache.intercept(this@MainActivity, origin, req)
+
         override fun onPageFinished(view: WebView, url: String?) {
             if (view === web) hideLoading() // 兜底：页面里没接桥的旧版服务端不会 hello
         }
@@ -979,7 +983,9 @@ open class MainActivity : ComponentActivity() {
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
             val u = Uri.parse(error.url)
             val pin = Pinned.forHost(u.host)
-            if (pin != null && u.scheme == "https" && Pinned.fingerprint(error.certificate) == pin.fp) {
+            // wss too: the WebView remembers a host let through, but forgets it at any response without a certificate
+            // error, and a file from UiCache is one. Then the page's WebSocket has to ask again, for every connection
+            if (pin != null && (u.scheme == "https" || u.scheme == "wss") && Pinned.fingerprint(error.certificate) == pin.fp) {
                 handler.proceed()
                 return
             }
