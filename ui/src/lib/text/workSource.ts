@@ -25,6 +25,10 @@ export const zh = {
   "workSource.recSuperagent":
     "替你接活、派活的 agent，加一块跟进它们的看板：看板上的任务、Slack / 飞书来的消息，它判断派给哪个仓库的 agent，结果回到消息来的地方。",
   "workSource.findAfter": "。自己做的面板发布时也打上这个标签，别人就能找到。",
+  "installingPanel.busy": "正在安装 {name}…",
+  "installingPanel.busyHint": "装好后会出现在这里，不用等它",
+  "installingPanel.failed": "{name} 没装上，点一下重试",
+  "installingPanel.skip": "不装这个面板",
   "panelBadge.tooltipN": "{name} · {n} 条新动态",
   "panelIcon.menu": "换图标…",
   "panelIcon.title": "「{name}」的图标",
@@ -111,6 +115,10 @@ export const en: Record<keyof typeof zh, string> = {
   "workSource.recSuperagent":
     "An agent that takes work in and hands it out, plus a board to follow it: tasks on the board and messages from Slack / Lark, it decides which repository's agent gets each, and results go back where they came from.",
   "workSource.findAfter": ". Give yours the same topic when you publish it, so others find it.",
+  "installingPanel.busy": "Installing {name}…",
+  "installingPanel.busyHint": "It shows up here when it's ready; no need to wait",
+  "installingPanel.failed": "{name} couldn't be installed. Click to try again",
+  "installingPanel.skip": "Do without this panel",
   "panelBadge.tooltipN": "{name} · {n} new",
   "panelIcon.menu": "Change icon…",
   "panelIcon.title": "Icon of “{name}”",

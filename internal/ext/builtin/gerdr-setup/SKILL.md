@@ -329,6 +329,9 @@ A project has panels: each a whole app of its own (pages, local functions, skill
 button each on the strip at the left. Code is one of them, in every project: key `<project>/.` (name `.`), its page
 Gerdr's own list of conversations and splits. It can be moved, renamed for this person and given an icon, not removed. `gerdr panel` manages them, the same as Settings → Projects & panels; the
 project is the current directory's (or `--project`). A panel is named by its name, the project's own by the project id.
+The Superagent panel comes with Gerdr: the first start installs it into the default project in the background (a spinning
+button on the rail). One the user removed isn't brought back; to have it (again), or in another project:
+`gerdr panel install gerdr-dev/gerdr-panel-superagent --name superagent [--project <id>]`.
 
 ```bash
 gerdr panel list                                   # key, name, config (title, icon, color), where it came from

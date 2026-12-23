@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -276,7 +277,9 @@ func nameFromURL(u string) string {
 }
 
 // addPanel makes <panels>/<name> (another name if it's taken: name-2…) with fill, then adds the built-in files it
-// lacks (a repository's own versions of them count as edited and stay). A failed fill leaves nothing behind.
+// lacks (a repository's own versions of them count as edited and stay). A failed fill leaves nothing behind. It is
+// filled beside its place and moved in when complete: a clone takes a while, and until it ended the rail listed the
+// half of a panel that was there, and mounting it wrote built-in files under the clone.
 func (r *Runner) addPanel(project, name string, fill func(dir string) error) (string, error) {
 	if project == "" {
 		project = DefaultProject
@@ -302,9 +305,26 @@ func (r *Runner) addPanel(project, name string, fill func(dir string) error) (st
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return "", err
 	}
-	if err := fill(dir); err != nil {
-		_ = os.RemoveAll(dir)
+	// A dot-name is no panel (validProject), so nothing lists it
+	tmp, err := os.MkdirTemp(filepath.Dir(dir), ".adding-")
+	if err != nil {
 		return "", err
+	}
+	defer os.RemoveAll(tmp)
+	staged := filepath.Join(tmp, "panel")
+	if err := fill(staged); err != nil {
+		return "", err
+	}
+	// Windows refuses to move a folder while a virus scanner still reads the files just written: give it a moment
+	for try := 0; ; try++ {
+		err := os.Rename(staged, dir)
+		if err == nil {
+			break
+		}
+		if try == 10 || runtime.GOOS != "windows" {
+			return "", err
+		}
+		time.Sleep(300 * time.Millisecond)
 	}
 	r.mu.Lock()
 	delete(r.installed, dir)

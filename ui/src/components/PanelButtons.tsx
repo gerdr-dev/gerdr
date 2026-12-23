@@ -13,6 +13,7 @@ import { useBadges } from "@/lib/badges";
 import { SpaceDropLine, startSpaceDrag } from "./SpaceDrag";
 import { continueOpenDrag } from "./TabDrag";
 import { placeLeaf } from "@/lib/actions";
+import { InstallingPanelButton } from "./InstallingPanel";
 
 /**
  * One button per panel of the project on screen, under Code: its own Work (the briefcase), then each panel installed
@@ -30,7 +31,7 @@ export const panelList = (size: "rail" | "row") => `panels-${size}`;
 
 export function PanelButtons({ className, size = "rail" }: { className: (on: boolean) => string; size?: "rail" | "row" }) {
   const space = useStore((s) => currentSpace(s.layout));
-  const { panels, codeAt, code, loaded } = usePanels(space);
+  const { panels, codeAt, code, installing, loaded } = usePanels(space);
   const chosen = useStore((s) => panelOn(s, space));
   // A panel on its base's screen (lib/compose.ts) is the one lit, not its base, which is what workPanels shows
   const composed = useStore((s) => s.composed[space] ?? "");
@@ -52,6 +53,9 @@ export function PanelButtons({ className, size = "rail" }: { className: (on: boo
           size={size}
           space={space}
         />
+      ))}
+      {installing?.map((p) => (
+        <InstallingPanelButton key={p.key} p={p} className={className(false)} size={size} />
       ))}
       <SpaceDropLine list={panelList(size)} axis={size === "rail" ? "y" : "x"} />
       {/* Add one: install it from a repository, or a blank one to build (WorkSourceDialog). Not on a phone's row: it

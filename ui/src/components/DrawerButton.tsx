@@ -8,6 +8,7 @@ import { railItems, usePanels } from "@/lib/panels";
 import { codeLayout, panelOn, set, setComposed, setWorkPanel, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { InstallingPanelRow } from "./InstallingPanel";
 import { PanelIcon } from "./PanelIcon";
 
 /**
@@ -96,7 +97,7 @@ function AllViews({ done }: { done: () => void }) {
 
 /** One project's Code and panels; `named` heads them with its name (the ☰ bubble groups every project, a chip's has only its own). */
 export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void; named?: boolean }) {
-  const { panels, codeAt, code } = usePanels(sp.id);
+  const { panels, codeAt, code, installing } = usePanels(sp.id);
   const here = useStore((s) => currentSpace(s.layout) === sp.id);
   const chosen = useStore((s) => panelOn(s, sp.id));
   // Only the project on screen marks what shows; another one's last view would be a guess
@@ -131,6 +132,9 @@ export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void;
       {railItems(panels, codeAt, code).map((p) =>
         row(p.key, p.name, <PanelIcon icon={p.icon} color={p.color} title={p.title} className="size-3.5 shrink-0" />, p.title),
       )}
+      {installing?.map((p) => (
+        <InstallingPanelRow key={p.key} p={p} className="h-8 rounded-sm px-2" />
+      ))}
     </>
   );
 }

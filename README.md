@@ -51,7 +51,7 @@ done, it calls you: read its report, click send, and the reply goes back to whoe
 
 <p align="center"><img src="docs/images/superagent-en.gif" alt="Superagent: work arrives on Slack, goes to to do, gets dispatched, and hours later you click send" width="100%" /></p>
 
-Its UI is in Chinese for now. Install: Settings → Panels → install from GitHub, `https://github.com/gerdr-dev/gerdr-panel-superagent`. For Slack / Feishu (Lark) messages, add the matching add-on from Settings → Add-ons → Store (a bot, or a "DMs" one that uses your own account).
+It comes with Gerdr: the first start installs it, a button on the strip at the left. For Slack / Feishu (Lark) messages, add the matching add-on from Settings → Add-ons → Store (a bot, or a "DMs" one that uses your own account).
 
 ## everything else
 

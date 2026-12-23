@@ -313,6 +313,8 @@ export type PendingReq = {
 /** 等批准的一次 App 登录（auth.CLIRequest） */
 export type CliRequest = { label: string; ip: string; local: boolean; device: string; deviceLabel?: string; expires: string };
 
+export type InstallingPanel = { key: string; title: string; icon?: string; error?: string };
+
 export type AgentPlugin = {
   defaultEnabled?: boolean;
   name: string;
@@ -432,7 +434,11 @@ export const api = {
         source: { git: boolean; remote?: string; dirty?: boolean; behind?: number; web?: string };
       };
       ownRemoved: boolean;
+      /** The panels Gerdr comes with, while they install (server defaultpanels.go); error: the last try failed. */
+      installing?: InstallingPanel[];
     }>("GET", `/api/work/panels?project=${encodeURIComponent(project)}`),
+  /** A panel Gerdr comes with couldn't be installed: try again now, or (skip) do without it. */
+  defaultPanel: (key: string, skip: boolean) => req<{ ok: boolean }>("POST", "/api/work/panels/default", { key, skip }),
   /** Panels of every project whose repository has new commits (as of the last check; nothing is updated by itself). */
   panelUpdates: () => req<{ panels: { key: string; behind: number }[] }>("GET", "/api/work/panels/updates"),
   /** Check a project's panels for updates now (git fetch); errors by panel key. */

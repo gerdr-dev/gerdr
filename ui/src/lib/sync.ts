@@ -574,6 +574,10 @@ function handle(m: any) {
     case "panel_updates":
       import("./panels").then((p) => p.refreshPanelUpdates());
       break;
+    // A panel Gerdr comes with started installing, is in, or couldn't be (server defaultpanels.go): the rail follows
+    case "panel_installs":
+      import("./panels").then((p) => p.panelsChanged());
+      break;
     case "turn":
       import("./addons").then((p) => p.emit("turn", m.data));
       break;

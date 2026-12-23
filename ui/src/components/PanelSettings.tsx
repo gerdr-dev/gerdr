@@ -13,6 +13,7 @@ import { codeLayout, set, useStore } from "@/lib/store";
 import { t } from "@/lib/i18n";
 import { askAgentToEditPanel, removePanel, updatePanel } from "@/lib/panelActions";
 import { PluginDefaults } from "./AgentPlugins";
+import { InstallingPanelRow } from "./InstallingPanel";
 import { PanelIcon, ProjectIcon } from "./PanelIcon";
 import { projectExtDialog, projectIconDialog } from "./SpaceSwitcher";
 import { spaceInitials, type Space } from "@/lib/layout";
@@ -34,7 +35,7 @@ export function PanelSettings() {
     returnTo = "";
     return back && spaces.some((s) => s.id === back) ? back : currentSpace(layout);
   });
-  const { panels, ownRemoved, loaded } = usePanels(project);
+  const { panels, ownRemoved, installing, loaded } = usePanels(project);
   // Opening the page (or another project's tab) checks its panels' repositories now: the periodic check is hours apart
   useEffect(() => {
     let live = true;
@@ -78,6 +79,9 @@ export function PanelSettings() {
         {panels.map((p) => (
           <PanelRow key={p.key} p={p} project={project} />
         ))}
+        {installing?.map((p) => (
+          <InstallingPanelRow key={p.key} p={p} className="px-3 py-2.5" />
+        ))}
         {ownRemoved && (
           // The button goes under the text on a phone (it left the text a column four characters wide)
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5">
@@ -103,7 +107,7 @@ export function PanelSettings() {
             </Button>
           </div>
         )}
-        {loaded && !panels.length && !ownRemoved && (
+        {loaded && !panels.length && !ownRemoved && !installing?.length && (
           <div className="px-3 py-6 text-center text-[12px] text-muted-foreground">{t("panelSettings.none", { name })}</div>
         )}
       </div>

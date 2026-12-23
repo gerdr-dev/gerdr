@@ -48,6 +48,7 @@ func (r *Runner) SyncOfficial(ctx context.Context, version string) []SyncResult 
 	if version == "" || strings.HasSuffix(version, "-dev") {
 		return nil
 	}
+	r.adoptArchives(ctx)
 	stamp := filepath.Join(r.Root, officialStamp)
 	if b, _ := os.ReadFile(stamp); strings.TrimSpace(string(b)) != "" && compareVersions(version, strings.TrimSpace(string(b))) <= 0 {
 		return nil // this version did it already, or Gerdr went back to an older one

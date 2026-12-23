@@ -312,7 +312,7 @@ func (m *Manager) download(ctx context.Context, source string) error {
 	if isGit(source) {
 		err = gitFetch(ctx, source, tmp)
 	} else {
-		err = githubFetch(ctx, source, tmp)
+		_, err = FetchGitHub(ctx, source, tmp)
 	}
 	if err != nil {
 		return err
@@ -333,11 +333,12 @@ func (m *Manager) download(ctx context.Context, source string) error {
 	return nil
 }
 
-// githubFetch unpacks a GitHub repository's tarball into dst.
-func githubFetch(ctx context.Context, source, dst string) error {
+// FetchGitHub unpacks a GitHub repository's tarball ("owner/repo" or "owner/repo#ref") into dst and returns the commit
+// it was made from. No git needed.
+func FetchGitHub(ctx context.Context, source, dst string) (string, error) {
 	g := ghRE.FindStringSubmatch(source)
 	if g == nil {
-		return fmt.Errorf("bad store %q", source)
+		return "", fmt.Errorf("bad store %q", source)
 	}
 	ref := g[3]
 	if ref == "" {
@@ -346,19 +347,19 @@ func githubFetch(ctx context.Context, source, dst string) error {
 	url := fmt.Sprintf("https://codeload.github.com/%s/%s/tar.gz/%s", g[1], g[2], ref)
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
-		return err
+		return "", err
 	}
 	resp, err := storeClient.Do(req)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode == 404 {
 		// codeload only serves public repositories; a private one goes through git, with the computer's credentials
-		return fmt.Errorf("%s/%s not found (a private repository: add it as git@github.com:%s/%s.git, so it is cloned with git)", g[1], g[2], g[1], g[2])
+		return "", fmt.Errorf("%s/%s not found (a private repository: add it as git@github.com:%s/%s.git, so it is cloned with git)", g[1], g[2], g[1], g[2])
 	}
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("download %s: %s", url, resp.Status)
+		return "", fmt.Errorf("download %s: %s", url, resp.Status)
 	}
 	return untar(resp.Body, dst)
 }
@@ -387,21 +388,27 @@ func gitFetch(ctx context.Context, source, dst string) error {
 }
 
 // untar unpacks a GitHub tarball into dst, dropping its top folder (<repo>-<sha>/). Regular files and folders only:
-// no links, nothing outside dst.
-func untar(r io.Reader, dst string) error {
+// no links, nothing outside dst. Returns the commit GitHub writes into the tarball's global header (git archive's), ""
+// when there is none.
+func untar(r io.Reader, dst string) (string, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
-		return err
+		return "", err
 	}
 	tr := tar.NewReader(gz)
 	var total int64
+	commit := ""
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
-			return nil
+			return commit, nil
 		}
 		if err != nil {
-			return err
+			return "", err
+		}
+		if h.Typeflag == tar.TypeXGlobalHeader {
+			commit = h.PAXRecords["comment"]
+			continue
 		}
 		name := filepath.ToSlash(h.Name)
 		if i := strings.IndexByte(name, '/'); i >= 0 {
@@ -419,7 +426,7 @@ func untar(r io.Reader, dst string) error {
 		switch h.Typeflag {
 		case tar.TypeDir:
 			if err := os.MkdirAll(p, 0o755); err != nil {
-				return err
+				return "", err
 			}
 		case tar.TypeReg:
 			if h.Size > maxStoreFile {
@@ -427,10 +434,10 @@ func untar(r io.Reader, dst string) error {
 			}
 			total += h.Size
 			if total > maxStoreBytes {
-				return errors.New("store is too big (over 100MB)")
+				return "", errors.New("store is too big (over 100MB)")
 			}
 			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
-				return err
+				return "", err
 			}
 			mode := os.FileMode(0o644)
 			if h.Mode&0o111 != 0 {
@@ -438,12 +445,12 @@ func untar(r io.Reader, dst string) error {
 			}
 			f, err := os.OpenFile(p, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, mode)
 			if err != nil {
-				return err
+				return "", err
 			}
 			_, err = io.Copy(f, io.LimitReader(tr, h.Size))
 			f.Close()
 			if err != nil {
-				return err
+				return "", err
 			}
 		}
 	}

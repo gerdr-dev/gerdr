@@ -112,13 +112,14 @@ type Server struct {
 	ProjBrowser *projbrowser.Manager
 	// Peers: other computers this Gerdr drives (hosts.go, docs/dev/MULTIHOST.md). nil = off (tests).
 	Peers       *peer.Manager
-	remoteConns remoteConns // 正在连着的远程界面（remoteconns.go）
-	appWatch    appWatch    // 安卓 App 后台通知的长轮询（appwatch.go）
-	inbox       panelInbox  // what panels say needs the user (inbox.go)
-	inboxSt     inboxState  // the inbox's state shared by every device: events, ×'d, seen (inboxstate.go)
-	badges      panelBadges // panels' dots / numbers on their rail buttons (badge.go)
-	links       fileLinks   // cookie-less links to one file, for opening it in the system browser (filelink.go)
-	appUpdate   appUpdate   // the desktop App's update status, relayed by its page for other devices (appupdate.go)
+	remoteConns remoteConns   // 正在连着的远程界面（remoteconns.go）
+	appWatch    appWatch      // 安卓 App 后台通知的长轮询（appwatch.go）
+	inbox       panelInbox    // what panels say needs the user (inbox.go)
+	inboxSt     inboxState    // the inbox's state shared by every device: events, ×'d, seen (inboxstate.go)
+	badges      panelBadges   // panels' dots / numbers on their rail buttons (badge.go)
+	links       fileLinks     // cookie-less links to one file, for opening it in the system browser (filelink.go)
+	defPanels   defaultPanels // the panels every Gerdr comes with, while they install (defaultpanels.go)
+	appUpdate   appUpdate     // the desktop App's update status, relayed by its page for other devices (appupdate.go)
 	// OnServiceInstalled：刚打开后台常驻、本进程是 App 起的后端时让位（见 cmd/gerdr 的 handover）。
 	OnServiceInstalled func()
 	// Restart: shut this process down so it starts again (POST /api/restart). Set only where something brings it

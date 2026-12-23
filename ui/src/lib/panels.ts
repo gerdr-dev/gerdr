@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { api, ApiError, isNetworkError } from "@/lib/api";
+import { api, ApiError, isNetworkError, type InstallingPanel } from "@/lib/api";
 import { CODE, useStore } from "@/lib/store";
 import { parseParts, type PanelPart } from "@/lib/compose";
 
@@ -101,7 +101,7 @@ export function dismissPanelUpdates() {
   useStore.setState({ panelUpdates: 0 });
 }
 
-type Cached = { panels: Panel[]; codeAt: number; ownRemoved: boolean; code: Panel };
+type Cached = { panels: Panel[]; codeAt: number; ownRemoved: boolean; code: Panel; installing?: InstallingPanel[] };
 // On the page, not in this module: an edit to a non-component file runs every module again, and until the list was
 // fetched anew the rail lost its panels and the blocks said theirs weren't there (the person, 2026-12-22)
 const kept = globalThis as { __gerdrPanelsCache?: Record<string, Cached> };
@@ -176,6 +176,7 @@ export async function loadPanels(space: string): Promise<Cached> {
     panels,
     codeAt: r.codeAt ?? 0,
     ownRemoved: r.ownRemoved,
+    installing: r.installing,
     code: r.code ? { ...entry(r.code), title: str(r.code.config.title) ?? "Code" } : codePanel(space),
   };
   cache[space] = c;
@@ -184,7 +185,7 @@ export async function loadPanels(space: string): Promise<Cached> {
   return c;
 }
 
-export function usePanels(space: string): { panels: Panel[]; codeAt: number; ownRemoved: boolean; code: Panel; loaded: boolean } {
+export function usePanels(space: string): Cached & { loaded: boolean } {
   const [state, setState] = useState(() => fromCache(space));
   useEffect(() => {
     let dead = false;

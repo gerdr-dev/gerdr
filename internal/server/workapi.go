@@ -212,7 +212,23 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 		}
 		// renamed: old name → current name of panels whose directory was renamed (work/rename.go). The page moves
 		// what it keeps per panel key on this device (lib/panels.ts) and finds old chat cards' panel by it
-		writeJSON(w, map[string]any{"panels": list, "codeAt": codeAt, "code": code, "ownRemoved": s.Work.WorkRemoved(project), "renamed": s.Work.Renamed(project)})
+		writeJSON(w, map[string]any{"panels": list, "codeAt": codeAt, "code": code, "ownRemoved": s.Work.WorkRemoved(project), "installing": s.defPanels.list(project), "renamed": s.Work.Renamed(project)})
+	})
+	// A default panel that couldn't be installed (offline): try again now, or stop offering it (defaultpanels.go)
+	mux.HandleFunc("POST /api/work/panels/default", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Key  string `json:"key"`
+			Skip bool   `json:"skip"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		if !s.retryDefaultPanel(b.Key, b.Skip) {
+			httpError(w, 409, i18n.S("这个面板没有在等待安装", "this panel isn't waiting to be installed"))
+			return
+		}
+		writeJSON(w, map[string]any{"ok": true})
 	})
 	// Panels whose repository has commits they don't have yet (as of the last fetch, panelupdates.go), every project's:
 	// the rail's settings button and Settings → Panels tell of them. Nothing is updated by itself.
