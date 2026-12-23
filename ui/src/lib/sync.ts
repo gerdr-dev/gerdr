@@ -328,6 +328,9 @@ function scheduleReconnect(now = false) {
 
 /** Reconnect right away instead of waiting out the backoff (the "retry now" button next to the connection status). */
 export function reconnectNow() {
+  // The wait had grown while the network was away or the page in the background, and says nothing about now: the first
+  // try after coming back often fails (the route is being rebuilt), and the next one was then 8s away
+  retry = 0;
   if (stopped || ws || dialing || pending) return;
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;

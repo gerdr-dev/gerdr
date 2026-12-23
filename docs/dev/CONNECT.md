@@ -71,6 +71,13 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
 - Waking up, the first dial to the control plane can lose its packets while the mobile network is still coming back;
   dialhome's `connect/dial.go` starts another beside it after 2 s rather than wait 15 s for that one (17.8 s to
   reconnect, measured on a phone). What TURN refuses is in logcat too: `failed to allocate on TURN client …`.
+- Outages measured in the iOS 26.3 Simulator (2026-12-23; the real App, a local control plane and computer on the same
+  Mac, so no real network delay; one run each; UDP dropped and the control plane swallowed, then back). Time to a
+  working `/ws`: 10 s away 0.5 s, the session survives; 35 s 6.0 s, 75 s 3.3 s; 70 s in the background and in front 3 s
+  after the network was back 8.6 s. The slow ones were two waits: dialhome v0.2.12 started only four dials and then sat
+  out their 15 s, and the page kept the 8 s pause it had grown to while away. With dials that keep starting (dialhome
+  after v0.2.12) and `reconnectNow` resetting the pause: 0.4, 1.1 and 0.4 s. The Simulator doesn't suspend an App in the
+  background: SIGSTOP the App and its WebKit processes for that (30 s: 0.4 s, 150 s: 2.6 s, before these changes).
 - An App frozen in the background (Android, MIUI within seconds of leaving it) wakes with a session the other side gave
   up long ago, and can't tell from its timestamps: the kernel kept receiving meanwhile, so the packets queued in the
   sockets are read on waking and look like fresh answers. The page then hung on it for 13-30 s. dialhome's
