@@ -54,6 +54,8 @@ and `ui/ui.json` keeps `"chat": true` (the assistant in the right column).
 - Don't draw a sidebar, a header with tabs, a split or a chat column yourself: the panel then loses splits, dragging
   and the user's own arrangement.
 - A new page is a file in `ui/src/pages/` (its name is its path) and a line in `MENU`.
+- Say what the panel is for in `ui/ui.json` `"start"`: a title, a sentence, and what isn't set up yet as messages the
+  user can send. It shows on the new-conversation page and in the assistant's empty chat (AGENTS.md, `ui/ui.json`).
 - A list of the panel's own things (tasks, articles) instead of a menu: `<CodeView list="replace" sidebar={…} />`,
   AGENTS.md "Splits".
 - A page is a pane of any width: lay it out by its box (container queries, `@container`), not the window (`md:`). Name it with

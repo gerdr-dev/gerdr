@@ -32,6 +32,13 @@ export function workDir(project = workProject()): Promise<string> {
   return dirP[project];
 }
 
+/** Gerdr's own data folder, "" when unknown: its panels, add-ons and interface are in it, not places the person keeps work. */
+export function gerdrDir(): string {
+  const addons = getApp().addonsDir; // <GERDR_DIR>/addons
+  const root = addons.replace(/\/addons\/?$/, "");
+  return root === addons ? "" : root;
+}
+
 /**
  * The project a Work agent conversation belongs to, undefined for any other session. By its working directory — the Work
  * directory of a project (<GERDR_DIR>/work for the default one, <GERDR_DIR>/projects/<name>/work, server work.Runner.Dir) —

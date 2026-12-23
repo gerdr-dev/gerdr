@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { askConfirm } from "@/lib/confirm";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "./ui/dialog";
 import { SettingsPrompt } from "./SettingsPrompt";
+import { PickButton } from "./StartParts";
 import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -186,11 +187,14 @@ export function AgentPluginPicker({
   project,
   selected: changes,
   onChange,
+  chip,
 }: {
   host: string;
   project: string;
   selected: string[];
   onChange: (ids: string[]) => void;
+  /** One of the start page's pickers (StartParts), looking and closing as they do, on a phone too. */
+  chip?: boolean;
 }) {
   const panel = useStore(startPanel);
   const layers = useDefaultLayers(project, panel);
@@ -311,22 +315,32 @@ export function AgentPluginPicker({
       </div>
     </>
   );
+  const pick = chip && (
+    <PickButton className="shrink-0 max-md:relative max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-1">
+      <Blocks className="size-3.5 shrink-0" />
+      {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.title")}
+    </PickButton>
+  );
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-[12px]">
+    <div className={cn("flex min-w-0 items-center gap-1.5 text-[12px]", chip && "flex-wrap")}>
       {phone ? (
         <Sheet open={open} onOpenChange={setOpen}>
-          <span className="shrink-0 text-muted-foreground">
-            {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.tab")}
-          </span>
+          {!chip && (
+            <span className="shrink-0 text-muted-foreground">
+              {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.tab")}
+            </span>
+          )}
           <SheetTrigger asChild>
-            <button
-              type="button"
-              className="relative order-last ml-auto flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border px-2 text-muted-foreground after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-accent"
-              aria-label={t("agentPlugins.title")}
-            >
-              <Plus className="size-4" />
-              {!quick.length && t("agentPlugins.select")}
-            </button>
+            {pick || (
+              <button
+                type="button"
+                className="relative order-last ml-auto flex h-7 shrink-0 items-center justify-center gap-1 rounded-md border px-2 text-muted-foreground after:absolute after:inset-x-0 after:-inset-y-1 hover:bg-accent"
+                aria-label={t("agentPlugins.title")}
+              >
+                <Plus className="size-4" />
+                {!quick.length && t("agentPlugins.select")}
+              </button>
+            )}
           </SheetTrigger>
           <SheetContent
             side="bottom"
@@ -342,13 +356,20 @@ export function AgentPluginPicker({
       ) : (
         <Popover open={open} onOpenChange={setOpen}>
           <PopoverTrigger asChild>
-            <button type="button" className="flex h-8 shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground">
-              <Blocks className="size-4" />
-              {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.title")}
-              <ChevronDown className="size-3.5" />
-            </button>
+            {pick || (
+              <button type="button" className="flex h-8 shrink-0 items-center gap-1 text-muted-foreground hover:text-foreground">
+                <Blocks className="size-4" />
+                {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.title")}
+                <ChevronDown className="size-3.5" />
+              </button>
+            )}
           </PopoverTrigger>
-          <PopoverContent align="start" className="w-[min(22rem,90vw)] space-y-2 p-2 text-[13px]" onOpenAutoFocus={(e) => e.preventDefault()}>
+          <PopoverContent
+            align="start"
+            className="w-[min(22rem,90vw)] space-y-2 p-2 text-[13px]"
+            onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={chip ? (e) => (e.preventDefault(), window.dispatchEvent(new Event("gerdr:refocus"))) : undefined}
+          >
             {choices}
           </PopoverContent>
         </Popover>
@@ -358,7 +379,8 @@ export function AgentPluginPicker({
           key={n}
           title={n}
           className={cn(
-            "flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 md:h-8 md:rounded-lg",
+            "flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded-md border px-2",
+            !chip && "md:h-8 md:rounded-lg",
             "max-md:relative max-md:isolate max-md:before:absolute max-md:before:-z-10 max-md:before:inset-x-0 max-md:before:-inset-y-1",
             selected.includes(n) ? "border-brand bg-brand/10 text-brand" : "hover:bg-accent",
           )}

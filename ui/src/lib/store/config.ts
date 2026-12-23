@@ -70,6 +70,9 @@ export type Config = {
   remoteScreen?: boolean;
   /** 实验室：选中即复制（和 herdr 的 ui.copy_on_select 一样），lib/copysel.ts。 */
   copyOnSelect?: boolean;
+  /** Labs: the start page (components/StartPage.tsx): the new-conversation page is the chat's box, with the model, the
+   *  permissions and the folder picked beside it, and says what the panel is for. Off by default. */
+  startPage?: boolean;
   /** Labs → Diagnosis: which install of claude / codex to run, when PATH finds a stale or blocked one.
    *  Read by the backend (cmd/gerdr's applyBins). */
   agentBins?: Record<string, string>;
@@ -95,6 +98,8 @@ export type Config = {
   /** What draws the working indicator (Settings → General → Loading 动画; components/AddonSlot.tsx AddonLoader). Missing = the first
    *  "loader" add-on, else gerdr's dots. */
   loader?: LoaderChoice;
+  /** By panel key: the steps of its start page that were sent to the AI or skipped (lib/startPages.ts). */
+  startOver?: Record<string, string[]>;
   /** Who is in the sidebar's 进行中 / the overview grid, the same on every device (overviewState.ts ActiveConf; lib/overview.ts
    *  writes it). Missing = not yet seeded from a device's old localStorage copy. */
   active?: ActiveConf;
@@ -186,6 +191,7 @@ export const DEFAULT_CONFIG: Config = {
   backOpensMenu: true,
   keepAwakeRemote: false,
   copyOnSelect: false,
+  startPage: false,
 };
 
 export function mergeConfig(raw: any): Config {

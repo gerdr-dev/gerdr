@@ -41,6 +41,7 @@ export const DEVICE_KEYS = [
   "virtualList",
   "readFromTop",
   "copyOnSelect",
+  "startPage",
   "keepConnected",
   "backOpensMenu",
 ] as const;
@@ -59,6 +60,9 @@ export function loadDevice(): DevicePrefs {
 
 /** The value this device uses: its own, else the shared config's. */
 export const prefOf = <K extends DeviceKey>(s: { device: DevicePrefs; config: Config }, k: K): Config[K] => (s.device[k] ?? s.config[k]) as Config[K];
+
+/** Labs: this device has the start page (components/StartPage.tsx) where a conversation begins, not NewSession. */
+export const startPageOn = (s: { device: DevicePrefs; config: Config } = get()): boolean => !!prefOf(s, "startPage");
 
 export function setPref(patch: DevicePrefs) {
   const device = { ...get().device, ...patch };

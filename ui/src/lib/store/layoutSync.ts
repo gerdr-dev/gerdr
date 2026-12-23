@@ -18,6 +18,7 @@ import {
 // The real store: these functions write the layouts themselves, so an inCode scope (store asCode) must not bend
 // what they read. Only setLayout follows it (which layout "the one on screen" means)
 import { get as scopedGet, rawGet as get, set } from "../store";
+import { startPageOn } from "./prefs";
 
 // ---- 布局：本地先改，300ms 后写回服务端（别的窗口 / 设备跟着变）----
 //
@@ -140,6 +141,7 @@ function queueSave(owner: string) {
 // person looks elsewhere meanwhile, or the new conversation would have no pane to land in
 const creating = new Set<string>();
 const held = (paneId: string) => creating.has(paneId) || !!get().starting[paneId];
+const written = (paneId: string) => !!get().drafts[paneId]?.trim() || !!get().draftImgs[paneId]?.length;
 /** Keep blank pane `paneId` while `p` runs (its conversation being created). */
 export async function holdPane<T>(paneId: string, p: Promise<T>): Promise<T> {
   creating.add(paneId);
@@ -175,8 +177,10 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
   const front = activeTab(prev).focus;
   let background: Set<string> | undefined;
   const requested = dockFloatsUnderBrowsers(fn(prev));
-  const next = dropIdleBlanks(requested, (id) => {
-    if (held(id)) return true;
+  const next = dropIdleBlanks(requested, (id, looked) => {
+    // The start page, written in and still on screen: clicking the pane beside it, to copy a path from there, mustn't
+    // take the words away
+    if (held(id) || (looked && startPageOn() && written(id))) return true;
     if (id === front) return false;
     background ??= new Set(
       allLeaves(prev)

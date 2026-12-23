@@ -22,20 +22,20 @@ import { keyText } from "./KeyCaps";
 import { allLeaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { dialogOver, usePhone } from "@/lib/phone";
-import { workProjectOf } from "@/lib/work";
+import { gerdrDir, workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
 import { t } from "@/lib/i18n";
 import { PhoneWorkspacePicker } from "./PhoneWorkspacePicker";
 import { AgentPluginPicker } from "./AgentPlugins";
 import { when } from "@/lib/when";
 
-function tilde(p: string, home: string) {
+export function tilde(p: string, home: string) {
   return home && p.startsWith(home) ? "~" + p.slice(home.length) : p;
 }
 
-const expand = (v: string, home: string) => (v.startsWith("~") && home ? home + v.slice(1) : v);
+export const expand = (v: string, home: string) => (v.startsWith("~") && home ? home + v.slice(1) : v);
 const isWinAbs = (p: string) => /^[a-zA-Z]:[\\/]/.test(p);
-const trimSlash = (p: string) => (/^[a-zA-Z]:[\\/]?$/.test(p) ? p.slice(0, 2) + "\\" : p.replace(/[\\/]+$/, "") || "/");
+export const trimSlash = (p: string) => (/^[a-zA-Z]:[\\/]?$/.test(p) ? p.slice(0, 2) + "\\" : p.replace(/[\\/]+$/, "") || "/");
 /** A bare word (no leading /, ~ or Windows drive) isn't a path: it searches the directories already used. */
 const isQuery = (v: string) => !!v && !v.startsWith("/") && !v.startsWith("~") && !isWinAbs(v);
 
@@ -68,6 +68,7 @@ export function DirPicker({
   hostHome,
   compact,
   floatStatus,
+  skipPanels,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -81,6 +82,9 @@ export function DirPicker({
   /** Draw the status line over the gap below instead of reserving a row for it: the start page already has a
    * 20px gap there, and an always-empty reserved row made that gap twice the others (user report). */
   floatStatus?: boolean;
+  /** Not suggest the folders in Gerdr's own data folder where panels' agents work: a newcomer's first one was the
+   * Superagent panel's (StartPage). */
+  skipPanels?: boolean;
 }) {
   const localHome = useStore((s) => s.home);
   const home = host ? (hostHome ?? "") : localHome;
@@ -99,13 +103,14 @@ export function DirPicker({
     const seen = new Set<string>();
     const out: string[] = [];
     const add = (c?: string) => c && !seen.has(c) && (seen.add(c), out.push(c));
+    const panels = skipPanels ? gerdrDir() : "";
     Object.values(sessions)
-      .filter((s) => !workProjectOf(s.id) && (s.host?.id ?? "") === (host ?? ""))
+      .filter((s) => !workProjectOf(s.id) && !(panels && s.tags?.panel && within(s.cwd, panels)) && (s.host?.id ?? "") === (host ?? ""))
       .sort((a, b) => b.updatedAt - a.updatedAt)
       .forEach((s) => add(s.cwd));
     if (!host) workspaces.forEach((w) => add(w.cwd));
     return out;
-  }, [sessions, workspaces, host]);
+  }, [sessions, workspaces, host, skipPanels]);
 
   const browse = (p: string) => {
     api.dirs(p, host).then(setList, () => {});
@@ -290,14 +295,14 @@ const NO_DEFS: AgentDef[] = [];
 const BASE_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr" };
 
 /** 自建 agent 卡片下面那行小字：有提示词就显示提示词开头（一眼看出它干什么的），没有就说用哪个引擎。 */
-function roleHint(d?: AgentDef) {
+export function roleHint(d?: AgentDef) {
   if (!d?.base) return "";
   // A built-in one edited in Settings (same id as its engine): naming the engine says nothing
   return d.prompt?.trim().split("\n")[0] || (d.id === d.base ? "" : t("newSession.engine", { name: BASE_NAME[d.base] }));
 }
 
 /** Whether pane `id` is its workspace's only tab with nothing else in it: that workspace's empty state. */
-function onlyPage(id: string) {
+export function onlyPage(id: string) {
   const at = allLeaves(get().layout).find((x) => x.pane.id === id);
   return !!at && at.ws.tabs.length === 1 && at.tab.root.type === "pane";
 }
@@ -308,15 +313,15 @@ function onlyPage(id: string) {
  * spinner then went away and the page sat there as if nothing had been pressed until the session came back, a second
  * or two later on a phone (user report).
  */
-const startingPanes = new Set<string>();
+export const startingPanes = new Set<string>();
 const startingSubs = new Set<() => void>();
-function setStarting(paneId: string, on: boolean) {
+export function setStarting(paneId: string, on: boolean) {
   if (on === startingPanes.has(paneId)) return;
   if (on) startingPanes.add(paneId);
   else startingPanes.delete(paneId);
   for (const f of startingSubs) f();
 }
-function useStarting(paneId: string) {
+export function useStarting(paneId: string) {
   return useSyncExternalStore(
     (f) => (startingSubs.add(f), () => startingSubs.delete(f)),
     () => startingPanes.has(paneId),
@@ -324,11 +329,15 @@ function useStarting(paneId: string) {
 }
 
 /** Whether folder `a` is `b` or inside it (macOS's /private/tmp and /tmp counted as one). */
-function within(a: string, b: string) {
+export function within(a: string, b: string) {
   const n = (p: string) => p.replace(/[\\/]+$/, "").replace(/^\/private(?=\/(tmp|var)\/)/, "");
   return n(a) === n(b) || n(a).startsWith(n(b) + "/") || n(a).startsWith(n(b) + "\\");
 }
 
+/**
+ * The new-conversation page. With Settings → Labs → New start page on, StartPage.tsx is drawn in its place: until that
+ * one is everyone's (docs/dev/todo/start-page.md), a fix to what the two share goes in both.
+ */
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
   const phone = usePhone();
   const agents = useStore((s) => s.agents);

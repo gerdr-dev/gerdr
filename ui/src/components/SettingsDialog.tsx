@@ -149,6 +149,7 @@ const INDEX: [Page, MessageKey, MessageKey?][] = [
   ["notify", "settings.inbox.battery", "settings.inbox.battery.hint"],
   ["skills", "settings.skillUpdates", "settings.skillUpdates.hint"],
   ["remote", "settings.labs.keepAwake", "settings.labs.keepAwake.hint"],
+  ["labs", "settings.labs.startPage", "settings.labs.startPage.hint"],
   ["labs", "settings.labs.virtualList", "settings.labs.virtualList.hint"],
   ["labs", "settings.labs.readFromTop", "settings.labs.readFromTop.hint"],
   ["labs", "settings.labs.copyOnSelect", "settings.labs.copyOnSelect.hint"],
@@ -574,6 +575,9 @@ export function SettingsDialog({ open }: { open: boolean }) {
         return (
           <div className="space-y-4">
             <div className="text-[13px] text-muted-foreground">{t("settings.labs.intro")}</div>
+            <Row label={t("settings.labs.startPage")} hint={t("settings.labs.startPage.hint")} local>
+              <Switch checked={!!dev.startPage} onCheckedChange={(v) => setPref({ startPage: v })} />
+            </Row>
             <Row label={t("settings.labs.virtualList")} hint={t("settings.labs.virtualList.hint")} local>
               <Switch checked={!!dev.virtualList} onCheckedChange={(v) => setPref({ virtualList: v })} />
             </Row>

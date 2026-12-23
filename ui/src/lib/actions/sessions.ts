@@ -19,16 +19,48 @@ import { defaultsOf, MODE } from "../defaults";
 
 // ---- 会话 ----
 
-type NewIn = { tags?: Record<string, string>; agent: string; cwd: string; mode?: string; import?: string; title?: string; host?: string };
+type NewIn = {
+  tags?: Record<string, string>;
+  agent: string;
+  cwd: string;
+  mode?: string;
+  /** The agent's other options by id (model, effort). A hosting panel isn't given them: see `ready`. */
+  config?: Record<string, string>;
+  import?: string;
+  title?: string;
+  host?: string;
+};
+type How = {
+  /** A failure is only thrown, for a caller that says it itself (the new-conversation page's box). */
+  quiet?: boolean;
+  /**
+   * Done to the conversation while the pane still shows its page (its model set), so the person sees one change. When
+   * it fails the pane shows the conversation all the same: it exists, and a second try would start another.
+   */
+  ready?: (id: string) => Promise<void>;
+};
 
-/** Start a conversation in blank pane `paneId`; the pane stays while it starts, wherever the person looks (holdPane). */
-export function createInPane(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
-  return holdPane(paneId, createIn(paneId, o));
+/**
+ * Start a conversation in blank pane `paneId`; the pane stays while it starts, wherever the person looks (holdPane).
+ * Gives its id, not its summary: when a hosting panel starts it, all there is at once is the id its function answers
+ * with; the summary comes over the push connection, usually later. Going by the summary dropped the first message
+ * typed on the Superagent's page without a word (user report).
+ */
+export function createInPane(paneId: string, o: NewIn, how: How = {}): Promise<string> {
+  return holdPane(paneId, createIn(paneId, o, how));
 }
 
-async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | undefined> {
+async function createIn(paneId: string, o: NewIn, { quiet, ready }: How): Promise<string> {
   const owner = get().layoutOwner;
-  setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host, plugins: o.tags?.agentPlugins?.split(",") } });
+  const show = async (id: string) => {
+    try {
+      await ready?.(id);
+    } finally {
+      setCreatedSession(owner, paneId, id);
+    }
+    return id;
+  };
+  setPane0(paneId, { draft: { agent: o.agent, cwd: o.cwd, host: o.host, mode: o.mode, config: o.config, plugins: o.tags?.agentPlugins?.split(",") } });
   // A panel hosting Code starts it as its own (core useCodeStart): a task's worker, not a Code conversation. Every
   // way a pane gets a new conversation comes here (the new-conversation page, ⌘D, a new tab that starts at once), so
   // this is the one place. Not an import of an agent's old conversation, nor on another computer: those stay Code's.
@@ -38,11 +70,9 @@ async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | unde
       // The person started it here, so Settings' default mode is theirs to have, permissive ones included: the panel
       // starts sessions as code an agent may have written (workHost FromCLI), which skips a permissive default on
       // its own, and a Native agent set to full access came up asking. Settings win over the panel's own choice.
-      const id = await viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] });
-      setCreatedSession(owner, paneId, id);
-      return get().sessions[id];
+      return await show(await viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] }));
     } catch (e: any) {
-      toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
+      if (!quiet) toast.error(t("actionsSessions.openFailed", { error: e?.message ?? e }));
       throw e;
     }
   try {
@@ -50,10 +80,9 @@ async function createIn(paneId: string, o: NewIn): Promise<SessionSummary | unde
     // On another computer its projects aren't ours: no project
     const s = await api.createSession({ ...o, project: o.host ? undefined : paneSpace(get().layout, paneId) });
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));
-    setCreatedSession(owner, paneId, s.id);
-    return s;
+    return await show(s.id);
   } catch (e: any) {
-    toast.error(t("actionsSessions.openFailed", { error: e.message ?? e }));
+    if (!quiet) toast.error(t("actionsSessions.openFailed", { error: e.message ?? e }));
     throw e;
   }
 }

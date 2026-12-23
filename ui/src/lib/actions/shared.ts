@@ -44,7 +44,8 @@ export function inheritDraft(l: Layout): PaneLeaf["draft"] {
     return { agent: s.agent, cwd: s.cwd, plugins };
   }
   if (p?.term?.cwd) return { cwd: p.term.cwd };
-  if (p?.draft) return { ...p.draft };
+  // Not the model and mode picked for a start under way there: full access given to one conversation is only its own
+  if (p?.draft) return { agent: p.draft.agent, cwd: p.draft.cwd, host: p.draft.host, plugins: p.draft.plugins };
   const ws = activeWs(l);
   return ws.cwd ? { cwd: ws.cwd } : undefined;
 }

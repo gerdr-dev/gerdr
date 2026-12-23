@@ -114,7 +114,7 @@ import {
 import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
-import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, setLayout, useStore } from "@/lib/store";
+import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, setLayout, startPageOn, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPaneBody } from "./PanelPane";
@@ -133,7 +133,8 @@ import { SessionMenuItems } from "./SessionMenuItems";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
 import { HostTag } from "./HostTag";
 import { ChatView } from "./chat/ChatView";
-import { NewSession } from "./NewSession";
+import { NewSession, useStarting } from "./NewSession";
+import { StartPage } from "./StartPage";
 import { PixelLoader } from "./chat/PixelLoader";
 import { startPaneDrag, useDrag, type TabGhost } from "./TabDrag";
 import { TerminalView } from "./Terminal";
@@ -1733,6 +1734,12 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const session = useStore((s) => (pane.sessionId ? s.sessions[pane.sessionId] : undefined));
   const unread = useStore((s) => (pane.sessionId ? !!s.unread[pane.sessionId] : false));
   const starting = useStore((s) => !!s.starting[pane.id]);
+  const startPage = useStore(startPageOn);
+  // Its key: its folder's, as NewSession's below, as long as nothing is starting. A start writes the folder into the
+  // draft, and a new key then drew the page anew under the person's words (NewSession startingPanes)
+  const startingHere = useStarting(pane.id);
+  const pageKey = useRef("");
+  if (!startingHere) pageKey.current = pane.id + (pane.draft?.cwd ?? "");
   const inTodo = useStore((s) => !!pane.sessionId && activeIds(s).includes(pane.sessionId));
   const noActive = useStore((s) => codeHost(s)?.list === "replace");
   // Read so the bar follows a panel taking close (it does once its list is up)
@@ -1914,6 +1921,8 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             <PixelLoader className="size-4" />
             {t("panes.starting", { agent: agents.find((a) => a.id === pane.draft?.agent)?.name ?? pane.draft?.agent ?? "" })}
           </div>
+        ) : startPage ? (
+          <StartPage key={pageKey.current} pane={pane} focused={focused} />
         ) : (
           <NewSession key={pane.id + (pane.draft?.cwd ?? "")} pane={pane} focused={focused} />
         )}

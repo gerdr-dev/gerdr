@@ -34,9 +34,15 @@ export function OptionMenu({
   onSetDefault,
   actual,
   icon,
+  lead,
+  onClosed,
 }: {
   /** The agent's icon: makes the button the model's pill (CHIP) */
   icon?: ReactNode;
+  /** An icon before the name, without the pill: for a menu that stands among a page's other buttons */
+  lead?: ReactNode;
+  /** The menu is gone, whether something was picked or not: a page puts the caret back where it was */
+  onClosed?: () => void;
   /** The value really in effect, when it isn't value (OptGroup.actual) */
   actual?: string;
   agentName: string;
@@ -57,17 +63,17 @@ export function OptionMenu({
           icon && CHIP,
         )}
       >
-        {icon}
+        {icon ?? lead}
         {/* Not in effect yet: the chosen name with a "*" (the one running is in the menu; "Default → Auto" took a
             phone's whole row) */}
         <span className={cn("truncate", act && "text-warn")}>
           {cur?.name ?? (value || label)}
           {act && "*"}
         </span>
-        {/* 手机上省掉箭头：底栏就这么宽，留给名字 */}
-        <ChevronDown className="size-3 shrink-0 opacity-60 max-md:hidden" />
+        {/* None on a phone under the chat's box: that row is only so wide, and the name needs it */}
+        <ChevronDown className={cn("size-3 shrink-0 opacity-60", !lead && "max-md:hidden")} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-auto" onCloseAutoFocus={(e) => e.preventDefault()}>
+      <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-auto" onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}>
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{label}</DropdownMenuLabel>
         <OptItems options={options} value={value} actual={act?.value} onChange={onChange} />
         {onSetDefault && <SetDefaultItem agent={agentName} values={cur?.name ?? value} same={value === defaultValue} onClick={onSetDefault} />}
@@ -218,9 +224,12 @@ export function OptionsMenu({
   chevron,
   icon,
   scrollable,
+  onClosed,
 }: {
   /** The agent's icon: makes the button the model's pill (CHIP) */
   icon?: ReactNode;
+  /** As OptionMenu's */
+  onClosed?: () => void;
   agentName: string;
   groups: OptGroup[];
   /** The full (desktop) row: the model + effort menu, with the same arrow as the single dropdowns */
@@ -265,7 +274,7 @@ export function OptionsMenu({
         side="top"
         align="start"
         className="max-h-[60vh] w-72 overflow-auto"
-        onCloseAutoFocus={(e) => e.preventDefault()}
+        onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
       >
         {all.map((g, i) => (

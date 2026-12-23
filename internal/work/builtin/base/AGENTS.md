@@ -203,7 +203,15 @@ panel's own code: ask before changing it.
     row's empty space drag the window with `-webkit-app-region: drag` (`no-drag` on its buttons), and `"screen": true`
     when what the user has on screen should go along with what they say to this panel's conversations (`useScreenContext`,
     the file open in an `ArtifactsFolder`; not the selected text): for a page people read and point at ("this one"),
-    not a board or a dashboard; off, none of it is sent. `"minGerdr": "0.2.73"`: the oldest Gerdr this version of the
+    not a board or a dashboard; off, none of it is sent. `"start"`: what the panel says where there is nothing yet, on
+    its new-conversation page and in its assistant's empty chat. `title` is what the user can do here, a few words over
+    the box; `text` what the panel is, a sentence or two; `placeholder` the grey line in the box; each a string or
+    `{"zh": …, "en": …}`. `"steps": "start.steps"` names a local function that answers what is worth having set up first
+    and isn't yet, `[{ "id": "repos", "say": "Add the repositories I use most" }]`, and `[]` once everything is. On the
+    new-conversation page each is a message the user sends to a new conversation as it reads, or skips, and it doesn't
+    come back either way: so `say` is a whole request that an agent can carry out from your skills and functions, never
+    the name of a settings page to look for. The user sees `start` with the new start page on (Settings → Labs,
+    `gerdr config set startPage true`). `"minGerdr": "0.2.73"`: the oldest Gerdr this version of the
     panel runs on; raise it when the panel starts using something only a newer Gerdr has (a ctx call, a card field, an
     add-on's new message). An official panel (the Superagent) updates by itself with each new Gerdr version, and holds
     back while Gerdr is older than this. These are

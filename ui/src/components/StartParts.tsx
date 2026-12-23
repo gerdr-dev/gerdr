@@ -1,0 +1,261 @@
+import { ArrowUp, Check, ChevronDown, Folder, Laptop, Server, Settings2, Sparkles } from "lucide-react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+import { OptionMenu, OptionsMenu, type OptGroup } from "@gerdr/chat/components/OptionMenu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { setDefaults } from "@/lib/defaults";
+import { set, type AgentDef } from "@/lib/store";
+import type { StartStep, StartWords } from "@/lib/startPages";
+import { cn } from "@/lib/utils";
+import { t } from "@/lib/i18n";
+import { AgentIcon } from "./AgentIcon";
+import { DirPicker } from "./NewSession";
+
+// The pieces of the start page (StartPage.tsx, Labs), around the chat's own box: what the panel is and can be asked
+// (lib/startPages.ts), who does it, where, and with what. The words also stand over an assistant's empty chat.
+
+const PILL = "rounded-full border border-border/60 bg-muted/50 pr-2 text-foreground/90";
+
+/** A picker closed, by a pick or Esc: the caret goes back to the page's box (NewSession listens), ready to type. */
+const toBox = () => void window.dispatchEvent(new Event("gerdr:refocus"));
+const backToBox = (e: Event) => {
+  e.preventDefault();
+  toBox();
+};
+
+/**
+ * One of the pickers around the box, closed: its icon, what is picked, the arrow. They look as the chat's own dropdowns
+ * under its box (packages/chat OptionMenu), all of them: they stand in one row.
+ */
+export function PickButton({ className, children, ...props }: ComponentProps<"button">) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "flex h-7 min-w-0 max-w-52 items-center gap-1.5 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <ChevronDown className="size-3 shrink-0 opacity-60" />
+    </button>
+  );
+}
+
+export function StartHead({ words, small }: { words: StartWords; small?: boolean }) {
+  return (
+    <div className={cn("text-center", small ? "space-y-1.5" : "space-y-2.5")}>
+      <h1 className={cn("font-semibold tracking-tight text-balance", small ? "text-[16px]" : "text-[26px] leading-tight max-md:text-[22px]")}>{words.title}</h1>
+      {words.text && <p className="mx-auto max-w-md text-[13px] leading-6 text-pretty text-muted-foreground">{words.text}</p>}
+    </div>
+  );
+}
+
+/** What the AI can set up first (startPages useStartSteps): the message itself, to send or to skip. */
+export function StartSteps({
+  steps,
+  busy,
+  onSend,
+  onSkip,
+}: {
+  steps: StartStep[];
+  busy: boolean;
+  onSend: (s: StartStep) => void;
+  onSkip: (s: StartStep) => void;
+}) {
+  if (!steps.length) return null;
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-1.5 px-4.25 text-[12px] text-muted-foreground">
+        <Sparkles className="size-3.5" />
+        {t("newSession.steps")}
+      </div>
+      <div className="divide-y rounded-xl border bg-card">
+        {steps.map((x) => (
+          <div key={x.id} className="flex items-center gap-1 py-2 pr-2.5 pl-4">
+            <span className="min-w-0 flex-1 text-[13px] leading-5">{x.say}</span>
+            <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[12px] text-muted-foreground" disabled={busy} onClick={() => onSkip(x)}>
+              {t("newSession.stepSkip")}
+            </Button>
+            <Button variant="outline" size="sm" className="h-7 shrink-0 gap-1 px-2 text-[12px]" disabled={busy} onClick={() => onSend(x)}>
+              <ArrowUp className="size-3.5" />
+              {t("newSession.stepSend")}
+            </Button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function AgentMenu({
+  agents,
+  value,
+  onChange,
+  hint,
+}: {
+  agents: { id: string; name: string; available: boolean; error?: string }[];
+  value: string;
+  onChange: (id: string) => void;
+  hint: (d?: AgentDef["id"]) => string;
+}) {
+  const cur = agents.find((a) => a.id === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <PickButton className={PILL} title={cur?.name ?? value}>
+          <AgentIcon agent={value} className="size-4" />
+          {/* A phone or a narrow split: the icon says it, as in a conversation's box, and the model beside it has room */}
+          <span className="truncate @max-md:hidden">{cur?.name ?? value}</span>
+        </PickButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={backToBox}>
+        {agents.map((a) => (
+          <DropdownMenuItem key={a.id} disabled={!a.available} title={a.error} onClick={() => onChange(a.id)} className="gap-2.5">
+            <AgentIcon agent={a.id} className="size-4" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px]">{a.name}</span>
+              {(!a.available || hint(a.id)) && (
+                <span className="block truncate text-[11px] text-muted-foreground">{a.available ? hint(a.id) : t("newSession.notInstalled")}</span>
+              )}
+            </span>
+            {a.id === value && <Check className="size-3.5 text-brand" />}
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })} className="text-[12px] text-muted-foreground">
+          <Settings2 className="size-3.5" />
+          {t("newSession.agentSettings")}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The model with its effort, or the permission mode, of the conversation about to start: the chat's own menus, so they
+ * read and work as they do once it runs (lib/startOptions.ts). Nothing for an agent whose choices aren't known yet.
+ */
+export function OptionPick({ agent, agentName, groups, lead }: { agent: string; agentName: string; groups: OptGroup[]; lead?: ReactNode }) {
+  if (!groups.length) return null;
+  const save = () => setDefaults(agent, Object.fromEntries(groups.map((g) => [g.id, g.value])));
+  if (groups.length > 1) return <OptionsMenu agentName={agentName} groups={groups} chevron onSetDefault={save} onClosed={toBox} />;
+  const [g] = groups;
+  return (
+    <OptionMenu
+      agentName={agentName}
+      label={g.label}
+      value={g.value}
+      options={g.options}
+      onChange={g.onChange}
+      defaultValue={g.defaultValue}
+      onSetDefault={save}
+      lead={lead}
+      onClosed={toBox}
+    />
+  );
+}
+
+export function HostMenu({
+  hosts,
+  value,
+  onChange,
+}: {
+  hosts: { id: string; name: string; online: boolean; error?: string }[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const all = [{ id: "", name: t("newSession.thisComputer"), online: true, error: undefined as string | undefined }, ...hosts];
+  const cur = all.find((h) => h.id === value);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <PickButton>
+          {value ? <Server className="size-3.5 shrink-0" /> : <Laptop className="size-3.5 shrink-0" />}
+          <span className="truncate">{cur?.name ?? value}</span>
+        </PickButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={backToBox}>
+        {all.map((h) => (
+          <DropdownMenuItem key={h.id || "local"} title={h.error} onClick={() => onChange(h.id)} className="text-[13px]">
+            {h.id ? <Server className="size-3.5" /> : <Laptop className="size-3.5" />}
+            <span className="min-w-0 flex-1 truncate">{h.name}</span>
+            {h.id && <span className={cn("size-1.5 rounded-full", h.online ? "bg-ok" : "bg-muted-foreground/40")} />}
+            {h.id === value && <Check className="size-3.5 text-brand" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The working folder: the usual ones in one click, any other by typing its path. */
+export function FolderMenu({
+  label,
+  dirs,
+  cwd,
+  value,
+  onChange,
+  host,
+  hostHome,
+}: {
+  label: string;
+  dirs: { id: string; cwd: string; name: string; color?: string }[];
+  /** The folder picked, in full, to mark it among `dirs`. */
+  cwd: string;
+  /** As typed ("~/x"). */
+  value: string;
+  onChange: (v: string) => void;
+  host?: string;
+  hostHome?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <PickButton title={value}>
+          <Folder className="size-3.5 shrink-0" />
+          <span className="truncate">{label}</span>
+        </PickButton>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        className="w-96 max-w-[calc(100vw-2rem)] space-y-1 p-1.5"
+        // With folders to pick from, the path field waits below them instead of opening its own list over everything
+        onOpenAutoFocus={(e) => dirs.length > 0 && e.preventDefault()}
+        onCloseAutoFocus={backToBox}
+      >
+        {dirs.length > 0 && (
+          <div className="max-h-64 overflow-auto">
+            {dirs.map((d) => (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => (onChange(d.cwd), setOpen(false))}
+                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] hover:bg-accent"
+              >
+                <Folder className={cn("size-3.5 shrink-0", !d.color && "text-muted-foreground")} style={d.color ? { color: d.color } : undefined} />
+                <span className="shrink-0">{d.name}</span>
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{d.cwd}</span>
+                {d.cwd === cwd && <Check className="size-3.5 shrink-0 text-brand" />}
+              </button>
+            ))}
+          </div>
+        )}
+        {/* "~/", not "~": the home folder's own folders are listed at once, so a newcomer picks instead of typing */}
+        <DirPicker
+          compact
+          floatStatus
+          skipPanels
+          value={value === "~" ? "~/" : value}
+          onChange={onChange}
+          onEnter={(v) => (onChange(v), setOpen(false))}
+          host={host}
+          hostHome={hostHome}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}
