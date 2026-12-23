@@ -405,6 +405,10 @@ const MetaKey = "gerdr"
 // Meta 拼一个 `{"gerdr": {...}}`。
 func Meta(kv map[string]any) map[string]any { return map[string]any{MetaKey: kv} }
 
+// MetaLazyStart (`_meta.gerdr.lazyStart: true` on session/new): don't start the session's process ahead of its first
+// message (or MethodWarm). For an agent with a process per session; others ignore it.
+const MetaLazyStart = "lazyStart"
+
 // GetMeta 读 `_meta.gerdr.<key>`。
 func GetMeta(meta map[string]any, key string) (any, bool) {
 	g, ok := meta[MetaKey].(map[string]any)

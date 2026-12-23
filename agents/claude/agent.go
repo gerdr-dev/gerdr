@@ -494,6 +494,10 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 	s := a.newSession(uuid.NewString(), p.Cwd, p.Meta)
 	s.setMCP(p.McpServers)
 	s.fresh = true
+	res := acp.NewSessionResponse{SessionId: acp.SessionId(s.id), Modes: s.modeState(), ConfigOptions: a.configOptions(s)}
+	if lazy, _ := acpx.GetMeta(p.Meta, acpx.MetaLazyStart); lazy == true {
+		return res, nil // Prompt / MethodWarm starts it
+	}
 	// 新会话马上在后台起进程（人通常马上就要说话了），但不等它：起进程 + initialize 要一到几秒（MCP 多更久），
 	// 等的话界面那几秒只能干看着「正在开」，开不出对话框（用户嫌）。先拿缓存的模型列表 / 模式回话；
 	// 进程起来后 start 会补推模型列表和斜杠命令（早于 hub 登记到的通知 hub 会先攒着，见 agentHandler.OnUpdate）。
@@ -512,7 +516,7 @@ func (a *Agent) NewSession(ctx context.Context, p acp.NewSessionRequest) (acp.Ne
 			s.kill()
 		}
 	}()
-	return acp.NewSessionResponse{SessionId: acp.SessionId(s.id), Modes: s.modeState(), ConfigOptions: a.configOptions(s)}, nil
+	return res, nil
 }
 
 // ResumeSession：接上一个已有的会话（gerdr 自己有记录，不用重放）。进程懒起。

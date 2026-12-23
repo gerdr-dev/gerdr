@@ -1180,6 +1180,9 @@ type CreateOptions struct {
 	CallerModeLevel int `json:"-"`
 	// PrepareInBackground lets a person type into a fresh Codex or external ACP conversation while its agent starts.
 	PrepareInBackground bool `json:"-"`
+	// lazyStart: nobody is about to speak in it, so the agent's process waits for the first message
+	// (acpx.MetaLazyStart). Set by continueFrom.
+	lazyStart bool
 }
 
 // BuiltinMode: the mode a new session starts in when Settings has none for its agent (or role), by engine. The
@@ -1436,7 +1439,11 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		h.learnOptions(o.Agent, s.modes, res.ConfigOptions, nil)
 		s.mu.Unlock()
 	} else {
-		res, err := c.Conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(meta)})
+		req := maps.Clone(meta)
+		if o.lazyStart {
+			req[acpx.MetaLazyStart] = true
+		}
+		res, err := c.Conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(req)})
 		if err != nil {
 			return nil, err
 		}

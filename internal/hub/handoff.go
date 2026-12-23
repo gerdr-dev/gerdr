@@ -208,6 +208,10 @@ func (h *Hub) continueFrom(ctx context.Context, o CreateOptions) (*Session, erro
 			h.log.Info("fork: copying the agent session failed, handing the history over as text", "from", srcRec.ID, "err", err)
 		}
 	}
+	// Code carrying a conversation on (a panel making tasks of imported ones) does it for many at once, and most aren't
+	// spoken to for a long while: a Claude Code process each (~160 MB, kept until the idle timeout) filled the memory of
+	// a 16 GB Mac importing 63. A person's own switch or fork still starts it ahead, as they speak next.
+	o.lazyStart = o.FromCLI && !fork
 	s, err := h.Create(ctx, o)
 	if err != nil {
 		return nil, err
