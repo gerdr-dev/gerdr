@@ -96,6 +96,11 @@ started and already saved: its pane went and the screen fell back to the new-con
 `pending`, `creating`), and a hello's layouts are read again when anything was changed or saved here while the answer
 was on its way (`freshLayouts`). Tests: `bun test tools/layouttest`.
 
+As the page starts they come in as one change (`loadLayouts`), and hostView puts the shown panel's on screen before the
+first draw (`boot`'s `onLayouts`). They used to be set one after the other, and with hostView already watching (the UI
+updated under an open page, which starts over with its store kept) Code's landed on screen as the panel's, the panel's
+stayed as Code's, and the next save wrote both that way. Only on a slow line, where the panel is back before the hello is.
+
 ## Upgrading
 
 The UI is synced before the backend restarts onto a new binary. Against a backend without `panelLayouts` it keeps the

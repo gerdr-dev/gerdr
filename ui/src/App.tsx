@@ -231,9 +231,10 @@ export default function App() {
   useAttention();
 
   useEffect(() => {
-    boot().then(() => {
-      // Code's and the panels' layouts kept apart (lib/hostView.ts): only once the real layout is in, as it may change it
-      if (!browserOnly) startHostViews();
+    // Code's and the panels' layouts kept apart (lib/hostView.ts): only once the real ones are in, as it may change them,
+    // and before the first draw. After it, the App opened on a panel by way of Code: Code's tab was drawn for nothing, and
+    // a new-conversation page there took the caret, which on a phone left the keyboard up over the panel.
+    boot(() => !browserOnly && startHostViews()).then(() => {
       // A panel with a base shows the base's screen with what its code adds (lib/compose.ts)
       if (!browserOnly) startCompose();
       reloadAddons();

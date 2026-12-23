@@ -13,7 +13,7 @@ import {
   applyRemotePanelLayout,
   freshLayouts,
   panelsApart,
-  loadedLayouts,
+  loadLayouts,
   get,
   gotUnread,
   mergeConfig,
@@ -77,8 +77,9 @@ function stop() {
 // on the *same* instance of this module. Starting over would open a second WebSocket and orphan the first: both stay
 // live, every broadcast is handled twice (the stepup toast showed up once per remount). So boot once per instance.
 let booting: Promise<void> | null = null;
-export function boot() {
-  return (booting ??= start());
+/** `onLayouts` runs once the server's layouts are in, before anything is drawn from them. */
+export function boot(onLayouts: () => void) {
+  return (booting ??= start(onLayouts));
 }
 
 // Initial hello asks for active / open / unread sessions plus the most recent N; older sessions are backfilled
@@ -113,7 +114,7 @@ function backfillSessions() {
     });
 }
 
-async function start() {
+async function start(onLayouts: () => void) {
   if (stopped) return;
   import("./mounts").then((m) => m.watchMountCards()); // the Work UIs' cards, for conversations anywhere
   const w = window as any;
@@ -145,9 +146,9 @@ async function start() {
     // …and the mode that project was left in on this device, not the last mode of any window (they share localStorage)
     // The first launch has no saved Code layout, but the server still reports panel layout support.
     // Initialize it before the socket connects, or refreshHello reloads the page on every connection.
-    const l = loadedLayouts(validLayout(h.layout) ? h.layout : get().layout, h.panelLayouts);
-    set({ layout: l });
+    loadLayouts(h.layout, h.panelLayouts);
     pruneLayout();
+    onLayouts();
     if (wantSpace) import("./actions").then((a) => a.switchSpace(wantSpace));
     connect();
     startHeartbeat();
@@ -161,7 +162,7 @@ async function start() {
       set({ authError: true, ready: true });
       return;
     }
-    setTimeout(start, 2000);
+    setTimeout(() => start(onLayouts), 2000);
   }
 }
 

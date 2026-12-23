@@ -5,10 +5,14 @@ import { activeTab, defaultLayout, locateSession, newTab, type Layout } from "..
 const owner = "default/panel";
 let state: any;
 let saved: Layout;
+let watching: (() => void) | undefined; // a store subscriber, as lib/hostView.ts is
 mock.module("../../ui/src/lib/store", () => ({
   get: () => state,
   rawGet: () => state,
-  set: (patch: object) => Object.assign(state, patch),
+  set: (patch: object) => {
+    Object.assign(state, patch);
+    watching?.();
+  },
   enterSpaceMode: () => ({}),
 }));
 mock.module("../../ui/src/lib/api", () => ({
@@ -20,7 +24,8 @@ mock.module("../../ui/src/lib/api", () => ({
     },
   },
 }));
-const { applyRemotePanelLayout, flushLayout, freshLayouts, holdPane, layoutBeforeCleanup, setCreatedSession, setLayout } = await import("../../ui/src/lib/store/layoutSync");
+const { applyRemotePanelLayout, flushLayout, freshLayouts, holdPane, layoutBeforeCleanup, loadLayouts, setCreatedSession, setLayout, showLayout } =
+  await import("../../ui/src/lib/store/layoutSync");
 
 for (const timing of ["during start", "before save", "with a stale blank"]) {
   test("a remote layout cannot lose a new conversation " + timing, async () => {
@@ -167,4 +172,20 @@ test("a layout coming in right after + leaves the new page in front, and it is s
   // Saved: closed elsewhere, it goes
   applyRemotePanelLayout(owner, stale);
   expect(state.layout.workspaces[0].tabs).toHaveLength(1);
+});
+
+test("the page starting over with a panel on screen keeps the panel's layout and Code's apart", () => {
+  const named = (name: string) => {
+    const l = defaultLayout();
+    l.workspaces[0].name = name;
+    return l;
+  };
+  const name = (l: Layout) => l.workspaces[0].name;
+  state = { layoutOwner: owner, layout: named("the panel's, before"), stashed: { "": named("Code's, before") }, starting: {} };
+  watching = () => showLayout(owner);
+  loadLayouts(named("Code's"), { [owner]: named("the panel's") });
+  watching = undefined;
+  expect(state.layoutOwner).toBe(owner);
+  expect(name(state.layout)).toBe("the panel's");
+  expect(name(state.stashed[""])).toBe("Code's");
 });

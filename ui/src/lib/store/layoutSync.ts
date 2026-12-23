@@ -246,13 +246,19 @@ export function showLayout(owner: string) {
   afterLayoutChange(prev, next);
 }
 
-/** The panels' own layouts from the server (hello). Returns Code's with this device's view of it. */
-export function loadedLayouts(code: Layout, panels: Record<string, unknown> | undefined): Layout {
+/**
+ * The server's layouts come in as the page starts (hello): Code's on screen, the panels' own aside, each with this
+ * device's view of it. In one change: hostView may be watching already (the page starting over as the UI is updated under
+ * it) and puts the shown panel's on screen the moment these are in. With Code's set after that, it landed there as the
+ * panel's and the panel's stayed as Code's, and the next save wrote both that way (2026-12-23).
+ */
+export function loadLayouts(code: unknown, panels: Record<string, unknown> | undefined) {
   apart = !!panels;
   const stashed: Record<string, Layout> = {};
   for (const [k, v] of Object.entries(panels ?? {})) if (isPanelLayout(v)) stashed[k] = withView(panelProject(k, v), loadView(k));
-  set({ stashed, layoutOwner: "" });
-  return withView(code, loadView());
+  // None saved yet, on a first launch: the one the page made
+  const layout = withView(validLayout(code) ? code : codeLayout(), loadView());
+  set({ layout, layoutOwner: "", stashed });
 }
 
 const isPanelLayout = (v: unknown): v is Layout => !!v && Array.isArray((v as Layout).workspaces) && (v as Layout).workspaces.length > 0;
