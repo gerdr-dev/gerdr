@@ -27,8 +27,7 @@ export function AgentIcon({ agent: id, info: remote, className }: { agent: strin
   const sprite = icon?.startsWith(SPRITE) ? slots.sprite.find((r) => r.key === icon.slice(SPRITE.length)) : undefined;
   if (sprite) return <FitSprite reg={sprite} className={className} />;
   // The hub supplies a fallback glyph for the unconfigured local agy preset. Only a user's choice overrides the logo.
-  if (icon && !icon.startsWith(SPRITE) && (agent !== "agy" || def || remote))
-    return <AgentGlyph name={icon} color={color} className={className} />;
+  if (icon && !icon.startsWith(SPRITE) && (agent !== "agy" || def || remote)) return <AgentGlyph name={icon} color={color} className={className} />;
   if (agent === "agy" || agent === "claude" || agent === "codex") return <EngineIcon agent={agent} className={className} />;
   return <AgentGlyph name={id === "native" ? NATIVE_GLYPH : autoGlyph(id)} color={color} className={className} />;
 }
@@ -37,8 +36,7 @@ export function AgentIcon({ agent: id, info: remote, className }: { agent: strin
 export function EngineIcon({ agent, className }: { agent: string; className?: string }) {
   const gid = useId();
   // Keep the masked gradients in a separate SVG, as in the usage meter (@lobehub/icons, MIT).
-  if (agent === "agy")
-    return <img src="/antigravity.svg" alt="Antigravity" className={cn("shrink-0", className)} draggable={false} />;
+  if (agent === "agy") return <img src="/antigravity.svg" alt="Antigravity" className={cn("shrink-0", className)} draggable={false} />;
   if (agent === "claude")
     return (
       <svg viewBox="0 0 24 24" className={cn("shrink-0", className)} aria-label="Claude Code">

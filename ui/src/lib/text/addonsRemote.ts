@@ -258,8 +258,7 @@ export const zh = {
   "llmSettings.levelsMakeDefault": "点一下设为默认档",
   "llmSettings.levelsNone": "没有档位",
   "llmSettings.levelsCustom": "其他值，回车加上",
-  "llmSettings.levelsHint":
-    "点击档位设为默认。自定义值会原样发送给接口，Gemini 2.5 可填思考 token 数。",
+  "llmSettings.levelsHint": "点击档位设为默认。自定义值会原样发送给接口，Gemini 2.5 可填思考 token 数。",
   "llmSettings.imageTry": "试一下",
   "llmSettings.imageTryPrompt": "一只橘猫趴在洒满阳光的窗台上，水彩风格，暖色调",
   "llmSettings.imageTryPlaceholder": "描述想要的图",
@@ -730,8 +729,7 @@ export const en: Record<keyof typeof zh, string> = {
   "llmSettings.levelsMakeDefault": "Click to make it the default level",
   "llmSettings.levelsNone": "No levels",
   "llmSettings.levelsCustom": "Other value, Enter",
-  "llmSettings.levelsHint":
-    "Click a level to set the default. Custom values go to the API as written. Gemini 2.5 accepts a token budget.",
+  "llmSettings.levelsHint": "Click a level to set the default. Custom values go to the API as written. Gemini 2.5 accepts a token budget.",
   "llmSettings.imageTry": "Try it",
   "llmSettings.imageTryPrompt": "An orange cat lying on a sunlit windowsill, watercolor, warm tones",
   "llmSettings.imageTryPlaceholder": "Describe the image",
