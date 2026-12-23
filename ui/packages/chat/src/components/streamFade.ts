@@ -136,7 +136,9 @@ function rehypeFade(this: unknown, opts: { fade: Fade; index: number }) {
         let at = 0;
         for (const x of b.batches) {
           if (x.to <= pos || x.from >= end) continue;
-          const s = visibleIndex(text, Math.max(0, x.from - pos));
+          // Never before `at`: batches overlap when a re-parse of half-written Markdown made the block shorter for one
+          // render and it grew again, and the shared text was then drawn twice (and stayed so, once nothing re-rendered)
+          const s = Math.max(at, visibleIndex(text, Math.max(0, x.from - pos)));
           const e = x.to >= end ? text.length : visibleIndex(text, x.to - pos);
           if (s > at) parts.push({ type: "text", value: text.slice(at, s) });
           if (e > s) parts.push(fadeSpan(text.slice(s, e), now - x.start));
