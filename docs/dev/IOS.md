@@ -215,6 +215,15 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
   and only when the leaf's fingerprint equals the pin; every other host and every other challenge is default
   handling. A refused certificate fails the load as "cancelled", which would otherwise read as a replaced navigation:
   the App shows "the certificate isn't the one it was paired with" instead.
+- **App Transport Security refuses such a certificate by itself**, after the challenge above accepted it: the load fails
+  with -1202. `NSAllowsArbitraryLoadsInWebContent` in project.yml is what lets it through; an exception domain for
+  `gerdr.invalid` isn't enough, as behind a relay the host is the relay's name. The Simulator never showed it: it opens
+  IP addresses, which `NSAllowsLocalNetworking` exempts. Found 2026-12-23 with a macOS program around LanRoute.swift and
+  a real WKWebView with the App's ATS settings (macOS applies the same rules, and its WebKit takes the proxy): page,
+  cookie, WebSocket and a port frame all load with the key, nothing does without.
+- **Port subdomains** (`8765.<host>`, REMOTE.md "Frames inside the page"): `Pinned.covers`, as Android's `Pinned.base`.
+- **Back from being suspended**, GConnect's local ports may be gone like the proxy's own: `foreground` calls the node's
+  `Resume`, which listens on the same ports again.
 - **Candidates**: the page's `lan` message carries `{origins, pinned: true, relay}` (`https://ip:7877`, `host:port`);
   they go to LanRoute and refresh the saved entry, so the next launch probes current addresses first.
 - **The App's own requests** (App key register / challenge / verify, the device flow) can't use URLSession: the name

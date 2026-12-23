@@ -110,6 +110,17 @@ struct Pinned: Codable, Equatable {
         return try? JSONDecoder().decode(Pinned.self, from: d)
     }
 
+    /// Is h this server: its host, or `8765.<host>`, where the computer shows its local port 8765 in a frame
+    /// (docs/dev/REMOTE.md "Frames inside the page"): same computer, same certificate. The server only offers those to
+    /// an App whose User-Agent says it knows them (WebViewController, "GerdrPortFrames/"). Android: Pinned.base.
+    static func covers(_ h: String, host: String) -> Bool {
+        if h == host { return true }
+        guard h.hasSuffix("." + host) else { return false }
+        let label = String(h.dropLast(host.count + 1))
+        guard let p = Int(label), (1024...65535).contains(p) else { return false }
+        return String(p) == label
+    }
+
     func save() {
         if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.prefix + host) }
     }

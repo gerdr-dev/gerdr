@@ -305,7 +305,7 @@ phone ──TLS, SNI 8765.gerdr.example.com──▶ dialhome (portParent: digit
   own name, so that the frame is same-site and its cookie is sent. For the phone App on the peer port that is
   `<port>.<fp prefix>.gerdr.invalid` (`appPortProxies`), not `portDomain`, which stays the public name for the system
   browser. The App has to route those names and accept the pinned certificate there, and says so with
-  `GerdrPortFrames/` in its User-Agent; without it (an older Android App, iOS) the field is absent. `portFrames: true`
+  `GerdrPortFrames/` in its User-Agent; without it (an older App) the field is absent. `portFrames: true`
   is the older field, for panels that put the frame under `portDomain`. Before 2026-12-22 the peer port had neither,
   and a panel told an up-to-date computer to update.
 - **The certificate**: `*.<host>` is a second ACME certificate, issued after the main one (both answer the same

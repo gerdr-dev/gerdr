@@ -109,6 +109,38 @@ enum GConnect {
         #endif
     }
 
+    /// How the session to device goes now: "direct", "relay" (Connect's TURN) or "" (none).
+    static func path(_ device: String) -> String {
+        #if canImport(Gconnect)
+        return started()?.path(device) ?? ""
+        #else
+        return ""
+        #endif
+    }
+
+    /// The phone switched networks: check the control plane's socket now instead of finding out from a timeout.
+    static func networkChanged() {
+        #if canImport(Gconnect)
+        started()?.networkChanged()
+        #endif
+    }
+
+    /// Back in the foreground: iOS may have taken the node's listening ports away while the App was suspended.
+    static func resume() {
+        #if canImport(Gconnect)
+        started()?.resume()
+        #endif
+    }
+
+    #if canImport(Gconnect)
+    /// The node if something already needed it: a network change is no reason to start one
+    private static func started() -> GconnectNode? {
+        lock.lock()
+        defer { lock.unlock() }
+        return made
+    }
+    #endif
+
     /// A local port carrying connections to device, or nil when Connect can't reach it within timeout (not signed
     /// in, the computer offline, nothing gets through). Blocks: LanRoute calls it off its queue.
     static func forward(_ device: String, timeout: TimeInterval) -> UInt16? {

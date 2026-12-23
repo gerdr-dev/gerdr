@@ -163,14 +163,18 @@ func (n *Node) Stop() {
 	}
 }
 
-// Logout signs this phone out; remove also deletes it from the account (asked of the control plane first).
+// Logout signs this phone out; remove also deletes it from the account (asked of the control plane first). When that
+// can't be asked (offline, or another device already removed this one, after which the client never reconnects) it
+// still signs out here: failing would leave no way out of the account, nor to sign in again.
 func (n *Node) Logout(remove bool) error {
 	n.mu.Lock()
 	c := n.client
 	n.mu.Unlock()
 	if remove && c != nil {
 		if err := c.Remove(c.Identity().Device); err != nil {
-			return err
+			log.Printf("connect: signing out without removing this phone from the account: %v", err)
+		} else {
+			time.Sleep(300 * time.Millisecond) // let the frame go out before the socket closes
 		}
 	}
 	n.Stop()
@@ -292,8 +296,28 @@ func (n *Node) ForwardAt(device string, port int) (int, error) {
 	}
 	f := &forward{ln: ln, port: ln.Addr().(*net.TCPAddr).Port}
 	n.forwards[device] = f
-	go f.serve(n.client, device)
+	go n.serve(f, f.ln, n.client, device)
 	return f.port, nil
+}
+
+// Resume is for an App back from being suspended: iOS may have taken the listening sockets away meanwhile, and the
+// ports [Node.Forward] gave out would refuse every connection from then on. Listens again on the same ports (a WebView
+// may have one as its origin); connections already open are left alone. Then as NetworkChanged.
+func (n *Node) Resume() {
+	n.mu.Lock()
+	for device, f := range n.forwards {
+		f.ln.Close()
+		ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(f.port)))
+		if err != nil {
+			log.Printf("connect: port %d didn't come back: %v", f.port, err)
+			delete(n.forwards, device) // the next Forward opens another
+			continue
+		}
+		f.ln = ln
+		go n.serve(f, ln, n.client, device)
+	}
+	n.mu.Unlock()
+	n.NetworkChanged()
 }
 
 // Path is how the session to device goes now: "direct", "relay", or "" (none).
@@ -321,10 +345,17 @@ type forward struct {
 	port int
 }
 
-func (f *forward) serve(c *connect.Client, device string) {
+func (n *Node) serve(f *forward, ln net.Listener, c *connect.Client, device string) {
 	for {
-		down, err := f.ln.Accept()
+		down, err := ln.Accept()
 		if err != nil {
+			// Not closed by Stop / Resume but dead by itself: forget it, or Forward keeps handing out a dead port
+			n.mu.Lock()
+			if n.forwards[device] == f && f.ln == ln {
+				delete(n.forwards, device)
+			}
+			n.mu.Unlock()
+			ln.Close()
 			return
 		}
 		go func() {

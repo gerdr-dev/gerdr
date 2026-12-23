@@ -66,5 +66,9 @@ targets:
         # http://localhost / LAN IPs only while debugging against `make dev`; the real address is always https
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+          # A pinned server (docs/dev/IOS.md "Pinned servers") has a self-signed certificate on a name, and ATS refuses
+          # that even after the WebView's challenge accepted the pin (-1202). An exception domain isn't enough: behind
+          # a relay the name is the relay's, any domain. Only the WebView; its main frame is held to the server's origin
+          NSAllowsArbitraryLoadsInWebContent: true
         # Asked the first time LanRoute probes the Mac's LAN port. Denied = always through the relay, silently
         NSLocalNetworkUsageDescription: At home, connect straight to the Gerdr on your computer over Wi-Fi instead of through the relay.

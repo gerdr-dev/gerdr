@@ -78,10 +78,12 @@ final class LanRoute {
     /// connections go): right after switching, the terminal's long connection can still be on the relay.
     private var openLan = 0
     private var openRelay = 0
+    /// Of the relay ones, those through Gerdr Connect: the page asks connectPath how they really go
+    private var openConnect = 0
     private var relayUps: [ObjectIdentifier: NWConnection] = [:]
     private var stopped = false
 
-    /// The route changed: `{t:"route", lan, relay, next, proxied}` for the page. Called on the main queue.
+    /// The route changed: `{t:"route", lan, relay, connect, connectPath, next, proxied}` for the page. Called on the main queue.
     var onChange: (([String: Any]) -> Void)?
     /// The proxy's port changed (the listener died while suspended and came back): the WebView needs the new one.
     var onProxy: ((Int) -> Void)?
@@ -268,6 +270,7 @@ final class LanRoute {
             if self.pathKey.isEmpty { self.pathKey = key; return }
             if key != self.pathKey {
                 self.pathKey = key
+                GConnect.networkChanged()
                 self.reprobeLocked()
             }
         }
@@ -276,7 +279,10 @@ final class LanRoute {
     }
 
     private func changed() {
-        let m: [String: Any] = ["t": "route", "lan": openLan, "relay": openRelay, "next": lan != nil ? "lan" : "relay", "proxied": true]
+        // connectPath: "direct" (hole punched, LAN or IPv6) / "relay" (TURN) / "" (no session)
+        let path = openConnect > 0 ? connectDevice.map(GConnect.path) ?? "" : ""
+        let m: [String: Any] = ["t": "route", "lan": openLan, "relay": openRelay, "connect": openConnect, "connectPath": path,
+                                "next": lan != nil ? "lan" : "relay", "proxied": true]
         DispatchQueue.main.async { self.onChange?(m) }
     }
 
@@ -347,7 +353,7 @@ final class LanRoute {
             return reply(c, "400 Bad Request")
         }
         let h = target[..<i].trimmingCharacters(in: ["[", "]"]).lowercased()
-        guard h == host, p == port else { return reply(c, "403 Forbidden") }
+        guard p == port, h == host || (pin != nil && Pinned.covers(h, host: host)) else { return reply(c, "403 Forbidden") }
         NSLog("LanRoute: CONNECT %@:%d, LAN route %@", h, Int(p), lan.map { "\($0.host):\($0.port)" } ?? "none")
         // Not on the LAN: the domain as usual, or for a pinned server (whose name resolves nowhere) Gerdr Connect
         // when paired through it, then the relay
@@ -370,32 +376,36 @@ final class LanRoute {
     }
 
     private func dialTunnel(_ c: NWConnection, _ targets: [Target], rest: Data) {
-        dial(targets, 0) { [weak self] up, isLan in
+        dial(targets, 0) { [weak self] up, via in
             guard let self else { return c.cancel() }
             guard let up else {
                 NSLog("LanRoute: CONNECT %@:%d unreachable", self.host, Int(self.port))
                 return self.reply(c, "502 Bad Gateway")
             }
             // Dialed before the LAN route existed, connected after it was found: it slipped through the
-            // "drop, then probe" gap and closeRelay already went by. Close it now (a LAN dial that failed and
-            // fell back to the relay is a fair fallback and stays)
-            if !isLan && !targets.contains(where: \.lan) && self.lan != nil {
-                up.cancel()
-                return c.cancel()
+            // "drop, then probe" gap and closeRelay already went by. Dial the LAN instead of cutting it, which the
+            // page would only retry after a back-off (a LAN dial that failed and fell back to the relay is a fair
+            // fallback and stays)
+            if !via.lan, !targets.contains(where: \.lan), let l = self.lan {
+                return self.dial([Target(host: l.host, port: l.port, lan: true)], 0) { [weak self] direct, d in
+                    guard let self else { return c.cancel() }
+                    if direct != nil { up.cancel() }
+                    self.tunnel(c, direct ?? up, via: direct != nil ? d : via, rest: rest)
+                }
             }
-            self.tunnel(c, up, lan: isLan, rest: rest)
+            self.tunnel(c, up, via: via, rest: rest)
         }
     }
 
-    private func dial(_ ts: [Target], _ i: Int, done: @escaping (NWConnection?, Bool) -> Void) {
-        guard i < ts.count else { return done(nil, false) }
+    private func dial(_ ts: [Target], _ i: Int, done: @escaping (NWConnection?, Target) -> Void) {
+        guard i < ts.count else { return done(nil, Target(host: "", port: 0, lan: false)) }
         let t = ts[i]
         // Gerdr Connect: a local port of GConnect's, once it reached the computer (a local port always accepts,
         // so only reaching tells whether to move on to the relay). That can take seconds: off this queue
         if let d = t.connect, t.port == 0 {
             return DispatchQueue.global(qos: .userInitiated).async { [weak self] in
                 let port = GConnect.forward(d, timeout: Self.connectReach)
-                guard let self else { return done(nil, false) }
+                guard let self else { return done(nil, t) }
                 self.q.async {
                     guard let port else { return self.dial(ts, i + 1, done: done) }
                     var ts2 = ts
@@ -417,7 +427,7 @@ final class LanRoute {
             case .ready:
                 finished = true
                 up.stateUpdateHandler = nil
-                done(up, t.lan)
+                done(up, t)
             case .failed, .waiting, .cancelled:
                 finished = true
                 up.stateUpdateHandler = nil
@@ -430,8 +440,10 @@ final class LanRoute {
         up.start(queue: q)
     }
 
-    private func tunnel(_ c: NWConnection, _ up: NWConnection, lan isLan: Bool, rest: Data) {
+    private func tunnel(_ c: NWConnection, _ up: NWConnection, via: Target, rest: Data) {
         let id = ObjectIdentifier(up)
+        let isLan = via.lan, isConnect = via.connect != nil
+        if isConnect { openConnect += 1 }
         if isLan { openLan += 1 } else { openRelay += 1; relayUps[id] = up }
         changed()
         var closed = false
@@ -441,6 +453,7 @@ final class LanRoute {
             c.cancel()
             up.cancel()
             if isLan { self.openLan -= 1 } else { self.openRelay -= 1; self.relayUps[id] = nil }
+            if isConnect { self.openConnect -= 1 }
             self.changed()
         }
         // closeRelay cancels `up` from outside: that has to tear the tunnel down too

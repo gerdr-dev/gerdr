@@ -98,8 +98,9 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let cfg = WKWebViewConfiguration()
         cfg.websiteDataStore = .default()
         // The server's device list names devices from the UA: this part tells "App" from "Safari on the phone"
-        // (auth.LabelFromUA looks for GerdrApp/)
-        cfg.applicationNameForUserAgent = "Mobile/15E148 GerdrApp/\(appVersion)"
+        // (auth.LabelFromUA looks for GerdrApp/). GerdrPortFrames: a pinned server may show its local ports in frames
+        // here (Pinned.covers, server/portapi.go appFrames)
+        cfg.applicationNameForUserAgent = "Mobile/15E148 GerdrApp/\(appVersion) GerdrPortFrames/1"
         cfg.allowsInlineMediaPlayback = true
         cfg.mediaTypesRequiringUserActionForPlayback = []
         // window.open / target=_blank arrive at createWebViewWith, which hands them to Safari
@@ -156,6 +157,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     @objc private func foreground() {
+        GConnect.resume()
         route?.reprobe()
     }
 
@@ -386,7 +388,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let ps = ch.protectionSpace
         let bare = { (h: String?) in (h ?? "").trimmingCharacters(in: ["[", "]"]).lowercased() }
         guard ps.authenticationMethod == NSURLAuthenticationMethodServerTrust, let pin = pinned?.fp,
-              let trust = ps.serverTrust, bare(ps.host) == bare(server.host) else {
+              let trust = ps.serverTrust, Pinned.covers(bare(ps.host), host: bare(server.host)) else {
             return completionHandler(.performDefaultHandling, nil)
         }
         if Pin.fingerprint(trust) == pin {
@@ -552,7 +554,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let card = Look.card([
             Look.label(title, size: 17, weight: .semibold),
             Look.label(detail ?? "", size: 13, color: Look.muted),
-            Look.label(server.host ?? origin, size: 12, color: Look.muted),
+            // A pinned server's host is a made-up name (….gerdr.invalid): the computer's name says more
+            Look.label(pinned?.name ?? server.host ?? origin, size: 12, color: Look.muted),
             retry, other,
         ])
         view.addSubview(cover)

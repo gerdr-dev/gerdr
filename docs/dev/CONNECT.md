@@ -175,6 +175,7 @@ it also worked, 0.24 s per exec.
 
 - Browsers (the person's call: browsers keep the SNI pass-through path, never a page served by the control plane).
 - Phones on a real network: only tested on an emulator / the Simulator so far; the iOS App's WebKit-proxy path
-  (iOS 17+, a real iPhone) has not run against Connect yet.
+  (iOS 17+, a real iPhone) has not run against Connect yet, only WebKit on macOS with the same code (IOS.md "Pinned
+  servers").
 - A headless sign-in (OAuth device flow) for a computer without a browser.
 - No renomination: a session that came up on TURN stays there until it is re-made (idle timeout or a network change).
