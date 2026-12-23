@@ -697,6 +697,11 @@ func (a *Agent) configOptions(s *session) []acp.SessionConfigOption {
 		name, desc := m.DisplayName, m.Description
 		if m.Value == "default" {
 			if n, rest, ok := strings.Cut(desc, " · "); ok && n != "" {
+				// Not signed in, or with an API key, it is a sentence: "Use the default model (currently Opus 5.6)".
+				// Whole, it filled the chat's model button and the new-conversation page's
+				if _, now, ok := strings.Cut(n, "(currently "); ok {
+					n = strings.TrimSuffix(now, ")")
+				}
 				name, desc = n, i18n.S("默认 · ", "Default · ")+rest
 			}
 		} else if defResolved != "" && m.ResolvedModel == defResolved && cur != m.Value {

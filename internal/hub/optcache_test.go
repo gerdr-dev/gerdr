@@ -3,6 +3,7 @@ package hub
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/coder/acp-go-sdk"
 )
@@ -15,7 +16,7 @@ func TestOptCacheGetCopies(t *testing.T) {
 	choices := acp.SessionConfigSelectOptionsUngrouped{{Name: "A", Value: "a"}, {Name: "B", Value: "b"}}
 	cfg := []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{Id: "model", Name: "Model", Type: "select", CurrentValue: "a",
 		Options: acp.SessionConfigSelectOptions{Ungrouped: &choices}}}}
-	c.set("claude", modes, cfg)
+	c.set("claude", modes, cfg, nil)
 	modes.CurrentModeId = "plan" // the session moves on
 	cfg[0].Select.CurrentValue = "b"
 
@@ -47,7 +48,7 @@ func TestSummaryOptions(t *testing.T) {
 			Options: acp.SessionConfigSelectOptions{Ungrouped: &choices}}}}
 	}
 	modes := []acp.SessionMode{{Id: "default", Name: "Ask"}, {Id: "plan", Name: "Read only"}}
-	h.opts.set("claude", &acp.SessionModeState{CurrentModeId: "default", AvailableModes: modes}, opt("a"))
+	h.opts.set("claude", &acp.SessionModeState{CurrentModeId: "default", AvailableModes: modes}, opt("a"), nil)
 
 	idle1 := &Session{h: h, rec: Record{ID: "i1", Agent: "claude", Mode: "plan", Config: map[string]string{"model": "b"}}}
 	idle2 := &Session{h: h, rec: Record{ID: "i2", Agent: "claude", Config: map[string]string{"model": ""}}}
@@ -85,5 +86,86 @@ func TestSummaryOptions(t *testing.T) {
 	}
 	if n := testing.AllocsPerRun(100, func() { idle1.Summary() }); n > 40 {
 		t.Logf("Summary allocations: %v", n)
+	}
+}
+
+// What is current in the cache is what the agent starts in by itself: the new-conversation page shows it as picked, and
+// full access or a model taken for one conversation must not be the next one's.
+func TestOptCacheKeepsAgentsOwn(t *testing.T) {
+	c := newOptCache(t.TempDir())
+	modes := func(cur string) *acp.SessionModeState {
+		return &acp.SessionModeState{CurrentModeId: acp.SessionModeId(cur), AvailableModes: []acp.SessionMode{{Id: "ask"}, {Id: "full"}}}
+	}
+	model := func(cur string, names ...string) []acp.SessionConfigOption {
+		var choices acp.SessionConfigSelectOptionsUngrouped
+		for _, n := range names {
+			choices = append(choices, acp.SessionConfigSelectOption{Name: n, Value: acp.SessionConfigValueId(n)})
+		}
+		return []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{Id: "model", Name: "Model", Type: "select", CurrentValue: acp.SessionConfigValueId(cur),
+			Options: acp.SessionConfigSelectOptions{Ungrouped: &choices}}}}
+	}
+	want := func(when, mode, m string) {
+		t.Helper()
+		o, _ := c.get("x")
+		if string(o.Modes.CurrentModeId) != mode || string(o.Config[0].Select.CurrentValue) != m {
+			t.Fatalf("%s: %s / %s, want %s / %s", when, o.Modes.CurrentModeId, o.Config[0].Select.CurrentValue, mode, m)
+		}
+	}
+	none := map[string]any{}
+	c.set("x", modes("ask"), model("a", "a", "b"), none)
+	want("a new conversation, nothing asked", "ask", "a")
+	c.set("x", modes("full"), model("b", "a", "b"), map[string]any{"mode": "full", "model": "b"})
+	want("one started with picks", "ask", "a")
+	if c.set("x", modes("full"), model("b", "a", "b"), nil) {
+		t.Fatal("picked later on in a conversation: not news")
+	}
+	want("picked later on", "ask", "a")
+	c.set("x", modes("full"), model("b", "a", "b"), map[string]any{"mode": "full"})
+	want("the agent's own model changed (its config file)", "ask", "b")
+	c.set("x", modes("full"), model("c", "a", "c"), nil)
+	want("its own model is gone from the list", "ask", "c")
+}
+
+// The new-conversation page offers an agent's models from the agent list: open pages are told when the choices are
+// new, and not each time a conversation is merely on another one of them.
+func TestLearnOptionsTellsPages(t *testing.T) {
+	h, err := New(Options{Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := h.Subscribe()
+	defer h.Unsubscribe(sub)
+	told := func(wait time.Duration) bool {
+		late := time.After(wait)
+		for {
+			select {
+			case m := <-sub.C():
+				if m.T == "agents" {
+					return true
+				}
+			case <-late:
+				return false
+			}
+		}
+	}
+	opt := func(cur string, names ...string) []acp.SessionConfigOption {
+		var choices acp.SessionConfigSelectOptionsUngrouped
+		for _, n := range names {
+			choices = append(choices, acp.SessionConfigSelectOption{Name: n, Value: acp.SessionConfigValueId(n)})
+		}
+		return []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{Id: "model", Name: "Model", Type: "select", CurrentValue: acp.SessionConfigValueId(cur),
+			Options: acp.SessionConfigSelectOptions{Ungrouped: &choices}}}}
+	}
+	h.learnOptions("codex", nil, opt("a", "a", "b"), map[string]any{})
+	if !told(10 * time.Second) { // the agent list looks for the programs first
+		t.Fatal("an agent's first list: the pages weren't told")
+	}
+	h.learnOptions("codex", nil, opt("b", "a", "b"), nil)
+	if told(500 * time.Millisecond) {
+		t.Fatal("only another model in use: nothing to tell")
+	}
+	h.learnOptions("codex", nil, opt("b", "a", "b", "c"), nil)
+	if !told(10 * time.Second) {
+		t.Fatal("a new model: the pages weren't told")
 	}
 }

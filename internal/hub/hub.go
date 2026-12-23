@@ -1185,8 +1185,9 @@ type CreateOptions struct {
 // BuiltinMode: the mode a new session starts in when Settings has none for its agent (or role), by engine. The
 // adapters' own defaults ask before everything, which is more prompting than people here want: Claude Code's classifier
 // ("auto") decides instead, and Gerdr Agent runs with full access (it still asks before reading keys and credentials).
+// Codex's is its adapter's own (codex.SessionModes), said here for whoever shows what a session will start in.
 // The UI mirrors this in ui/src/lib/defaults.ts (BUILTIN_MODES) so the picker shows the same default.
-var BuiltinMode = map[string]string{"claude": "auto", "native": "bypassPermissions"}
+var BuiltinMode = map[string]string{"claude": "auto", "codex": "auto", "native": "bypassPermissions"}
 
 // builtinEffort is the new-session fallback for built-in engines and their roles.
 const builtinEffort = "medium"
@@ -1433,7 +1434,7 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		s.mu.Lock()
 		s.attached = true
 		s.modes, s.config = h.withFullAccess(o.Agent, res.Modes), res.ConfigOptions
-		h.opts.set(o.Agent, s.modes, res.ConfigOptions)
+		h.learnOptions(o.Agent, s.modes, res.ConfigOptions, nil)
 		s.mu.Unlock()
 	} else {
 		res, err := c.Conn.NewSession(ctx, acp.NewSessionRequest{Cwd: cwd, McpServers: h.mcpFor(rec), Meta: acpx.Meta(meta)})
@@ -1458,7 +1459,7 @@ func (h *Hub) Create(ctx context.Context, o CreateOptions) (*Session, error) {
 		s.rec.AgentSessionID = string(res.SessionId)
 		s.attached = true
 		s.modes, s.config = h.withFullAccess(o.Agent, res.Modes), res.ConfigOptions
-		h.opts.set(o.Agent, s.modes, res.ConfigOptions)
+		h.learnOptions(o.Agent, s.modes, res.ConfigOptions, meta)
 		h.register(s)
 		s.applyMode(ctx, c, o.Mode)
 		s.applyConfig(ctx, c, mergeConfig(defConfig, o.Config))

@@ -65,7 +65,7 @@ func TestCachedModesGetFullAccess(t *testing.T) {
 	dir := t.TempDir()
 	h := &Hub{opt: Options{Dir: dir}, sessions: map[string]*Session{}, subs: map[*Sub]struct{}{}, log: slog.Default(), opts: newOptCache(dir)}
 	h.defs = []AgentDef{{ID: "agent-3", Command: []string{"agy", "acp"}}}
-	h.opts.set("agent-3", &acp.SessionModeState{CurrentModeId: "default", AvailableModes: []acp.SessionMode{{Id: "default"}, {Id: "auto"}}}, nil)
+	h.opts.set("agent-3", &acp.SessionModeState{CurrentModeId: "default", AvailableModes: []acp.SessionMode{{Id: "default"}, {Id: "auto"}}}, nil, nil)
 	s := newSession(h, Record{ID: "s", Agent: "agent-3"})
 	s.mu.Lock()
 	modes, _, _, _ := s.optionsLocked()

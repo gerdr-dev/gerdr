@@ -48,6 +48,8 @@ func (c *cmdCache) set(agent string, cmds []acp.AvailableCommand) {
 // 模式 / 模型 / effort 那几个下拉框同理（<dir>/options.json）：它们是接上 agent 之后才报的，gerdr 重启后
 // 还没说过话的会话一律没接，输入框下面那一栏是空的、聊一句才冒出来（用户报的）。选项本身按 agent 来，
 // 拿上次报的那份画出来；**当前值**用这个会话自己记下的（Record.Mode / Config），不借别的会话的。
+// What is current in here is what the agent starts in when nothing is asked of it, as far as known (keepOwn): what the
+// new-conversation page shows as picked, and a session with nothing in its record.
 type agentOpts struct {
 	Modes  *acp.SessionModeState     `json:"modes,omitempty"`
 	Config []acp.SessionConfigOption `json:"config,omitempty"`
@@ -77,9 +79,11 @@ func newOptCache(dir string) *optCache {
 	return c
 }
 
-func (c *optCache) set(agent string, modes *acp.SessionModeState, config []acp.SessionConfigOption) {
+// set keeps what an agent reported, and says whether any of it is news. asked: what a conversation just begun was
+// started with (session/new's meta), nil when the report is from any other moment (see keepOwn).
+func (c *optCache) set(agent string, modes *acp.SessionModeState, config []acp.SessionConfigOption, asked map[string]any) bool {
 	if modes == nil && len(config) == 0 {
-		return
+		return false
 	}
 	// 合并着写：claude 的会话刚接上、进程还没起时只报得出模式、报不出模型列表（config 是空的）——
 	// 整份覆盖的话，存好的模型 / effort 被这一下冲掉，下拉框又只剩模式（用户报的）。
@@ -93,18 +97,52 @@ func (c *optCache) set(agent string, modes *acp.SessionModeState, config []acp.S
 		config = old.Config
 	}
 	b, _ := json.Marshal(agentOpts{Modes: modes, Config: config})
-	if string(c.m[agent]) == string(b) {
-		c.mu.Unlock()
-		return
-	}
-	c.m[agent] = b
-	// Its own copy, decoded from what was stored: modes / config are the session's own (s.modes changes later)
+	// Its own copy, decoded from what is stored: modes / config are the session's own (s.modes changes later)
 	var d agentOpts
 	_ = json.Unmarshal(b, &d)
+	d.keepOwn(old, asked)
+	b, _ = json.Marshal(d)
+	if string(c.m[agent]) == string(b) {
+		c.mu.Unlock()
+		return false
+	}
+	c.m[agent] = b
 	c.dec[agent] = d
 	all, _ := json.Marshal(c.m)
 	c.mu.Unlock()
 	_ = os.WriteFile(c.path, all, 0o600)
+	return true
+}
+
+// keepOwn makes what is current in o what the agent starts in by itself. A report has the values of the conversation
+// it is about, so those from before stay; only what a conversation just begun did not ask for is the agent's own. Taken
+// as they came, a model or full access picked for one conversation was offered as the next one's.
+func (o *agentOpts) keepOwn(old agentOpts, asked map[string]any) {
+	own := func(id string) bool {
+		_, said := asked[id]
+		return asked != nil && !said
+	}
+	if o.Modes != nil && old.Modes != nil && !own("mode") && checkMode(string(old.Modes.CurrentModeId), o.Modes) == nil {
+		o.Modes.CurrentModeId = old.Modes.CurrentModeId
+	}
+	for _, c := range o.Config {
+		if c.Select == nil || own(string(c.Select.Id)) {
+			continue
+		}
+		if was, ok := selectOption(old.Config, string(c.Select.Id)); ok && hasValue(c.Select, string(was.CurrentValue)) {
+			c.Select.CurrentValue = was.CurrentValue
+		}
+	}
+}
+
+// learnOptions keeps the modes and options an agent just reported (optCache.set, asked too) and tells the open pages
+// when they are news: the new-conversation page offers them (Agents) before there is a conversation. Without it an
+// agent's first list showed only after a reload, and a new model did not show there while every chat had it.
+// Asynchronous, as callers hold a session's lock.
+func (h *Hub) learnOptions(agent string, modes *acp.SessionModeState, config []acp.SessionConfigOption, asked map[string]any) {
+	if h.opts.set(agent, modes, config, asked) {
+		go func() { h.Broadcast("agents", h.Agents()) }()
+	}
 }
 
 // get returns a copy of what callers change (CurrentModeId, each option's CurrentValue): the modes, the option list

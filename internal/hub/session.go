@@ -823,7 +823,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 		s.mu.Lock()
 		s.attached, s.shut, s.activePlugins = true, false, rec.Tags[ext.PluginTag]
 		s.modes, s.config = s.h.withFullAccess(rec.Agent, res.Modes), res.ConfigOptions
-		s.h.opts.set(rec.Agent, s.modes, s.config)
+		s.h.learnOptions(rec.Agent, s.modes, s.config, meta)
 		s.mu.Unlock()
 		if ctx.Err() == nil {
 			s.applyMode(ctx, c, rec.Mode)
@@ -848,7 +848,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 				s.mu.Lock()
 				s.attached, s.shut, s.activePlugins = true, false, rec.Tags[ext.PluginTag]
 				s.modes, s.config = s.h.withFullAccess(rec.Agent, nres.Modes), nres.ConfigOptions
-				s.h.opts.set(s.rec.Agent, s.modes, s.config)
+				s.h.learnOptions(s.rec.Agent, s.modes, s.config, nil)
 				s.mu.Unlock()
 				s.applyMode(ctx, c, rec.Mode)
 				s.syncRecFromState()
@@ -861,7 +861,7 @@ func (s *Session) attach(ctx context.Context) (*agenthost.Host, error) {
 	s.mu.Lock()
 	s.attached, s.shut, s.activePlugins = true, false, rec.Tags[ext.PluginTag]
 	s.modes, s.config = s.h.withFullAccess(rec.Agent, res.Modes), res.ConfigOptions
-	s.h.opts.set(s.rec.Agent, s.modes, s.config)
+	s.h.learnOptions(s.rec.Agent, s.modes, s.config, nil)
 	s.mu.Unlock()
 	s.applyMode(ctx, c, rec.Mode)
 	s.syncRecFromState()
@@ -1092,7 +1092,7 @@ func (s *Session) setAgentConfig(ctx context.Context, c *agenthost.Host, id, val
 	s.mu.Lock()
 	if len(res.ConfigOptions) > 0 {
 		s.config = res.ConfigOptions
-		s.h.opts.set(s.rec.Agent, s.modes, s.config)
+		s.h.learnOptions(s.rec.Agent, s.modes, s.config, nil)
 	}
 	s.mu.Unlock()
 	return nil

@@ -178,7 +178,7 @@ func TestCreateWhileExternalACPPrepares(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.SetAgents([]AgentDef{{ID: "agy", Command: []string{"agy", "acp"}}})
-	h.opts.set("agy", externalModes(), externalConfig())
+	h.opts.set("agy", externalModes(), externalConfig(), nil)
 
 	a := &preparingAgent{
 		fakeAgent: fakeAgent{silent: true, release: make(chan struct{}), finished: make(chan string, 1)},
@@ -272,7 +272,7 @@ func TestCreateExternalACPPrepareChecksModeAndBinary(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.SetAgents([]AgentDef{{ID: "agy", Command: []string{bin}}})
-	h.opts.set("agy", externalModes(), externalConfig())
+	h.opts.set("agy", externalModes(), externalConfig(), nil)
 	if _, err := h.Create(t.Context(), CreateOptions{Agent: "agy", Cwd: t.TempDir(), Mode: "no-such-mode", PrepareInBackground: true}); err == nil {
 		t.Fatal("expected error for invalid explicit mode against cached external ACP modes")
 	}

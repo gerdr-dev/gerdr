@@ -41,7 +41,7 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 	case u.ConfigOptionUpdate != nil:
 		s.mu.Lock()
 		s.config = u.ConfigOptionUpdate.ConfigOptions
-		s.h.opts.set(s.rec.Agent, s.modes, s.config)
+		s.h.learnOptions(s.rec.Agent, s.modes, s.config, nil)
 		s.mu.Unlock()
 		s.syncRecFromState()
 		s.h.broadcastSession(s)

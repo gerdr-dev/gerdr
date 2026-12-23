@@ -81,7 +81,7 @@ func (s *Session) fullAccessAnswer(req acp.RequestPermissionRequest) acp.Permiss
 func (h *Hub) cachedFullAccess(agent string, ms *acp.SessionModeState) *acp.SessionModeState {
 	aug := h.withFullAccess(agent, ms)
 	if aug != ms && h.opts != nil {
-		h.opts.set(agent, aug, nil)
+		h.opts.set(agent, aug, nil, nil)
 	}
 	return aug
 }

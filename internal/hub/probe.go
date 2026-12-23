@@ -47,8 +47,7 @@ func (h *Hub) ProbeAgent(ctx context.Context, id string, command []string, env m
 		o.Config = withoutModeOption(o.Modes.AvailableModes, o.Config)
 	}
 	if id != "" {
-		h.opts.set(id, res.Modes, res.ConfigOptions)
-		h.Broadcast("agents", h.Agents()) // the editor's dropdowns read the agent list
+		h.learnOptions(id, res.Modes, res.ConfigOptions, map[string]any{}) // the editor's dropdowns read the agent list
 	}
 	return o, nil
 }
