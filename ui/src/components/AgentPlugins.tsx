@@ -321,6 +321,8 @@ export function AgentPluginPicker({
       {selected.length > 2 ? t("agentPlugins.picked", { count: selected.length }) : t("agentPlugins.title")}
     </PickButton>
   );
+  // On a page with a box of its own (chip): the caret goes back there, ready to type
+  const toBox = chip ? (e: Event) => (e.preventDefault(), void window.dispatchEvent(new Event("gerdr:refocus"))) : undefined;
   return (
     <div className={cn("flex min-w-0 items-center gap-1.5 text-[12px]", chip && "flex-wrap")}>
       {phone ? (
@@ -348,6 +350,7 @@ export function AgentPluginPicker({
             aria-describedby={undefined}
             className="max-h-[min(75dvh,calc(var(--vvh,100dvh)-1rem))] gap-2 rounded-t-xl px-3 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px]"
             onOpenAutoFocus={(e) => e.preventDefault()}
+            onCloseAutoFocus={toBox}
           >
             <SheetTitle className="px-2 text-[15px]">{t("agentPlugins.title")}</SheetTitle>
             {choices}
@@ -368,7 +371,7 @@ export function AgentPluginPicker({
             align="start"
             className="w-[min(22rem,90vw)] space-y-2 p-2 text-[13px]"
             onOpenAutoFocus={(e) => e.preventDefault()}
-            onCloseAutoFocus={chip ? (e) => (e.preventDefault(), window.dispatchEvent(new Event("gerdr:refocus"))) : undefined}
+            onCloseAutoFocus={toBox}
           >
             {choices}
           </PopoverContent>

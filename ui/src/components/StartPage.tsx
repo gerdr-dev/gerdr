@@ -1,5 +1,5 @@
 import { ArrowRight, Folder, Globe, History, Search, ShieldCheck, SquareTerminal } from "lucide-react";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import type { ComposerHandle, ContentBlock } from "@gerdr/chat";
 import { Input } from "@/components/ui/input";
@@ -21,10 +21,10 @@ import { sendComposer, setComposerText } from "@/lib/composerText";
 import { MODE } from "@/lib/defaults";
 import { t } from "@/lib/i18n";
 import { activeTab, allLeaves, leaves, locateSession, paneSpace, spaceWorkspaces, type PaneLeaf } from "@/lib/layout";
-import { dialogOver, usePhone } from "@/lib/phone";
+import { dialogOver, hasHwKeyboard, isCoarse, keyboardUp } from "@/lib/phone";
 import { applyOptions, chosenOptions, useStartOptions } from "@/lib/startOptions";
 import { startWordsOf, stepOver, useStartSteps, type StartStep } from "@/lib/startPages";
-import { CODE, get, holdPane, hostDirs, hostStart, sendShown, set, useStore, type AgentDef } from "@/lib/store";
+import { CODE, codeShown, get, holdPane, hostDirs, hostStart, sendShown, set, useStore, type AgentDef } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { panelFolder, workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
@@ -66,6 +66,28 @@ function moveDraft(from: string, to: string) {
   });
 }
 
+let leaving = 0;
+
+/**
+ * A picker tapped with the phone's keyboard up opens once that has gone and the page has its height back. Opened at
+ * once it was placed by the little room left above the keyboard, showed there for two frames and jumped.
+ */
+function keyboardFirst(e: MouseEvent<HTMLElement>) {
+  const button = (e.target as Element).closest<HTMLElement>("[aria-haspopup]");
+  if (!e.isTrusted || !button || !e.currentTarget.contains(button) || !isCoarse() || !keyboardUp()) return;
+  e.stopPropagation();
+  if (leaving) return;
+  (document.activeElement as HTMLElement | null)?.blur();
+  const open = () => {
+    clearTimeout(leaving);
+    leaving = 0;
+    window.visualViewport?.removeEventListener("resize", open);
+    button.click();
+  };
+  window.visualViewport?.addEventListener("resize", open);
+  leaving = window.setTimeout(open, 300);
+}
+
 /**
  * The new-conversation page with the chat's own box on it: what is typed there starts the conversation and is its first
  * message, and a panel says on it what it is for (lib/startPages.ts). In place of NewSession while Settings → Labs → New
@@ -82,7 +104,6 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
     if (focused && !written(pane.id)) moveDraft(unsent, pane.id);
   }, [focused, pane.id, unsent]);
   useLayoutEffect(() => () => void (!layoutWith(pane.id) && moveDraft(pane.id, unsent)), [pane.id, unsent]);
-  const phone = usePhone();
   const agents = useStore((s) => s.agents);
   const hosts = useStore((s) => s.hosts);
   // Which computer it starts on: "" = this one (docs/dev/MULTIHOST.md)
@@ -129,13 +150,24 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   const root = useRef<HTMLDivElement>(null);
   const box = useRef<ComposerHandle | null>(null);
 
+  // The page is there to be typed into: its box is active as it comes in front, on a phone with the keyboard up (user
+  // report), unlike a conversation's, which is mostly read. A page started from the list in the phone's drawer is in
+  // front once that has closed. The drawer, the pickers and a dialog take the keyboard's place and give it back after,
+  // but not one the person had put away (`typing`). A panel drawing its own page covers this one, focused as it is.
+  const front = useStore((s) => codeShown(s)) && focused;
+  const drawer = useStore((s) => s.drawer);
+  const typing = useRef(true);
   useEffect(() => {
-    if (!focused || phone) return; // a phone's keyboard comes up on the person's own tap
-    const f = () => !get().dialog && box.current?.focus();
+    if (!front) return void (typing.current = true); // as new when it comes back
+    if (drawer) return;
+    const f = () => (typing.current || hasHwKeyboard()) && !get().dialog && box.current?.focus();
     f();
     window.addEventListener("gerdr:refocus", f);
-    return () => window.removeEventListener("gerdr:refocus", f);
-  }, [focused]);
+    return () => {
+      window.removeEventListener("gerdr:refocus", f);
+      typing.current = keyboardUp(); // the drawer is opening: the keyboard is only about to go
+    };
+  }, [front, drawer]);
 
   const abs = cwd.startsWith("~") ? home + cwd.slice(1) : cwd;
   // The open workspaces of this pane's project, as quick picks over the directory input: the input starts with the
@@ -299,7 +331,17 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   const folder = trimSlash(abs) === trimSlash(home) ? t("newSession.homeFolder") : (wsDirs.find((d) => d.cwd === trimSlash(abs))?.name ?? basename(abs));
 
   return (
-    <div ref={root} className="flex h-full items-start justify-center overflow-auto p-6 max-md:px-3 max-md:pt-6">
+    <div
+      ref={root}
+      className="flex h-full items-start justify-center overflow-auto p-6 max-md:px-3 max-md:pt-6"
+      onPointerDownCapture={(e) => {
+        // On the page itself: React also sends here the touches in the pickers' menus, which lie over it. With a menu open
+        // the keyboard is only away for that (its button tapped again, to close it)
+        const page = e.currentTarget;
+        if (page.contains(e.target as Node) && !page.querySelector("[aria-haspopup][aria-expanded=true]")) typing.current = keyboardUp();
+      }}
+      onClickCapture={keyboardFirst}
+    >
       {/* One line down the page: what stands outside a card (the pickers, headings, lists) starts where the words inside
           the cards do, 17px in from their edge (their padding and border), never at the edge itself (user report) */}
       <div className="w-full max-w-2xl space-y-6 md:mt-[11vh]">

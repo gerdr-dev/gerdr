@@ -55,9 +55,11 @@ export function OptionMenu({
 }) {
   const cur = options.find((o) => o.value === value);
   const act = actual !== undefined && actual !== value ? options.find((o) => o.value === actual) : undefined;
+  const menu = useTouchMenu();
   return (
-    <DropdownMenu>
+    <DropdownMenu {...menu.rootProps}>
       <DropdownMenuTrigger
+        {...menu.triggerProps}
         className={cn(
           "flex h-7 min-w-0 max-w-44 items-center gap-1 rounded-md px-1.5 text-[12px] text-muted-foreground outline-none hover:bg-muted hover:text-foreground data-[state=open]:bg-muted max-md:max-w-none max-md:shrink-0",
           icon && CHIP,
@@ -73,7 +75,12 @@ export function OptionMenu({
         {/* None on a phone under the chat's box: that row is only so wide, and the name needs it */}
         <ChevronDown className={cn("size-3 shrink-0 opacity-60", !lead && "max-md:hidden")} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="max-h-80 w-72 overflow-auto" onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}>
+      <DropdownMenuContent
+        align="start"
+        className="max-h-80 w-72 overflow-auto"
+        onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
+        onInteractOutside={menu.onInteractOutside}
+      >
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{label}</DropdownMenuLabel>
         <OptItems options={options} value={value} actual={act?.value} onChange={onChange} />
         {onSetDefault && <SetDefaultItem agent={agentName} values={cur?.name ?? value} same={value === defaultValue} onClick={onSetDefault} />}

@@ -1,6 +1,7 @@
 import { ArrowUp, Check, ChevronDown, Folder, Laptop, Server, Settings2, Sparkles } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { OptionMenu, OptionsMenu, type OptGroup } from "@gerdr/chat/components/OptionMenu";
+import { useTouchMenu } from "@gerdr/chat/ui/touch-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -102,16 +103,17 @@ export function AgentMenu({
   hint: (d?: AgentDef["id"]) => string;
 }) {
   const cur = agents.find((a) => a.id === value);
+  const menu = useTouchMenu();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <DropdownMenu {...menu.rootProps}>
+      <DropdownMenuTrigger asChild {...menu.triggerProps}>
         <PickButton className={PILL} title={cur?.name ?? value}>
           <AgentIcon agent={value} className="size-4" />
           {/* A phone or a narrow split: the icon says it, as in a conversation's box, and the model beside it has room */}
           <span className="truncate @max-md:hidden">{cur?.name ?? value}</span>
         </PickButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={backToBox}>
+      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={backToBox} onInteractOutside={menu.onInteractOutside}>
         {agents.map((a) => (
           <DropdownMenuItem key={a.id} disabled={!a.available} title={a.error} onClick={() => onChange(a.id)} className="gap-2.5">
             <AgentIcon agent={a.id} className="size-4" />
@@ -169,15 +171,16 @@ export function HostMenu({
 }) {
   const all = [{ id: "", name: t("newSession.thisComputer"), online: true, error: undefined as string | undefined }, ...hosts];
   const cur = all.find((h) => h.id === value);
+  const menu = useTouchMenu();
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
+    <DropdownMenu {...menu.rootProps}>
+      <DropdownMenuTrigger asChild {...menu.triggerProps}>
         <PickButton>
           {value ? <Server className="size-3.5 shrink-0" /> : <Laptop className="size-3.5 shrink-0" />}
           <span className="truncate">{cur?.name ?? value}</span>
         </PickButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={backToBox}>
+      <DropdownMenuContent align="start" className="w-56" onCloseAutoFocus={backToBox} onInteractOutside={menu.onInteractOutside}>
         {all.map((h) => (
           <DropdownMenuItem key={h.id || "local"} title={h.error} onClick={() => onChange(h.id)} className="text-[13px]">
             {h.id ? <Server className="size-3.5" /> : <Laptop className="size-3.5" />}
