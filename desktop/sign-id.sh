@@ -40,4 +40,9 @@ EOF
     openssl pkcs12 -export -inkey "$d/k.pem" -in "$d/c.pem" -out "$d/id.p12" -passout pass:gerdr
   security import "$d/id.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P gerdr -T /usr/bin/codesign >&2
 fi
-if has; then echo "$ID"; fi
+if has; then
+  echo "$ID"
+elif [ -n "${GERDR_SIGN_ID:-}" ]; then
+  echo "Configured macOS signing identity not found" >&2
+  exit 1
+fi

@@ -26,6 +26,18 @@ packager({
   overwrite: true,
   icon,
   asar: true,
+  // Let Electron sign its nested code with the appropriate hardened runtime
+  // entitlements. The Go executable already has its own ID and timestamp and
+  // must stay identical to the standalone update.
+  osxSign: platform === "darwin" && process.env.GERDR_SIGN_ID?.startsWith("Developer ID Application: ") ? {
+    identity: process.env.GERDR_SIGN_ID,
+    continueOnError: false,
+    preAutoEntitlements: false,
+    preEmbedProvisioningProfile: false,
+    // The signer treats every binary resource (including each locale) as
+    // executable. The bundle signature already seals these data files.
+    ignore: [/\/Contents\/Resources\/gerdr$/, /\.(pak|dat|bin|icns|nib|asar)$/],
+  } : undefined,
   prune: true,
   // only the App's own files go in: main.js, preload.js, package.json
   ignore: [/^\/core/, /^\/dist/, /^\/bin/, /^\/res/, /\.sh$/, /^\/compress\.js$/, /^\/pack\.js$/, /^\/\.gitignore$/],

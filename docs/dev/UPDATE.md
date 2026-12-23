@@ -22,6 +22,26 @@ Code: `internal/selfupdate` (download, pick the backend, install a whole App), `
 `platform_*.go` (when and how to apply), `tools/shell-id.sh` + `desktop/feed.sh` (what a release publishes),
 `cmd/gerdr/attach.go` (the background service).
 
+## macOS release signing
+
+The macOS job in `.github/workflows/release.yml` uses these repository secrets.
+
+- `GERDR_DEVID_P12_B64` and `GERDR_DEVID_P12_PASS` hold a base64-encoded, password-protected PKCS#12 file
+  with one Developer ID Application identity and its password. The job derives the team ID from the certificate.
+- `GERDR_NOTARY_APPLE_ID` and `GERDR_NOTARY_PASSWORD` hold the Apple account and an app-specific password
+  for Apple's notary service. The job stores the profile in its temporary keychain.
+
+The backend gets a secure timestamp and hardened runtime before compression. Electron's signer handles the
+nested helpers and framework. Packaging verifies that the backend in the App matches the standalone binary.
+For new disk images, `desktop/notarize.sh` submits each signed DMG, waits for acceptance and staples the ticket
+before the feed hashes it. For backend-only updates it submits the signed executables together in a temporary zip.
+Raw executables cannot be stapled. A failed submission blocks publication.
+
+For local release checks, export `GERDR_SIGN_ID` with the complete Developer ID Application identity name and use
+a `notarytool` keychain profile named `gerdr-notary` (override with `GERDR_NOTARY_PROFILE`). Local builds with
+no override keep using the development identity. Changing signing identities can require a one-time renewal
+of screen recording and accessibility permissions.
+
 ## Two sizes
 
 The App is an Electron shell (~130MB, rarely changes) around the Go backend (~38MB, ~10MB compressed, carries the UI).
@@ -83,7 +103,7 @@ touch a file in desktop/ or android/).
 **Touching any file the shell id covers makes the next release a full download for everyone.** Keep shell changes rare,
 and keep the shell ↔ page bridge tolerant: an old shell runs new backends (and their UI) for a long time.
 
-Never write into the bundle: it breaks the ad-hoc code signature, and macOS App Management can block it.
+Never write into the bundle: it breaks the code signature, and macOS App Management can block it.
 
 Releases and local builds both update: versions compare as `[x, y, z, commits past the tag]`, so a `make app`
 build (`0.2.3-5-gabc`, maybe `-dirty`) is behind the next release (`0.2.4`) and takes it, but never goes back to the

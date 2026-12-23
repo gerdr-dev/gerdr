@@ -11,7 +11,7 @@ both once the work is done.
 - [web_search tool for the native agent](native-web-search.md)
 - [The UI's per-device settings in the backend, not only in localStorage](device-settings-backend.md)
 - [Tab switches: what's left](tab-switches.md)
-- [Developer ID signing for the Mac App, TestFlight for iOS (needs the paid Apple account)](apple-signing-ci.md)
+- [Automate iOS TestFlight uploads](apple-signing-ci.md)
 - [Compile the UI's Tailwind in the backend, not the browser](tailwind-server.md)
 - [Sign in with Google to use a Google AI plan (blocked on Google's app allowlist)](google-ai-plan-signin.md)
 - [The frozen loader writes to the core's stdin with no error listener (EPIPE dialog)](loader-epipe.md)

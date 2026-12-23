@@ -18,9 +18,15 @@ rm -rf desktop/bin && mkdir -p desktop/bin desktop/dist
 
 # A fixed signing identity for the backend when this machine has one (desktop/sign-id.sh): keeps macOS privacy grants
 # (Screen Recording / Accessibility for the remote screen) across rebuilds. None = the linker's ad-hoc signature.
-SIGN_ID=$(./desktop/sign-id.sh || true)
+SIGN_ID=$(./desktop/sign-id.sh)
 export GERDR_SIGN_ID="${SIGN_ID:--}"
-sign_backend() { [ -z "$SIGN_ID" ] || codesign --force --sign "$SIGN_ID" --identifier io.github.zbysir.gerdr.backend "$1"; }
+sign_backend() {
+  [ -n "$SIGN_ID" ] || return 0
+  local binary=$1
+  set -- --force --sign "$SIGN_ID" --identifier io.github.zbysir.gerdr.backend
+  case "$SIGN_ID" in "Developer ID Application: "*) set -- "$@" --options runtime --timestamp ;; esac
+  codesign "$@" "$binary"
+}
 
 # Brotli (desktop/compress.js) takes ~40s per backend, single-threaded: run them in the background, next to the
 # other arch's build, and wait for all of them before finishing (a failed one fails the build)

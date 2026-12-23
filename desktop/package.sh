@@ -22,7 +22,7 @@ HOST=$(uname -m | sed 's/x86_64/amd64/')
 
 make ui >/dev/null
 (cd desktop && [ -d node_modules/electron ] || npm ci --no-audit --no-fund)
-SIGN_ID=$(./desktop/sign-id.sh 2>/dev/null || true)
+SIGN_ID=$(./desktop/sign-id.sh)
 
 ICNS=$(mktemp -d)
 SET="$ICNS/icon.iconset"
@@ -34,11 +34,10 @@ done
 iconutil -c icns "$SET" -o "$ICNS/icon.icns"
 
 sign() { # $1 path, $2 identifier (optional)
-  if [ -n "$SIGN_ID" ]; then
-    codesign --force --sign "$SIGN_ID" ${2:+--identifier "$2"} "$1"
-  else
-    codesign --force --sign - ${2:+--identifier "$2"} "$1"
-  fi
+  target=$1
+  set -- --force --sign "${SIGN_ID:--}" ${2:+--identifier "$2"}
+  case "$SIGN_ID" in "Developer ID Application: "*) set -- "$@" --options runtime --timestamp ;; esac
+  codesign "$@" "$target"
 }
 
 for arch in $ARCHS; do
@@ -59,15 +58,22 @@ for arch in $ARCHS; do
   rm -rf "$OUT/$arch"
   node desktop/pack.js darwin "$farch" "$NAME" "$ID" "$VERSION" "$(git rev-parse --short HEAD)" "$SHELL_ID" "$ICNS/icon.icns" "$OUT/$arch" "$RES/gerdr" >/dev/null
   mv "$OUT/$arch/$NAME-darwin-$farch/$NAME.app" "$OUT/$arch/$NAME.app"
-  rm -rf "$OUT/$arch/$NAME-darwin-$farch" "$RES"
+  rm -rf "$OUT/$arch/$NAME-darwin-$farch"
   APP="$OUT/$arch/$NAME.app"
-  # Apple silicon won't run an unsigned bundle. Inside out: the helpers and the framework, then the App (the backend
-  # and the core keep their own signatures and identifiers). With the local identity, file-access grants keyed by the
-  # App's signature survive rebuilds.
-  find "$APP/Contents/Frameworks" -maxdepth 1 \( -name '*.app' -o -name '*.framework' \) | while read -r f; do
-    if [ -n "$SIGN_ID" ]; then codesign --force --deep --sign "$SIGN_ID" "$f"; else codesign --force --deep --sign - "$f"; fi
-  done
-  sign "$APP"
+  case "$SIGN_ID" in
+    "Developer ID Application: "*)
+      cmp "$RES/gerdr" "$APP/Contents/Resources/gerdr"
+      codesign --verify --deep --strict "$APP"
+      ;;
+    *)
+      # Local builds keep their existing self-signed or ad-hoc identity.
+      find "$APP/Contents/Frameworks" -maxdepth 1 \( -name '*.app' -o -name '*.framework' \) | while read -r f; do
+        codesign --force --deep --sign "${SIGN_ID:--}" "$f"
+      done
+      sign "$APP"
+      ;;
+  esac
+  rm -rf "$RES"
 
   DMG="$OUT/$SLUG-$VERSION-mac-$farch.dmg"
   rm -f "$OUT/$SLUG-$VERSION-mac-$farch.zip" "$DMG"
@@ -84,6 +90,9 @@ for arch in $ARCHS; do
     sleep 10
   done
   rm -rf "$VOL"
+  case "$SIGN_ID" in
+    "Developer ID Application: "*) codesign --force --sign "$SIGN_ID" --timestamp "$DMG" ;;
+  esac
   echo "$arch: $(du -sh "$APP" | cut -f1) app, $(du -h "$DMG" | cut -f1) dmg"
 done
 rm -rf "$ICNS"
