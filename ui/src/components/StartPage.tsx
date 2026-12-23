@@ -342,8 +342,9 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
       }}
       onClickCapture={keyboardFirst}
     >
-      {/* One line down the page: what stands outside a card (the pickers, headings, lists) starts where the words inside
-          the cards do, 17px in from their edge (their padding and border), never at the edge itself (user report) */}
+      {/* Every part is a block as wide as the box, and all words start on one line, 17px in from the blocks' edge (their
+          padding and border), the headings between them too. The pickers and the list had no block of their own, and
+          looked pushed in between the box and the search field (user report) */}
       <div className="w-full max-w-2xl space-y-6 md:mt-[11vh]">
         <StartHead words={words} />
         {/* The composer has 12px of its own around the box */}
@@ -379,34 +380,38 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
               </>
             }
           />
-          {/* Who does it is in the box; where, and what it may do, under it */}
-          <div className="flex flex-wrap items-center gap-x-1 px-5.75">
-            {hosts.length > 0 && (
-              <HostMenu
-                hosts={hosts}
-                value={host}
-                onChange={(id) => {
-                  if (id !== host) setPlugins([]);
-                  setHost(id);
-                }}
+          {/* Who does it is in the box; where, and what it may do, in a tray that comes out from behind it. The box is
+              positioned (Composer) and the tray isn't, so it is drawn over it; the pickers are, or the empty margin
+              below the box would take the taps on their upper edge */}
+          <div className="mx-3 -mt-5.5 rounded-b-2xl border border-t-0 border-border/60 bg-muted/40 px-2.5 pt-3.5 pb-1">
+            <div className="relative flex flex-wrap items-center gap-x-1">
+              {hosts.length > 0 && (
+                <HostMenu
+                  hosts={hosts}
+                  value={host}
+                  onChange={(id) => {
+                    if (id !== host) setPlugins([]);
+                    setHost(id);
+                  }}
+                />
+              )}
+              <FolderMenu
+                label={folder}
+                dirs={host ? [] : wsDirs}
+                cwd={trimSlash(abs)}
+                value={cwd}
+                onChange={(v) => setCwd(tilde(v, home))}
+                host={host || undefined}
+                hostHome={home}
               />
-            )}
-            <FolderMenu
-              label={folder}
-              dirs={host ? [] : wsDirs}
-              cwd={trimSlash(abs)}
-              value={cwd}
-              onChange={(v) => setCwd(tilde(v, home))}
-              host={host || undefined}
-              hostHome={home}
-            />
-            <OptionPick
-              agent={agent}
-              agentName={agentName}
-              groups={shownOptions.filter((g) => g.id === MODE)}
-              lead={<ShieldCheck className="mr-0.5 size-3.5 shrink-0" />}
-            />
-            <AgentPluginPicker chip key={host} host={host} project={project} selected={plugins} onChange={setPlugins} />
+              <OptionPick
+                agent={agent}
+                agentName={agentName}
+                groups={shownOptions.filter((g) => g.id === MODE)}
+                lead={<ShieldCheck className="mr-0.5 size-3.5 shrink-0" />}
+              />
+              <AgentPluginPicker chip key={host} host={host} project={project} selected={plugins} onChange={setPlugins} />
+            </div>
           </div>
         </div>
         <StartSteps steps={steps} busy={busy} onSend={say} onSkip={(s) => stepOver(owner, s.id)} />
@@ -422,49 +427,57 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
                 <span className="truncate">{folder}</span>
               </span>
             </div>
-            {old.length > 12 && (
-              <div className="relative mb-1.5">
-                <Search className="pointer-events-none absolute top-1/2 left-4.25 size-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("resumeDialog.search")} className="h-8 pl-9 text-[13px]" />
-              </div>
-            )}
-            {find.length > 0 && shown.length === 0 && <div className="px-4.25 text-[12px] text-muted-foreground">{t("newSession.noMatch")}</div>}
-            <div className="space-y-0.5">
-              {shown.map(({ s: o, open }) => (
-                <div key={o.id} className="group flex items-center rounded-md hover:bg-accent">
-                  <button
-                    disabled={busy}
-                    className={cn(
-                      "flex min-w-0 flex-1 items-center gap-1.5 px-4.25 py-1.5 text-left text-[13px]",
-                      o.agent !== agent && "group-hover:pr-1 [@media(hover:none)]:pr-1", // the button after it ends the line then
-                    )}
-                    title={open ? t("newSession.alreadyOpenTitle") : undefined}
-                    onClick={() => pick(o.id, open)}
-                  >
-                    <AgentIcon agent={o.agent} className="size-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{o.title || o.id}</span>
-                    {open && (
-                      <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
-                        <StatusDot status={o.status} />
-                        {t("newSession.opened")}
-                      </span>
-                    )}
-                    <span className="shrink-0 text-[11px] text-muted-foreground">{ago(o.updatedAt)}</span>
-                  </button>
-                  {/* Another agent's conversation: hand it to the picked one. Shown on hover, always on touch screens */}
-                  {o.agent !== agent && (
+            <div className="rounded-xl border bg-card">
+              {/* The search is the card's first line, not a box in a box; the line under it says it is active */}
+              {old.length > 12 && (
+                <div className="relative border-b focus-within:border-ring">
+                  <Search className="pointer-events-none absolute top-1/2 left-4 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={q}
+                    onChange={(e) => setQ(e.target.value)}
+                    placeholder={t("resumeDialog.search")}
+                    className="border-0 bg-transparent pl-9 text-[13px] shadow-none focus-visible:ring-0 dark:bg-transparent"
+                  />
+                </div>
+              )}
+              <div className="space-y-0.5 p-1">
+                {find.length > 0 && shown.length === 0 && <div className="px-3 py-1.5 text-[12px] text-muted-foreground">{t("newSession.noMatch")}</div>}
+                {shown.map(({ s: o, open }) => (
+                  <div key={o.id} className="group flex items-center rounded-lg hover:bg-accent">
                     <button
                       disabled={busy}
-                      title={t("newSession.handoffTitle", { from: nameOf(o.agent), agent: agentName })}
-                      onClick={() => void handoff(o.id)}
-                      className="mr-3.25 hidden shrink-0 items-center gap-0.5 rounded-sm px-1 py-1 text-muted-foreground group-hover:flex hover:bg-background hover:text-foreground [@media(hover:none)]:flex"
+                      className={cn(
+                        "flex min-w-0 flex-1 items-center gap-1.5 px-3 py-1.5 text-left text-[13px]",
+                        o.agent !== agent && "group-hover:pr-1 [@media(hover:none)]:pr-1", // the button after it ends the line then
+                      )}
+                      title={open ? t("newSession.alreadyOpenTitle") : undefined}
+                      onClick={() => pick(o.id, open)}
                     >
-                      <ArrowRight className="size-3" />
-                      <AgentIcon agent={agent} className="size-3.5" />
+                      <AgentIcon agent={o.agent} className="size-3.5 shrink-0" />
+                      <span className="min-w-0 flex-1 truncate">{o.title || o.id}</span>
+                      {open && (
+                        <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
+                          <StatusDot status={o.status} />
+                          {t("newSession.opened")}
+                        </span>
+                      )}
+                      <span className="shrink-0 text-[11px] text-muted-foreground">{ago(o.updatedAt)}</span>
                     </button>
-                  )}
-                </div>
-              ))}
+                    {/* Another agent's conversation: hand it to the picked one. Shown on hover, always on touch screens */}
+                    {o.agent !== agent && (
+                      <button
+                        disabled={busy}
+                        title={t("newSession.handoffTitle", { from: nameOf(o.agent), agent: agentName })}
+                        onClick={() => void handoff(o.id)}
+                        className="mr-2 hidden shrink-0 items-center gap-0.5 rounded-sm px-1 py-1 text-muted-foreground group-hover:flex hover:bg-background hover:text-foreground [@media(hover:none)]:flex"
+                      >
+                        <ArrowRight className="size-3" />
+                        <AgentIcon agent={agent} className="size-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         )}
