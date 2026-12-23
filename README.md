@@ -109,7 +109,7 @@ Then grab Gerdr from [releases](https://github.com/gerdr-dev/gerdr/releases/late
 - **Windows** — `Gerdr-x.y.z-windows-x64-setup.exe`; run it to install, and it updates itself after that.
   Unsigned: on SmartScreen click More info → Run anyway.
 
-Open the app, pick an agent and a directory, and start. Or from a terminal:
+Open the app, write what you want done and send it. Or from a terminal:
 
 ```bash
 gerdr --open      # start the server and open it in the browser

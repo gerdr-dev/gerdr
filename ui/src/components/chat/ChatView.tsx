@@ -5,7 +5,6 @@ import { useSessionOptions } from "@/lib/optionSets";
 import type { SessionSummary } from "@/lib/types";
 import { mountInfo } from "@/lib/mounts";
 import { startWordsOf } from "@/lib/startPages";
-import { startPageOn, useStore } from "@/lib/store";
 import { isEmptyChat, workProjectOf } from "@/lib/work";
 import { StartHead } from "../StartParts";
 import { TabActive } from "../Panes";
@@ -32,19 +31,18 @@ export function ChatView(props: {
     const s = props.session;
     return { ...s, ...(commands ? { commands } : {}), modes, configOptions, cwd: s.workdir ?? s.cwd };
   }, [props.session, commands, modes, configOptions]);
-  const startPage = useStore(startPageOn);
   return (
     <Chat {...props} session={session} active={useContext(TabActive)}>
-      {startPage && isEmptyChat(session) && !props.sub && <EmptyStart session={session} />}
+      {isEmptyChat(session) && !props.sub && <EmptyStart session={session} />}
     </Chat>
   );
 }
 
 /**
- * A panel's assistant with nothing said to it yet: what it can be asked, in place of the agent's name and folder (with
- * the start page, Labs). Only the assistant's column: a conversation begun from the new-conversation page has shown its
- * page already, and seeing it again there read as "nothing started" (user report). And not where a page of the panel is
- * its assistant (ui.json "assistant", the Superagent's secretary): the words are its conversations', not that one's.
+ * A panel's assistant with nothing said to it yet: what it can be asked, in place of the agent's name and folder. Only
+ * the assistant's column: a conversation begun from the new-conversation page has shown its page already, and seeing it
+ * again there read as "nothing started" (user report). And not where a page of the panel is its assistant (ui.json
+ * "assistant", the Superagent's secretary): the words are its conversations', not that one's.
  */
 function EmptyStart({ session }: { session: SessionSummary }) {
   const key = workProjectOf(session.id);

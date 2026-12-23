@@ -97,7 +97,7 @@ npm i -g @openai/codex                           # Codex，然后 codex login
 - **iOS**：发版里还没有，先用 Xcode 自己装到 iPhone 上（[怎么装](docs/dev/IOS.md#building-and-installing)）。和安卓一样走远程访问连你的 Gerdr。
 - **Windows**：`Gerdr-x.y.z-windows-x64-setup.exe`，双击安装，之后自动更新。没签名，SmartScreen 拦的话点「更多信息 → 仍要运行」。
 
-打开 App，选 agent、选目录，开始。也可以在终端里：
+打开 App，写下要做的事，发送就开始。也可以在终端里：
 
 ```bash
 gerdr --open      # 起服务并在浏览器里打开

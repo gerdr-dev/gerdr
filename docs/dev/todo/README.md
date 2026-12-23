@@ -15,4 +15,4 @@ both once the work is done.
 - [Compile the UI's Tailwind in the backend, not the browser](tailwind-server.md)
 - [Sign in with Google to use a Google AI plan (blocked on Google's app allowlist)](google-ai-plan-signin.md)
 - [The frozen loader writes to the core's stdin with no error listener (EPIPE dialog)](loader-epipe.md)
-- [The start page behind Labs: make it everyone's, or drop it](start-page.md)
+- [The old new-conversation page behind Labs: take it out](start-page.md)

@@ -13,7 +13,7 @@ import { t } from "@/lib/i18n";
 import { AgentIcon } from "./AgentIcon";
 import { DirPicker } from "./NewSession";
 
-// The pieces of the start page (StartPage.tsx, Labs), around the chat's own box: what the panel is and can be asked
+// The pieces of the start page (StartPage.tsx), around the chat's own box: what the panel is and can be asked
 // (lib/startPages.ts), who does it, where, and with what. The words also stand over an assistant's empty chat.
 
 const PILL = "rounded-full border border-border/60 bg-muted/50 pr-2 text-foreground/90";

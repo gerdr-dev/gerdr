@@ -70,9 +70,9 @@ export type Config = {
   remoteScreen?: boolean;
   /** 实验室：选中即复制（和 herdr 的 ui.copy_on_select 一样），lib/copysel.ts。 */
   copyOnSelect?: boolean;
-  /** Labs: the start page (components/StartPage.tsx): the new-conversation page is the chat's box, with the model, the
-   *  permissions and the folder picked beside it, and says what the panel is for. Off by default. */
-  startPage?: boolean;
+  /** Labs: the new-conversation page as it was before the start page (components/StartPage.tsx): agent cards, a folder
+   *  field and a Start button (components/NewSession.tsx). Off by default. */
+  oldStartPage?: boolean;
   /** Labs → Diagnosis: which install of claude / codex to run, when PATH finds a stale or blocked one.
    *  Read by the backend (cmd/gerdr's applyBins). */
   agentBins?: Record<string, string>;
@@ -191,7 +191,7 @@ export const DEFAULT_CONFIG: Config = {
   backOpensMenu: true,
   keepAwakeRemote: false,
   copyOnSelect: false,
-  startPage: false,
+  oldStartPage: false,
 };
 
 export function mergeConfig(raw: any): Config {

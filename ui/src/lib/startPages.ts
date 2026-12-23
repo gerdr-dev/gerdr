@@ -6,9 +6,9 @@ import { CODE, get, setConfig, useStore } from "./store";
 import { panelOfKey } from "./work";
 
 /**
- * What a panel says on the start page (Settings → Labs, config startPage), where nothing is there yet: its
- * new-conversation page and its assistant's empty chat. Gerdr draws both (components/StartParts.tsx); a panel only gives
- * the words, in its ui/ui.json ("start", internal/work/builtin/base/AGENTS.md), each a string or one per language.
+ * What a panel says where nothing is there yet: on its new-conversation page (components/StartPage.tsx) and in its
+ * assistant's empty chat. Gerdr draws both (components/StartParts.tsx); a panel only gives the words, in its ui/ui.json
+ * ("start", internal/work/builtin/base/AGENTS.md), each a string or one per language.
  */
 export type StartWords = {
   /** What the person can do here, as one short line over the box. */

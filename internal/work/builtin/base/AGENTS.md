@@ -210,11 +210,10 @@ panel's own code: ask before changing it.
     and isn't yet, `[{ "id": "repos", "say": "Add the repositories I use most" }]`, and `[]` once everything is. On the
     new-conversation page each is a message the user sends to a new conversation as it reads, or they skip them all at
     once, and what was sent or skipped doesn't come back: so `say` is a whole request that an agent can carry out from
-    your skills and functions, never the name of a settings page to look for. The user sees `start` with the new start
-    page on (Settings → Labs, `gerdr config set startPage true`). `"minGerdr": "0.2.73"`: the oldest Gerdr this version
-    of the panel runs on; raise it when the panel starts using something only a newer Gerdr has (a ctx call, a card
-    field, an add-on's new message). An official panel (the Superagent) updates by itself with each new Gerdr version, and holds
-    back while Gerdr is older than this. These are
+    your skills and functions, never the name of a settings page to look for. `"minGerdr": "0.2.73"`: the oldest Gerdr
+    this version of the panel runs on; raise it when the panel starts using something only a newer Gerdr has (a ctx call,
+    a card field, an add-on's new message). An official panel (the Superagent) updates by itself with each new Gerdr
+    version, and holds back while Gerdr is older than this. These are
     the panel's own, for everyone who installs it. What the user picks from the button's right-click (or `gerdr panel
     rename` / `icon`) is kept in `user/ui.json` and wins over them, for this user only: to change the name they see
     after they picked one, change it there.

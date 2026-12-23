@@ -14,7 +14,7 @@ Opening a new tab or blank split from a local conversation copies its saved plug
 any changes pending for the next turn. Reset in the picker restores the new session's defaults.
 With no source conversation, the picker starts from those defaults.
 
-On the new session page, choose one or more plugins below the working directory. Pin a favorite in the picker
+On the new session page, choose one or more plugins in the picker beside the folder. Pin a favorite in the picker
 for one-tap access on that device. At most two shortcuts show. Changing the agent or directory keeps the
 selection. Changing computers clears it and lists plugins installed on that computer. Starting a session records
 the selection. Resuming a prior session uses that session's plugins.

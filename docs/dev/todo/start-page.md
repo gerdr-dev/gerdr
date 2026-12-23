@@ -1,12 +1,13 @@
-# The start page: make it everyone's, or drop it
+# The old new-conversation page: take it out
 
-Newcomers found Gerdr hard to start with (2026-12-23): the new-conversation page is a form (agent cards, a folder field, a
-"Start" button) that says nothing about what can be done there, and a panel's is the same form. The new one is the chat's
-own box with a line over it saying what this place is for; what is typed there is the first message. It is a Labs switch
-while the person tries it, off for everyone else: `startPage`, per device in Settings → Labs, or for all of a person's
-devices with `gerdr config set startPage true`.
+Newcomers found Gerdr hard to start with (2026-12-23): the new-conversation page was a form (agent cards, a folder field, a
+"Start" button) that said nothing about what can be done there, and a panel's was the same form. The start page took its
+place the same day, for everyone: the chat's own box with a line over it saying what this place is for; what is typed there
+is the first message. The form can still be brought back, and the person wanted that way back: per device in Settings →
+Labs, or for all of a person's devices with `gerdr config set oldStartPage true`. Until it goes, whatever the two pages
+share is in the code twice.
 
-## What it is
+## What the start page is
 
 - `ui/src/components/StartPage.tsx`: the page. `StartParts.tsx`: its heading, setup steps and pickers (agent, computer,
   folder, model and effort, permissions). The box is `core/DraftComposer.tsx`, the one a panel's page uses.
@@ -18,18 +19,17 @@ devices with `gerdr config set startPage true`.
   conversation a panel started to them. What the pickers show unpicked is what the agent starts in by itself: the hub
   keeps that apart from what conversations were set to (`keepOwn`, internal/hub/commands.go).
 
-## Making it everyone's
+## Taking the old one out
 
-1. Panes.tsx: always `StartPage`. ChatView.tsx: `EmptyStart` without the switch. store/layoutSync.ts: `written` without it.
+1. Panes.tsx: always `StartPage`. store/layoutSync.ts: `written` without `startPageOn`.
 2. NewSession.tsx: delete the page (`NewSession`), keep what StartPage and the pickers import from it (`DirPicker`,
    `ensureDir`, the starting panes…), then `skipPanels` is `DirPicker`'s only way. PhoneWorkspacePicker.tsx is used by that
    page alone.
 3. AgentPlugins.tsx: the picker's look without `chip` goes.
-4. The switch: `startPage` in store/config.ts and store/prefs.ts, the row in SettingsDialog.tsx, its texts in messages.ts, the
-   key in cmd/gerdr/configcmd.go, and the sentences about it in the two panel docs (AGENTS.md above, the gerdr-panel skill).
-5. The guide and the site have pictures of the old page.
+4. The switch: `oldStartPage` in store/config.ts and store/prefs.ts, the row in SettingsDialog.tsx, its texts in
+   messages.ts, the key in cmd/gerdr/configcmd.go, and the sentence about it in docs/guide/usage.md (and its Chinese copy).
 
-Dropping it: the same list the other way round, and `start` in the panels' ui.json can stay, nothing reads it.
+The site (gerdr.dev) has pictures and clips of the old page: to record again once a version with the new one is out.
 
 ## Known gaps
 

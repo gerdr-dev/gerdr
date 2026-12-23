@@ -335,8 +335,8 @@ export function within(a: string, b: string) {
 }
 
 /**
- * The new-conversation page. With Settings → Labs → New start page on, StartPage.tsx is drawn in its place: until that
- * one is everyone's (docs/dev/todo/start-page.md), a fix to what the two share goes in both.
+ * The new-conversation page of older versions, for who brings it back in Settings → Labs (config oldStartPage); everyone
+ * else has StartPage.tsx. While it is here (docs/dev/todo/start-page.md), a fix to what the two share goes in both.
  */
 export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
   const phone = usePhone();

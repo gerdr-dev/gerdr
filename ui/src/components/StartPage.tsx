@@ -90,9 +90,9 @@ function keyboardFirst(e: MouseEvent<HTMLElement>) {
 
 /**
  * The new-conversation page with the chat's own box on it: what is typed there starts the conversation and is its first
- * message, and a panel says on it what it is for (lib/startPages.ts). In place of NewSession while Settings → Labs → New
- * start page is on; what the two share (folders, earlier conversations, handing one over, the keys) is in both until this
- * one is everyone's: docs/dev/todo/start-page.md.
+ * message, and a panel says on it what it is for (lib/startPages.ts). The page before it, NewSession, can be brought back
+ * in Settings → Labs; what the two share (folders, earlier conversations, handing one over, the keys) is in both until
+ * that one goes: docs/dev/todo/start-page.md.
  */
 export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean }) {
   // Whose page it is, for its own words
