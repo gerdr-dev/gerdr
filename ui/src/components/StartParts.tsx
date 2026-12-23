@@ -105,7 +105,7 @@ export function AgentMenu({
   onChange,
   hint,
 }: {
-  agents: { id: string; name: string; available: boolean; error?: string }[];
+  agents: { id: string; name: string; available: boolean; error?: string; addon?: string }[];
   value: string;
   onChange: (id: string) => void;
   hint: (d?: AgentDef["id"]) => string;
@@ -128,7 +128,9 @@ export function AgentMenu({
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[13px]">{a.name}</span>
               {(!a.available || hint(a.id)) && (
-                <span className="block truncate text-[11px] text-muted-foreground">{a.available ? hint(a.id) : t("newSession.notInstalled")}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {a.available ? hint(a.id) : (a.addon && a.error) || t("newSession.notInstalled")}
+                </span>
               )}
             </span>
             {a.id === value && <Check className="size-3.5 text-brand" />}

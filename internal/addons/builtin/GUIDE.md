@@ -626,6 +626,33 @@ your proxy is what the person sees — keep it a thin, careful forwarder: stream
 keep status codes and bodies. Without `"routes": true` the line is refused (it sees every request's key); say why you
 need it in your README.
 
+#### Bringing models and agents
+
+For a product whose account comes with model credit: the person installs the add-on, signs in, and has its models and
+an agent on them, with nothing to fill in under Settings. The service, with `"models": true`, reports the providers:
+
+```
+{"type":"models","providers":[{"id":"acme","name":"Acme","baseUrl":"https://api.acme.example/v1","apiKey":"…",
+  "models":[{"id":"gpt-x","name":"GPT X","api":"responses","window":400000},{"id":"claude-y","api":"anthropic"}]}]}
+```
+
+A provider has the fields of `llm.providers` in config.json (`gerdr config keys llm`). `api` on a model picks its
+protocol when one address serves several: `chat`, `responses`, `anthropic`; left out, it is guessed from the id. Report
+again when something changes (a sign-in, a sign-out: `[]`, a new list); each line replaces the last. Providers stay
+over a restart of your process and go when the add-on is switched off. They are never written into config.json, and
+pages don't get the key. A provider of the person's own with the same id wins.
+
+`"agents"` in addon.json, beside `"service"`, names agents on them:
+
+```json
+"agents": [{ "id": "acme", "name": "Acme", "icon": "bolt", "providers": ["acme"],
+             "prompt": "… Read {dir}/skills/acme/SKILL.md before …" }]
+```
+
+They run on Gerdr Agent. `{dir}` in the prompt is your add-on's folder. While none of its providers is there the agent
+is listed as unavailable with your service's status line as the reason, so say it there ("Sign in to use Acme's
+models"). The person can edit the agent or take it off the list in Settings → Agent.
+
 #### Shared machine switches
 
 Some switches belong to the whole computer, not to one program: macOS's `pmset -a disablesleep` (sleep with the lid

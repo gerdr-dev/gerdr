@@ -59,6 +59,8 @@ type Manifest struct {
 	Settings []SettingSpec `json:"settings,omitempty"`
 	Main     string        `json:"main,omitempty"` // the UI half's entry; index.ts / index.tsx / index.js when empty
 	Service  *ServiceSpec  `json:"service,omitempty"`
+	// Agents: agents this add-on brings, on Gerdr Agent (models.go).
+	Agents []AgentSpec `json:"agents,omitempty"`
 	// Pending: the UI half reads what agents wait on a person for and answers it (g.sessions.pending / answer) — the
 	// person's power to approve commands, handed over when they install an add-on that asks for it, like a service's
 	// "pending". For an add-on the person answers through (a phone call: the question read out, the spoken answer

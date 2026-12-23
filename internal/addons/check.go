@@ -91,6 +91,19 @@ func CheckManifest(b []byte, dir string) []Problem {
 	if m.Service != nil && strings.TrimSpace(m.Service.Command) == "" {
 		add("service.command", "is empty: the service can't start")
 	}
+	seen := map[string]bool{"claude": true, "codex": true, "native": true}
+	for i, a := range m.Agents {
+		at := fmt.Sprintf("agents[%d]", i)
+		switch {
+		case !modelID.MatchString(a.ID):
+			add(at+".id", "%q: only a-z, 0-9 and -; the agent is ignored", a.ID)
+		case seen[a.ID]:
+			add(at+".id", "%q is taken; the agent is ignored", a.ID)
+		case len(a.Providers) == 0:
+			add(at+".providers", "is empty: the agent is ignored, name the providers it runs on")
+		}
+		seen[a.ID] = true
+	}
 	for i, e := range m.Emits {
 		if e.Kind == "" {
 			add(fmt.Sprintf("emits[%d]", i), "has no kind: it is ignored")

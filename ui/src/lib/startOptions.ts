@@ -28,7 +28,7 @@ const OWN_MODE: Record<string, string> = { codex: "auto" };
 export function useStartOptions(agent: string, picks: Record<string, string>, onPick: (id: string, value: string) => void): StartOption[] {
   const agents = useStore((s) => s.agents);
   const config = useStore((s) => s.config); // read by defaultsOf
-  const base = config.agents?.find((d) => d.id === agent)?.base ?? agent;
+  const base = config.agents?.find((d) => d.id === agent)?.base ?? agents.find((a) => a.id === agent)?.base ?? agent;
   const o = optionsOf(agents, agent, base);
   const defs = defaultsOf(agent);
   // own: what the agent starts in by itself (hub keepOwn)

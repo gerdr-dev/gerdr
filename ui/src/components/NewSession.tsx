@@ -606,7 +606,7 @@ export function NewSession({ pane, focused }: { pane: PaneLeaf; focused: boolean
                 <div className="truncate text-[13px] font-medium max-md:leading-[18px]">{a.name}</div>
                 {(!a.available || (!phone && roleHint(defs.find((d) => d.id === a.id)))) && (
                   <div className="truncate text-[11px] text-muted-foreground max-md:leading-[15px]">
-                    {a.available ? roleHint(defs.find((d) => d.id === a.id)) : t("newSession.notInstalled")}
+                    {a.available ? roleHint(defs.find((d) => d.id === a.id)) : (a.addon && a.error) || t("newSession.notInstalled")}
                   </div>
                 )}
               </div>

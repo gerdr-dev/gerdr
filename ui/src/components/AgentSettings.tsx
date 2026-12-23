@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { AgentIcon, EngineIcon, SPRITE } from "@/components/AgentIcon";
 import { AgentGlyph, autoGlyph } from "@/components/AgentGlyph";
 import { IconPicker } from "@/components/IconPicker";
+import { llmProviders, useLLMProviders } from "@/lib/llmProviders";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,7 +34,6 @@ import { useCopied } from "@/lib/useCopied";
 const stop = (e: React.KeyboardEvent) => e.stopPropagation();
 const NONE: AgentDef[] = []; // 选择器里别 `?? []`：每次一个新数组，zustand 认成变了，无限重渲染
 const UNSET = "__unset"; // Select 的值不能是空串：「不指定」用它
-const NO_PROVIDERS: LLMProvider[] = [];
 
 type Kind = "claude" | "codex" | "native" | "command";
 type Draft = {
@@ -142,6 +142,17 @@ function engineName(kind: string, command: string | undefined, presets: PresetEn
 const isBuiltin = (id: string) => BUILTIN.has(id) || id in PRESET_CMD;
 const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr Agent", agy: "Antigravity" };
 
+/** An agent an add-on brings, as config.json would have it: what editing one not edited before starts from. */
+const broughtDef = (a: AgentInfo): AgentDef => ({
+  id: a.id,
+  name: a.name,
+  base: "native",
+  prompt: a.prompt,
+  icon: a.icon,
+  color: a.color,
+  providers: a.providers,
+});
+
 const toDraft = (d: AgentDef): Draft => ({
   id: d.id,
   name: d.name,
@@ -216,7 +227,10 @@ const hasGlyph = (d: Draft) => (d.icon ? !d.icon.startsWith(SPRITE) : !vendorEng
  */
 const processKey = ({ name: _n, defaults: _d, icon: _i, color: _c, showThinking: _s, ...rest }: Draft) => JSON.stringify(rest);
 
-const allProviders = () => (get().config.llm?.providers ?? []).filter(isChatProvider).map((p) => p.id);
+const allProviders = () =>
+  llmProviders()
+    .filter(isChatProvider)
+    .map((p) => p.id);
 
 function newId(name: string, taken: Set<string>) {
   const base =
@@ -247,7 +261,7 @@ export function AgentSettings() {
   useEffect(() => void refreshAgents(), []);
   const cfg = useStore((s) => s.config);
   const defs = cfg.agents ?? NONE;
-  const providers = cfg.llm?.providers ?? NO_PROVIDERS;
+  const providers = useLLMProviders();
   const [edit, setEdit] = useState<Draft | null>(null);
   const [isNew, setIsNew] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
@@ -262,7 +276,7 @@ export function AgentSettings() {
     const clamped = Math.max(0, Math.min(rest.length, to));
     const nextVisible = [...rest.slice(0, clamped), id, ...rest.slice(clamped)];
     if (nextVisible.every((x, i) => x === ids[i])) return;
-    const keptHidden = (cfg.agentOrder ?? []).filter((x) => isBuiltin(x) && !nextVisible.includes(x));
+    const keptHidden = (cfg.agentOrder ?? []).filter((x) => (isBuiltin(x) || hidden.some((d) => d.id === x)) && !nextVisible.includes(x));
     setConfig({ agentOrder: [...nextVisible, ...keptHidden] });
   };
 
@@ -365,7 +379,7 @@ export function AgentSettings() {
     setOrig(JSON.stringify(d));
   };
   const dirty = !!edit && JSON.stringify(edit) !== orig;
-  const hidden = defs.filter((d) => isBuiltin(d.id) && d.hidden);
+  const hidden = defs.filter((d) => d.hidden); // built-in, preset or an add-on's: the only ones it is kept for
   // A built-in one not edited yet: its plain self
   const builtinDraft = (id: string, name: string): Draft => ({
     ...blank(BUILTIN.has(id) ? (id as Kind) : "command", name),
@@ -404,15 +418,18 @@ export function AgentSettings() {
       </div>
       <div ref={listRef} className="relative space-y-1.5">
         {agents.map((a, idx) => {
-          const def = defs.find((d) => d.id === a.id);
+          const saved = defs.find((d) => d.id === a.id);
+          const def = a.addon && !saved?.base ? broughtDef(a) : saved;
           const base = def?.base ?? a.id;
           const summary = defaultsSummary(agents, a.id, base, defaultsOf(a.id));
           const engine = engineName(def ? (def.base ?? "command") : BUILTIN.has(a.id) ? a.id : "command", def?.command?.[0] ?? PRESET_CMD[a.id], presets);
-          const engineLabel = t("agentSettings.engineOf", { name: engine }) + (isBuiltin(a.id) ? t("agentSettings.builtinSuffix") : "");
+          const engineLabel =
+            t("agentSettings.engineOf", { name: engine }) +
+            (isBuiltin(a.id) ? t("agentSettings.builtinSuffix") : a.addon ? t("agentSettings.addonSuffix", { addon: a.addon }) : "");
           const thinking = showThinkingFor(cfg, a.id);
           const chips = [
             ...(phone && engine !== a.name ? [engineLabel] : []),
-            ...(def && def.base ? roleChips(def, providers) : []),
+            ...(def && def.base ? roleChips(def, providers, a.addon) : []),
             ...(thinking === "latest" ? [t("agentSettings.chip.thinkingLatest")] : thinking === "collapsed" ? [t("agentSettings.chip.thinkingCollapsed")] : []),
           ];
           const dragging = drag?.id === a.id;
@@ -464,26 +481,28 @@ export function AgentSettings() {
                     >
                       <Pencil className="size-3.5" />
                     </Button>
-                    {isBuiltin(a.id) ? (
+                    {isBuiltin(a.id) || a.addon ? (
                       // A built-in one is only taken off the list: its engine stays (sessions on it, roles built on it)
                       <ConfirmDelete
                         title={t("agentSettings.hideTitle")}
                         onConfirm={() =>
                           setConfig({
-                            agents: def
+                            agents: saved
                               ? defs.map((x) => (x.id === a.id ? { ...x, hidden: true } : x))
                               : [
                                   ...defs,
-                                  BUILTIN.has(a.id)
-                                    ? { id: a.id, name: a.name, base: a.id as AgentDef["base"], hidden: true }
-                                    : // the default prompt goes with it, so restoring brings the preset back as it was
-                                      {
-                                        id: a.id,
-                                        name: a.name,
-                                        command: words(PRESET_CMD[a.id]),
-                                        prompt: presets.find((p) => p.id === a.id)?.prompt,
-                                        hidden: true,
-                                      },
+                                  a.addon
+                                    ? { id: a.id, name: a.name, hidden: true }
+                                    : BUILTIN.has(a.id)
+                                      ? { id: a.id, name: a.name, base: a.id as AgentDef["base"], hidden: true }
+                                      : // the default prompt goes with it, so restoring brings the preset back as it was
+                                        {
+                                          id: a.id,
+                                          name: a.name,
+                                          command: words(PRESET_CMD[a.id]),
+                                          prompt: presets.find((p) => p.id === a.id)?.prompt,
+                                          hidden: true,
+                                        },
                                 ],
                           })
                         }
@@ -532,7 +551,12 @@ export function AgentSettings() {
               key={d.id}
               className="rounded border px-1.5 py-0.5 hover:text-foreground"
               title={t("agentSettings.restore")}
-              onClick={() => setConfig({ agents: defs.map((x) => (x.id === d.id ? { ...x, hidden: undefined } : x)) })}
+              onClick={() =>
+                setConfig({
+                  // an add-on's one never edited has nothing of the person's to keep: it is the add-on's again
+                  agents: d.base || isBuiltin(d.id) ? defs.map((x) => (x.id === d.id ? { ...x, hidden: undefined } : x)) : defs.filter((x) => x.id !== d.id),
+                })
+              }
             >
               {t("agentSettings.restoreOne", { name: d.name || BUILTIN_NAME[d.id] })}
             </button>
@@ -580,7 +604,7 @@ export function AgentSettings() {
   );
 }
 
-function roleChips(d: AgentDef, providers: LLMProvider[]) {
+function roleChips(d: AgentDef, providers: LLMProvider[], addon?: string) {
   const out: string[] = [];
   if (d.prompt) out.push(t("agentSettings.chip.prompt"));
   if (d.skills)
@@ -593,10 +617,12 @@ function roleChips(d: AgentDef, providers: LLMProvider[]) {
     out.push(
       d.mcp.length ? t(d.mcp.length === 1 ? "agentSettings.chip.mcpOne" : "agentSettings.chip.mcp", { n: d.mcp.length }) : t("agentSettings.chip.noMcp"),
     );
-  if (d.providers?.length)
+  // An add-on's provider is only there while the person is signed in: not listed until then, the reason is said above.
+  const from = addon ? d.providers?.filter((id) => providers.some((p) => p.id === id)) : d.providers;
+  if (from?.length)
     out.push(
       t("agentSettings.chip.providers", {
-        list: d.providers.map((id) => providers.find((p) => p.id === id)?.name || t("agentSettings.deletedProvider", { id })).join(t("agentSettings.listSep")),
+        list: from.map((id) => providers.find((p) => p.id === id)?.name || t("agentSettings.deletedProvider", { id })).join(t("agentSettings.listSep")),
       }),
     );
   if (d.env && Object.keys(d.env).length) out.push(t("agentSettings.chip.env"));
@@ -656,7 +682,7 @@ function Editor({
   const set = (p: Partial<Draft>) => onChange({ ...d, ...p });
   // Sessions on this agent with a turn in flight: saving a restarting change cuts them off
   const busy = useStore((s) => Object.values(s.sessions).filter((x) => x.agent === d.id && (x.status === "running" || x.status === "waiting")).length);
-  const providers = useStore((s) => s.config.llm?.providers) ?? NO_PROVIDERS;
+  const providers = useLLMProviders();
   const chatProviders = providers.filter(isChatProvider);
   const [addingProvider, setAddingProvider] = useState(false);
   const dir = /^CLAUDE_CONFIG_DIR=(.+)$/m.exec(d.env)?.[1]?.trim();
@@ -1212,7 +1238,7 @@ function DefaultsEditor({
   onChange: (v: Record<string, string>) => void;
 }) {
   const agents = useStore((s) => s.agents);
-  const llm = useStore((s) => s.config.llm);
+  const all = useLLMProviders();
   const o = probed ?? optionsOf(agents, id, base);
   const rows: { key: string; label: string; options: { value: string; name: string }[] }[] = [];
   if (o?.modes?.availableModes.length)
@@ -1225,7 +1251,7 @@ function DefaultsEditor({
     });
   if (base === "native") {
     // Native 的模型直接按配置里的服务商列（不靠上次报的那份：那份是全部服务商的，换了勾选也不跟着变）
-    const ps = (llm?.providers ?? []).filter((p) => !providers?.length || providers.includes(p.id));
+    const ps = all.filter((p) => !providers?.length || providers.includes(p.id));
     const models = ps.flatMap((p) =>
       p.models
         .filter((m) => !isImageModel(m))

@@ -95,7 +95,7 @@ export function ForkSessionDialog() {
               <div className="min-w-0">
                 <div className="text-[13px] font-medium">{a.name}</div>
                 <div className="truncate text-[11px] text-muted-foreground">
-                  {!a.available ? t("newSession.notInstalled") : same(a.id) && !text ? t("forkSession.copy") : t("forkSession.asText")}
+                  {!a.available ? (a.addon && a.error) || t("newSession.notInstalled") : same(a.id) && !text ? t("forkSession.copy") : t("forkSession.asText")}
                 </div>
               </div>
             </button>

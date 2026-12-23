@@ -371,14 +371,24 @@ func (a *Agent) SetSessionConfigOption(ctx context.Context, p acp.SetSessionConf
 }
 
 func (a *Agent) configOptions(s *session) []acp.SessionConfigOption {
-	cfg := a.config()
+	s.mu.Lock()
+	model, effort := s.meta.Model, s.meta.Effort
+	s.mu.Unlock()
+	return a.config().SessionOptions(model, effort)
+}
+
+// SessionModes: the modes every session has, in the one a session starts in when none is asked for.
+func SessionModes() *acp.SessionModeState {
+	return &acp.SessionModeState{AvailableModes: modes, CurrentModeId: modes[0].Id}
+}
+
+// SessionOptions is what a session on model (provider/model) and effort can be set to; both empty = a new session's.
+// For a host offering the choice before there is a session.
+func (cfg Config) SessionOptions(curKey, effort string) []acp.SessionConfigOption {
 	ms := cfg.models()
 	if len(ms) == 0 {
 		return nil
 	}
-	s.mu.Lock()
-	curKey, effort := s.meta.Model, s.meta.Effort
-	s.mu.Unlock()
 	cur, _ := cfg.find(curKey)
 	multi := len(cfg.Providers) > 1
 	var opts acp.SessionConfigSelectOptionsUngrouped

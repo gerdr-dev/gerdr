@@ -88,6 +88,11 @@
 //                                                         g.agents() lists them) narrows it. You forward to from. to:
 //                                                         http on 127.0.0.1 / localhost. A new line replaces the list;
 //                                                         [] or exiting ends the routing
+//     {"type":"models","providers":[{"id":"acme","name":"Acme","baseUrl":"https://…/v1","apiKey":"…","models":[{"id":"…"}]}]}
+//                                                         only with "service": {…, "models": true}: model providers
+//                                                         for Gerdr Agent, as in config.json's llm.providers. A new
+//                                                         line replaces them; [] = none (signed out). addon.json's
+//                                                         "agents" names agents on them (GUIDE.md)
 //     {"type":"scopes","scopes":[{"kind":"mail","key":"me@example.com/*","title":"me@example.com"}]}
 //                                                         the parts of what you emit a subscriber may take alone (one
 //                                                         mailbox of several): key patterns panels offer as choices
@@ -990,6 +995,8 @@ declare global {
     links?: Record<string, string>;
     /** The API addresses it serves for agents now ({"type":"routes"}; needs "routes": true in its addon.json). */
     routes?: { from: string; to: string; agents?: string[] }[];
+    /** The model providers it brings ({"type":"models"}; needs "models": true in its addon.json), without keys. */
+    providers?: { id: string; name?: string; api?: string; baseUrl: string; models: { id: string; name?: string }[] }[];
     /** Key patterns of its events to pick from ({"type":"scopes"}). */
     scopes?: { kind?: string; key: string; title?: string }[];
     /** Why it isn't running: command not found, or how it last exited plus the end of its stderr. */

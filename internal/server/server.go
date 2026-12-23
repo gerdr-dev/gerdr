@@ -420,6 +420,12 @@ func (s *Server) hello(w http.ResponseWriter, r *http.Request) {
 	var unreadVal map[string]bool
 	part("installedAt", func() any { return installedAt() })
 	part("agents", func() any { return s.Hub.Agents() })
+	part("addonModels", func() any {
+		if s.AddonSvc == nil {
+			return []addons.Provider{}
+		}
+		return s.AddonSvc.ProviderList()
+	})
 	part("hosts", func() any { return s.hostInfos() })
 	part("layout", func() any { layoutVal = s.Layout.Get(); return layoutVal })
 	part("panelLayouts", func() any { panelLayoutsVal = s.PanelLayouts(); return panelLayoutsVal })

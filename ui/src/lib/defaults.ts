@@ -28,7 +28,7 @@ export function defaultsOf(agent: string): Record<string, string> {
   const { agents, config: c } = get();
   const out: Record<string, string> = { ...(c.defaultConfig?.[agent] ?? {}) };
   if (agent === "native" && c.llm?.defaultModel) out.model = c.llm.defaultModel;
-  const base = c.agents?.find((d) => d.id === agent)?.base ?? agent;
+  const base = c.agents?.find((d) => d.id === agent)?.base ?? agents.find((a) => a.id === agent)?.base ?? agent;
   const mode = c.defaultModes[agent] || BUILTIN_MODES[base];
   if (mode) out[MODE] = mode;
   if (out.effort === undefined && (base === "claude" || base === "codex" || base === "native")) {

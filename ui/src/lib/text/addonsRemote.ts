@@ -290,6 +290,7 @@ export const zh = {
   "llmSettings.noProviders": "还没配服务商",
   "llmSettings.hint": "Gerdr Agent 用全部服务商；用 Gerdr 引擎新建的 Agent 可以只挑其中几家。默认模型在各个 Agent 的「新会话默认」里设。",
   "llmSettings.noKey": "没填 key",
+  "llmSettings.fromAddon": "来自扩展 {addon}，跟着它的登录走",
   "llmSettings.keyFromEnv": "key 取自 ${env}",
   "llmSettings.deleteTitle": "删除（用它的 Agent 会没有可用的模型）",
   "llmSettings.noModels": "还没加模型",
@@ -764,6 +765,7 @@ export const en: Record<keyof typeof zh, string> = {
   "llmSettings.hint":
     "Gerdr Agent uses every provider; agents created on the Gerdr engine can pick just some. Set the default model in each agent's New session defaults.",
   "llmSettings.noKey": "No key",
+  "llmSettings.fromAddon": "From the add-on {addon}, by its sign-in",
   "llmSettings.keyFromEnv": "Key from ${env}",
   "llmSettings.deleteTitle": "Delete (agents using it will have no models left)",
   "llmSettings.noModels": "No models yet",

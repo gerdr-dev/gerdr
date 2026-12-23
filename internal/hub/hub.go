@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -66,6 +67,8 @@ type AgentDef struct {
 	// new-session picker, `gerdr session agents`) — "deleted" for the person. The engine itself stays: sessions
 	// already on it carry on, roles built on it keep working, and it comes back when this is cleared.
 	Hidden bool `json:"hidden,omitempty"`
+	// Addon: the add-on that brings this agent (WithAddonAgents); never in config.json.
+	Addon string `json:"-"`
 }
 
 // only：这个角色对 skill / MCP 的限定。
@@ -120,7 +123,9 @@ func ValidAgentDefs(in []AgentDef) []AgentDef {
 			out = append(out, p)
 			continue
 		}
-		a.Hidden = false // only built-in and preset ones can be hidden; a role is deleted outright
+		if a.Addon == "" {
+			a.Hidden = false // a role is deleted outright; built-in, preset and add-ons' agents would only come back
+		}
 		if a.Base != "" && !builtinAgent(a.Base) {
 			continue
 		}
@@ -132,6 +137,44 @@ func ValidAgentDefs(in []AgentDef) []AgentDef {
 		}
 		seen[a.ID] = true
 		out = append(out, a)
+	}
+	return out
+}
+
+// WithAddonAgents is config.json's agents with the ones add-ons bring (addons.Manager.Agents) after them. An entry with
+// an add-on agent's id edits it: what the entry leaves out is the add-on's, so taking one off the list is only
+// {id, hidden}. A role of the person's own that happens to have the id (another engine, a command) stays theirs.
+func WithAddonAgents(defs, brought []AgentDef) []AgentDef {
+	out := append([]AgentDef(nil), defs...)
+	for _, b := range brought {
+		if builtinAgent(b.ID) || IsPresetAgent(b.ID) {
+			continue
+		}
+		i := slices.IndexFunc(out, func(d AgentDef) bool { return d.ID == b.ID })
+		if i < 0 {
+			out = append(out, b)
+			continue
+		}
+		d := out[i]
+		if len(d.Command) > 0 || (d.Base != "" && d.Base != b.Base) {
+			continue
+		}
+		if d.Base == "" { // written by hand or by the CLI; Settings saves every field
+			if d.Prompt == "" {
+				d.Prompt = b.Prompt
+			}
+			if d.Icon == "" && d.Color == "" {
+				d.Icon, d.Color = b.Icon, b.Color
+			}
+		}
+		if d.Name == "" {
+			d.Name = b.Name
+		}
+		if len(d.Providers) == 0 {
+			d.Providers = b.Providers
+		}
+		d.Base, d.Addon = b.Base, b.Addon
+		out[i] = d
 	}
 	return out
 }
@@ -218,6 +261,8 @@ type Options struct {
 	Routes Routes
 	// LLM：native agent 的模型配置（config.json 的 llm），每次现取。nil = 没配。
 	LLM func() native.Config
+	// AddonStatus: an add-on's service's status line, said when an agent it brings has no models. nil = none.
+	AddonStatus func(addon string) string
 	// Defaults：新会话的默认模式 / 模型（config.json 的 defaultModes / defaultConfig），按 agent id，每次现取。
 	Defaults func(agent string) NewDefaults
 	// SkillDirs: extra skill folders for a session beyond its Record.SkillDirs, worked out when it starts or
@@ -584,6 +629,10 @@ presets:
 		if !builtinAgent(a.ID) {
 			m["base"] = a.Base // a role's engine; the built-in ones are their own (and readers tell roles by it)
 		}
+		if a.Addon != "" {
+			// Not in the page's copy of config.json: what its settings row and editor start from
+			m["addon"], m["providers"] = a.Addon, a.Providers
+		}
 		// prompt: what the role is for, in the user's words — what a coordinator (a board's router) picks it by
 		if a.Prompt != "" {
 			m["prompt"] = a.Prompt
@@ -605,7 +654,17 @@ presets:
 			m["available"], m["error"] = xerr == nil, errStr(xerr)
 		case a.Base == "native":
 			err := native.Available(h.llm().Only(a.Providers))
-			if err != nil && len(a.Providers) > 0 && len(h.llm().Only(a.Providers).Providers) == 0 {
+			if err != nil && a.Addon != "" {
+				// Its models come from the add-on's service: signed out, most likely, and the service says so
+				why := ""
+				if h.opt.AddonStatus != nil {
+					why = h.opt.AddonStatus(a.Addon)
+				}
+				if why == "" {
+					why = i18n.S("扩展还没给出可用的模型", "the add-on has brought no models yet")
+				}
+				err = fmt.Errorf(i18n.S("%s（设置 → 扩展 → %s）", "%s (Settings → Add-ons → %s)"), why, a.Addon)
+			} else if err != nil && len(a.Providers) > 0 && len(h.llm().Only(a.Providers).Providers) == 0 {
 				// 勾的服务商都被删了（比 Available 那句「去加一个」更说得清）
 				err = fmt.Errorf(i18n.S("勾的服务商（%s）已经删了：编辑它重新勾一个", "The selected providers (%s) have been deleted: edit it to pick another"), strings.Join(a.Providers, i18n.S("、", ", ")))
 			}
@@ -620,6 +679,14 @@ presets:
 		o, ok := h.opts.get(id)
 		if !ok {
 			o, ok = h.opts.get(h.Base(id))
+		}
+		// An add-on's agent: what its providers have now. Never run, it would show the plain Gerdr Agent's models, none of
+		// them its own; and its list changes with the sign-in, without a conversation to report it
+		if d, _ := h.agentDef(id); d.Addon != "" {
+			if o.Config = h.llm().Only(d.Providers).SessionOptions("", ""); o.Modes == nil {
+				o.Modes = native.SessionModes()
+			}
+			ok = true
 		}
 		if ok {
 			if o.Modes != nil {

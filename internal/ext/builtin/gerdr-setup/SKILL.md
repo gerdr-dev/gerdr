@@ -180,6 +180,13 @@ runs agy) and is edited / removed / restored the same way. To change the display
 and the new-session picker, set `agentOrder` to the ordered list of agent ids (`gerdr config set agentOrder '["reviewer","claude","codex"]'`;
 unlisted ones follow in default order).
 
+An enabled add-on can bring agents and model providers of its own, usually run on the account the person signed in to
+in that add-on. They are not in config.json (so `gerdr config get agents / llm` doesn't show them): `gerdr session agents`
+lists such an agent with `addon`, its models, and `error` when it can't start (mostly: not signed in, which only the
+person does, in the add-on). Its providers' models are also offered by Gerdr Agent. An entry in `agents` with the same id
+overrides it, `gerdr agent rm / restore <id>` takes it off the lists and puts it back, and disabling the add-on removes
+both. Writing an add-on that does this: "Bringing models and agents" in `~/.gerdr/addons/GUIDE.md`.
+
 An agent's CLI upgraded while Gerdr runs (a new model shows in the terminal but not in Gerdr's picker): Gerdr's
 process for it still runs the old version. `gerdr agent restart <id>` closes it; the next message starts the new one and
 its conversations reattach. It refuses while one of them is running (`--force` cuts them off). Codex also swaps by

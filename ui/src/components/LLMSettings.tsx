@@ -111,9 +111,10 @@ function slug(name: string, taken: Set<string>) {
 export function LLMSettings() {
   const llm = useStore((s) => s.config.llm ?? EMPTY);
   const providers = llm.providers ?? [];
+  const brought = useStore((s) => s.addonModels).filter((b) => !providers.some((p) => p.id === b.id));
   const [target, setTarget] = useState<LLMProvider | "new" | null>(null);
   const save = (next: LLMConfig) => setConfig({ llm: next });
-  const chatProviders = providers.filter(isChatProvider).length;
+  const chatProviders = [...providers, ...brought].filter(isChatProvider).length;
 
   // 和上面 Claude Code / Codex 两张引擎卡片一个样子：图标 + 名字 + 一句话 + 右边状态；服务商列在卡片里面
   return (
@@ -165,6 +166,23 @@ export function LLMSettings() {
             ) : (
               <span className="text-[12px] text-warn">{t("llmSettings.noModels")}</span>
             )}
+          </div>
+        </div>
+      ))}
+
+      {/* Brought by an add-on: shown, not edited here; its models follow the add-on's sign-in */}
+      {brought.map((p) => (
+        <div key={p.id} className="space-y-1.5 rounded-md bg-muted/40 px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className="max-w-[50%] shrink-0 truncate font-medium">{p.name || p.id}</span>
+            <span className="min-w-0 truncate text-[12px] text-muted-foreground">{t("llmSettings.fromAddon", { addon: p.addon })}</span>
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {p.models.map((m) => (
+              <span key={m.id} className="rounded-sm bg-muted px-1.5 py-0.5 font-mono text-[12px]">
+                {m.id}
+              </span>
+            ))}
           </div>
         </div>
       ))}

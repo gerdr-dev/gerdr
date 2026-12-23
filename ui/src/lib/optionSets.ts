@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { ConfigOption, ConfigSelectOption, SessionMode } from "@gerdr/chat/types";
+import { useLLMProviders } from "./llmProviders";
 import { api } from "./api";
-import { useStore } from "./store";
 import type { SessionSummary } from "./types";
 
 // A session's mode / option dropdowns come as a key plus the current values, not inline (hub optSets: the same lists
@@ -59,7 +59,8 @@ function loadAutomaticNames(key: string) {
 }
 
 function useNativeModelNames(localNative: boolean) {
-  const providers = useStore((s) => (localNative ? s.config.llm?.providers : undefined));
+  const all = useLLMProviders();
+  const providers = localNative ? all : undefined;
   const models = useMemo(() => providers?.flatMap((p) => (p.models ?? []).map(({ id, name }) => ({ id, name, key: `${p.id}/${id}` }))) ?? [], [providers]);
   // Fetch the automatic names once per set of IDs, so clearing a label can show the fallback immediately.
   const key = useMemo(() => (models.length ? JSON.stringify([...new Set(models.map((m) => m.id))].sort()) : ""), [models]);

@@ -274,7 +274,7 @@ func editConfig(path string, v any, del, force bool) error {
 	}
 	// Setting a field on a built-in agent (claude / codex / native) before it has an override entry in config.agents:
 	// seed the entry so `gerdr config set agents.codex.showThinking latest` works in one command.
-	if !del && len(p) >= 3 && p[0] == "agents" && (builtinID(p[1]) || hub.IsPresetAgent(p[1])) {
+	if !del && len(p) >= 3 && p[0] == "agents" && notMine(p[1]) {
 		root = ensureBuiltinAgent(root, p[1])
 	}
 	root, err := setPath(root, p, v, del)
@@ -594,6 +594,10 @@ func checkAgents(root any) error {
 			if base != "" {
 				return fmt.Errorf("agents.%s edits the preset agent %s: it has a command, no base", id, id)
 			}
+			continue
+		}
+		if _, ok := addonAgent(id); ok {
+			// edits an add-on's agent: what the entry leaves out is the add-on's (hub.WithAddonAgents)
 			continue
 		}
 		if h, _ := m["hidden"].(bool); h {

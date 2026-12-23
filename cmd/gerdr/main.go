@@ -283,12 +283,14 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	unread := config.NewStore(filepath.Join(env.Dir, "unread.json"), `{}`)
 
 	// config.json 的 agents：变体（另一个账号的 claude……）和外部 ACP agent。设置里改了 / 手改了文件都热换。
+	var am *addons.Manager    // made below; what add-ons bring is there once it is
+	var asvc *addons.Services // the same
 	cfgAgents := func() []hub.AgentDef {
 		var c struct {
 			Agents []hub.AgentDef `json:"agents"`
 		}
 		_ = json.Unmarshal(cfg.Get(), &c)
-		return c.Agents
+		return hub.WithAddonAgents(c.Agents, addonAgents(am))
 	}
 	cfgAgentOrder := func() []string {
 		var c struct {
@@ -311,7 +313,7 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 			LLM native.Config `json:"llm"`
 		}
 		_ = json.Unmarshal(cfg.Get(), &c)
-		return agentwire.WithKeys(c.LLM, secrets)
+		return asvc.WithProviders(agentwire.WithKeys(c.LLM, secrets))
 	}
 	sysenv.SetSecretEnv(cfgLLM().KeyEnvs()) // before any agent or terminal starts; applyAgents keeps it current
 	// config.json 的 defaultModes / defaultConfig：新会话的默认模式 / 模型（按 agent id，设置 → Agent 里改），建会话时现取
@@ -379,7 +381,7 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	if err := addons.Migrate(env.Dir); err != nil {
 		log.Warn("migrate plugins to addons", "err", err)
 	}
-	am := addons.New(env.Dir, log)
+	am = addons.New(env.Dir, log)
 	// Each enabled add-on's skills/ folder goes to agents with the built-in skills (ext.SetAddonSkills)
 	em.SetAddonSkills(func() []ext.Skill {
 		var out []ext.Skill
@@ -397,10 +399,15 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	go am.InstallDefaults(context.Background())
 	// Add-on services (addon.json): processes this backend keeps running. Started once the server listens (below);
 	// made before the hub, whose Claude Code sessions follow the API routes they report (addons/routes.go).
-	asvc := addons.NewServices(am, log)
+	asvc = addons.NewServices(am, log)
 	asvc.Env = func() []string { return sysenv.ChildEnv() }
 	artsOf := server.SessionArtifacts(arts, sessionProject(env.Dir, layout))
-	h, err := hub.New(hub.Options{Routes: asvc, Dir: env.Dir, ClaudeIdle: env.ClaudeIdle, ExtraAgents: cfgAgents(), AgentOrder: cfgAgentOrder(), LLM: cfgLLM, Defaults: cfgDefaults, Log: log, Ext: em, PluginDefaults: func() ext.PluginDefaults { return ext.ReadPluginDefaults(cfg.Get()) }, SkillDirs: sessionSkills(env.Dir, layout, em), MCP: sessionMCP(env.Dir, am), Project: sessionProject(env.Dir, layout),
+	h, err := hub.New(hub.Options{Routes: asvc, AddonStatus: func(id string) string {
+		if st := asvc.Status(id); st != nil {
+			return st.Text
+		}
+		return ""
+	}, Dir: env.Dir, ClaudeIdle: env.ClaudeIdle, ExtraAgents: cfgAgents(), AgentOrder: cfgAgentOrder(), LLM: cfgLLM, Defaults: cfgDefaults, Log: log, Ext: em, PluginDefaults: func() ext.PluginDefaults { return ext.ReadPluginDefaults(cfg.Get()) }, SkillDirs: sessionSkills(env.Dir, layout, em), MCP: sessionMCP(env.Dir, am), Project: sessionProject(env.Dir, layout),
 		Artifacts: func(rec hub.Record) string { d, _, _ := artsOf(rec); return d },
 		// config.json skillUpdates: tell sessions their skill files changed (hub skillnote.go); left out = on
 		SkillUpdates: func() bool {
@@ -413,9 +420,19 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	if err != nil {
 		return err
 	}
+	// The agents and models add-ons bring: on what is running, and to the pages
+	applyBrought := func() {
+		h.SetAgents(cfgAgents())
+		h.Broadcast("addon_models", asvc.ProviderList())
+		h.Broadcast("agents", h.Agents())
+	}
+	asvc.OnModels = applyBrought
 	am.Watch(func() {
 		h.Broadcast("addons", nil)
-		go asvc.Sync()
+		go func() {
+			asvc.Sync()
+			applyBrought()
+		}()
 	})
 	// 有远程连着时不让电脑睡：界面配置里的实验室开关（keepAwakeRemote），和 agents 一样存了就生效。
 	// Staying awake for any reason (this or a manual stretch) also covers a closed lid once authorized: internal/awake.

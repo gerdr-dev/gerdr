@@ -47,6 +47,10 @@ package addons
 //	  {"type":"routes","routes":[{"from":"https://api.example.com","to":"http://127.0.0.1:7861"}]}
 //	                                                    only with "routes": true — agents whose API address starts
 //	                                                    with from talk to to instead while this run lasts (routes.go)
+//	  {"type":"models","providers":[{"id":"acme","name":"Acme","baseUrl":"https://…/v1","apiKey":"…","models":[…]}]}
+//	                                                    only with "models": true — model providers for Gerdr Agent, as
+//	                                                    in config.json llm.providers (models.go). Each line replaces the
+//	                                                    last; kept over a restart, gone when the add-on is switched off
 //
 // stdin closing means gerdr is going away: the service should clean up (close its device) and exit. gerdr waits a few
 // seconds for that before it kills the process group. stderr goes to <dir>/logs/addons/<id>.log.
@@ -70,6 +74,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/agents/native"
 	"github.com/gerdr-dev/gerdr/internal/events"
 	"github.com/gerdr-dev/gerdr/sysenv"
 )
@@ -92,6 +97,9 @@ type ServiceSpec struct {
 	// Routes: the service may take over agents' model API traffic ({"type":"routes"}, routes.go) — it then sees
 	// their API keys. Off unless the add-on says so, for the same reason as Pending.
 	Routes bool `json:"routes,omitempty"`
+	// Models: the service brings model providers for Gerdr Agent ({"type":"models"}, models.go): conversations put on
+	// one go to the address it names. Off unless the add-on says so.
+	Models bool `json:"models,omitempty"`
 	// Receipts: the service answers every event it gets with {"type":"handled","event":"<id>","error"?,"data"?} —
 	// whether it delivered it (posted the message, sent the mail) — so whoever sent the event can wait to know
 	// (events/receipts.go). Without it, nobody waits: an event is delivered and forgotten, as before.
@@ -100,15 +108,17 @@ type ServiceSpec struct {
 
 // ServiceStatus is what Settings → Add-ons and g.service.status() show.
 type ServiceStatus struct {
-	State    string            `json:"state"`            // starting / running / exited (waiting to restart) / stopped
-	PID      int               `json:"pid,omitempty"`    // while running
-	Text     string            `json:"text,omitempty"`   // the service's own one-liner ({"type":"status"})
-	Links    map[string]string `json:"links,omitempty"`  // "link" settings' addresses, by key ({"type":"status","links"})
-	Routes   []Route           `json:"routes,omitempty"` // API addresses it serves for agents now ({"type":"routes"})
-	Scopes   []Scope           `json:"scopes,omitempty"` // key patterns of its events to pick from ({"type":"scopes"})
-	Error    string            `json:"error,omitempty"`  // why it is not running: command not found, last exit + stderr tail
-	Restarts int               `json:"restarts,omitempty"`
-	Since    int64             `json:"since"` // unix ms of the last state change
+	State  string            `json:"state"`            // starting / running / exited (waiting to restart) / stopped
+	PID    int               `json:"pid,omitempty"`    // while running
+	Text   string            `json:"text,omitempty"`   // the service's own one-liner ({"type":"status"})
+	Links  map[string]string `json:"links,omitempty"`  // "link" settings' addresses, by key ({"type":"status","links"})
+	Routes []Route           `json:"routes,omitempty"` // API addresses it serves for agents now ({"type":"routes"})
+	// Providers: the model providers it brings ({"type":"models"}), without their keys
+	Providers []native.Provider `json:"providers,omitempty"`
+	Scopes    []Scope           `json:"scopes,omitempty"` // key patterns of its events to pick from ({"type":"scopes"})
+	Error     string            `json:"error,omitempty"`  // why it is not running: command not found, last exit + stderr tail
+	Restarts  int               `json:"restarts,omitempty"`
+	Since     int64             `json:"since"` // unix ms of the last state change
 }
 
 // Services runs the add-ons' services. The zero value is not usable: NewServices.
@@ -122,7 +132,9 @@ type Services struct {
 	// Greeting: the lines a freshly started service gets first (hello, the current sessions).
 	Greeting func(id string) [][]byte
 	// OnStatus / OnMessage: pushed to the UI (hub broadcasts).
-	OnStatus  func(id string, st ServiceStatus)
+	OnStatus func(id string, st ServiceStatus)
+	// OnModels: the providers services bring changed (Providers).
+	OnModels  func()
 	OnMessage func(id string, data json.RawMessage)
 	// OnEvent: the service emitted an event ({"type":"event","event":{…}}); its source defaults to the add-on's id.
 	OnEvent func(id string, event json.RawMessage)
@@ -150,9 +162,11 @@ type svcProc struct {
 	done      chan struct{}
 
 	// guarded by Services.mu
-	st       ServiceStatus
-	in       chan []byte // stdin of the current run; nil while not running
-	settings string      // the settings line last sent to the current run (sendSettings)
+	st ServiceStatus
+	in chan []byte // stdin of the current run; nil while not running
+	// providers: what it brings, keys included (st.Providers is without); over runs of the process, unlike routes
+	providers []native.Provider
+	settings  string // the settings line last sent to the current run (sendSettings)
 	// asks: gets waiting for their answer, by request id (Get); answered with nil when the run ends
 	asks map[string]chan json.RawMessage
 }
@@ -175,10 +189,12 @@ func (s *Services) Sync() {
 		return
 	}
 	var stopping []*svcProc
+	replaced := map[string]*svcProc{}
 	for id, p := range s.procs {
 		w, ok := want[id]
 		if !ok || !reflect.DeepEqual(w.spec, p.spec) || w.dir != p.dir || !reflect.DeepEqual(w.states, p.states) || w.installed != p.installed {
 			stopping = append(stopping, p)
+			replaced[id] = p
 			delete(s.procs, id)
 		}
 	}
@@ -189,6 +205,9 @@ func (s *Services) Sync() {
 		}
 		p := &svcProc{id: id, dir: w.dir, spec: w.spec, states: w.states, installed: w.installed, stop: make(chan struct{}), done: make(chan struct{}),
 			st: ServiceStatus{State: "starting", Since: time.Now().UnixMilli()}}
+		if old := replaced[id]; old != nil && w.spec.Models {
+			p.providers, p.st.Providers = old.providers, old.st.Providers // an update isn't a sign-out
+		}
 		s.procs[id] = p
 		starting = append(starting, p)
 	}
@@ -201,6 +220,9 @@ func (s *Services) Sync() {
 		<-p.done
 		if _, ok := want[p.id]; !ok {
 			s.emit(p.id, ServiceStatus{State: "stopped", Since: time.Now().UnixMilli()})
+			if len(p.providers) > 0 && s.OnModels != nil {
+				s.OnModels()
+			}
 		}
 	}
 	for _, p := range starting {
@@ -684,6 +706,8 @@ func (s *Services) readStdout(p *svcProc, r io.Reader) {
 			Routes []Route           `json:"routes"`
 			Scopes []Scope           `json:"scopes"`
 			Error  string            `json:"error"`
+
+			Providers []native.Provider `json:"providers"`
 		}
 		if json.Unmarshal(line, &m) != nil || m.Type == "" {
 			s.log.Info("addon service", "addon", p.id, "stdout", string(line))
@@ -757,6 +781,25 @@ func (s *Services) readStdout(p *svcProc, r io.Reader) {
 				s.log.Warn("addon service: route refused", "addon", p.id, "route", b)
 			}
 			s.setStatus(p, func(st *ServiceStatus) { st.Routes = routes })
+		case "models":
+			if !p.spec.Models {
+				s.log.Warn("addon service: models refused, its addon.json service has no \"models\": true", "addon", p.id)
+				continue
+			}
+			ps, bad := cleanProviders(m.Providers)
+			if len(bad) > 0 {
+				s.log.Warn("addon service: providers refused (id, baseUrl or models)", "addon", p.id, "providers", bad)
+			}
+			s.mu.Lock()
+			same := reflect.DeepEqual(ps, p.providers)
+			s.mu.Unlock()
+			if same {
+				continue
+			}
+			s.setStatus(p, func(st *ServiceStatus) { p.providers, st.Providers = ps, publicProviders(ps) })
+			if s.OnModels != nil {
+				s.OnModels()
+			}
 		case "answer":
 			err := fmt.Errorf("add-on %q may not answer: its addon.json service has no \"pending\": true", p.id)
 			if p.spec.Pending && s.OnAnswer != nil {

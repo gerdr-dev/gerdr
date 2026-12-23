@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"io"
+	"log/slog"
 	"maps"
 	"os"
 	"path/filepath"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/gerdr-dev/gerdr/internal/addons"
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/ext"
 	"github.com/gerdr-dev/gerdr/internal/hub"
@@ -220,12 +222,12 @@ conversations runs a turn, waits on a permission or has a background task (--for
 	cmd.AddCommand(restart)
 
 	cmd.AddCommand(&cobra.Command{
-		Use:   "restore <claude|codex|native|agy>",
-		Short: "Put a built-in agent removed with `gerdr agent rm` back on the lists",
+		Use:   "restore <claude|codex|native|agy|an add-on's agent>",
+		Short: "Put a built-in agent, or one an add-on brings, removed with `gerdr agent rm` back on the lists",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
-			if !builtinID(a[0]) && !hub.IsPresetAgent(a[0]) {
-				return fmt.Errorf("only the built-in agents (claude / codex / native, agy) can be restored; a removed role is gone")
+			if !notMine(a[0]) {
+				return fmt.Errorf("only the built-in agents (claude / codex / native, agy) and add-ons' can be restored; a removed role is gone")
 			}
 			st, sec := openConfig()
 			var root any
@@ -537,8 +539,10 @@ func showAgent(id string) error {
 	if builtinID(id) || hub.IsPresetAgent(id) {
 		out["id"] = id
 		out["builtin"] = true
+	} else if a, brought := addonAgent(id); brought {
+		out["id"], out["name"], out["base"], out["addon"], out["providers"], out["prompt"] = id, a.Name, a.Base, a.Addon, a.Providers, a.Prompt
 	}
-	if !ok && !builtinID(id) && !hub.IsPresetAgent(id) {
+	if !ok && !notMine(id) {
 		return fmt.Errorf("no agent with id %q (gerdr session agents)", id)
 	}
 	if ok {
@@ -592,7 +596,7 @@ func removeAgent(id string, prune bool) error {
 	if err := json.Unmarshal(st.Get(), &root); err != nil {
 		return fmt.Errorf("config.json: %w", err)
 	}
-	if builtinID(id) || hub.IsPresetAgent(id) {
+	if notMine(id) {
 		return setBuiltinHidden(st, sec, root, id, true)
 	}
 	v, ok := getPath(root, []string{"agents", id})
@@ -628,6 +632,42 @@ func removeAgent(id string, prune bool) error {
 	}
 	printJSON(out)
 	return nil
+}
+
+// addonAgents: the agents the switched-on add-ons bring, as the hub takes them.
+func addonAgents(m *addons.Manager) []hub.AgentDef {
+	if m == nil {
+		return nil
+	}
+	var out []hub.AgentDef
+	for _, a := range m.Agents() {
+		name := a.Name
+		if name == "" {
+			name = a.ID
+		}
+		out = append(out, hub.AgentDef{ID: a.ID, Name: name, Base: "native", Icon: a.Icon, Color: a.Color, Prompt: a.Prompt, Providers: a.Providers, Addon: a.Addon})
+	}
+	return out
+}
+
+// addonAgent: the agent id names when an add-on brings it. Like a built-in one it is edited by an entry in config.json
+// that says only what differs, and taken off the lists rather than deleted.
+func addonAgent(id string) (hub.AgentDef, bool) {
+	for _, a := range addonAgents(addons.New(config.FromEnv().Dir, slog.Default())) {
+		if a.ID == id {
+			return a, true
+		}
+	}
+	return hub.AgentDef{}, false
+}
+
+// notMine: id is an agent the person didn't make: built-in, a preset, an add-on's.
+func notMine(id string) bool {
+	if builtinID(id) || hub.IsPresetAgent(id) {
+		return true
+	}
+	_, ok := addonAgent(id)
+	return ok
 }
 
 func builtinID(id string) bool { return id == "claude" || id == "codex" || id == "native" }
@@ -671,7 +711,7 @@ func setBuiltinHidden(st *config.Store, sec *config.Secrets, root any, id string
 		return err
 	}
 	if hidden {
-		printJSON(map[string]any{"ok": true, "removed": id, "note": "a built-in agent: off the lists; sessions on it and roles on its engine keep working (gerdr agent restore " + id + ")"})
+		printJSON(map[string]any{"ok": true, "removed": id, "note": "built in or an add-on's: off the lists; sessions on it and roles on its engine keep working (gerdr agent restore " + id + ")"})
 	} else {
 		printJSON(map[string]any{"ok": true, "restored": id})
 	}

@@ -137,6 +137,7 @@ async function start(onLayouts: () => void) {
       sessions,
       config,
       remoteConns: h.remoteConns ?? [],
+      addonModels: h.addonModels ?? [],
       hosts: h.hosts ?? [],
     });
     unreadSync.server = !!h.unread;
@@ -455,6 +456,7 @@ async function refreshHello() {
       sessions,
       agents: orderAgents(h.agents, config.agentOrder),
       remoteConns: h.remoteConns ?? [],
+      addonModels: h.addonModels ?? [],
       hosts: h.hosts ?? [],
       version: h.version,
       installedAt: h.installedAt ?? 0,
@@ -528,6 +530,9 @@ function handle(m: any) {
       break;
     case "agents":
       if (Array.isArray(m.data)) set({ agents: orderAgents(m.data, get().config.agentOrder) });
+      break;
+    case "addon_models":
+      if (Array.isArray(m.data)) set({ addonModels: m.data });
       break;
     case "remote_conns":
       if (Array.isArray(m.data)) set({ remoteConns: m.data });

@@ -603,6 +603,13 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 				if b, _ := a["base"].(string); b != "" {
 					v["base"] = b
 				}
+				// Why it can't start ("sign in there first"), so the caller can say it instead of guessing "not installed"
+				if e, _ := a["error"].(string); e != "" {
+					v["error"] = e
+				}
+				if x, _ := a["addon"].(string); x != "" {
+					v["addon"] = x
+				}
 				// What new --model / --effort / --mode take, with the names the picker shows ("fable" = "Fable 5.2"):
 				// known once this kind of agent has run here
 				for _, k := range []string{"models", "efforts", "modes"} {

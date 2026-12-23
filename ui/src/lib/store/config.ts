@@ -117,7 +117,7 @@ export type LLMModel = {
   id: string;
   name?: string;
   kind?: "chat" | "image";
-  api?: "chat" | "responses";
+  api?: "chat" | "responses" | "anthropic";
   efforts?: string[];
   defaultEffort?: string;
   window?: number;

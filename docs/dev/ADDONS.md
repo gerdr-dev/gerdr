@@ -246,6 +246,21 @@ set is lost, and services, which have no project, get only shared values.
   answer / refused / offline as unreachable but not a timeout (URLSession can't tell a connect timeout from a slow
   answer), so there a host that drops packets fails after 30s instead of falling back.
 
+## Bringing models and agents (services with "models": true, addon.json "agents")
+
+A product whose account has model credit needs its models in Gerdr without the person copying a key. Two halves, for
+they are known at different times: the agents are static (addon.json, `Manager.Agents`), the providers depend on the
+sign-in (`{"type":"models"}` from the service, `Services.WithProviders`). Code: `internal/addons/models.go`,
+`hub.WithAddonAgents`, `cfgAgents` / `cfgLLM` / `applyBrought` in cmd/gerdr/main.go, `ui/src/lib/llmProviders.ts`.
+
+- **Merged when read, never written to config.json.** A copy there would outlive the sign-in and the add-on, and hold
+  a key. An entry in config.json with an add-on agent's id edits it; `{id, hidden}` alone takes it off the list.
+- **An agent, not an engine.** It is a role on Gerdr Agent, which has the tools, permissions and sessions already.
+- **Providers outlive the process** (unlike routes): they are addresses elsewhere, and a service restarting or an
+  add-on updating mid-turn would otherwise take the model away from the turn. Switching the add-on off ends them.
+- The key goes from the service's stdout into memory only. `ServiceStatus.Providers` and `/api/hello`'s `addonModels`
+  carry the list without it, and models_test.go checks that.
+
 ## Serving agents' API traffic (services with "routes": true)
 
 - Asked for (2026-11) by SubHub, a relay with an incremental-upload protocol of its own (`X-Delta`: each turn sends

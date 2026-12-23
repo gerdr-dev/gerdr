@@ -12,6 +12,12 @@ export type AgentInfo = {
   /** a PALETTE key for the icon; none = its own colours */
   color?: string;
   options?: { modes?: { availableModes: SessionMode[]; currentModeId: string }; config?: ConfigOption[] };
+  /** The role's extra instructions. */
+  prompt?: string;
+  /** The add-on that brings this agent (addon.json agents): not in config.json until it is edited or taken off the list. */
+  addon?: string;
+  /** With addon: the model providers it runs on. */
+  providers?: string[];
 };
 
 // The chat's types (event log, content blocks, requests…) live in the chat package; re-exported here for the rest of gerdr.
@@ -116,6 +122,8 @@ export type Hello = {
   remoteConns?: RemoteConn[];
   /** Other computers this one drives (server/hosts.go); missing from older backends. */
   hosts?: HostInfo[];
+  /** The model providers add-ons bring (lib/llmProviders.ts); missing from older backends. */
+  addonModels?: import("./llmProviders").BroughtProvider[];
   /** Through the relay: local ports show up at `<port>.<this>` (lib/portlink.ts). Missing on this computer. */
   portDomain?: string;
 };

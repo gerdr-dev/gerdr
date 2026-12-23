@@ -17,8 +17,8 @@ export const SPRITE = "sprite:";
 export function AgentIcon({ agent: id, info: remote, className }: { agent: string; info?: AgentInfo; className?: string }) {
   const local = useStore((s) => s.agents.find((a) => a.id === id));
   const info = remote ?? local;
-  // config first: it changes the moment the role is saved, and an older backend doesn't pass `icon` through
-  const def = useStore((s) => (remote ? undefined : s.config.agents?.find((a) => a.id === id)));
+  // An entry with neither only takes one of an add-on's off the list. config first: it changes the moment the role is saved, and an older backend doesn't pass `icon` through
+  const def = useStore((s) => (remote ? undefined : s.config.agents?.find((a) => a.id === id && (!!a.base || !!a.command))));
   const icon = def ? def.icon : info?.icon;
   const color = def ? def.color : info?.color;
   const agent = info?.base || id;
