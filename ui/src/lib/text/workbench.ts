@@ -102,6 +102,7 @@ export const zh = {
   "tabDrag.up": "放到上面",
   "tabDrag.down": "放到下面",
   "tabDrag.newTab": "移到新 tab",
+  "composerDrop.release": "松开，放进输入框",
 
   // Panes
   "panes.count": "这个 Tab 里的 Pane（点一下切到下一个）",
@@ -341,6 +342,7 @@ export const en: Record<keyof typeof zh, string> = {
   "tabDrag.up": "Drop above",
   "tabDrag.down": "Drop below",
   "tabDrag.newTab": "Move to a new tab",
+  "composerDrop.release": "Drop to put it in the message box",
 
   "panes.count": "Panes in this tab (tap for the next one)",
   "panes.subAgent": "Subagent",

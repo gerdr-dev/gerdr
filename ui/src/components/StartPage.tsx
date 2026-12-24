@@ -391,6 +391,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
   return (
     <div
       ref={root}
+      data-composer-scope
       className="flex h-full items-start justify-center overflow-auto p-6 max-md:px-3 max-md:pt-6"
       onPointerDownCapture={(e) => {
         // On the page itself: React also sends here the touches in the pickers' menus, which lie over it. With a menu open
