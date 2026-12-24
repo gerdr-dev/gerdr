@@ -161,6 +161,17 @@
 .gerdr-editor .ProseMirror.ProseMirror-hideselection ::selection {
   background: transparent;
 }
+/* <!-- … --> in the file (markdown.ts MdComment) */
+.gerdr-editor .ProseMirror [data-md-comment] {
+  color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
+  font-size: 0.8em;
+  white-space: pre-wrap;
+}
+.gerdr-editor .ProseMirror [data-md-comment].ProseMirror-selectednode {
+  border-radius: 4px;
+  background: color-mix(in oklch, var(--brand) 12%, transparent);
+  outline: none;
+}
 .gerdr-editor .ProseMirror img {
   height: auto;
   max-width: 100%;

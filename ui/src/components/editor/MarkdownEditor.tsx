@@ -36,7 +36,7 @@ import { openLightbox } from "@gerdr/chat";
 import { api, fileRawURL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Json, type ParseHelpers } from "./markdown";
+import { MdComment, MdInlineComment, MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Json, type ParseHelpers } from "./markdown";
 import {
   BlockHandle,
   blockCommands,
@@ -310,6 +310,9 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
             return { dom: img };
           },
       }),
+      // Before the table: the one registered last reads first, and the line of column widths over a table is a comment too
+      MdComment,
+      MdInlineComment,
       MdTable,
       TableRow,
       MdTableHeader,
