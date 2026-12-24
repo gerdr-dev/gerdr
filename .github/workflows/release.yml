@@ -10,9 +10,10 @@
 # - Windows installer: the same rule as the dmgs, judged on its own (it may come from another release than they do).
 #   Otherwise only gerdr.exe and its .br are built (on Linux: no Electron, packager or makensis) and the previous
 #   setup.exe is copied in. The full package took ~8 minutes, the longest job of a backend-only release.
-# - apk: rebuilt only when android/ (or the Go it links: mobile/, internal/connectpair/) changed since the tag of the
-#   apk the latest release offers. Otherwise that release's android.json is reused as is (it names its own version,
-#   so the App keeps downloading from that tag) and the apk is copied over for people picking it off the release page.
+# - apk: rebuilt only when android/ (or the Go it links: mobile/, internal/connectpair/, and go.mod: dialhome, which
+#   holds the phone's connection, is a module) changed since the tag of the apk the latest release offers. Otherwise
+#   that release's android.json is reused as is (it names its own version, so the App keeps downloading from that tag)
+#   and the apk is copied over for people picking it off the release page.
 # Manual runs can force everything with the `full` input. Details: docs/dev/UPDATE.md.
 name: release
 
@@ -81,7 +82,8 @@ jobs:
             fi
             echo "setup.exe of $prev is v$wv; rebuild: $exe"
             av=$(jq -r .version prev/android.json)
-            if git rev-parse -q --verify "refs/tags/v$av" >/dev/null && git diff --quiet "v$av" HEAD -- android/ mobile/ internal/connectpair/; then
+            # go.mod: v0.2.107's only phone change was a new dialhome, and without this line it kept the old apk
+            if git rev-parse -q --verify "refs/tags/v$av" >/dev/null && git diff --quiet "v$av" HEAD -- android/ mobile/ internal/connectpair/ go.mod; then
               apk=reuse
             fi
             echo "apk of $prev is v$av; rebuild: $apk"

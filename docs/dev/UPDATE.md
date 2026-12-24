@@ -91,7 +91,8 @@ The workflow's `plan` job only rebuilds what changed, judged from the latest rel
   Otherwise the windows job builds only `gerdr.exe` and its `.br`, on a Linux runner (no Electron, packager or
   makensis needed), and the release job copies the previous setup.exe in. The full package was ~8 of a backend-only
   release's ~9 minutes.
-- apk: rebuilt when `git diff v<android.json's version> HEAD -- android/` isn't empty. Otherwise the previous
+- apk: rebuilt when `git diff v<android.json's version> HEAD -- android/ mobile/ internal/connectpair/ go.mod` isn't empty (go.mod: the
+  phone's connection library, dialhome, is a module). Otherwise the previous
   `android.json` is published unchanged (`AppUpdate.kt` downloads from the tag it names) and the apk copied for the
   release page.
 
