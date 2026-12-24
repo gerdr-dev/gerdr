@@ -161,16 +161,27 @@
 .gerdr-editor .ProseMirror.ProseMirror-hideselection ::selection {
   background: transparent;
 }
-/* <!-- … --> in the file (markdown.ts MdComment) */
-.gerdr-editor .ProseMirror [data-md-comment] {
-  color: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
+/* HTML in the file, shown as its source (html.ts) */
+.gerdr-editor .ProseMirror :is([data-md-html], [data-md-raw]) {
+  color: color-mix(in oklch, var(--muted-foreground) 75%, transparent);
   font-size: 0.8em;
   white-space: pre-wrap;
 }
-.gerdr-editor .ProseMirror [data-md-comment].ProseMirror-selectednode {
+.gerdr-editor .ProseMirror [data-md-raw] img {
+  display: inline-block;
+}
+.gerdr-editor .ProseMirror [data-md-raw].ProseMirror-selectednode {
   border-radius: 4px;
   background: color-mix(in oklch, var(--brand) 12%, transparent);
   outline: none;
+}
+.gerdr-editor .ProseMirror kbd {
+  font-size: 0.8em;
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--muted);
 }
 .gerdr-editor .ProseMirror img {
   height: auto;

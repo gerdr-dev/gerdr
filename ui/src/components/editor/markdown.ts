@@ -5,7 +5,7 @@
  * padded to the widest cell, only characters that would really be read as formatting are escaped, and a link that is
  * its own URL goes back bare.
  */
-import { Extension, Node } from "@tiptap/react";
+import { Extension } from "@tiptap/react";
 import { Table, TableCell, TableHeader } from "@tiptap/extension-table";
 
 export type Json = {
@@ -115,53 +115,6 @@ function sized<T extends typeof TableCell | typeof TableHeader>(cell: T): T {
 }
 export const MdTableCell = sized(TableCell);
 export const MdTableHeader = sized(TableHeader);
-
-type CommentToken = { type: string; raw: string; text?: string; tokens?: unknown[] };
-
-/**
- * HTML comments (`<!-- … -->`), kept as written: the stock parser reads them as HTML with nothing in it, so opening a file
- * and saving any edit deleted the notes people and agents leave in it. Shown small and grey rather than hidden, so one
- * isn't deleted along with its neighbours unnoticed.
- */
-const comment = (name: string, inline: boolean) => {
-  const tag = inline ? "span" : "div";
-  return Node.create({
-    name,
-    group: inline ? "inline" : "block",
-    inline,
-    atom: true,
-    addAttributes: () => ({ text: { default: "", rendered: false } }),
-    parseHTML: () => [{ tag: `${tag}[data-md-comment]`, getAttrs: (el: HTMLElement) => ({ text: el.textContent }) }],
-    renderHTML: ({ node }: { node: { attrs: { text: string } } }) => [tag, { "data-md-comment": "" }, node.attrs.text],
-    renderMarkdown: (node: Json) => String(node.attrs?.text ?? ""),
-    parseMarkdown: (token: CommentToken) => ({ type: name, attrs: { text: token.text } }),
-    markdownTokenizer: inline
-      ? {
-          name,
-          level: "inline",
-          start: (src: string) => src.indexOf("<!--"),
-          tokenize: (src: string) => {
-            const raw = /^<!--[\s\S]*?-->/.exec(src)?.[0];
-            return raw && { type: name, raw, text: raw };
-          },
-        }
-      : {
-          name,
-          level: "block",
-          start: () => -1, // marked already ends a paragraph at a line starting with <!--
-          tokenize: (src: string, _tokens: unknown, helper: { inlineTokens: (src: string) => unknown[] }) => {
-            const [raw, text, rest] = /^ {0,3}(<!--[\s\S]*?-->)([^\n]*)(?:\n+|$)/.exec(src) ?? [];
-            if (!raw) return undefined;
-            if (!rest.trim()) return { type: name, raw, text };
-            // Text after it on the same line: a paragraph starting with an inline one
-            const line = (text + rest).trimEnd();
-            return { type: "paragraph", raw, text: line, tokens: helper.inlineTokens(line) };
-          },
-        },
-  } as never);
-};
-export const MdComment = comment("mdComment", false);
-export const MdInlineComment = comment("mdInlineComment", true);
 
 /** Escapes only what would be read as formatting (the stock one backslashes every \ ` * _ [ ] ~ and turns < & into entities). */
 function escapeText(text: string) {

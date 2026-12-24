@@ -36,7 +36,8 @@ import { openLightbox } from "@gerdr/chat";
 import { api, fileRawURL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { MdComment, MdInlineComment, MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Json, type ParseHelpers } from "./markdown";
+import { MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Json, type ParseHelpers } from "./markdown";
+import { htmlNodes, imageHtml } from "./html";
 import {
   BlockHandle,
   blockCommands,
@@ -292,10 +293,15 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
       mdTweaks,
       // Shown through Gerdr's file URL; copying a block and saving Markdown both keep the src as written. A resized one
       // (ImageZoom's handle) has a width, which Markdown's ![]() can't say: it is written as <img width>, the form
-      // GitHub and most Markdown viewers honour, and read back by tiptap/markdown's HTML parsing.
+      // GitHub and most Markdown viewers honour, and read back by html.ts.
       Image.extend({
+        addAttributes() {
+          // The <img> it was read from, if it was one (html.ts)
+          return { ...this.parent?.(), html: { default: null, rendered: false } };
+        },
         renderMarkdown: (node: Json) => {
-          const { src, alt, title, width } = (node.attrs ?? {}) as Record<string, string | number | null>;
+          const { src, alt, title, width, html } = (node.attrs ?? {}) as Record<string, string | number | null>;
+          if (html) return imageHtml(String(html), width);
           if (!width) return title ? `![${alt ?? ""}](${src ?? ""} "${title}")` : `![${alt ?? ""}](${src ?? ""})`;
           const attr = (v: unknown) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
           return `<img src="${attr(src ?? "")}"${alt ? ` alt="${attr(alt)}"` : ""}${title ? ` title="${attr(title)}"` : ""} width="${attr(width)}">`;
@@ -311,8 +317,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
           },
       }),
       // Before the table: the one registered last reads first, and the line of column widths over a table is a comment too
-      MdComment,
-      MdInlineComment,
+      ...htmlNodes((src) => imageURL(src, dir, host)),
       MdTable,
       TableRow,
       MdTableHeader,
