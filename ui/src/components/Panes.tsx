@@ -1229,13 +1229,15 @@ function PhonePath({ path, branch, home, agent }: { path: string; branch?: strin
           Plain 12px text in the body text colour, not the desktop's small grey mono: alone in the bar that read like a
           footnote (asked for) */}
       <AgentIcon agent={agent} className="size-4" />
-      <FadeText start className="min-w-0 shrink text-foreground" title={path}>
+      {/* Too little room: the path gives way first, all of it, then the branch. The branch held its 45% before, and with
+          the tags, the folder and ⋯ beside it the ⋯ went off the screen */}
+      <FadeText start className="min-w-0 shrink-[9999] text-foreground" title={path}>
         {shown}
       </FadeText>
       {branch && (
-        <span className="flex max-w-[45%] min-w-0 shrink-0 items-center gap-1 text-foreground">
+        <span className="flex max-w-[45%] min-w-0 shrink items-center gap-1 text-foreground" title={branch}>
           <GitBranch className="size-3.5 shrink-0" />
-          <span className="truncate">{branch}</span>
+          <FadeText className="min-w-0">{branch}</FadeText>
         </span>
       )}
     </>
