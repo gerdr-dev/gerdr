@@ -26,7 +26,7 @@
     <string name="connect_no_computers">这个账号下还没有电脑：在电脑的「设置 → 远程访问 → Gerdr Connect」里登录。</string>
     <string name="connect_sign_out">退出登录</string>
     <string name="connect_back">返回</string>
-    <string name="connect_code_hint">6 位配对码</string>
+    <string name="connect_code_hint">配对码</string>
     <string name="connect_code_where">在「%1$s」上：设置 → 远程访问 → Gerdr Connect → 显示配对码。</string>
     <string name="connect_pairing">正在配对…</string>
     <string name="connect_no_browser">这台手机上没有浏览器，没法登录。</string>

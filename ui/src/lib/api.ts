@@ -831,7 +831,8 @@ export const api = {
   /** Starts the Google sign-in; open the url in a browser, then watch connectStatus */
   connectLogin: () => req<{ url: string }>("POST", "/api/connect/login", {}),
   connectLogout: (remove?: boolean) => req("POST", "/api/connect/logout", { remove: !!remove }),
-  connectCode: () => req<{ code: string; expires: string }>("POST", "/api/connect/code"),
+  /** legacy: a 6-digit code, for a device whose older Gerdr only takes 6 */
+  connectCode: (legacy = false) => req<{ code: string; expires: string }>("POST", "/api/connect/code" + (legacy ? "?legacy=1" : "")),
   connectDropCode: () => req("DELETE", "/api/connect/code"),
   /** Pair with a computer of the account by the code its screen shows; it becomes one of hosts */
   connectPair: (device: string, code: string) => req<HostInfo>("POST", "/api/connect/pair", { device, code }),

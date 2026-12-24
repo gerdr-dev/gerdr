@@ -95,11 +95,11 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
 
 ## Pairing: a PAKE through the mailbox
 
-The person asked for the connector never to see the code in plain text. A hash of a 6-digit code would not do: 10⁶
-guesses are milliseconds. So the code is the password of a **CPace** exchange (`filippo.io/cpace`, ristretto255):
+The person asked for the connector never to see the code in plain text. A hash of an 8-digit code would not do: 10⁸
+guesses are seconds. So the code is the password of a **CPace** exchange (`filippo.io/cpace`, ristretto255):
 
-1. On the host: "Show a pairing code" (`POST /api/connect/code`, `gerdr connect code`): 6 digits, 5 minutes,
-   5 exchanges, voided when the dialog closes.
+1. On the host: "Show a pairing code" (`POST /api/connect/code`, `gerdr connect code`): 8 digits, 5 minutes,
+   one exchange, voided when the dialog closes.
 2. On the console: pick the host from the account's list, type the code (`POST /api/connect/pair`,
    `gerdr connect pair <name> <code>`). CPace runs with context (console id, host id, `gerdr-connect-pair/1`).
 3. The host answers with its CPace message and a box sealed with the resulting key (HKDF → AES-GCM): an ordinary peer
@@ -108,8 +108,27 @@ guesses are milliseconds. So the code is the password of a **CPace** exchange (`
    invite (`peer.Manager.Add`), reaching the host through Connect to redeem the peer code.
 
 Each exchange counts as a guess on the host (it can't tell a right one from a wrong one; only the console can open the
-box), so an attacker in the middle gets 5 online guesses in 10⁶ per code shown, and nothing to work on offline. The
-peer code inside is minted once per pairing code and works once.
+box), so an attacker in the middle gets one online guess in 10⁸ per code shown, and nothing to work on offline. The
+peer code inside is minted with that exchange and works once.
+
+One exchange per code (5 until 2026-12-24) means a typo, or an answer lost on the way, needs a new code. The dialog
+polls `codeExpires` in `GET /api/connect` and, once the code is gone, says so with a "New code" button. It never mints
+the next one by itself: that would give an attacker guesses for as long as the dialog is open.
+
+### Six digits, for now
+
+Codes were 6 digits, 5 tries each, until 2026-12-24. 5 guesses in 10⁶ is nothing for one person, but a broken-into control plane could
+try everyone who pairs, and a hit is a whole computer, so they became 8 digits and one try (the person's call). Until the older versions
+are gone, both lengths work:
+
+- **Typing**: every new version takes 8 or 6 digits, so it pairs with a computer that still shows 6.
+- **Showing**: 8 by default. An older device can't type 8, so the dialog has a "Use a 6-digit code" link
+  (`gerdr connect code --legacy`, `POST /api/connect/code?legacy=1`). The person picks it: this side can't tell the
+  other's version, and accepting a short form of the 8-digit code would bring the old odds back for everyone.
+
+To drop 6: remove `LegacyCodeLen` and what refers to it (`connectpair.go`, `CloudPairCode`, `connectapi.go`,
+`ConnectSettings.tsx` and its two texts, `--legacy`), the `6` checks in `ConnectScreen.kt` and
+`ConnectViewController.swift`, and the notes in docs/guide/remote*.md and the gerdr skill.
 
 ## Addresses and routing on the console
 

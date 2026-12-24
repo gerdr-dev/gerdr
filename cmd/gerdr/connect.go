@@ -12,7 +12,7 @@ import (
 )
 
 // connectCmd: Gerdr Connect (docs/dev/CONNECT.md): sign this computer in with Google, and pair with the account's
-// other computers by a 6-digit code to drive them from anywhere, through NAT hole punching. Not in
+// other computers by an 8-digit code to drive them from anywhere, through NAT hole punching. Not in
 // sysenv.SafeGerdrCLI: an agent minting a pairing code or signing the computer in to an account needs the person's
 // eye, like `gerdr remote pair`.
 func connectCmd() *cobra.Command {
@@ -91,27 +91,34 @@ func connectCmd() *cobra.Command {
 		},
 	})
 
-	cmd.AddCommand(&cobra.Command{
+	var legacy bool
+	code := &cobra.Command{
 		Use: "code",
-		Short: i18n.S("在这台电脑上出一个 6 位配对码（5 分钟、最多试 5 次），到另一台上 `gerdr connect pair` 输入它",
-			"Show a 6-digit pairing code on this computer (5 minutes, 5 tries), to type on the other one with `gerdr connect pair`"),
+		Short: i18n.S("在这台电脑上出一个 8 位配对码（5 分钟内有效、只能试一次），到另一台上 `gerdr connect pair` 输入它",
+			"Show an 8-digit pairing code on this computer (5 minutes, one try), to type on the other one with `gerdr connect pair`"),
 		Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c, err := newAPIClient()
 			if err != nil {
 				return err
 			}
+			path := "/api/connect/code"
+			if legacy {
+				path += "?legacy=1"
+			}
 			var out struct {
 				Code    string    `json:"code"`
 				Expires time.Time `json:"expires"`
 			}
-			if err := c.do("POST", "/api/connect/code", nil, &out); err != nil {
+			if err := c.do("POST", path, nil, &out); err != nil {
 				return err
 			}
-			fmt.Printf(i18n.S("配对码：%s %s（%s 前有效）\n", "Pairing code: %s %s (valid until %s)\n"), out.Code[:3], out.Code[3:], out.Expires.Local().Format("15:04"))
+			fmt.Printf(i18n.S("配对码：%s %s（%s 前有效）\n", "Pairing code: %s %s (valid until %s)\n"), out.Code[:len(out.Code)/2], out.Code[len(out.Code)/2:], out.Expires.Local().Format("15:04"))
 			return nil
 		},
-	})
+	}
+	code.Flags().BoolVar(&legacy, "legacy", false, i18n.S("出 6 位的码：另一台是旧版 Gerdr，只认 6 位时用", "a 6-digit code, for another device whose older Gerdr only takes 6"))
+	cmd.AddCommand(code)
 
 	var name string
 	pair := &cobra.Command{

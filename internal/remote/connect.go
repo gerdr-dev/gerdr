@@ -7,7 +7,7 @@ package remote
 // The Google account only decides who may knock. Getting in is the peer port's own device credential, handed out
 // by a pairing code typed by the person, exchanged as a PAKE (CPace) through the control plane's mailbox: neither
 // the control plane nor the connector sees the code or anything it could be guessed from offline, and each guess
-// costs a live exchange with this computer, which allows pairAttempts per code. The person's call (2026-12-06):
+// costs a live exchange with this computer, which allows one per code. The person's call (2026-12-06):
 // every new device pairs once, so a compromised control plane or Google account doesn't open any computer.
 //
 // Named "cloud" inside this package: Service.Connect already means joining a dialhome relay for remote access.
@@ -36,7 +36,6 @@ import (
 
 const (
 	pairCodeTTL  = 5 * time.Minute
-	pairAttempts = 5 // live guesses a code allows before it is dropped
 	loginTimeout = 10 * time.Minute
 )
 
@@ -50,11 +49,8 @@ type cloudState struct {
 	loginURL    string
 	loginErr    string
 	// the pairing code shown on this computer
-	code     string
-	codeExp  time.Time
-	attempts int
-	peerCode string // the peer port code the PAKE hands a console, minted with the first guess
-	appCode  string // the phone pairing code it hands the App instead
+	code    string
+	codeExp time.Time
 }
 
 func (s *Service) cloudDir() string { return filepath.Join(s.Dir, "connect") }
@@ -250,7 +246,7 @@ func (s *Service) CloudLogout(remove bool) error {
 	}
 	s.mu.Lock()
 	s.stopCloudLocked()
-	s.cloud.code, s.cloud.peerCode, s.cloud.appCode, s.cloud.err = "", "", "", ""
+	s.cloud.code, s.cloud.err = "", ""
 	s.mu.Unlock()
 	return connect.Logout(s.cloudDir())
 }
@@ -267,31 +263,37 @@ func (s *Service) CloudRemoveDevice(id string) error {
 }
 
 // CloudPairCode mints the code a person types on the other computer (local only). A new one voids the previous.
-func (s *Service) CloudPairCode() (string, time.Time, error) {
+// legacy: a 6-digit one, for a device whose Gerdr can't take 8 digits yet. The person asks for it: this side can't
+// tell the other's version, and answering to both lengths at once would leave the short one to guess.
+func (s *Service) CloudPairCode(legacy bool) (string, time.Time, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.cloud.client == nil {
 		return "", time.Time{}, errors.New(i18n.S("先登录 Gerdr Connect", "Sign in to Gerdr Connect first"))
 	}
-	n, err := rand.Int(rand.Reader, big.NewInt(1_000_000))
+	digits, limit := connectpair.CodeLen, int64(100_000_000)
+	if legacy {
+		digits, limit = connectpair.LegacyCodeLen, 1_000_000
+	}
+	n, err := rand.Int(rand.Reader, big.NewInt(limit))
 	if err != nil {
 		return "", time.Time{}, err
 	}
-	s.cloud.code = fmt.Sprintf("%06d", n.Int64())
+	s.cloud.code = fmt.Sprintf("%0*d", digits, n.Int64())
 	s.cloud.codeExp = time.Now().Add(pairCodeTTL)
-	s.cloud.attempts, s.cloud.peerCode, s.cloud.appCode = 0, "", ""
 	return s.cloud.code, s.cloud.codeExp, nil
 }
 
 // CloudDropCode voids the code on show (the dialog was closed).
 func (s *Service) CloudDropCode() {
 	s.mu.Lock()
-	s.cloud.code, s.cloud.peerCode, s.cloud.appCode = "", "", ""
+	s.cloud.code = ""
 	s.mu.Unlock()
 }
 
 // cloudPairHandler: the host side of the PAKE. Every exchange counts as a guess, since this side can't tell a
-// right one from a wrong one (only the console can open the box); pairAttempts of them drop the code.
+// right one from a wrong one (only the console can open the box), and one is all a code allows (the person's call,
+// 2026-12-24): a typo needs a new code. Never mint the next one by itself: that would hand out guesses without end.
 func (s *Service) cloudPairHandler(_ context.Context, from string, data json.RawMessage) (any, error) {
 	var req connectpair.Req
 	if err := json.Unmarshal(data, &req); err != nil {
@@ -304,11 +306,8 @@ func (s *Service) cloudPairHandler(_ context.Context, from string, data json.Raw
 		return nil, errors.New(i18n.S("那台电脑上没有在显示配对码：在它的「设置 → 远程访问 → Gerdr Connect」里点「显示配对码」（或者 `gerdr connect code`）",
 			"That computer isn't showing a pairing code: on it, Settings → Remote access → Gerdr Connect → Show a pairing code (or `gerdr connect code`)"))
 	}
-	s.cloud.attempts++
 	code := s.cloud.code
-	if s.cloud.attempts >= pairAttempts {
-		s.cloud.code = "" // this was the last guess the code allows
-	}
+	s.cloud.code = "" // one guess per code
 	// A phone (the App) pairs like one scanning the pairing QR: a phone pairing code in its link, which makes it a
 	// device of this computer's remote guard; a console gets a peer code, which makes it a peer device. Either is
 	// minted once per code shown and works once. The kind is the control plane's word, and only picks which of the
@@ -321,15 +320,9 @@ func (s *Service) cloudPairHandler(_ context.Context, from string, data json.Raw
 	}
 	var secret string
 	if app {
-		if s.cloud.appCode == "" {
-			s.cloud.appCode, _ = s.Auth.MintCodeFor(0)
-		}
-		secret = s.cloud.appCode
+		secret, _ = s.Auth.MintCodeFor(0)
 	} else {
-		if s.cloud.peerCode == "" {
-			s.cloud.peerCode, _ = s.Auth.MintPeerCode()
-		}
-		secret = s.cloud.peerCode
+		secret, _ = s.Auth.MintPeerCode()
 	}
 	fp := s.peerFP
 	self := c.Identity().Device

@@ -148,6 +148,9 @@ export function ConnectSettings({ embedded = false }: { embedded?: boolean }) {
   );
 }
 
+/** 8 digits; 6 is what a computer on an older Gerdr shows (internal/connectpair: LegacyCodeLen). */
+const codeComplete = (code: string) => [8, 6].includes(code.replace(/\D/g, "").length);
+
 /** One computer of the account: paired already (a host here), or a Connect button that opens the code box. */
 function DeviceRow({
   d,
@@ -167,7 +170,7 @@ function DeviceRow({
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const pair = async () => {
-    if (busy || code.replace(/\D/g, "").length !== 6) return;
+    if (busy || !codeComplete(code)) return;
     setBusy(true);
     try {
       const h = await api.connectPair(d.id, code);
@@ -234,7 +237,7 @@ function DeviceRow({
               onChange={(e) => setCode(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && pair()}
             />
-            <Button size="sm" disabled={busy || code.replace(/\D/g, "").length !== 6} onClick={pair}>
+            <Button size="sm" disabled={busy || !codeComplete(code)} onClick={pair}>
               {busy && <Loader2 className="size-3.5 animate-spin" />}
               {t("connectSettings.pair")}
             </Button>
@@ -250,16 +253,43 @@ function DeviceRow({
 function CodeDialog({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState<{ code: string; expires: string } | null>(null);
   const [err, setErr] = useState("");
+  const [legacy, setLegacy] = useState(false);
+  const [round, setRound] = useState(0);
+  const [gone, setGone] = useState(false);
   const mintedAt = useRef(Date.now());
   useEffect(() => {
-    api.connectCode().then(
+    setCode(null);
+    setErr("");
+    setGone(false);
+    let stale = false;
+    api.connectCode(legacy).then(
       (r) => {
+        if (stale) return;
         mintedAt.current = Date.now();
         setCode(r);
       },
-      (e) => setErr(e.message ?? String(e)),
+      (e) => !stale && setErr(e.message ?? String(e)),
     );
-  }, []);
+    return () => {
+      stale = true;
+    };
+  }, [legacy, round]);
+  // A code allows one try, right or wrong: say when it is spent. The next one is the person's click, never automatic
+  // (docs/dev/CONNECT.md "Pairing").
+  useEffect(() => {
+    if (!code || gone) return;
+    let stale = false;
+    const timer = setInterval(() => {
+      api.connectStatus().then(
+        (s) => !stale && !s.status.codeExpires && setGone(true),
+        () => {},
+      );
+    }, 1500);
+    return () => {
+      stale = true;
+      clearInterval(timer);
+    };
+  }, [code, gone]);
   const minutes = code ? Math.max(1, Math.round((new Date(code.expires).getTime() - mintedAt.current) / 60000)) : 5;
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -273,11 +303,27 @@ function CodeDialog({ onClose }: { onClose: () => void }) {
         ) : !code ? (
           <Loader2 className="mx-auto size-5 animate-spin text-muted-foreground" />
         ) : (
-          <div className="py-2 text-center font-mono text-3xl tracking-[0.3em] select-all">
-            {code.code.slice(0, 3)} {code.code.slice(3)}
+          <div className={cn("py-2 text-center font-mono text-3xl tracking-[0.3em]", gone ? "text-muted-foreground line-through" : "select-all")}>
+            {code.code.slice(0, code.code.length / 2)} {code.code.slice(code.code.length / 2)}
           </div>
         )}
-        <div className="text-[11px] text-muted-foreground">{t("connectSettings.codeValid", { n: minutes })}</div>
+        {gone ? (
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1 text-[12px]">{t("connectSettings.codeGone")}</div>
+            <Button size="sm" onClick={() => setRound(round + 1)}>
+              {t("connectSettings.codeNew")}
+            </Button>
+          </div>
+        ) : (
+          <div className="text-[11px] text-muted-foreground">{t("connectSettings.codeValid", { n: minutes })}</div>
+        )}
+        <button
+          type="button"
+          className="justify-self-start text-left text-[11px] text-muted-foreground underline underline-offset-2 hover:text-foreground"
+          onClick={() => setLegacy(!legacy)}
+        >
+          {legacy ? t("connectSettings.codeUseNew") : t("connectSettings.codeUseLegacy")}
+        </button>
       </DialogContent>
     </Dialog>
   );

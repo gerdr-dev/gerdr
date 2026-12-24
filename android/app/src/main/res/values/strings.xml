@@ -28,7 +28,7 @@
     <string name="connect_no_computers">No computer on this account yet: sign one in on its Settings → Remote access → Gerdr Connect.</string>
     <string name="connect_sign_out">Sign out</string>
     <string name="connect_back">Back</string>
-    <string name="connect_code_hint">6-digit code</string>
+    <string name="connect_code_hint">Pairing code</string>
     <string name="connect_code_where">On “%1$s”: Settings → Remote access → Gerdr Connect → Show a pairing code.</string>
     <string name="connect_pairing">Pairing…</string>
     <string name="connect_no_browser">No browser on this phone to sign in with.</string>

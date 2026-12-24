@@ -166,7 +166,7 @@ puts it behind a dialhome relay (no domain; `--addr host:port` when the relay do
 after that carry the relay.
 Simplest from anywhere: **Gerdr Connect** (`gerdr connect`). Both computers sign in with the same Google account
 (`gerdr connect login`, the person finishes it in the browser), then `gerdr connect code` on the one to be controlled
-shows a 6-digit code and `gerdr connect pair <its name or id> <code>` here connects it, through NAT hole punching or a
+shows an 8-digit code (`--legacy`: 6 digits, when the other device's older Gerdr takes no more; one try each, a typo needs a new one) and `gerdr connect pair <its name or id> <code>` here connects it, through NAT hole punching or a
 relay that only sees ciphertext. `gerdr connect devices` lists the account's computers. Signing in and the codes need
 the person: the code is read off the other screen, leave it to them.
 Pairing the same computer again replaces it and keeps its id; `gerdr host remove <id>` forgets one.

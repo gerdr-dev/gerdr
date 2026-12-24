@@ -2,7 +2,7 @@
 // Android .aar and an iOS .xcframework (`make gconnect-android` / `make gconnect-ios`).
 //
 // The App signs in with Google like a computer does (kind "app"), lists the account's computers, pairs with one by
-// the 6-digit code its screen shows (the same PAKE as consoles: internal/connectpair) and gets back the computer's
+// the 8-digit code its screen shows (the same PAKE as consoles: internal/connectpair) and gets back the computer's
 // phone pairing link, the same gerdr://…?pair=… link its QR code holds, plus connect=<device>. From there the App
 // treats the computer as any pinned server (docs/dev/MULTIHOST.md "Phones without a domain"): its in-App proxy
 // (LanRoute on Android, the WebKit proxy on iOS) sends the WebView's TLS for that computer to a local port of

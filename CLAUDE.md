@@ -11,7 +11,7 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
 
 - 远程访问（中继 / 配对码 / passkey，`internal/auth` `relay` `acme` `remote`；手机上打开本机端口 `https://<port>.<host>`：`internal/portproxy`）的设计和坑在 docs/dev/REMOTE.md，动之前先读。
 - Gerdr Connect (sign in with Google; computers of one account reach each other by ICE hole punching / TURN, paired
-  once by a 6-digit code run as a PAKE; `internal/remote/connect.go`, `gerdr connect`, the protocol in dialhome's
+  once by an 8-digit code run as a PAKE; `internal/remote/connect.go`, `gerdr connect`, the protocol in dialhome's
   `connect` package): docs/dev/CONNECT.md.
 - Driving other computers' Gerdr from this one (hosts: `internal/peer`, `server/hosts.go`, session ids `<host>:<id>`):
   docs/dev/MULTIHOST.md. The `/h/<host>/…` proxy must stay behind the same guard as `/api/`.

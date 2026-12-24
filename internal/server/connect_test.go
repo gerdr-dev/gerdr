@@ -25,7 +25,7 @@ import (
 	"github.com/gerdr-dev/gerdr/mobile/gconnect"
 )
 
-// Two computers signed in to one Gerdr Connect account: the console pairs with the host by the 6-digit code (a
+// Two computers signed in to one Gerdr Connect account: the console pairs with the host by the 8-digit code (a
 // PAKE through the control plane) and then drives it through Connect alone: the host has no peer port open, no
 // relay, no remote access (docs/dev/CONNECT.md).
 func TestHostThroughConnect(t *testing.T) {
@@ -88,18 +88,27 @@ func TestHostThroughConnect(t *testing.T) {
 	}
 	w = do(hh, "POST", "/api/connect/code", nil, hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
 	var code struct{ Code string }
-	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 || len(code.Code) != 6 {
+	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 || len(code.Code) != 8 {
 		t.Fatalf("code: %d %s", w.Code, w.Body)
 	}
-	wrong := "000000"
+	wrong := "00000000"
 	if code.Code == wrong {
-		wrong = "111111"
+		wrong = "11111111"
 	}
 	w = do(ch, "POST", "/api/connect/pair", strings.NewReader(`{"device":"`+hostID.Device+`","code":"`+wrong+`"}`), auth, csrf)
 	if w.Code != 400 || !strings.Contains(w.Body.String(), "配对码不对") {
 		t.Fatalf("wrong code: %d %s", w.Code, w.Body)
 	}
-	w = do(ch, "POST", "/api/connect/pair", strings.NewReader(`{"device":"`+hostID.Device+`","code":"`+code.Code[:3]+" "+code.Code[3:]+`"}`), auth, csrf)
+	// One try per code: the right one no longer works after a wrong one, and a new code does.
+	w = do(ch, "POST", "/api/connect/pair", strings.NewReader(`{"device":"`+hostID.Device+`","code":"`+code.Code+`"}`), auth, csrf)
+	if w.Code != 400 || !strings.Contains(w.Body.String(), "没有在显示配对码") {
+		t.Fatalf("a second try with one code: %d %s", w.Code, w.Body)
+	}
+	w = do(hh, "POST", "/api/connect/code", nil, hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 {
+		t.Fatalf("a new code: %d %s", w.Code, w.Body)
+	}
+	w = do(ch, "POST", "/api/connect/pair", strings.NewReader(`{"device":"`+hostID.Device+`","code":"`+code.Code[:4]+" "+code.Code[4:]+`"}`), auth, csrf)
 	if w.Code != 200 {
 		t.Fatalf("pair: %d %s", w.Code, w.Body)
 	}
@@ -166,9 +175,10 @@ func TestPhoneThroughConnect(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 
-	w := do(hh, "POST", "/api/connect/code", nil, hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
+	// The 6-digit code shown for a device on an older Gerdr
+	w := do(hh, "POST", "/api/connect/code?legacy=1", nil, hdr("Authorization", "Bearer "+hostSrv.Token), csrf)
 	var code struct{ Code string }
-	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 {
+	if json.Unmarshal(w.Body.Bytes(), &code); w.Code != 200 || len(code.Code) != 6 {
 		t.Fatalf("code: %d %s", w.Code, w.Body)
 	}
 	if _, err := n.Pair(hostID.Device, "12345", 10000); err == nil {

@@ -60,7 +60,7 @@ func (s *Server) connectRoutes(mux *http.ServeMux) {
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /api/connect/code", func(w http.ResponseWriter, r *http.Request) {
-		code, exp, err := s.Remote.CloudPairCode()
+		code, exp, err := s.Remote.CloudPairCode(r.URL.Query().Get("legacy") == "1")
 		if err != nil {
 			httpError(w, 400, err.Error())
 			return

@@ -85,7 +85,7 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 
 ## Gerdr Connect
 
-没有域名、也不想管中继：在电脑端「设置 → 远程访问 → **Gerdr Connect**」用 Google 账号登录（或 `gerdr connect login`），在手机 App 里点「添加服务器」→「用 Gerdr Connect 连接」登录同一个 Google 账号，选中那台电脑并输入电脑端「显示配对码」给出的 6 位码。之后手机在哪都连得上：网络允许就打洞直连，不行就经中继转（中继只看得到密文）；在家照样走局域网。
+没有域名、也不想管中继：在电脑端「设置 → 远程访问 → **Gerdr Connect**」用 Google 账号登录（或 `gerdr connect login`），在手机 App 里点「添加服务器」→「用 Gerdr Connect 连接」登录同一个 Google 账号，选中那台电脑并输入电脑端「显示配对码」给出的 8 位码（旧版 App 只能输 6 位：点码下面的「换成 6 位码」）。之后手机在哪都连得上：网络允许就打洞直连，不行就经中继转（中继只看得到密文）；在家照样走局域网。
 
 ## 在这台电脑上控制别的电脑
 
@@ -98,7 +98,7 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 
 不在同一个网络、也不想管中继的话，用 **Gerdr Connect**：两台都在「设置 → 远程访问 → Gerdr Connect」用同一个 Google 账号登录
 （或者 `gerdr connect login`）。要被控制的那台点「显示配对码」（`gerdr connect code`），在这台的账号设备列表里对着它点「连接」、
-输入那 6 位码（`gerdr connect pair <名字> <码>`）。之后两台打洞直连，打不通就经中继转，中继只看得到密文。
+输入那 8 位码（`gerdr connect pair <名字> <码>`）。之后两台打洞直连，打不通就经中继转，中继只看得到密文。
 登了同一个账号不等于能互相控制：每台新设备都要配对一次，Google 账号或 Connect 服务器被人拿下也进不了你的电脑。
 设计见 [docs/dev/CONNECT.md](../dev/CONNECT.md)。
 

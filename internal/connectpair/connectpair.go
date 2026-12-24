@@ -2,7 +2,7 @@
 // mailbox"), shared by the computer (internal/remote) and the phone Apps' library (mobile/gconnect), so both ends run
 // exactly the same bytes.
 //
-// The 6-digit code the person reads off the computer is the password of a CPace exchange through the control
+// The 8-digit code the person reads off the computer is the password of a CPace exchange through the control
 // plane's mailbox; the computer answers with its message and a box sealed with the resulting key, holding what the
 // other side needs to pair (a console's peer invite, or a phone's pairing link). Neither the control plane nor the
 // connector sees the code or anything to guess it from offline; a wrong code shows as a box that doesn't open.
@@ -22,6 +22,14 @@ import (
 	"github.com/zbysir/dialhome/connect"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+)
+
+// CodeLen is how many digits a pairing code has. LegacyCodeLen is what versions up to 2026-12 show and accept: codes
+// of that length are still taken, and a computer can show one on request (docs/dev/CONNECT.md "Six digits, for now"
+// says when to drop it).
+const (
+	CodeLen       = 8
+	LegacyCodeLen = 6
 )
 
 const (
@@ -44,7 +52,7 @@ type Resp struct {
 }
 
 // ErrWrongCode: the box didn't open, so the code typed wasn't the one shown (or it had expired).
-var ErrWrongCode = errors.New(i18n.S("配对码不对（或者已经过期）", "Wrong pairing code (or it expired)"))
+var ErrWrongCode = errors.New(i18n.S("配对码不对。每个码只能试一次，请在那台电脑上重新出一个", "Wrong pairing code. Each code can be tried once: get a new one on that computer"))
 
 // Normalize keeps only the digits ("123 456" → "123456").
 func Normalize(c string) string {
@@ -60,8 +68,8 @@ func Normalize(c string) string {
 // self is this device's id, name what the computer is told this device is called.
 func Pair(ctx context.Context, c *connect.Client, self, device, code, name string) ([]byte, error) {
 	code = Normalize(code)
-	if len(code) != 6 {
-		return nil, errors.New(i18n.S("配对码是 6 位数字", "The pairing code is 6 digits"))
+	if len(code) != CodeLen && len(code) != LegacyCodeLen {
+		return nil, errors.New(i18n.S("配对码是 8 位数字（旧版 Gerdr 上是 6 位）", "The pairing code is 8 digits (6 on an older Gerdr)"))
 	}
 	a, st, err := cpace.Start(code, cpace.NewContextInfo(self, device, []byte(ad)))
 	if err != nil {

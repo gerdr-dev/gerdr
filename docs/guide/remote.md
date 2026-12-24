@@ -97,7 +97,7 @@ you're home (same origin, same TLS), passkeys inside the app, and background not
 
 ## Gerdr Connect
 
-No domain and no relay: sign this computer in under Settings → Remote access → **Gerdr Connect** (or `gerdr connect login`), then in either app open *Add server* → **Connect with Gerdr Connect**, sign in with the same Google account, pick the computer, and enter the 6-digit code from **Show a pairing code**. The phone then reaches it from anywhere, directly when the networks allow and through a relay that only sees ciphertext otherwise; at home it still connects over the LAN.
+No domain and no relay: sign this computer in under Settings → Remote access → **Gerdr Connect** (or `gerdr connect login`), then in either app open *Add server* → **Connect with Gerdr Connect**, sign in with the same Google account, pick the computer, and enter the 8-digit code from **Show a pairing code** (an older App only takes 6 digits: click *Use a 6-digit code* under the code). The phone then reaches it from anywhere, directly when the networks allow and through a relay that only sees ciphertext otherwise; at home it still connects over the LAN.
 
 ## Controlling other computers from this one
 
@@ -117,7 +117,7 @@ Remote access → **Other computers** → **Let another computer control this on
 
 Not on one network and no relay to look after: **Gerdr Connect**. Sign both computers in with the same Google
 account (Settings → Remote access → Gerdr Connect, or `gerdr connect login`). On the one to be controlled, **Show a
-pairing code** (`gerdr connect code`); on this one, Connect to it in the account's device list and type the 6 digits
+pairing code** (`gerdr connect code`); on this one, Connect to it in the account's device list and type the 8 digits
 (`gerdr connect pair <name> <code>`). The two then talk directly through NAT hole punching, or through a relay that only
 sees ciphertext. Being on one account doesn't let a computer in: each new device pairs once, so a taken Google account
 or Connect server still can't get into your computers. Design: [docs/dev/CONNECT.md](../dev/CONNECT.md).

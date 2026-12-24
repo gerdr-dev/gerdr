@@ -2,7 +2,7 @@ import AuthenticationServices
 import UIKit
 
 /// The "Gerdr Connect" screen, opened from Add server (docs/dev/CONNECT.md "Phones"; android/…/ConnectScreen.kt):
-/// sign this phone in with Google, list the account's computers, pair with one by the 6-digit code its screen shows
+/// sign this phone in with Google, list the account's computers, pair with one by the 8-digit code its screen shows
 /// (Settings → Remote access → Gerdr Connect → Show a pairing code). Pairing ends in the computer's phone pairing
 /// link, which [onLink] takes like a scanned QR code; after that the computer is a pinned server reached through
 /// Connect.
@@ -203,13 +203,13 @@ final class ConnectViewController: UIViewController, ASWebAuthenticationPresenta
 
     private func askCode(_ device: String, _ name: String) {
         let a = UIAlertController(title: name,
-                                  message: L("在「\(name)」上打开「设置 → 远程访问 → Gerdr Connect → 显示配对码」，把 6 位码填到这里。",
-                                             "On \"\(name)\": Settings → Remote access → Gerdr Connect → Show a pairing code, then enter its 6 digits."),
+                                  message: L("在「\(name)」上打开「设置 → 远程访问 → Gerdr Connect → 显示配对码」，把显示的数字填到这里。",
+                                             "On \"\(name)\": Settings → Remote access → Gerdr Connect → Show a pairing code, then enter the digits it shows."),
                                   preferredStyle: .alert)
         a.addTextField { f in
             f.keyboardType = .numberPad
             f.textContentType = .oneTimeCode
-            f.placeholder = "123456"
+            f.placeholder = "12345678"
             f.textAlignment = .center
             f.font = .monospacedDigitSystemFont(ofSize: 20, weight: .regular)
         }
@@ -222,8 +222,9 @@ final class ConnectViewController: UIViewController, ASWebAuthenticationPresenta
     }
 
     private func pair(_ device: String, _ code: String) {
-        guard code.count == 6 else {
-            error = L("配对码是 6 位数字", "The pairing code is 6 digits")
+        // 6: a computer on an older Gerdr shows that many (internal/connectpair: LegacyCodeLen)
+        guard code.count == 8 || code.count == 6 else {
+            error = L("配对码是 8 位数字（旧版 Gerdr 上是 6 位）", "The pairing code is 8 digits (6 on an older Gerdr)")
             return render()
         }
         busy = true

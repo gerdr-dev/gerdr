@@ -23,7 +23,7 @@ import org.json.JSONObject
 
 /**
  * The "Gerdr Connect" card on the Add server screen (docs/dev/CONNECT.md "Phones"): sign this phone in with Google,
- * list the account's computers, pair with one by the 6-digit code its screen shows (Settings → Remote access →
+ * list the account's computers, pair with one by the 8-digit code its screen shows (Settings → Remote access →
  * Gerdr Connect → Show a pairing code). Pairing ends in the computer's phone pairing link, which [onLink] takes like
  * a scanned QR code; after that the computer is an ordinary pinned server reached through Connect.
  *
@@ -132,7 +132,7 @@ class ConnectScreen(
             inputType = InputType.TYPE_CLASS_NUMBER
             imeOptions = EditorInfo.IME_ACTION_GO
             setSingleLine()
-            filters = arrayOf(InputFilter.LengthFilter(6))
+            filters = arrayOf(InputFilter.LengthFilter(8))
             textSize = 14f
             letterSpacing = 0f
             gravity = Gravity.CENTER
@@ -152,7 +152,8 @@ class ConnectScreen(
         val go = look.button(s(if (busy) R.string.connect_pairing else R.string.servers_connect), primary = true).apply { isEnabled = !busy }
         val submit = submit@{
             val digits = code.text.toString().filter(Char::isDigit)
-            if (digits.length != 6 || busy) return@submit
+            // 6: a computer on an older Gerdr shows that many (internal/connectpair: LegacyCodeLen)
+            if ((digits.length != 8 && digits.length != 6) || busy) return@submit
             busy = true
             error = ""
             go.text = s(R.string.connect_pairing)
