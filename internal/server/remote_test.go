@@ -7,10 +7,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/evanw/esbuild/pkg/api"
 
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/remote"
@@ -49,6 +52,45 @@ func do(h http.Handler, method, path string, b io.Reader, opts ...reqOpt) *httpt
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, r)
 	return w
+}
+
+// The pairing page comes in its reader's language, all of it, and so does a wrong code. Its texts sit inside a script
+// too, where a stray quote would leave everyone reading that language without a way in.
+func TestPairPageLanguage(t *testing.T) {
+	_, _, rh := remoteServer(t)
+	comments := regexp.MustCompile(`(?s)<!--.*?-->|/\*.*?\*/|//[^\n]*`)
+	han := regexp.MustCompile(`\p{Han}[^\n]*`)
+	for _, c := range []struct {
+		accept, cookie, title, wrong string
+		zh                           bool
+	}{
+		{accept: "en-US,en;q=0.9", title: "This device isn't paired yet", wrong: "Wrong or expired"},
+		{accept: "ja", title: "This device isn't paired yet", wrong: "Wrong or expired"},
+		{accept: "zh-TW,en;q=0.5", title: "这台设备还没配对", wrong: "配对码不对", zh: true},
+		// what the person picked in this Gerdr's settings on this device comes first
+		{accept: "zh-CN", cookie: "en", title: "This device isn't paired yet", wrong: "Wrong or expired"},
+	} {
+		opts := []reqOpt{hdr("Accept-Language", c.accept), csrf}
+		if c.cookie != "" {
+			opts = append(opts, cookie(&http.Cookie{Name: "gerdr-lang", Value: c.cookie}))
+		}
+		page := do(rh, "GET", "/", nil, opts...).Body.String()
+		if !strings.Contains(page, "<h1 id=\"title\">"+c.title+"<") || strings.Contains(page, "{{") {
+			t.Errorf("%s %s: not the page in its language, or a text left as it is in the source", c.accept, c.cookie)
+		}
+		if left := han.FindString(comments.ReplaceAllString(page, "")); !c.zh && left != "" {
+			t.Errorf("%s: Chinese on the English page: %s", c.accept, left)
+		}
+		_, script, _ := strings.Cut(page, "<script nonce=\"")
+		_, script, _ = strings.Cut(script, "\">")
+		script, _, _ = strings.Cut(script, "</script>")
+		if r := api.Transform(script, api.TransformOptions{}); len(script) < 1000 || len(r.Errors) > 0 {
+			t.Errorf("%s: the page's script doesn't parse: %+v", c.accept, r.Errors)
+		}
+		if w := do(rh, "POST", "/api/remote/pair", strings.NewReader(`{"code":"AAAAAAAA"}`), opts...); w.Code != 401 || !strings.Contains(w.Body.String(), c.wrong) {
+			t.Errorf("%s: a wrong code: %d %s", c.accept, w.Code, w.Body)
+		}
+	}
 }
 
 // 远程那条路：没配过对只拿得到配对页；本机令牌（cookie / Bearer / /auth）一律不认。

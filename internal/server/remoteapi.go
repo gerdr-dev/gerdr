@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"regexp"
 	"strings"
 	"time"
 
@@ -225,16 +226,17 @@ func (s *Server) enterHandoff(w http.ResponseWriter, r *http.Request) {
 // 放行时返回 release，验完（成功失败都一样）要调。
 func (s *Server) gateCheck(w http.ResponseWriter, r *http.Request) (release func(), ok bool) {
 	g := s.Remote.Gate
+	loc := i18n.ForRequest(r) // mostly shown on the pairing page
 	locked := func() bool {
 		if !g.Locked() {
 			return false
 		}
-		writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{"error": i18n.S("失败次数太多，已暂停接受新设备。在跑 Gerdr 的机器上执行 gerdr remote unlock", "Too many failed attempts; new devices are paused. Run gerdr remote unlock on the computer running Gerdr")})
+		writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{"error": loc.S("失败次数太多，已暂停接受新设备。在跑 Gerdr 的机器上执行 gerdr remote unlock", "Too many failed attempts; new devices are paused. Run gerdr remote unlock on the computer running Gerdr")})
 		return true
 	}
 	busy := func() {
 		w.Header().Set("Retry-After", "2")
-		writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{"error": i18n.S("太快了，等一下再试", "Too fast; wait a moment and try again")})
+		writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{"error": loc.S("太快了，等一下再试", "Too fast; wait a moment and try again")})
 	}
 	if locked() {
 		return nil, false
@@ -248,7 +250,7 @@ func (s *Server) gateCheck(w http.ResponseWriter, r *http.Request) (release func
 	if blocked {
 		g.Leave(ip)
 		w.Header().Set("Retry-After", itoa(int(retry.Seconds())+1))
-		writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{"error": fmt.Sprintf(i18n.S("试错太多次了，%s 后再试", "Too many wrong tries; try again in %s"), retry.Round(time.Minute).String())})
+		writeJSONStatus(w, http.StatusTooManyRequests, map[string]any{"error": fmt.Sprintf(loc.S("试错太多次了，%s 后再试", "Too many wrong tries; try again in %s"), retry.Round(time.Minute).String())})
 		return nil, false
 	}
 	if delay > 0 {
@@ -270,12 +272,19 @@ func (s *Server) gateCheck(w http.ResponseWriter, r *http.Request) (release func
 //go:embed pairpage.html
 var pairPage string
 
+// The page in each language: a text stands in it as {{中文||English}}. In the reader's, not this computer's: whoever
+// sees this page has no other way to pick one.
+var pairPages = func() map[i18n.Locale]string {
+	text := regexp.MustCompile(`\{\{([^{}]*)\|\|([^{}]*)\}\}`)
+	return map[i18n.Locale]string{i18n.ZH: text.ReplaceAllString(pairPage, "$1"), i18n.EN: text.ReplaceAllString(pairPage, "$2")}
+}()
+
 func (s *Server) servePairPage(w http.ResponseWriter, r *http.Request) {
 	nonce := newNonce()
 	w.Header().Set("Content-Security-Policy", cspWith("'nonce-"+nonce+"'"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write([]byte(strings.ReplaceAll(pairPage, "{{NONCE}}", nonce)))
+	_, _ = w.Write([]byte(strings.ReplaceAll(pairPages[i18n.ForRequest(r)], "{{NONCE}}", nonce)))
 }
 
 /* ------------------------------------------------------------------ /api/remote/* */
@@ -750,9 +759,9 @@ func (s *Server) remotePair(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dev, token, err := rm.Auth.Redeem(b.Code, r.UserAgent(), ip)
-	if err != nil {
+	if err != nil { // only ever auth.ErrBadCode, here in the language of the page it shows on
 		rm.Gate.Fail(ip)
-		httpError(w, http.StatusUnauthorized, err.Error())
+		httpError(w, http.StatusUnauthorized, i18n.ForRequest(r).S("配对码不对或者已经过期了", "Wrong or expired pairing code"))
 		return
 	}
 	rm.Gate.Reset(ip)
