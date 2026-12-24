@@ -1,7 +1,7 @@
 // The artifacts folder view (components/folder/), docs/dev/ARTIFACTS.md.
 export const zh = {
   "folder.open": "任务文件夹",
-  "folder.openHint": "这个会话不进仓库的产出：图、视频、报告、稿子，和记下的 PR / 链接",
+  "folder.openHint": "这个对话不进仓库的产出：图、视频、报告、稿子，和记下的 PR / 链接",
   "folder.notYet": "还没有东西",
   "folder.notYetHint": "agent 生成图片、报告、稿子这类不进仓库的东西时会放进这里；开的 PR、在别处建的东西也会记在这里。你也可以自己拖文件进来。",
   "folder.create": "现在建好",

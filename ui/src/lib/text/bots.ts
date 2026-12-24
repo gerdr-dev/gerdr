@@ -46,7 +46,7 @@ export const zh = {
   "botExt.skillsShipped": "面板给它带的：随面板更新；要改就在上面新建一个同名的 Skill 盖过它",
   "botExt.skillShippedReplaced": "已经被上面同名的盖过",
   "layerMcp.deleteTitle": "删掉 MCP「{name}」？",
-  "projectExt.mcpIntro": "这个项目自己的 MCP：只有这个项目的会话连得上，不管用的是哪个 Agent。",
+  "projectExt.mcpIntro": "这个项目自己的 MCP：只有这个项目的对话连得上，不管用的是哪个 Agent。",
   "bots.save": "保存",
   "bots.saved": "已保存",
   "bots.deleteTitle": "删掉 bot「{name}」？",

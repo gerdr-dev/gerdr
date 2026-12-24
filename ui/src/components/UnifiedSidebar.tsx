@@ -100,7 +100,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { LIST_OF_BLOCKS, SCROLLER_GUTTER } from "@/lib/gutter";
+import { LIST_OF_BLOCKS, SCROLL_GUTTER, SCROLLER_GUTTER } from "@/lib/gutter";
+import { ActionKeys } from "./KeyCaps";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import {
   asCode,
@@ -268,7 +269,8 @@ function eatNextClick() {
   const t = setTimeout(off, 500);
 }
 
-const ROW_LAYOUT = "flex items-center gap-2 pr-2 pl-1.5";
+// pr-[7px]: a row ends where its group's count and + do, and the header's icon (NewChatRow)
+const ROW_LAYOUT = "flex items-center gap-2 pr-[7px] pl-1.5";
 
 /**
  * A row's content. Alone it is laid out by the row's own box; with a line under it (`below`), in a box of its own
@@ -293,12 +295,12 @@ function RowBox({
       <div className={cn(ROW_LAYOUT, roomy ? ["pt-1.5", oneLine ? "min-h-6" : "min-h-10"] : "h-7")}>{children}</div>
       {after ? (
         // The row's time at the end of the line under it (CodeRow timeBelow)
-        <div className={cn("flex items-center gap-1.5 pr-2 leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>
+        <div className={cn("flex items-center gap-1.5 pr-[7px] leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>
           <div className="min-w-0 flex-1">{below}</div>
           {after}
         </div>
       ) : (
-        <div className={cn("pr-2 leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>{below}</div>
+        <div className={cn("pr-[7px] leading-4", roomy ? "pb-1.5 pl-[30px]" : "pb-1 pl-7")}>{below}</div>
       )}
     </>
   );
@@ -582,6 +584,7 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
           <PanelPhoneMenu items={panelMenu} />
         ) : (
           <>
+            {!replaced && <NewChatRow roomy={roomy} />}
             {/* scroll-pt: a row scrolled into view stops under the search box, not behind it */}
             {/* A panel whose part is the whole list gets the list's height (a flex column, its slot growing into it), so
                 its own layout can split it (内容: contents above, conversations below, half each). As a plain block the
@@ -648,18 +651,23 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
                 </div>
               )}
               {/* Keep the panel's portal target across searches too, so clearing the filter doesn't rebuild its list. */}
-              {hosted && <div ref={setCodeSlot} data-code-slot className={searching ? "hidden" : replaced ? "flex flex-1 flex-col" : undefined} />}
+              {hosted && (
+                <div ref={setCodeSlot} data-code-slot className={searching ? "hidden" : replaced ? "flex flex-1 flex-col" : roomy ? undefined : "peer/slot"} />
+              )}
               {!searching && (
                 <>
                   {/* Code's default list: all there is in Code mode; under the panel's part, or left out, when hosted */}
-                  {!replaced && <CodeList />}
-                  {/* Code's footer (new tab, terminal, new workspace). Not under a panel that draws the whole list: its rows are
+                  {/* Up by its own top padding: NewChatRow is right above and already leaves the gap the groups have between them.
+                      Hosted, only while the panel's slot is empty (Code itself is a host with nothing in it) */}
+                  {!replaced && (
+                    <div className={cn(!roomy && (hosted ? "peer-empty/slot:-mt-1.5" : "-mt-1.5"))}>
+                      <CodeList />
+                    </div>
+                  )}
+                  {/* Code's footer (terminal, new workspace; a new conversation is NewChatRow, above). Not under a panel that draws the whole list: its rows are
                       tasks, not tabs, and it has its own + to start one (the person, 2026-11-25: 去掉新 tab，终端也去掉) */}
                   {!replaced && (
                     <div className="mt-1 flex gap-1 px-0.5">
-                      <FootButton onClick={() => (toggleOverview(false), addTab())} title={t("unifiedSidebar.newTabHint")}>
-                        <Plus className="size-3.5" /> {t("unifiedSidebar.newTab")}
-                      </FootButton>
                       <FootButton onClick={() => (toggleOverview(false), openTerminal("tab"))} title={t("unifiedSidebar.terminalHint")}>
                         <SquareTerminal className="size-3.5" /> {t("unifiedSidebar.terminal")}
                       </FootButton>
@@ -958,6 +966,34 @@ export function CodeList() {
   );
 }
 
+/**
+ * Starts a conversation, first thing in Code's list and outside its scrolling area, so it is there however long the list
+ * is, with "active" empty or the groups folded. A row of its own, not a + on "active"'s title: that section isn't drawn
+ * while empty, and a + there reads as "add to active". It was a button under the last group, where it wasn't found (the person,
+ * 2026-12-24). Not above a panel's own list (list="replace"): that has its own + (see the footer).
+ */
+function NewChatRow({ roomy }: { roomy: boolean }) {
+  return (
+    // The list's padding and gutter, so the row is as wide as the ones under it and its icon sits over their chevrons.
+    // pr-[7px]: the keys end where the icons in the 20px buttons below (+, ⋯) and in the header above do
+    <div className={cn("shrink-0 px-1.5 pt-1.5", !roomy && "pb-1", SCROLL_GUTTER)}>
+      <button
+        type="button"
+        className={cn(
+          "flex w-full items-center gap-1 rounded-md pr-[7px] pl-1.5 text-[12px] font-medium text-foreground/80 hover:bg-accent/60 hover:text-foreground",
+          roomy ? "h-9" : "h-7",
+        )}
+        title={t("unifiedSidebar.newTabHint")}
+        onClick={() => (toggleOverview(false), addTab())}
+      >
+        <Plus className={cn("size-3.5 shrink-0", roomy ? "mr-1.5" : "mr-1")} />
+        <span className="min-w-0 flex-1 truncate text-left">{t("unifiedSidebar.newChat")}</span>
+        <ActionKeys action="newTab" />
+      </button>
+    </div>
+  );
+}
+
 function FootButton({ onClick, title, children }: { onClick: () => void; title: string; children: React.ReactNode }) {
   return (
     <button
@@ -1036,7 +1072,7 @@ function Group({
   const edit = () => set({ dialog: { kind: "editWorkspace", id: ws.id } });
   const roomy = !!useContext(Roomy);
   return (
-    <div className="mt-1" data-ws-group={ws.id}>
+    <div className="mt-1 first:mt-0" data-ws-group={ws.id}>
       <ContextMenu>
         <ContextMenuTrigger asChild>
           {/* data-ws-id: dropping a sidebar row here lists it at the end of this group; a tab from the tab bar moves here.
@@ -1077,11 +1113,12 @@ function Group({
               </button>
             )}
             {folded && waiting > 0 ? (
-              <span className="shrink-0 rounded-full bg-bad px-1.5 text-[10px] leading-4 font-semibold text-white">
+              <span className="mr-[3px] shrink-0 rounded-full bg-bad px-1.5 text-[10px] leading-4 font-semibold text-white">
                 {t("unifiedSidebar.waitingN", { n: waiting })}
               </span>
             ) : (
-              <span className="flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums group-hover/ws:hidden">
+              // mr: ends where the + that takes its place on hover does (its icon is 3px in from the button's edge)
+              <span className="mr-[3px] flex shrink-0 items-center gap-1.5 text-[11px] text-muted-foreground tabular-nums group-hover/ws:hidden">
                 {folded && !muted && <WsDot w={ws} sessions={sessions} unread={unread} hideIdle />}
                 {n}
               </span>
@@ -1301,9 +1338,10 @@ const Row = memo(function Row({
   const roomy = useContext(Roomy);
   const place = where ?? sub;
   const oneLine = !!roomy && !place && !s?.host;
-  // Ordinary rows reserve a dot column even when idle. Panel tasks only need space for a visible dot.
+  // Only a dot that shows takes room: an idle row kept an empty column for it, and its folder name stood 16px left of
+  // the group's count (the person, 2026-12-24: flush right, as the Superagent panel's rows)
   const status = dotStatus(s);
-  const dot = (!below || dotRank(status, !!unread) < 9 || status === "starting") && <StatusDot status={status} unread={unread} />;
+  const dot = (dotRank(status, !!unread) < 9 || status === "starting") && <StatusDot status={status} unread={unread} />;
   // In a phone task the dot belongs to the title, leaving the time under it flush with the summary's right edge.
   const dotInTitle = !!roomy && !!below && !oneLine;
   // The time ends the caller's line under the row instead (CodeRow timeBelow): on a phone (two lines of its own) and on desktop
@@ -1430,7 +1468,7 @@ const Row = memo(function Row({
             )}
             {!noClose && (
               <button
-                className="hidden size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground group-hover:flex hover:text-foreground"
+                className="-mr-0.5 hidden size-4 shrink-0 items-center justify-center rounded-sm text-muted-foreground group-hover:flex hover:text-foreground"
                 title={top && s ? t("nav.removeActive") : inSplit ? t("unifiedSidebar.closeCell") : t("unifiedSidebar.closeTab")}
                 onClick={(e) => (e.stopPropagation(), dismiss())}
               >
