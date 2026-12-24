@@ -5,10 +5,11 @@
  * - a block (<details>, <div>…, a comment on its own line): its source, editable as text (mdHtml);
  * - a pair of tags inside text (<kbd>K</kbd>): drawn as that element, what is inside editable (mdTag);
  * - any other tag or comment inside text: its source, small and grey (mdRaw); <br> a line break (mdBr);
- * - an <img> or <video> on its own: an image / a player, its source kept until it is resized (imageHtml).
+ * - an <img>, <video> or <audio> on its own: an image / a player, its source kept until it is resized (imageHtml).
  */
 import { Node, type AnyExtension } from "@tiptap/react";
 import type { Helpers, Json, ParseHelpers } from "./markdown";
+import { audioName, audioPlayer } from "./audio";
 import { videoPlayer, videoSrc } from "./video";
 
 type Token = { type: string; raw: string; text?: string; html?: string; open?: string; close?: string; tokens?: unknown[] };
@@ -46,20 +47,20 @@ function inlineHtml(src: string, lexer: Lexer): Token | undefined {
   const inner = src.slice(open.length, end[0]);
   const raw = src.slice(0, end[1]);
   // An image is a block in this editor and can't sit inside text: the whole pair (a linked badge, a <video>) stays one piece
-  if (/^video$/i.test(name) || /<(?:img|video)\b|!\[/i.test(inner)) return { type: "mdRaw", raw };
+  if (/^(?:video|audio)$/i.test(name) || /<(?:img|video|audio)\b|!\[/i.test(inner)) return { type: "mdRaw", raw };
   return { type: "mdTag", raw, open, close: src.slice(end[0], end[1]), tokens: lexer.inlineTokens(inner) };
 }
 
-/** The one <img> or <video> a piece of HTML is, or null. */
+/** The one <img>, <video> or <audio> a piece of HTML is, or null. */
 export function onlyMedia(html: string): Element | null {
-  if (!/^\s*(?:<img\b[^>]*>|<video\b[^>]*\/>|<video\b[^>]*>(?:(?!<\/?video\b)[\s\S])*<\/video\s*>)\s*$/i.test(html)) return null;
+  if (!/^\s*(?:<img\b[^>]*>|<(?:video|audio)\b[^>]*\/>|<(video|audio)\b[^>]*>(?:(?!<\/?\1\b)[\s\S])*<\/\1\s*>)\s*$/i.test(html)) return null;
   const el = media(html)[0];
   return el && srcOf(el) ? el : null;
 }
 
-/** The images and videos in a piece of HTML, from a document of their own: nothing in it runs or loads. */
-const media = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("img:not(video img), video"));
-const srcOf = (el: Element) => (el.localName === "video" ? videoSrc(el) : (el.getAttribute("src") ?? ""));
+/** The images, videos and audio in a piece of HTML, from a document of their own: nothing in it runs or loads. */
+const media = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("img:not(video img, audio img), video, audio"));
+const srcOf = (el: Element) => (el.localName === "img" ? (el.getAttribute("src") ?? "") : videoSrc(el));
 
 /** An image read from <img>, written back: as it was, or with its new width once resized. */
 export function imageHtml(html: string, width: unknown) {
@@ -73,13 +74,14 @@ const source = { default: "", rendered: false };
 
 /** The nodes. `url` turns an image's src as written into one the page can load. */
 export function htmlNodes(url: (src: string) => string): AnyExtension[] {
-  // The images and videos in the source, shown as well: a README's centered logo is a <p align> around an <img>
+  // The images, videos and audio in the source, shown as well: a README's centered logo is a <p align> around an <img>
   const draw = (box: HTMLElement, html: string) =>
     box.replaceChildren(
       ...media(html)
         .filter(srcOf)
         .map((img) => {
           if (img.localName === "video") return videoPlayer(url(srcOf(img)), img, url);
+          if (img.localName === "audio") return audioPlayer(url(srcOf(img)), audioName(srcOf(img), img.getAttribute("title")), img);
           const el = document.createElement("img");
           el.src = url(srcOf(img));
           el.alt = img.getAttribute("alt") ?? "";
@@ -142,14 +144,14 @@ export function htmlNodes(url: (src: string) => string): AnyExtension[] {
       return html ? { type: "mdHtml", content: [{ type: "text", text: html }] } : null;
     },
     // marked reads the other blocks itself. A comment's block it ends at the end of the line, text after it included;
-    // a <video …></video> on one line it takes for text, and one with a blank line inside it cuts in two
+    // a <video …></video> (or <audio>) on one line it takes for text, and one with a blank line inside it cuts in two
     markdownTokenizer: {
       name: "html",
       level: "block",
       start: () => -1, // marked already ends a paragraph at a line starting with <!--
       tokenize: (src: string, _tokens: unknown, lexer: Lexer) => {
-        const video = /^ {0,3}<video\b[^>]*>(?:(?!<\/?video\b)[\s\S])*<\/video\s*>(?=[ \t]*(?:\n[ \t]*\n|\n?$))[ \t]*\n*/i.exec(src)?.[0];
-        if (video) return { type: "html", raw: video, text: video };
+        const player = /^ {0,3}<(video|audio)\b[^>]*>(?:(?!<\/?\1\b)[\s\S])*<\/\1\s*>(?=[ \t]*(?:\n[ \t]*\n|\n?$))[ \t]*\n*/i.exec(src)?.[0];
+        if (player) return { type: "html", raw: player, text: player };
         const [raw, text, rest] = /^ {0,3}(<!--[\s\S]*?-->)([^\n]*)(?:\n+|$)/.exec(src) ?? [];
         if (!raw) return undefined;
         if (!rest.trim()) return { type: "html", raw, text };

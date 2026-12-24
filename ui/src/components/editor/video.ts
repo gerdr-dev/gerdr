@@ -8,7 +8,7 @@ import { NodeSelection } from "@tiptap/pm/state";
 /** Whether an image's src is a video, by its extension: the ones browsers play, as in the chat (ChatMedia). */
 export const isVideo = (src: string) => /\.(mp4|m4v|mov|webm)$/i.test(src.split(/[?#]/)[0]);
 
-/** Where a <video> plays from: its src, or its first <source>'s. */
+/** Where a <video> or <audio> plays from: its src, or its first <source>'s. */
 export const videoSrc = (el: Element) => el.getAttribute("src") || el.querySelector("source[src]")?.getAttribute("src") || "";
 
 // The size of each video seen on this page, by URL. A <video> is 300x150 until its metadata arrives; the box is kept
@@ -70,12 +70,13 @@ export function videoView(video: HTMLVideoElement) {
   };
 }
 
-/** Space on a selected video plays / pauses it, as in any player: typed over the selection it would replace the video. */
+/** Space on a selected video or audio plays / pauses it, as in any player: typed over the selection it would replace it. */
 export function playSelected(editor: Editor): boolean {
   const sel = editor.state.selection;
   const dom = sel instanceof NodeSelection ? editor.view.nodeDOM(sel.from) : null;
-  if (!(dom instanceof HTMLVideoElement)) return false;
-  if (dom.paused) void dom.play().catch(() => {});
-  else dom.pause();
+  const media = dom instanceof HTMLElement && dom.dataset.mdAudio !== undefined ? dom.querySelector("audio") : dom;
+  if (!(media instanceof HTMLMediaElement)) return false;
+  if (media.paused) void media.play().catch(() => {});
+  else media.pause();
   return true;
 }

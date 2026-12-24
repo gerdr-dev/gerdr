@@ -194,6 +194,25 @@
   border-radius: var(--radius);
   background: var(--muted);
 }
-.gerdr-editor .ProseMirror :is(img, video).ProseMirror-selectednode {
+/* The browser's audio player under its name (audio.ts) */
+.gerdr-editor .ProseMirror [data-md-audio] {
+  width: 20rem;
+  max-width: 100%;
+  border-radius: var(--radius);
+  color: var(--muted-foreground);
+  font-size: 0.8em;
+}
+.gerdr-editor .ProseMirror [data-md-audio] > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+}
+.gerdr-editor .ProseMirror [data-md-audio] audio {
+  display: block;
+  width: 100%;
+  height: 40px;
+}
+.gerdr-editor .ProseMirror :is(img, video, [data-md-audio]).ProseMirror-selectednode {
   outline: 2px solid var(--brand);
 }

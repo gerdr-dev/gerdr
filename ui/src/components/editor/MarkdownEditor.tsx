@@ -12,7 +12,8 @@
  * - Markdown shortcuts as you type (# , - , 1. , [] , > , ```), Notion's keys (⌘D, ⌘⇧↑↓, ⌘⌥4–8, ⌘Enter, ⌘K);
  * - pasted images are saved next to the file (.images/<random>.<ext>) and written as a relative link;
  * - a click on an image selects it, a double click opens the lightbox;
- * - a video (`![](cut.mp4)`, <video>) plays in place (video.ts), a link to a local file opens it in the file viewer.
+ * - a video or audio file (`![](cut.mp4)`, <video>, <audio>) plays in place (video.ts, audio.ts), a link to a local file
+ *   opens it in the file viewer.
  *
  * A host brings what is its own (the content panel's [[ page links and page blocks) through props: extensions, menus,
  * blocks, readLink, onPaste, onLinkClick, onContextMenu, keys. Nothing of a panel's lives here.
@@ -40,6 +41,7 @@ import { cn } from "@/lib/utils";
 import { openPath } from "@/lib/actions";
 import { EXTERNAL_OR_API, linkedFile, resolveLocalPath } from "@/lib/mdPaths";
 import { MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Helpers, type Json, type ParseHelpers } from "./markdown";
+import { audioName, audioPlayer, audioView, isAudio } from "./audio";
 import { htmlNodes, imageHtml, onlyMedia } from "./html";
 import { isVideo, playSelected, videoPlayer, videoView } from "./video";
 import {
@@ -104,7 +106,7 @@ export type MarkdownEditorProps = {
 
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
 
-/** An image's or video's src as written → a URL the page can load: relative ones are read from the file's folder. */
+/** An image's, video's or audio's src as written → a URL the page can load: relative ones are read from the file's folder. */
 function imageURL(src: string, dir: string, host?: string) {
   if (!src || EXTERNAL_OR_API.test(src)) return src;
   return fileRawURL(resolveLocalPath(dir, src), false, host);
@@ -309,7 +311,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
       // GitHub and most Markdown viewers honour, and read back by html.ts.
       Image.extend({
         addAttributes() {
-          // The <img> or <video> it was read from, if it was one (html.ts); in the HTML too, so a copied one keeps it
+          // The <img>, <video> or <audio> it was read from, if it was one (html.ts); in the HTML too, so a copied one keeps it
           const html = {
             default: null,
             parseHTML: (el: HTMLElement) => el.getAttribute("data-md-source"),
@@ -332,6 +334,10 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
             if (tag?.localName === "video" || isVideo(String(src ?? ""))) {
               const url = (s: string) => imageURL(s, dir, host);
               return videoView(videoPlayer(url(String(src ?? "")), tag, url));
+            }
+            if (tag?.localName === "audio" || isAudio(String(src ?? ""))) {
+              const name = audioName(String(src ?? ""), node.attrs.alt || node.attrs.title);
+              return audioView(audioPlayer(imageURL(String(src ?? ""), dir, host), name, tag));
             }
             const img = document.createElement("img");
             for (const [key, v] of Object.entries(attrs)) if (v != null) img.setAttribute(key, String(v));
@@ -411,8 +417,13 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
       handleDOMEvents: {
         contextmenu: (_view, event) => {
           const ed = editorRef.current;
-          const target = event.target as HTMLElement | null;
-          if (ed && (target instanceof HTMLImageElement || target instanceof HTMLVideoElement) && ed.view.dom.contains(target)) {
+          const el = event.target as HTMLElement | null;
+          const target = el?.closest?.<HTMLElement>("[data-md-audio]") ?? el;
+          if (
+            ed &&
+            (target instanceof HTMLImageElement || target instanceof HTMLVideoElement || target?.dataset.mdAudio !== undefined) &&
+            ed.view.dom.contains(target)
+          ) {
             selectImage(ed, target);
             return false;
           }
