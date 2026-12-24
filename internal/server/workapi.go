@@ -374,6 +374,10 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 			httpError(w, 400, err.Error())
 			return
 		}
+		if s.Hub != nil {
+			// Open windows read the panels again: a pick from the command line or another device shows at once
+			s.Hub.Broadcast("panel_installs", nil)
+		}
 		writeJSON(w, map[string]any{"ok": true})
 	}
 	mux.HandleFunc("POST /api/work/panels/icon", func(w http.ResponseWriter, r *http.Request) {

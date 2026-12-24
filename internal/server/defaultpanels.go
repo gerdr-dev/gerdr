@@ -20,7 +20,6 @@ const defaultPanelRetry = 30 * time.Minute
 type installingPanel struct {
 	Key   string `json:"key"`
 	Title string `json:"title"`
-	Icon  string `json:"icon,omitempty"`
 	// Error: the last try failed; it is tried again by itself later. Empty: being installed now.
 	Error string `json:"error,omitempty"`
 }
@@ -70,7 +69,7 @@ func (s *Server) RunDefaultPanels(ctx context.Context) {
 }
 
 func (s *Server) runDefaultPanel(ctx context.Context, d work.DefaultPanel) {
-	p := installingPanel{Key: d.Key(), Title: d.Title, Icon: d.Icon}
+	p := installingPanel{Key: d.Key(), Title: d.Title}
 	show := func(gone bool) {
 		s.defPanels.put(p, gone)
 		s.Hub.Broadcast("panel_installs", nil)

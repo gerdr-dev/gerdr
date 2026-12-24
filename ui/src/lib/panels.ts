@@ -16,6 +16,8 @@ export type Panel = {
   title: string;
   icon?: string;
   color?: string;
+  /** Its author's icon, under the person's pick (icon / color above): what the picker's default goes back to. */
+  own?: { icon?: string; color?: string };
   /** behind: commits waiting on its remote, as of the last check (server panelupdates.go); web: the remote as a page. */
   source: { git: boolean; remote?: string; dirty?: boolean; behind?: number; web?: string };
   /** Its folder on this computer (an older backend: none). */
@@ -42,6 +44,17 @@ function assistantOf(config: Record<string, unknown>): Panel["assistant"] {
 }
 
 const str = (v: unknown) => (typeof v === "string" && v ? v : undefined);
+
+function ownFace(v: unknown): Panel["own"] {
+  const o = (v ?? {}) as Record<string, unknown>;
+  return { icon: str(o.icon), color: str(o.color) };
+}
+
+/** A panel's own icon (its author's), by key, as already fetched; Code included. */
+export function panelOwnFace(key: string): NonNullable<Panel["own"]> {
+  const c = cache[key.split("/")[0]];
+  return (c && [...c.panels, c.code].find((p) => p.key === key)?.own) || {};
+}
 
 /**
  * A panel's name as already fetched (by any usePanels of its project), for labels outside React: undefined until
@@ -165,6 +178,7 @@ export async function loadPanels(space: string): Promise<Cached> {
     title: str(p.config.title) ?? (p.name || space),
     icon: str(p.config.icon),
     color: str(p.config.color),
+    own: ownFace(p.config.own),
     source: p.source,
     dir: p.dir,
     ...(typeof p.config.base === "string" ? { base: p.config.base } : {}),

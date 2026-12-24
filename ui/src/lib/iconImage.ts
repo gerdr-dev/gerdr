@@ -12,7 +12,10 @@ export const TEXT_ICON = "text:";
 /** Edge of an uploaded icon, in pixels: the largest it's drawn (the rail's 36px button) at 3x. */
 export const ICON_PX = 112;
 
-export const isImageIcon = (icon?: string) => !!icon && /^data:image\/(png|jpeg|webp|gif);base64,/.test(icon);
+export const isImageIcon = (icon?: string) => !!icon && /^data:image\/(png|jpeg|webp|gif|svg\+xml);base64,/.test(icon);
+
+/** How a picture icon is drawn: a drawing (SVG) whole, on nothing; a photo filling a rounded square. */
+export const imageIconClass = (icon: string) => (icon.startsWith("data:image/svg") ? "object-contain" : "rounded-[22%] object-cover");
 
 /** The picture as an icon value: the middle square of it at ICON_PX, WebP where the browser can write it (PNG else). */
 export async function imageToIcon(file: Blob): Promise<string> {

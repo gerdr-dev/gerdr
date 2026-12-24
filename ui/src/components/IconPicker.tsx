@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { nativePickIconImage } from "@/lib/native";
 import { FitSprite } from "./AddonSlot";
 import { AgentGlyph, GLYPHS, LINES, PALETTE, isHexColor, solidIconColor } from "./AgentGlyph";
-import { imageToIcon, isImageIcon, TEXT_ICON } from "@/lib/iconImage";
+import { imageIconClass, imageToIcon, isImageIcon, TEXT_ICON } from "@/lib/iconImage";
 import type { MessageKey } from "@/lib/messages";
 
 /**
@@ -80,7 +80,7 @@ export function StoredIcon({
     return sprite ? <FitSprite reg={sprite} className={className} state={state} clip={clip} /> : <>{fallback}</>;
   }
   if (icon.startsWith(TEXT_ICON)) return <TextIcon text={icon.slice(TEXT_ICON.length)} color={color} className={className} />;
-  if (isImageIcon(icon)) return <img src={icon} alt="" draggable={false} className={cn("shrink-0 rounded-[22%] object-cover", className)} />;
+  if (isImageIcon(icon)) return <img src={icon} alt="" draggable={false} className={cn("shrink-0", imageIconClass(icon), className)} />;
   return <AgentGlyph name={icon} color={color} className={className} solid />;
 }
 
@@ -197,7 +197,7 @@ export function IconPicker({
               className="w-16 bg-transparent text-[12px] outline-none placeholder:text-muted-foreground"
             />
           </label>
-          {isImageIcon(icon) && cell(true, t("iconPicker.image"), () => {}, <img src={icon} alt="" className="size-6 rounded-[22%] object-cover" />)}
+          {isImageIcon(icon) && cell(true, t("iconPicker.image"), () => {}, <img src={icon} alt="" className={cn("size-6", imageIconClass(icon))} />)}
           <button
             type="button"
             disabled={uploading}

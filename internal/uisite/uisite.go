@@ -741,6 +741,15 @@ func (r *Renderer) scan(_ map[string]bool) (files []string, sig string) {
 				h.Write([]byte(prefix + top + "\x00" + strconv.FormatInt(info.Size(), 10) + "\x00" + strconv.FormatInt(info.ModTime().UnixNano(), 10) + "\n"))
 			}
 		}
+		// Its icon, a picture beside ui.json (work/icon.go): replacing the file shows at once, like any other edit
+		for _, ext := range []string{"svg", "png", "jpg", "jpeg", "webp", "gif"} {
+			pics, _ := filepath.Glob(filepath.Join(dir, "*."+ext))
+			for _, p := range pics {
+				if info, err := os.Stat(p); err == nil {
+					h.Write([]byte(prefix + filepath.Base(p) + "\x00" + strconv.FormatInt(info.Size(), 10) + "\x00" + strconv.FormatInt(info.ModTime().UnixNano(), 10) + "\n"))
+				}
+			}
+		}
 		trees = append(trees, tree{dir, "src", prefix})
 		// The person's own code in the panel's user/ui/ (site.user): its graph paths are "user/…"
 		if u := userDir(dir); dirExists(u) {

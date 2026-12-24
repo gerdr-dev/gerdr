@@ -98,14 +98,25 @@ func (r *Runner) UIConfig(key string) (map[string]any, error) {
 	if err != nil {
 		cfg = map[string]any{}
 	}
+	if icon, ok := cfg["icon"].(string); ok {
+		cfg["icon"] = r.panelIcon(key, dir, icon)
+	}
+	// The panel's own face under the person's pick: what "default" goes back to in the icon picker
+	own := map[string]any{"icon": cfg["icon"], "color": cfg["color"]}
 	if mine, err2 := readJSONMap(filepath.Join(dir, UserDir, uiFile)); err2 == nil {
+		// No icon picked is the panel's own, with its colour unless they picked one. An "" used to hide the panel's
+		// icon, so going back to the default showed the generic one.
+		picked, _ := mine["icon"].(string)
+		color, _ := mine["color"].(string)
 		for k, v := range mine {
-			if isUIPref(k) {
-				cfg[k] = v
+			if !isUIPref(k) || picked == "" && (k == "icon" || k == "color" && color == "") {
+				continue
 			}
+			cfg[k] = v
 		}
 	}
-	if own := fileParts(dir); len(own) > 0 {
+	cfg["own"] = own
+	if files := fileParts(dir); len(files) > 0 {
 		// ui.json "parts" is how panels listed them before files did; an older panel's list stays, its files add to it
 		parts, _ := cfg["parts"].([]any)
 		listed := map[string]bool{}
@@ -117,7 +128,7 @@ func (r *Runner) UIConfig(key string) (map[string]any, error) {
 			}
 		}
 		all := append([]any{}, parts...)
-		for _, p := range own {
+		for _, p := range files {
 			if !listed[p["path"].(string)] {
 				all = append(all, p)
 			}
@@ -270,7 +281,9 @@ func (r *Runner) SetUIPrefs(key string, vals map[string]string) error {
 		if !isUIPref(k) {
 			continue
 		}
-		if v = strings.TrimSpace(v); len(v) > 64 {
+		// An icon may be an uploaded picture (a data URL); its caller checked it (server.IconError). It was cut off here
+		// with the rest, so a picture picked for a panel was never kept.
+		if v = strings.TrimSpace(v); len(v) > 64 && k != "icon" {
 			v = ""
 		}
 		mine[k] = v

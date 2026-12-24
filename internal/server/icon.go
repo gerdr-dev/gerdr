@@ -15,6 +15,7 @@ import (
 	_ "image/jpeg"
 	"image/png"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -23,6 +24,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
 const (
@@ -36,7 +38,7 @@ const (
 )
 
 var (
-	imageIconRe = regexp.MustCompile(`^data:image/(png|jpeg|webp|gif);base64,`)
+	imageIconRe = regexp.MustCompile(`^data:image/(png|jpeg|webp|gif|svg\+xml);base64,`)
 	hexColorRe  = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 	iconKeyRe   = regexp.MustCompile(`^(sprite:)?[\w.:-]{1,64}$`)
 	colorKeyRe  = regexp.MustCompile(`^[a-z]{1,20}$`)
@@ -52,7 +54,7 @@ func IconError(icon, color string) error {
 		}
 	case strings.HasPrefix(icon, "data:"):
 		if !imageIconRe.MatchString(icon) {
-			return errors.New(i18n.S("图片图标只收 PNG、JPEG、WebP、GIF", "a picture icon must be PNG, JPEG, WebP or GIF"))
+			return errors.New(i18n.S("图片图标只收 SVG、PNG、JPEG、WebP、GIF", "a picture icon must be SVG, PNG, JPEG, WebP or GIF"))
 		}
 		if len(icon) > maxIconBytes {
 			return errors.New(i18n.S("图片太大了：先缩到 112×112 左右（gerdr project icon --image 会自动缩）", "the picture is too big: shrink it to about 112×112 first (--image does that for you)"))
@@ -67,15 +69,18 @@ func IconError(icon, color string) error {
 }
 
 // IconFromImage reads a picture file (PNG, JPEG, GIF, WebP) and returns it as an icon value: its middle square,
-// shrunk to iconPx, as a PNG data URL — what the UI's upload does.
+// shrunk to iconPx, as a PNG data URL — what the UI's upload does. An SVG is kept as it is, sharp at any size.
 func IconFromImage(path string) (string, error) {
+	if strings.EqualFold(filepath.Ext(path), ".svg") {
+		return work.IconDataURL(path)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return "", err
 	}
 	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return "", fmt.Errorf(i18n.S("读不了这张图片（支持 PNG、JPEG、GIF、WebP）：%v", "can't read this picture (PNG, JPEG, GIF and WebP work): %v"), err)
+		return "", fmt.Errorf(i18n.S("读不了这张图片（支持 SVG、PNG、JPEG、GIF、WebP）：%v", "can't read this picture (SVG, PNG, JPEG, GIF and WebP work): %v"), err)
 	}
 	b := src.Bounds()
 	side := min(b.Dx(), b.Dy())

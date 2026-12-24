@@ -318,7 +318,7 @@ export type PendingReq = {
 /** 等批准的一次 App 登录（auth.CLIRequest） */
 export type CliRequest = { label: string; ip: string; local: boolean; device: string; deviceLabel?: string; expires: string };
 
-export type InstallingPanel = { key: string; title: string; icon?: string; error?: string };
+export type InstallingPanel = { key: string; title: string; error?: string };
 
 export type AgentPlugin = {
   defaultEnabled?: boolean;

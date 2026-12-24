@@ -1958,13 +1958,16 @@ while one of the panel's functions or schedules is running; try again when it en
 	var color, iconText, iconImage string
 	icon := &cobra.Command{
 		Use:   "icon <panel> [icon]",
-		Short: "Set the panel's rail icon for this person (its user/ui.json): a glyph or line icon key (kanban, rocket, orbit…), sprite:<key> from an add-on, --text, or --image; none = the default",
+		Short: "Set the panel's rail icon for this person (its user/ui.json): a glyph or line icon key (kanban, rocket, orbit…), sprite:<key> from an add-on, --text, or --image (SVG too); none = the panel's own",
 		Long: `Set the panel's rail icon for this person (its user/ui.json; Settings → Projects & panels does the same):
 
   gerdr panel icon board rocket --color teal     a built-in glyph / line icon, in a palette colour
   gerdr panel icon board --text 任务 --color "#e11d48"   up to 3 characters on a tile of the colour
-  gerdr panel icon board --image ~/logo.png       a picture (cut to a square and shrunk to 112px)
-  gerdr panel icon board                          back to the default
+  gerdr panel icon board --image ~/logo.svg       a picture: an SVG as it is, others cut to a square and shrunk to 112px
+  gerdr panel icon board                          back to the panel's own
+
+The panel's own icon, for everyone who installs it, is in its ui/ui.json: a key as above, or a picture file beside it
+("icon": "icon.svg"; PNG, JPEG, WebP, GIF too).
 
 --color: a palette name (red rose orange amber green teal cyan sky indigo violet pink slate) or #rrggbb.`,
 		Args: cobra.RangeArgs(1, 2),
@@ -1985,7 +1988,7 @@ while one of the panel's functions or schedules is running; try again when it en
 	}
 	icon.Flags().StringVar(&color, "color", "", "a palette colour (red, teal…) or #rrggbb")
 	icon.Flags().StringVar(&iconText, "text", "", "a text icon: up to 3 characters")
-	icon.Flags().StringVar(&iconImage, "image", "", "a picture file (PNG, JPEG, GIF, WebP) as the icon")
+	icon.Flags().StringVar(&iconImage, "image", "", "a picture file (SVG, PNG, JPEG, GIF, WebP) as the icon")
 	cmd.AddCommand(icon)
 	var badgeAdd bool
 	badge := &cobra.Command{

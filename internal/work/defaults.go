@@ -23,11 +23,10 @@ import (
 // project, a fork or a local clone too, gets no second one. The server runs it and shows it on the rail
 // (server/defaultpanels.go).
 
-// DefaultPanel is one of them, with the face shown while it installs (its own ui.json isn't here yet).
+// DefaultPanel is one of them, with the name shown while it installs (its own ui.json isn't here yet).
 type DefaultPanel struct {
 	Name  string // its directory, and so its key: default/<Name>
 	Title string
-	Icon  string
 	Repo  string // "owner/repo" on GitHub
 	Was   []string
 }
@@ -35,7 +34,7 @@ type DefaultPanel struct {
 // DefaultPanels: a variable so tests can change it. Was: earlier names of the repository, still what older installs
 // were cloned from.
 var DefaultPanels = []DefaultPanel{
-	{Name: "superagent", Title: "Superagent", Icon: "orbit", Repo: "gerdr-dev/gerdr-panel-superagent", Was: []string{"gerdr-panel-taskboard"}},
+	{Name: "superagent", Title: "Superagent", Repo: "gerdr-dev/gerdr-panel-superagent", Was: []string{"gerdr-panel-taskboard"}},
 }
 
 func (d DefaultPanel) Key() string { return PanelKey(DefaultProject, d.Name) }

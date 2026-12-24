@@ -353,7 +353,7 @@ gerdr panel update [<panel>]                       # git pull; the user's own ch
 gerdr panel update --all                           # every panel with new commits, in every project
 gerdr panel rename <panel> "任务看板"                # the name shown for it, for this person
 gerdr panel rename <panel> tasks --dir             # its directory (and key: <project>/tasks) instead; see below
-gerdr panel icon <panel> kanban [--color blue]     # glyph / line icon key, sprite:<key>, --text 任务, --image f.png; none = default
+gerdr panel icon <panel> kanban [--color blue]     # glyph / line icon key, sprite:<key>, --text 任务, --image f.svg / f.png; none = the panel's own
 gerdr panel move <panel> 1                         # its place on the rail (1 = top, Code counts), as dragging does; `.` = Code
 gerdr panel badge <panel> 3 | dot | clear          # a red number / dot on its rail button ("something new"); --add N adds to it
 gerdr panel rm <panel>                             # to the trash, data and all

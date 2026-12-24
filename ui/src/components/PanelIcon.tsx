@@ -4,13 +4,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { panelsChanged } from "@/lib/panels";
+import { panelOwnFace, panelsChanged } from "@/lib/panels";
 import { set, useDialogOf } from "@/lib/store";
 import { setSpaceIcon } from "@/lib/actions";
 import { spaceInitials } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 import { solidIconColor } from "./AgentGlyph";
-import { IconPicker, StoredIcon, TextIcon } from "./IconPicker";
+import { IconPicker, knownIcon, StoredIcon, TextIcon } from "./IconPicker";
 
 /** Its default face, the same for every panel without an icon of its own: a generic panel icon (a letter of its name
  * read as a word, 「空」 for 空白面板, and two panels starting alike looked the same). */
@@ -35,6 +35,9 @@ export function ProjectIcon({ name, icon, color, className }: { name: string; ic
   return <StoredIcon icon={icon} color={color} className={className} fallback={initials} />;
 }
 
+/** The built-in glyph the picker's colours are shown on for a panel's default. */
+const knownGlyph = (icon?: string) => (icon && knownIcon(icon) && !/^(data|text|sprite):/.test(icon) ? icon : "tiles");
+
 export const hasProjectIcon = (sp: { icon?: string; color?: string }) => !!(sp.icon || sp.color);
 
 /**
@@ -51,9 +54,14 @@ export function PanelIconDialog() {
   const [err, setErr] = useState("");
   const [saving, setSaving] = useState(false);
   const id = ask?.kind === "projectIcon" ? "p:" + ask.project : ask?.key;
+  // A panel's own icon is its default: shown as "" here, so saving doesn't freeze it as this person's pick and a new one
+  // from the author still arrives
+  const own = ask?.kind === "panelIcon" ? panelOwnFace(ask.key) : {};
+  const face = icon || own.icon || "";
   useEffect(() => {
-    setIcon(ask?.icon ?? "");
-    setColor(ask?.color ?? "");
+    const isOwn = !!own.icon && ask?.icon === own.icon;
+    setIcon(isOwn ? "" : (ask?.icon ?? ""));
+    setColor(isOwn && ask?.color === own.color ? "" : (ask?.color ?? ""));
     setErr("");
   }, [id, open]);
   // Back to Settings when it came from there, else just closed
@@ -84,7 +92,11 @@ export function PanelIconDialog() {
         <div className="flex items-center gap-3 rounded-lg border px-3 py-2">
           {/* What it will look like, at the rail's size */}
           <div className="flex size-9 items-center justify-center rounded-lg border">
-            {isProject ? <ProjectIcon name={name} icon={icon} color={color} className="size-7" /> : <PanelIcon icon={icon} color={color} className="size-5" />}
+            {isProject ? (
+              <ProjectIcon name={name} icon={icon} color={color} className="size-7" />
+            ) : (
+              <PanelIcon icon={face} color={color || (icon ? "" : own.color)} className="size-5" />
+            )}
           </div>
           <span className="min-w-0 truncate text-[13px]">{name}</span>
         </div>
@@ -95,12 +107,16 @@ export function PanelIconDialog() {
             if (p.icon !== undefined) setIcon(p.icon);
             if (p.color !== undefined) setColor(p.color);
           }}
-          colorable={!icon.startsWith("sprite:") && !icon.startsWith("data:")}
+          colorable={!face.startsWith("sprite:") && !face.startsWith("data:")}
           custom
           def={
             isProject
               ? { title: t("projectIcon.default"), node: <TextIcon text={spaceInitials(name)} color={color} className="size-5" />, glyph: "tiles" }
-              : { title: t("panelIcon.default"), node: <PanelDefault color={color} className="size-5" />, glyph: "tiles" }
+              : {
+                  title: t("panelIcon.default"),
+                  node: <PanelIcon icon={own.icon} color={color || own.color} className="size-5" />,
+                  glyph: knownGlyph(own.icon),
+                }
           }
         />
         {err && <div className="text-[12px] text-bad">{err}</div>}
