@@ -982,6 +982,9 @@ open class MainActivity : ComponentActivity() {
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
             if (view === web) Log.i("App", "page started loading")
             if (view === web) bridge?.reset() // 新页面要重新 hello，旧的回信通道已经作废
+            // Paired just now, maybe: the pairing page loads this one with the cookie it got. Chromium writes cookies
+            // to disk within half a minute, and onPause does; an App killed before either had to be paired again
+            if (view === web) CookieManager.getInstance().flush()
         }
 
         override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
