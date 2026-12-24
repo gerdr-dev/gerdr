@@ -861,9 +861,14 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   not in the layout; `watchedSessions` adds it while in Work mode. `gerdr panel run|status` find the project from the cwd.
   `ctx.sessions.start({ reportTo: "work" })` resolves "work" to that conversation (`config.workSessions`), so a function
   can hand a task out and have the result come back to the Work agent.
-- **Screen context** (`ui/src/core/screen.ts`): what the user has on screen in a panel goes in front of what they send
-  to its conversations, so "this one" / "the file I have open" reaches the agent with no path pasted (the content
+- **Screen context** (`ui/src/core/screen.ts`): what the user is looking at goes in front of what they send to the
+  conversation beside it, so "this one" / "the file I have open" reaches the agent with no path pasted (the content
   panel's user asked whether the AI knew which content was open; it knew the content, not the file or the selection).
+  **The rule**: the page on the same screen as the conversation (its split; a tab behind never counts), the last one
+  activated when there are several (a conversation's pane is no candidate: typing there activates it), with the file
+  open in that same page. Page and file are recorded per place (pane or block) and picked together: the file used to be
+  one per panel, and a folder left open in a tab behind went along as if it were the front page's. A block in the
+  list's box doesn't count. Another panel's page counts when it is in the conversation's split.
   Only for a panel whose ui.json says `"screen": true` (`optedIn`): it started as every panel's, and a board offered
   to send the card text the user had selected, which nobody there means by "this". Two sources per panel: the page's
   `useScreenContext({ title, text })` and the file open in a `Folder` (ArtifactsFolder) inside that panel
@@ -872,7 +877,7 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   keeping a selection past the composer's focus meant a chip offering to send text the user had already taken away.
   Pointing at a passage needs its own explicit gesture (e.g. an "ask about this" button on a selection). chatHost's `send` adds
   a `<gerdr-screen summary="…">` block (English for the agent) to a conversation that is the panel's (tags.panel, or its
-  agent column's `workSessions`) while that panel is shown, only when the block differs from the last one that
+  agent column's `workSessions`) or in the page's split, while that page is in sight, only when the block differs from the last one that
   conversation got: the same context on every message is noise and tokens. The chat draws the block as a notice line
   (transcript.ts `SCREEN`, like the changed-skills block), and the composer's `ScreenChip` says beforehand what goes
   along, × to leave it out; sending nothing out of sight is the point. Not added to what gerdr sends for the user

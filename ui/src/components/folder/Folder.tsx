@@ -22,7 +22,6 @@ import {
 import {
   Component,
   lazy,
-  useContext,
   Suspense,
   type ErrorInfo,
   useCallback,
@@ -45,8 +44,7 @@ import { cn } from "@/lib/utils";
 import { FileContent } from "../FileViewer";
 import { openLightbox } from "@gerdr/chat";
 import { RecordDetail, Records } from "./Records";
-import { PanelKeyContext } from "@/core/visible";
-import { setScreenFile } from "@/core/screen";
+import { useScreenFile } from "@/core/screen";
 import { when } from "@/lib/when";
 
 const MdEditor = lazy(() => import("@/components/editor/MarkdownEditor"));
@@ -138,14 +136,9 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const targetDir = selPath ? (selIsDir ? selPath : parentOf(selPath)) : null;
 
   // On a panel's page: the file open here is part of what the user has on screen, sent along with what they say to the
-  // panel's conversations (core/screen.ts), so "this file" needs no path pasted
-  const panel = useContext(PanelKeyContext);
+  // conversation beside it (core/screen.ts), so "this file" needs no path pasted. A record shown takes the file's place
   const openFile = sel && selEntry && !selEntry.dir ? sel : null;
-  useEffect(() => {
-    if (!panel) return;
-    setScreenFile(panel, openFile);
-    return () => setScreenFile(panel, null);
-  }, [panel, openFile]);
+  useScreenFile(recShown ? null : openFile);
 
   // What to keep listed: the root, every open folder and the selected one
   const want = useRef<string[]>([]);

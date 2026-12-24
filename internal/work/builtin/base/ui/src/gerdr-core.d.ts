@@ -215,9 +215,10 @@ declare module "@gerdr/core" {
 
   /**
    * Say what the user has open on this page (the item a detail page shows: its name, id, folder, which tab), so the
-   * agents they talk to know what "this" means. Gerdr puts it in front of the next message the user sends to this
-   * panel's conversations (the agent column and conversations this panel started), together with the file open in an
-   * ArtifactsFolder (not the text selected on the page), only when it changed since the last message; the composer shows
+   * agents they talk to know what "this" means. Gerdr puts it in front of the next message the user sends to a
+   * conversation on the same screen (this panel's own, or any in the same split), together with the file open in this
+   * page's ArtifactsFolder (not the text selected on the page), only when it changed since the last message; with
+   * several such pages in sight, the last one activated is the one sent. The composer shows
    * a chip saying what goes along, with × to leave it out. `title` is short, for the person (the chip, a line in the
    * chat); `text` is for the agent, plain lines. The latest mounted caller wins (a detail page over its list); null or
    * unmounting takes it back.

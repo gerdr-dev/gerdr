@@ -5,6 +5,7 @@ import { MountRoot, PanelAssistant } from "@/components/WorkView";
 import { Button } from "@/components/ui/button";
 import { SessionChat } from "@/core/SessionChat";
 import { openInCode } from "@/core/sessions";
+import { placeActivated } from "@/core/screen";
 import { setPanelPaneShown, type PanelPlace } from "@/core/visible";
 import { setPanelAssistant, setPanelViewPath } from "@/lib/actions";
 import { t } from "@/lib/i18n";
@@ -72,6 +73,9 @@ export function PanelPage({
       panelPaneOn(key, id, false);
     };
   }, [key, id, onScreen]);
+  useEffect(() => {
+    if (focused) placeActivated(key, id);
+  }, [key, id, focused]);
 
   useEffect(() => {
     if (!onScreen) return;

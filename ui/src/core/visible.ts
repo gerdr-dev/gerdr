@@ -72,8 +72,8 @@ export function setPanelPaneShown(key: string, pane: string, on: boolean) {
   changed();
 }
 
-/** Whether pane or block `pane` is showing panel `key`'s page right now (in front, on screen). */
-export const isPlaceShown = (key: string, pane: string) => !!inPanes.get(key)?.has(pane);
+/** Whether pane or block `pane` ("" = the panel's own screen) is showing panel `key`'s page right now (in front, on screen). */
+export const isPlaceShown = (key: string, pane: string) => (pane ? !!inPanes.get(key)?.has(pane) : shown.get(key) === true);
 
 /** Called whenever a panel or one of its panes / blocks comes into or goes out of sight. */
 export function onShownChange(f: () => void) {
