@@ -462,7 +462,8 @@ declare module "@gerdr/core" {
    * PanelPart), named and iconed from that panel's parts (the comment heading the part's file); else `children` under `title` / `icon`. `id`: its
    * name in this code, what the person's height / folded / page are kept under: keep it when moving the block.
    * `height` (px), `folded`: how it starts, until the person changes it. `actions`: your own buttons on its header,
-   * before the ⋯ (a list's +), hidden while it is folded.
+   * before the ⋯ (a list's +), hidden while it is folded. In a CodeView's sidebar a long list's scroller is the body's
+   * own top element, `absolute inset-0 overflow-y-auto`: Gerdr then takes its scrollbar to the sidebar's edge.
    */
   export function Section(props: {
     id: string;

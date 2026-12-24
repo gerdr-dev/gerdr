@@ -100,7 +100,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SCROLLER_GUTTER } from "@/lib/gutter";
+import { LIST_OF_BLOCKS, SCROLLER_GUTTER } from "@/lib/gutter";
 import { openedFromShown, useShownPieces } from "@/lib/shownPieces";
 import {
   asCode,
@@ -590,7 +590,12 @@ export function UnifiedSidebar({ className, ref }: { className?: string; ref?: R
             <div
               ref={scroller}
               data-drawer-list={roomy && replaced && !searching ? "" : undefined}
-              className={cn("min-h-0 flex-1 overflow-y-auto px-1.5 pb-2", SCROLLER_GUTTER, roomy && "scroll-pt-12", replaced && "flex flex-col")}
+              className={cn(
+                "min-h-0 flex-1 overflow-y-auto px-1.5 pb-2",
+                SCROLLER_GUTTER,
+                roomy && "scroll-pt-12",
+                replaced && cn("flex flex-col", LIST_OF_BLOCKS),
+              )}
             >
               {/* The drawer's search, inside the scrolling area and stuck to its top, so it is exactly as wide as the
                   rows under it: beside the area it had its own padding and ignored the scrollbar's width, and a row's

@@ -11,7 +11,7 @@ import { startOpenDrag } from "@/components/TabDrag";
 import { blockPane, openAssistant, openFromBlock, panelAway, panelHome, placeLeaf, setSlot, showPanelChat, useBrowserTabs, type PaneSpot } from "@/lib/actions";
 import { countRightCol, panelRef, setBesideAssistant, setRegionSlot, toggleRightColumn, useScreenHost } from "@/lib/compose";
 import { t } from "@/lib/i18n";
-import { SCROLL_GUTTER } from "@/lib/gutter";
+import { BLOCK_SCROLLER, SCROLL_GUTTER } from "@/lib/gutter";
 import { IS_MAC } from "@/lib/keys";
 import { currentSpace, type SlotState } from "@/lib/layout";
 import { dropStep, enterEdit, piecesIn, recordEdit, startEditDrag, useEditMark, useLayoutEdit, type EditDrop, type Piece } from "@/lib/layoutEdit";
@@ -515,7 +515,7 @@ function Shell({
                 side and the scrollbar's gutter, so a list drawn in it lines up with the rows above, and the page leaves
                 its own margins out (PanelPlace.inList). On the bare column with margins of its own, the 内容 list's
                 rows and its + stood off the list's both sides (the person, 2026-12-11: "我感觉这三处都没有对其") */}
-            <div className={cn("relative min-h-0 flex-1", underList && !inList && cn("flex flex-col px-1.5", SCROLL_GUTTER))}>
+            <div className={cn("relative min-h-0 flex-1", inList && BLOCK_SCROLLER, underList && !inList && cn("flex flex-col px-1.5", SCROLL_GUTTER))}>
               <ListBoxContext.Provider value={inList || underList}>
                 {underList && !inList ? <div className="relative min-h-0 flex-1">{children}</div> : children}
               </ListBoxContext.Provider>
