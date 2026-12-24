@@ -156,12 +156,8 @@
     min-width: 4.5em;
   }
 }
-/* Cells selected (a row / column grip, a drag across cells): prosemirror-tables marks them, the browser's own
+/* Cells selected (a row / column grip, a drag across cells) get an outline, drawn by table.tsx; the browser's own
    selection under them is hidden */
-.gerdr-editor .ProseMirror .selectedCell {
-  /* srgb: mixed in oklch with the near-grey background the hue wanders, and blue came out pink */
-  background: color-mix(in srgb, var(--brand) 16%, var(--background));
-}
 .gerdr-editor .ProseMirror.ProseMirror-hideselection ::selection {
   background: transparent;
 }

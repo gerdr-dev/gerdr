@@ -7,7 +7,7 @@
  * Notion-like to edit:
  * - `/` opens the block menu (headings, lists, to-dos, quote, code, table, image; a host adds its own items);
  * - a handle left of the block under the mouse: ⋮⋮ drags the block, + adds one below, a click opens its menu;
- * - a table has grips on its row and column (menu, drag to move) and + strips to add one (table.tsx);
+ * - a table has grips on its row and column (menu, drag to move), + strips to add one, column edges to drag (table.tsx);
  * - selecting text shows a small bar (bold, italic, strike, code, link), or a fixed bar on top (`toolbar`);
  * - Markdown shortcuts as you type (# , - , 1. , [] , > , ```), Notion's keys (⌘D, ⌘⇧↑↓, ⌘⌥4–8, ⌘Enter, ⌘K);
  * - pasted images are saved next to the file (.images/<random>.<ext>) and written as a relative link;
@@ -25,7 +25,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import { Markdown } from "@tiptap/markdown";
 import Image from "@tiptap/extension-image";
-import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
+import { TableRow } from "@tiptap/extension-table";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extensions";
 import Suggestion, { exitSuggestion } from "@tiptap/suggestion";
@@ -36,7 +36,7 @@ import { openLightbox } from "@gerdr/chat";
 import { api, fileRawURL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { compactTable, mdTweaks, toMarkdown, type Helpers, type Json, type ParseHelpers } from "./markdown";
+import { MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Json, type ParseHelpers } from "./markdown";
 import {
   BlockHandle,
   blockCommands,
@@ -310,10 +310,10 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
             return { dom: img };
           },
       }),
-      Table.extend({ renderMarkdown: (node: Json, h: Helpers) => compactTable(node, h) }).configure({ resizable: false }),
+      MdTable,
       TableRow,
-      TableHeader,
-      TableCell,
+      MdTableHeader,
+      MdTableCell,
       TaskList,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({

@@ -36,6 +36,7 @@ import {
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { selectedBox } from "./table";
 
 export type Range = { from: number; to: number };
 
@@ -783,7 +784,7 @@ export function SelectionBar({ editor, ask }: { editor: Editor; ask: AskURL }) {
     !!doc.textBetween(from, to).trim();
   const sel = useRef({ from, to });
   if (isText) sel.current = { from, to };
-  const anchor = useMemo(() => virtualAt(() => selectionRect(editor, sel.current.from, sel.current.to)), [editor]);
+  const anchor = useMemo(() => virtualAt(() => selectedBox(editor) ?? selectionRect(editor, sel.current.from, sel.current.to)), [editor]);
   return (
     <Popover open={isText}>
       <PopoverAnchor virtualRef={anchor as never} />

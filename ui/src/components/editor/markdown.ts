@@ -6,6 +6,7 @@
  * its own URL goes back bare.
  */
 import { Extension } from "@tiptap/react";
+import { Table, TableCell, TableHeader } from "@tiptap/extension-table";
 
 export type Json = {
   type?: string;
@@ -26,7 +27,7 @@ export type ParseHelpers = {
  */
 export const toMarkdown = (editor: { getMarkdown: () => string }) => editor.getMarkdown().replace(/\[(https?:\/\/[^\]\s]+)\]\(\1\)/g, "$1");
 
-export function compactTable(node: Json, h: Helpers) {
+function compactTable(node: Json, h: Helpers) {
   const rows = (node.content ?? []).map((row) =>
     (row.content ?? []).map((cell) => ({
       text: (cell.content ?? [])
@@ -39,6 +40,7 @@ export function compactTable(node: Json, h: Helpers) {
         .trim(),
       header: cell.type === "tableHeader",
       align: cell.attrs?.align as string | undefined,
+      width: (cell.attrs?.colwidth as number[] | null | undefined)?.[0],
     })),
   );
   const cols = Math.max(0, ...rows.map((r) => r.length));
@@ -48,8 +50,71 @@ export function compactTable(node: Json, h: Helpers) {
   const body = head.length ? rows.slice(1) : rows;
   const align = Array.from({ length: cols }, (_, i) => rows.find((r) => r[i]?.align)?.[i]?.align);
   const sep = `|${align.map((a) => (a === "left" ? ":---" : a === "right" ? "---:" : a === "center" ? ":---:" : "---")).join("|")}|`;
-  return [line(head.map((c) => c.text)), sep, ...body.map((r) => line(r.map((c) => c.text)))].join("\n");
+  const widths = Array.from({ length: cols }, (_, i) => rows.find((r) => r[i]?.width)?.[i]?.width);
+  const note = widths.some(Boolean) ? [`<!-- col-widths: ${widths.map((w) => w ?? "auto").join(", ")} -->`] : [];
+  return [...note, line(head.map((c) => c.text)), sep, ...body.map((r) => line(r.map((c) => c.text)))].join("\n");
 }
+
+/** The line over a table whose columns were dragged to a width (px): `<!-- col-widths: 240, auto, 120 -->`. */
+const WIDTHS = /^<!--\s*col-widths:([^\n]*?)-->[ \t]*\n(?=[^\n]*\|)/;
+
+type TableToken = { type: string; raw: string; widths?: (number | null)[] };
+type Tokenizer = {
+  start: (src: string) => number;
+  tokenize: (src: string, tokens: unknown[], helper: { blockTokens: (src: string) => TableToken[] }) => TableToken | undefined;
+};
+const tokenizer = (Table.config as unknown as { markdownTokenizer: Tokenizer }).markdownTokenizer;
+const parseTable = (Table.config as unknown as { parseMarkdown: (token: unknown, h: unknown) => Json }).parseMarkdown;
+
+/**
+ * Tables, with column widths. A Markdown table has nowhere to say them, so they go in a comment on the line above: every
+ * other reader ignores it, and one an agent drops or leaves with the wrong number of columns only loses widths. (Not the
+ * number of dashes in the |---| line, as pandoc reads it: people's and formatters' padded tables would all get widths.)
+ */
+export const MdTable = Table.extend({
+  renderMarkdown: (node: Json, h: Helpers) => compactTable(node, h),
+  markdownTokenizer: {
+    ...tokenizer,
+    start: (src: string) => (WIDTHS.test(src) ? 0 : tokenizer.start(src)),
+    tokenize: (src: string, tokens: unknown[], helper: Parameters<Tokenizer["tokenize"]>[2]) => {
+      const note = WIDTHS.exec(src);
+      if (!note) return tokenizer.tokenize(src, tokens, helper);
+      // Only up to the blank line that ends the table, so nothing after it is read twice
+      const table = helper.blockTokens(src.slice(note[0].length).split("\n\n", 1)[0])[0];
+      if (table?.type !== "table") return undefined;
+      const widths = note[1].split(",").map((w) => (parseInt(w, 10) > 0 ? parseInt(w, 10) : null));
+      return { ...table, raw: note[0] + table.raw, widths };
+    },
+  },
+  parseMarkdown: (token: TableToken, h: unknown) => {
+    const table = parseTable(token, h);
+    if (token.widths)
+      for (const row of table.content ?? [])
+        row.content?.forEach((cell, i) => {
+          if (token.widths![i]) cell.attrs = { ...cell.attrs, colwidth: [token.widths![i]] };
+        });
+    return table;
+  },
+  // Widths are on the cells alone, not in the stock view's <colgroup>: that never clears a column's old width (undo, back
+  // to automatic), nor moves it along with the column
+  addNodeView: () => null,
+  renderHTML: ({ HTMLAttributes }: { HTMLAttributes: Record<string, unknown> }) => ["table", HTMLAttributes, ["tbody", 0]],
+} as never);
+
+/** A cell as wide as its column was dragged. min and max too: the table's automatic layout takes width as a wish. */
+export const widthStyle = (px: number) => `width: ${px}px; min-width: ${px}px; max-width: ${px}px`;
+
+function sized<T extends typeof TableCell | typeof TableHeader>(cell: T): T {
+  return cell.extend({
+    renderHTML({ node, HTMLAttributes }: { node: { attrs: Record<string, unknown> }; HTMLAttributes: Record<string, unknown> }) {
+      const px = (node.attrs.colwidth as number[] | null)?.[0];
+      const style = [HTMLAttributes.style, px && widthStyle(px)].filter(Boolean).join("; ");
+      return [cell.name === "tableHeader" ? "th" : "td", { ...HTMLAttributes, ...(style && { style }) }, 0];
+    },
+  } as never) as T;
+}
+export const MdTableCell = sized(TableCell);
+export const MdTableHeader = sized(TableHeader);
 
 /** Escapes only what would be read as formatting (the stock one backslashes every \ ` * _ [ ] ~ and turns < & into entities). */
 function escapeText(text: string) {
