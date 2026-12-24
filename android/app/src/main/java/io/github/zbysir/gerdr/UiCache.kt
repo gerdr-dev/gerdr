@@ -118,7 +118,9 @@ object UiCache {
     private fun renew(site: Site, old: OkHttpClient, why: String) = synchronized(site) {
         if (site.http !== old) return // someone else did
         site.http = old.newBuilder().connectionPool(ConnectionPool()).build()
-        old.connectionPool.evictAll()
+        // Elsewhere, since [distrust] runs on the main thread (onResume): closing a TLS connection writes to it, and
+        // Android answers network use there with NetworkOnMainThreadException, so the App crashed on coming back
+        disk.execute { old.connectionPool.evictAll() }
         Log.i(TAG, "new connections: $why")
     }
 
