@@ -18,7 +18,7 @@ export type GMeta = {
   now?: boolean;
   /** A slash command the hub holds until the turn ends (backend hub/deferred.go): no "Send now" either */
   held?: boolean;
-  /** 刚点了发送、服务端还没记进日志（见 Transcript.sending）：半透明画着 */
+  /** 刚点了发送、服务端还没记进日志（见 Transcript.sending）：气泡下面写「发送中…」 */
   sending?: boolean;
   /** A `!` command card run while the turn was going, parked at the bottom until the turn ends (see Transcript.parked) */
   parked?: boolean;
@@ -341,7 +341,7 @@ export class Transcript {
   queued: GMessage[] = [];
   /**
    * 刚点了发送、还没回到日志里的消息：服务端要等 agent 进程连上（冷会话要起进程，几百毫秒到几秒）才记下这条，
-   * 这段时间输入框已经清空、对话里却什么都没有，像是没发出去。先在最底下画一条半透明的，日志里那条（同一个 messageId）到了就换掉；
+   * 这段时间输入框已经清空、对话里却什么都没有，像是没发出去。先在最底下画一条，日志里那条（同一个 messageId）到了就换掉；
    * 发失败就拿掉（字放回输入框）。不是日志重放出来的，reset 不清 —— 重放里有它的那条会顺手把它换掉。
    */
   sending: GMessage[] = [];

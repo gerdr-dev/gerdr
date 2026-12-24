@@ -203,7 +203,7 @@ export function carryOn(from: string, to: string) {
 }
 
 /**
- * 发一条消息，点下去就先在对话最底下画一条半透明的（见 Transcript.sending），日志里那条到了换掉。
+ * 发一条消息，点下去就先在对话最底下画一条（见 Transcript.sending），日志里那条到了换掉。
  * 失败就拿掉、错误照旧抛给调用方（它负责把字放回输入框）。
  * `id` may be of a conversation only being started: it goes out once there is one, and is drawn in that one's log by then.
  */
@@ -240,7 +240,7 @@ export async function sendShown(id: string, content: ContentBlock[], onRetry?: (
     // (a dead one reconnects, and the full re-push replaces the bubble). Dropping the bubble on a timer instead made
     // a delivered message look lost: seen on a phone over remote, the message and the reply reached the server, the
     // phone showed neither, the bubble vanished after 10s and the user sent it again. Give the bubble up only when
-    // the connection answers and the copy still isn't there, so it doesn't hang half transparent for good.
+    // the connection answers and the copy still isn't there, so it doesn't hang on "Sending…" for good.
     const pending = () => bubblePending() || awaitingStart.get(t) === msgId;
     const check = async (tries: number) => {
       if (!pending()) return;
