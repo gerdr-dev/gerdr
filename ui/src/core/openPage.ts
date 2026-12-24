@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useMemo } from "react";
-import { closeAt, openPanelView, setPanelPaneTitle, setPanelViewPath } from "@/lib/actions";
+import { closeAt, openPanelView, panelPathOf, setPanelPaneTitle, setPanelViewPath } from "@/lib/actions";
 import { useStore } from "@/lib/store";
 import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
 
@@ -52,9 +52,15 @@ export function usePageTitle(title: string | undefined) {
   const where = useContext(PanelPaneContext);
   const pane = where?.place === "pane" ? where.id : undefined;
   const name = title?.trim() || undefined;
-  // Before the frame is drawn: the path change (setPanelViewPath) drops the old page's title, and set after paint the
-  // panel's name showed for a frame between two pages' titles (the person, 2026-12-14: 在切换的时候上面会闪烁)
+  // Before the frame is drawn, the old page's title going and the new one's coming in one commit: apart, the panel's name
+  // showed for a frame between the two (the person, 2026-12-14: 在切换的时候上面会闪烁)
   useLayoutEffect(() => {
-    if (pane) setPanelPaneTitle(pane, name);
+    if (!pane) return;
+    const at = panelPathOf(pane);
+    setPanelPaneTitle(pane, name);
+    // Only when the pane has gone on to another page: one that is merely not drawn any more keeps its title
+    return () => {
+      if (panelPathOf(pane) !== at) setPanelPaneTitle(pane, undefined);
+    };
   }, [pane, name]);
 }

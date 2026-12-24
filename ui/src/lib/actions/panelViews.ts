@@ -199,13 +199,20 @@ export function setPanelViewPath(paneId: string, path: string, replace?: boolean
       const at = allLeaves(l).find((x) => x.pane.id === paneId);
       const p = at?.pane.panel;
       if (!p || (p.path ?? "/") === path) return l;
-      // The title was the old page's: the new one says its own (core usePageTitle), else the panel's name shows
-      const { title: _, ...rest } = p;
-      return setPane(l, paneId, { panel: { ...rest, path } });
+      // The title stays for now: the old page is still what is drawn (its router tells the path first and draws the
+      // new page some frames later), and it takes its title with it when it goes (core usePageTitle). Dropped here,
+      // the panel's name showed in between (the person, 2026-12-24: 标题在切换过程中会闪烁)
+      return setPane(l, paneId, { panel: { ...p, path } });
     });
   if (replace) replacing(set);
   else set();
 }
+
+/** Where panel pane `paneId`'s page is; undefined: no such pane. */
+export const panelPathOf = (paneId: string) => {
+  const p = allLeaves(get().layout).find((x) => x.pane.id === paneId)?.pane.panel;
+  return p && (p.path ?? "/");
+};
 
 /** Pane `paneId`'s page names what it shows (core usePageTitle); undefined goes back to the panel's name. */
 export function setPanelPaneTitle(paneId: string, title: string | undefined) {
