@@ -1,7 +1,7 @@
 import { AppWindow, Check, Copy, Download, ExternalLink, FolderOpen, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { defaultRehypePlugins, type StreamdownProps } from "streamdown";
+import { defaultComponents, defaultRehypePlugins, type StreamdownProps } from "streamdown";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -105,7 +105,9 @@ function Body({ stat }: { stat: FileStat }) {
           </Button>
         </DialogClose>
       </div>
-      <div className="min-h-0 flex-1 overflow-auto overscroll-contain">
+      {/* Keyed by file: a link in a .md swaps the file under an open dialog, and the old text stayed up meanwhile, its
+          images looked for in the new file's directory, and the new one began at the old scroll position */}
+      <div key={`${stat.host ?? ""}:${stat.path}`} className="min-h-0 flex-1 overflow-auto overscroll-contain">
         <FileContent stat={stat} />
       </div>
     </>
@@ -277,7 +279,7 @@ function parentDir(p: string): string {
   return i > 0 ? s.slice(0, i) : i === 0 ? "/" : "";
 }
 
-/** Resolve a Markdown image/media src relative to the viewed .md file's directory into a local path for fileRawURL. */
+/** Resolve a Markdown link or image/media src relative to the viewed .md file's directory into a local path for fileRawURL. */
 function resolveLocalPath(baseDir: string, raw: string): string {
   let s = raw.trim();
   if (/^file:\/\//i.test(s)) {
@@ -285,7 +287,7 @@ function resolveLocalPath(baseDir: string, raw: string): string {
     if (/^\/[a-zA-Z]:/.test(s)) s = s.slice(1);
   }
   try {
-    s = decodeURI(s);
+    s = decodeURIComponent(s); // not decodeURI: it leaves %23 and %3F, which a file named `a#1.png` is written with
   } catch {
     // keep raw if malformed percent-encoding
   }
@@ -327,6 +329,55 @@ function rehypeLocalMedia({ dir, host }: { dir: string; host?: string }) {
   };
 }
 
+// A link that isn't a file: a web address or any other scheme (not file:, not a Windows drive), an anchor in this
+// file, the backend's own addresses
+const NOT_FILE_LINK = /^(?:#|\/\/|\/api\/|\/h\/|(?!file:|[a-z]:(?:[\\/]|%5c))[a-z][a-z0-9+.-]*:)/i;
+
+/**
+ * Links to other files (`[video](cut.mp4)`, `../a.md#part`, `file:///x`) as absolute paths, resolved against the .md
+ * file's own directory as Markdown means them. Runs before sanitize and harden, which drop file: and block a bare name
+ * (it came out as grey "video [blocked]", user report); both let a `/…` href through, and MdLink opens it.
+ */
+function rehypeLocalLinks({ dir }: { dir: string }) {
+  return (tree: any) => {
+    const walk = (node: any) => {
+      const href = node.type === "element" && node.tagName === "a" ? node.properties?.href : undefined;
+      if (typeof href === "string" && href.trim() && !NOT_FILE_LINK.test(href.trim())) {
+        // The viewer can't jump to a heading, and `a.md#part` is no file; a "#" followed by an extension is in the name
+        const path = resolveLocalPath(dir, href.trim().replace(/#[^/.]*$/, ""));
+        node.properties.href = (path.startsWith("/") ? "" : "/") + path.split("/").map(encodeURIComponent).join("/");
+      }
+      for (const child of node.children ?? []) walk(child);
+    };
+    walk(tree);
+  };
+}
+
+const DefaultA = (defaultComponents as Record<string, any>).a ?? "a";
+
+/** A link in a .md file: one to a local file (rehypeLocalLinks) opens as a path in the chat does, ⌥-click beside. */
+function MdLink({ host, ...props }: any) {
+  const href: string = props.href ?? "";
+  if (!href.startsWith("/") || NOT_FILE_LINK.test(href)) return <DefaultA {...props} />;
+  const path = decodeURIComponent(href).replace(/^\/(?=~\/|[a-zA-Z]:\/)/, "");
+  return (
+    <a
+      href="#"
+      title={path}
+      className="cursor-pointer text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+      // The right-click menu (AppContextMenu) reads these; it takes the computer from a session id's `<host>:`
+      data-gerdr-file={path}
+      data-gerdr-session={host ? `${host}:` : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        void openPath(path, undefined, { beside: e.altKey, host });
+      }}
+    >
+      {props.children}
+    </a>
+  );
+}
+
 /** A .md file as Markdown: Mermaid diagrams, $$ math $$ and relative local images drawn inline. */
 function MdFile({ stat, text }: { stat: FileStat; text: string }) {
   const { meta, body } = splitFrontMatter(text);
@@ -337,6 +388,7 @@ function MdFile({ stat, text }: { stat: FileStat; text: string }) {
     () =>
       [
         defaultRehypePlugins.raw,
+        [rehypeLocalLinks, { dir }],
         defaultRehypePlugins.sanitize,
         [rehypeLocalMedia, { dir, host: stat.host }],
         defaultRehypePlugins.harden,
@@ -348,6 +400,7 @@ function MdFile({ stat, text }: { stat: FileStat; text: string }) {
   // object per render would remount the whole file.
   const mdComponents = useMemo(() => {
     const components = {
+      a: (props: any) => <MdLink {...props} host={stat.host} />,
       code: (props: any) =>
         /\blanguage-carousel\b/.test(String(props.className ?? props.node?.properties?.className ?? "")) ? (
           <MdCarousel
@@ -363,7 +416,7 @@ function MdFile({ stat, text }: { stat: FileStat; text: string }) {
         ),
     };
     return components;
-  }, [plugins, rehypePlugins]);
+  }, [plugins, rehypePlugins, stat.host]);
   return (
     <div className="gerdr-md mx-auto max-w-[860px] px-5 py-4">
       {meta !== null && <FrontMatter raw={meta} />}
