@@ -90,6 +90,12 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   WebView's connections were stuck in TLS handshakes, so the page's retries had none to go out on and only killing the
   App helped. Now a session nothing comes back on within 5 s of a stream being opened is given up
   (`expectAnswer` in `connect/session.go`; `TestPathDiesUnnoticed`: 39.7 s → 5.3 s).
+- That rule rarely helps the iPhone App: it needs the page to open a connection. WebKit holds on to the two it has (one
+  for the page's requests, one for `/ws`) and sends the page's retries down those, so no stream is opened and the
+  session stays until ICE fails. iOS 26.3 Simulator, 2026-12-24, the computer's Gerdr killed and back within a second,
+  time to a working `/ws`: v0.2.13 33 s in three runs; v0.2.14 33-36 s in six runs of seven, 12.6 s once. A session
+  has to be doubted while it is in use, not when something is opened on it: with that (dialhome, not released yet)
+  3.6-5.3 s in four runs.
 - Long messages on /ws go to the page in 128 KB pieces (`wsPart` in server/ws.go). A browser says nothing of a message
   until it is whole, so a conversation's log of several MB on a slow line looked like a dead connection to the page's
   heartbeat: it was dropped after about 30 s and started over, for ever.

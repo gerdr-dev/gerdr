@@ -56,7 +56,7 @@ runtime behaviour; build in Xcode before trusting a change.
 ### TestFlight
 
 `make ios-archive TEAM=<team id> BUILD=<higher than the last>` writes `build/ios/Gerdr.xcarchive`, and `Upload.plist`
-beside it. Then, with the Apple ID signed in to Xcode:
+beside it. Then, with the Apple ID signed in to Xcode and the Mac's screen unlocked:
 
 ```
 xcodebuild -exportArchive -archivePath build/ios/Gerdr.xcarchive -exportOptionsPlist build/ios/Upload.plist \
@@ -67,6 +67,17 @@ This signs and uploads it, and makes the App Store profiles in the Apple account
 for Notice/ with notifications on). **There is no trying it out**: with `destination` = `export` instead of `upload`, Xcode 27 still opens an
 upload for that version and build number in App Store Connect (2026-12-24: stopped right there, it left an empty one,
 "awaiting upload"; no build came of it).
+
+Behind a locked screen the upload stops after a second with `Failed to Use Accounts`, `App Store Connect access for
+"<team>" is required`, as if the account were gone. It isn't: Xcode can't read it from the keychain until the Mac is
+unlocked (`-25308 "User interaction is not allowed"`, a few lines up).
+
+The rest is done in App Store Connect, whose sign-in lasts a few hours. The build turns up under TestFlight a few
+minutes after the upload and wants an answer about encryption, once per build (standard algorithms besides the
+system's: TLS and AES-GCM in the Go library; whether it is distributed in France is the person's to say). Then it is
+added to the external group, with what to test. Another build of a version that was reviewed before is approved at once
+(0.1.0, builds 2 and 4). The first one of a version number waits for a reviewer (build 1: more than 4 hours, less than
+22), so raise MARKETING_VERSION only when there is a reason to.
 
 With notifications on, `make ios-archive` puts push into the archive (tools/ios-archive.sh says why that takes care).
 Before inviting anyone, look at what the upload signed with: `Entitlements for … Gerdr.app` in the newest
