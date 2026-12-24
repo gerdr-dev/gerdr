@@ -85,18 +85,18 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   other side's ICE has failed for sure) it ends the sessions and the control-plane connection at once and starts over;
   after less it asks for a sign of life newer than the wake. `TestFrozenProcess` does it for real (SIGSTOP). In logcat:
   `connect: didn't run for 46s`.
-- A path that dies while the App is in use says nothing either: for a few seconds the session still counts as heard
-  from, and what is opened on it then hung until ICE failed (33 s; a phone's log, 2026-12-24 17:15). All of the
-  WebView's connections were stuck in TLS handshakes, so the page's retries had none to go out on and only killing the
-  App helped. Now a session nothing comes back on within 5 s of a stream being opened is given up
-  (`expectAnswer` in `connect/session.go`; `TestPathDiesUnnoticed`: 39.7 s → 5.3 s).
-- That rule rarely helps the iPhone App: it needs the page to open a connection. WebKit holds on to the two it has (one
-  for the page's requests, one for `/ws`) and goes on sending on them; the next new one came some 30 s after the path
-  died, when the session was about to end by itself. iOS 26.3 Simulator, 2026-12-24, the computer's Gerdr killed and
-  back within a second, time to a working `/ws`: v0.2.13 33 s in three runs; v0.2.14 33-36 s in six runs of seven,
-  12.6 s once. A test whose page opens nothing new until its connections end shows it without an iPhone: 34 s. A
-  session has to be doubted while it is in use, not when something is opened on it: with that (dialhome, not released
-  yet) 3.6-5.3 s in four runs, 3.8 s in the test.
+- A path that dies while the App is in use says nothing either. A session in use that hears nothing for 4.5 s gets
+  another made beside it, and whichever answers first stays (dialhome `connect/race.go`, from v0.2.16; its comment has
+  the rules that keep a bad network from ending in a storm of sessions). Being wrong costs a handshake, so there is no
+  need to be sure. Things coming in aren't enough by themselves: when only what the phone sends gets lost, the
+  computer's checks still arrive, so after 10 s without a sign that it hears us it counts as quiet too.
+  Before, each way of dying had its own check. v0.2.14's ran when a stream was opened and rarely helped the iPhone App:
+  WebKit holds on to the two connections it has (one for the page's requests, one for `/ws`) and goes on sending on them;
+  the next new one came some 30 s after the path died, when ICE was about to fail anyway. iOS 26.3 Simulator,
+  2026-12-24, the computer's Gerdr killed and back within a second, time to a working `/ws`: v0.2.13 33 s in three runs;
+  v0.2.14 33-36 s in six runs of seven, 12.6 s once; the new rule 3.6-5.3 s in four (measured before the 10 s part was
+  added). Without a phone: `TestPathDiesNothingNewOpened` (34 s → 3.8 s) and `badnet_test.go`, a phone on a simulated
+  bad network.
 - Long messages on /ws go to the page in 128 KB pieces (`wsPart` in server/ws.go). A browser says nothing of a message
   until it is whole, so a conversation's log of several MB on a slow line looked like a dead connection to the page's
   heartbeat: it was dropped after about 30 s and started over, for ever.
