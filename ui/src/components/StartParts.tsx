@@ -328,7 +328,7 @@ export function FolderMenu({
                     )}
                   >
                     {/* A thin grey line, pinned or not: filled and blue, it was the loudest thing in the list (user report) */}
-                    <Pin className="size-3.25" strokeWidth={1.5} />
+                    <Pin className="size-2.75" strokeWidth={1.75} />
                   </button>
                 </div>
               );

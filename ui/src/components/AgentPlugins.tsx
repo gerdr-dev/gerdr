@@ -283,7 +283,7 @@ export function AgentPluginPicker({
                 )}
               >
                 {/* As in the folder list beside it (StartParts) */}
-                <Pin className="size-3.25" strokeWidth={1.5} />
+                <Pin className="size-2.75" strokeWidth={1.75} />
               </button>
             );
             const control = (
