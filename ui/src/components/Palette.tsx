@@ -11,11 +11,17 @@ import { usePanelSearches, type SearchItem } from "@/core/search";
 import { closeDialog, setWorkPanel, useStore, useStoreWhile } from "@/lib/store";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
 import { t } from "@/lib/i18n";
+import { when } from "@/lib/when";
 import { rankSearch, searchWorkspace } from "@/lib/workspaceSearch";
 
 // A panel row's status colour (SearchItem.tone / pill): theme tokens, so it matches how the panel draws that status
 const TEXT = { brand: "text-brand", ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 const PILL = { brand: "bg-brand", ok: "bg-ok", warn: "bg-warn", bad: "bg-bad" } as const;
+
+// When a row last moved: rows found by the same word are told apart by it (the person, 2026-12-24)
+function RowTime({ at, className }: { at: number; className?: string }) {
+  return <span className={cn("shrink-0 text-[11px] text-muted-foreground tabular-nums", className)}>{when(at)}</span>;
+}
 
 // The command palette (prefix+: / ⌘K; a query starting with "/" lists only commands): the shown panel's own rows (useSearchItems in @gerdr/core), the conversations
 // open in a pane, the project's other panels' rows, then commands. Conversations before commands: jumping to one is what ⌘K is mostly for (the person,
@@ -86,6 +92,7 @@ export function Palette({ open }: { open: boolean }) {
                 {x.detail}
               </span>
             )}
+            {!x.content && !!x.at && <RowTime at={x.at} className={x.detail ? undefined : "ml-auto"} />}
           </CommandItem>
         ))}
       </CommandGroup>
@@ -121,6 +128,7 @@ export function Palette({ open }: { open: boolean }) {
                 <span className="truncate">{s.title || basename(s.cwd)}</span>
                 <span className="truncate font-mono text-[11px] text-muted-foreground">{basename(s.cwd)}</span>
                 <StatusDot status={dotStatus(s)} />
+                <RowTime at={s.updatedAt} className="ml-auto" />
               </CommandItem>
             ))}
           </CommandGroup>

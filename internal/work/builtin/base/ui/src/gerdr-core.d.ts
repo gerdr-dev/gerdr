@@ -561,6 +561,8 @@ declare module "@gerdr/core" {
     tone?: "brand" | "ok" | "warn" | "bad";
     /** detail as a filled pill in its tone: a status that wants attention, like a board's 等你 badge. */
     pill?: boolean;
+    /** When it last moved (ms), written at the row's end the way every list writes a time (`when`). */
+    at?: number;
     /** More words to match that aren't shown (a summary, tags). */
     keywords?: string;
     /** E.g. a lucide icon element. */

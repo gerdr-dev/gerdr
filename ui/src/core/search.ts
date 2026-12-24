@@ -18,11 +18,13 @@ export type SearchItem = {
   tone?: "brand" | "ok" | "warn" | "bad";
   /** detail as a filled pill in its tone: a status that wants attention, like a board's 等你 badge. */
   pill?: boolean;
+  /** When it last moved (ms), written at the row's end as every list writes a time (`when`). */
+  at?: number;
   /** More words to match that aren't shown (a summary, tags). */
   keywords?: string;
   icon?: ReactNode;
   /**
-   * The whole row, drawn by the panel in place of icon / label / detail: for rows that should look like the panel's
+   * The whole row, drawn by the panel in place of icon / label / detail / at: for rows that should look like the panel's
    * own list (a board's task row: its agent, number, line and dot). label / detail / keywords are still what's
    * matched. The palette redraws it with every render of the panel, so it stays live (a dot that starts pulsing).
    */
@@ -65,7 +67,7 @@ export function useSearchItems(items: SearchItem[], opts?: { heading?: string })
   // Rows the panel draws itself can't be compared: republished with every render (a fresh object never equals the last)
   const sig = items.some((x) => x.content != null)
     ? {}
-    : items.map((x) => [x.id ?? x.label, x.sessionId, x.label, x.detail, x.tone, x.pill ? 1 : 0, x.keywords].join("\u0000")).join("\u0001");
+    : items.map((x) => [x.id ?? x.label, x.sessionId, x.label, x.detail, x.tone, x.pill ? 1 : 0, x.at, x.keywords].join("\u0000")).join("\u0001");
   useEffect(() => {
     if (!key) return;
     lists.set(key, {
