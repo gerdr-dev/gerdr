@@ -5,10 +5,27 @@ import { cn } from "@/lib/utils"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
 import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 
+// Whether the menu is open, for its trigger's data-menu-open. Radix marks the trigger with data-state too, but a Tooltip
+// around the same element (every rail button) writes its own data-state over it, so a mark styled on that never showed.
+const MenuOpen = React.createContext(false)
+
 function ContextMenu({
+  onOpenChange,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
-  return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />
+  const [open, setOpen] = React.useState(false)
+  return (
+    <MenuOpen.Provider value={open}>
+      <ContextMenuPrimitive.Root
+        data-slot="context-menu"
+        onOpenChange={(o) => {
+          setOpen(o)
+          onOpenChange?.(o)
+        }}
+        {...props}
+      />
+    </MenuOpen.Provider>
+  )
 }
 
 // On a phone this menu opens on long press, and so does the system's own text selection / callout: the two fought and
@@ -18,9 +35,11 @@ function ContextMenuTrigger({
   className,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
+  const open = React.useContext(MenuOpen)
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
+      data-menu-open={open || undefined}
       className={cn("select-none [-webkit-touch-callout:none]", className)}
       {...props}
     />

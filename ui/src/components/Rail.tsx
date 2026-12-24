@@ -38,6 +38,10 @@ const tip = (label: React.ReactNode, el: React.ReactElement) => (
   </Tooltip>
 );
 
+/** Which button an open right-click menu belongs to: the ring the lists' rows get. Not data-[state=open]: the tooltip's
+ * own data-state is what the button carries (ui/context-menu.tsx). */
+const MENU_OPEN = "data-menu-open:ring-1 data-menu-open:ring-brand/60 data-menu-open:ring-inset";
+
 /**
  * The project chips. Their own component because only they need the whole layout (another project's status dot): the
  * layout changes on every tab switch, and the rest of the rail (panel buttons, each with its menu and tooltip) re-rendered
@@ -81,7 +85,7 @@ function RailProjects() {
                     : plain
                       ? "border-transparent bg-accent text-foreground"
                       : "border-foreground bg-background",
-                  "data-[state=open]:ring-2 data-[state=open]:ring-brand/60",
+                  MENU_OPEN,
                 )}
                 onClick={() => switchSpace(sp.id)}
                 onPointerDown={(e) => startSpaceDrag(e, sp.id, "y")}
@@ -255,5 +259,9 @@ const SEG_ON =
 // [&_svg]: a panel's line icon with no colour of its own is muted on itself (AgentGlyph), so the button's colour
 // didn't reach it: the picked one stayed as grey as the rest (the person: "icon 是不是应该亮一点")
 const panelBtn = (on: boolean) =>
-  cn("flex size-8 items-center justify-center rounded-md", on ? SEG_ON : "text-muted-foreground hover:text-foreground hover:[&_svg]:text-foreground");
+  cn(
+    "flex size-8 items-center justify-center rounded-md",
+    MENU_OPEN,
+    on ? SEG_ON : "text-muted-foreground hover:text-foreground hover:[&_svg]:text-foreground",
+  );
 const railBtn = "flex size-9 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground";

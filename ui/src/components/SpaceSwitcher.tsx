@@ -7,12 +7,11 @@ import {
   Palette,
   Check,
   ChevronsUpDown,
-  Download,
   Pause,
   Pencil,
   Play,
   Plus,
-  SquarePlus,
+  SquareArrowOutUpRight,
   Trash2,
   X,
 } from "lucide-react";
@@ -166,7 +165,11 @@ export function SpaceMenuItems({ sp, axis }: { sp: Space; axis: "x" | "y" }) {
   const [Back, Fwd] = axis === "y" ? [ArrowUp, ArrowDown] : [ArrowLeft, ArrowRight];
   return (
     <>
-      {canNewWindow() && <ContextMenuItem onClick={() => nativeNewWindow(sp.id)}>{t("nav.openInNewWindow")}</ContextMenuItem>}
+      {canNewWindow() && (
+        <ContextMenuItem onClick={() => nativeNewWindow(sp.id)}>
+          <SquareArrowOutUpRight /> {t("nav.openInNewWindow")}
+        </ContextMenuItem>
+      )}
       <ContextMenuItem onClick={() => renameSpaceDialog(sp)}>
         <Pencil /> {t("spaceSwitcher.renameEllipsis")}
       </ContextMenuItem>
@@ -189,14 +192,16 @@ export function SpaceMenuItems({ sp, axis }: { sp: Space; axis: "x" | "y" }) {
           <Fwd /> {axis === "y" ? t("spaceSwitcher.moveDown") : t("spaceSwitcher.moveRight")}
         </ContextMenuItem>
       )}
-      <ContextMenuSeparator />
-      {/* The rail has no "+" for it (Rail.tsx); the header's row has one */}
+      {/* The rail has no "+" for it (Rail.tsx); the header's row has one. Panels are added by the panels' own "+" and in
+          settings, not here (the person, 2026-12-24) */}
       {axis === "y" && (
-        <ContextMenuItem onClick={newSpaceDialog}>
-          <Plus /> {t("spaceSwitcher.newEllipsis")}
-        </ContextMenuItem>
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem onClick={newSpaceDialog}>
+            <Plus /> {t("spaceSwitcher.newEllipsis")}
+          </ContextMenuItem>
+        </>
       )}
-      <WorkSourceItems project={sp.id} />
       {(spaces.length > 1 || sp.id !== DEFAULT_SPACE) && <ContextMenuSeparator />}
       {spaces.length > 1 && (
         <ContextMenuItem onClick={() => askCloseSpace(sp)}>
@@ -208,20 +213,6 @@ export function SpaceMenuItems({ sp, axis }: { sp: Space; axis: "x" | "y" }) {
           <Trash2 /> {t("spaceSwitcher.deleteProject")}
         </ContextMenuItem>
       )}
-    </>
-  );
-}
-
-/** Add a panel to the project: one someone published (a git repository), or a blank one to build. */
-function WorkSourceItems({ project }: { project: string }) {
-  return (
-    <>
-      <ContextMenuItem onClick={() => set({ dialog: { kind: "workSource", project, action: "install" } })}>
-        <Download /> {t("workSource.menuInstall")}
-      </ContextMenuItem>
-      <ContextMenuItem onClick={() => set({ dialog: { kind: "workSource", project, action: "new" } })}>
-        <SquarePlus /> {t("workSource.menuNew")}
-      </ContextMenuItem>
     </>
   );
 }

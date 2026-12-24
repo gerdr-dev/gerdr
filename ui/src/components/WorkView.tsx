@@ -117,6 +117,7 @@ export function ModeSwitch() {
         className={(on) =>
           cn(
             "flex h-6 w-7 items-center justify-center rounded-md",
+            "data-menu-open:ring-1 data-menu-open:ring-brand/60 data-menu-open:ring-inset", // whose the open long-press menu is
             on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
           )
         }
