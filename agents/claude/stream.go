@@ -205,6 +205,9 @@ func (s *session) onSystem(ctx context.Context, m map[string]json.RawMessage, ra
 	case "session_title_changed":
 		// 在会话里用了 claude 自己的 /rename：标题跟着改，而且算人改的（之后不再被自动起的标题盖掉）。
 		if t := str(m["title"]); t != "" {
+			s.mu.Lock()
+			s.lastTitle = t // said here: syncTitle has nothing to add
+			s.mu.Unlock()
 			s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Title: &t, Meta: acpx.Meta(map[string]any{"renamed": true})}})
 		}
 	case "api_retry":

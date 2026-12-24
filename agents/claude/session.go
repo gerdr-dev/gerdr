@@ -597,7 +597,9 @@ func (s *session) syncTitle(delay time.Duration) {
 	s.mu.Unlock()
 	u := &acp.SessionSessionInfoUpdate{Title: &t}
 	if renamed {
-		u.Meta = acpx.Meta(map[string]any{"renamed": true})
+		// last is only this process's memory: with none, the name may be from any time before, and the client has to
+		// tell whether it is news (stored)
+		u.Meta = acpx.Meta(map[string]any{"renamed": true, "stored": last == ""})
 	}
 	s.update(context.Background(), acp.SessionUpdate{SessionInfoUpdate: u})
 }

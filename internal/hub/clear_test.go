@@ -235,3 +235,46 @@ func TestRenameFixed(t *testing.T) {
 		t.Fatalf("cleared: %+v", s.rec)
 	}
 }
+
+// A /rename stays in the agent's transcript, and an agent process that starts again reports it anew: it must not take
+// back a name the person gave in Gerdr since. A name the agent hasn't reported before is news and does apply.
+func TestStoredRenameKeepsLaterName(t *testing.T) {
+	dir := t.TempDir()
+	h, err := New(Options{Dir: dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := func(s *Session, title string, stored bool) {
+		s.onUpdate(acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Title: &title,
+			Meta: acpx.Meta(map[string]any{"renamed": true, "stored": stored})}})
+	}
+	s := newSession(h, Record{ID: "s", Agent: "claude", Cwd: "/w", AgentSessionID: "a", Title: "task", CustomTitle: true, TitleFixed: true})
+	h.register(s)
+	step := func(what, want string) {
+		t.Helper()
+		if s.rec.Title != want || !s.rec.CustomTitle {
+			t.Fatalf("%s: %q, want %q", what, s.rec.Title, want)
+		}
+	}
+	report(s, "auto-slug", false)
+	step("/rename", "auto-slug")
+	s.Rename("Mine", false)
+	report(s, "auto-slug", true)
+	step("process restarted", "Mine")
+	report(s, "from-terminal", true)
+	step("renamed elsewhere", "from-terminal")
+	s.Rename("Mine", false)
+	report(s, "from-terminal", false)
+	step("the same /rename again", "from-terminal")
+
+	// A record from before AgentTitle: the name on screen stays
+	s = newSession(h, Record{ID: "o", Agent: "claude", Cwd: "/w", AgentSessionID: "b", Title: "Mine", CustomTitle: true})
+	h.register(s)
+	report(s, "auto-slug", true)
+	step("older record", "Mine")
+	// Never named by a person: a stored name is taken
+	s = newSession(h, Record{ID: "n", Agent: "claude", Cwd: "/w", AgentSessionID: "c", Title: "auto"})
+	h.register(s)
+	report(s, "auto-slug", true)
+	step("auto-titled", "auto-slug")
+}

@@ -97,16 +97,22 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 		}
 		if t := u.SessionInfoUpdate.Title; t != nil && *t != "" {
 			// agent 里人主动改的名（claude 的 /rename）：和在 gerdr 里改名一样，覆盖并且以后不再自动改。
-			renamed := false
+			renamed, stored := false, false
 			if g, ok := u.SessionInfoUpdate.Meta["gerdr"].(map[string]any); ok {
 				renamed, _ = g["renamed"].(bool)
+				stored, _ = g["stored"].(bool) // read back from the transcript, not said just now
 			}
 			// An agent's own title for a fork comes from its first message, which starts with the whole copied
 			// conversation (handoff.go): it names the original, not the fork. Gerdr names forks (title.go).
 			fork := !renamed && s.inFork()
 			s.mu.Lock()
 			custom := s.rec.CustomTitle || fork
-			if renamed {
+			if renamed && stored && custom && (s.rec.AgentTitle == "" || s.rec.AgentTitle == *t) {
+				// The name it already had (Record.AgentTitle), and the person named the session in Gerdr since. Not known
+				// from before (a record older than AgentTitle): which came last can't be told, so what is on screen stays.
+				s.rec.AgentTitle = *t
+			} else if renamed {
+				s.rec.AgentTitle = *t
 				s.rec.Title, s.rec.CustomTitle = *t, true
 				custom = false
 			} else if !custom {
@@ -115,6 +121,8 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 			s.mu.Unlock()
 			if !custom {
 				s.h.broadcastSession(s)
+			}
+			if !custom || renamed {
 				s.h.saveIndex()
 			}
 		}
