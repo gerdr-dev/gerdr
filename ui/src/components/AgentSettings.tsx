@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { AgentIcon, EngineIcon, SPRITE } from "@/components/AgentIcon";
 import { AgentGlyph, autoGlyph } from "@/components/AgentGlyph";
+import { LOGOS } from "@/components/AgentLogo";
 import { IconPicker } from "@/components/IconPicker";
 import { llmProviders, useLLMProviders } from "@/lib/llmProviders";
 import { Button } from "@/components/ui/button";
@@ -50,7 +51,7 @@ type Draft = {
   mcp: string[] | null;
   defaults: Record<string, string>; // MODE / 配置项 id → 值
   providers: string[]; // 引擎是 native 时只用这几家服务商；空 = 全部
-  icon: string; // a GLYPHS / LINES key, or "sprite:<key>" (an add-on's sprite); "" = default (vendor logo / automatic)
+  icon: string; // a GLYPHS / LINES / LOGOS key, or "sprite:<key>" (an add-on's sprite); "" = default (vendor logo / automatic)
   color: string; // a PALETTE key; "" = the icon's own colours
   showThinking: ThinkingDisplay;
 };
@@ -219,7 +220,7 @@ function fromDraft(d: Draft): AgentDef {
  */
 const looks = (d: Draft) => ({ icon: d.icon || undefined, color: (hasGlyph(d) && d.color) || undefined });
 const vendorEngine = (d: Draft) => (d.kind === "claude" || d.kind === "codex" ? d.kind : d.id === "agy" ? "agy" : undefined);
-const hasGlyph = (d: Draft) => (d.icon ? !d.icon.startsWith(SPRITE) : !vendorEngine(d));
+const hasGlyph = (d: Draft) => (d.icon ? !d.icon.startsWith(SPRITE) && !LOGOS[d.icon] : !vendorEngine(d));
 
 /**
  * The part of a draft the backend bakes into the agent's process (hub.sameProcess): changing it makes the backend
@@ -1051,7 +1052,7 @@ function Editor({
 
 /**
  * The role's icon (IconPicker): "默认" is the vendor logo for Claude Code / Codex / Antigravity, an automatic glyph otherwise; no
- * colour for the vendor logos and sprites (those draw their own).
+ * colour for logos and sprites (those draw their own).
  */
 function RoleIconPicker({ d, onChange }: { d: Draft; onChange: (p: Partial<Draft>) => void }) {
   const vendor = vendorEngine(d);

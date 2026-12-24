@@ -172,7 +172,7 @@ Existing agent `skills` / `mcp` allowlists still apply. Put new skills and serve
 Use `gerdr config unset agents.<id>.skills` to clear an old skill list when requested.
 
 The built-in agents (`claude`, `codex`, `native`) are edited the same way: an entry in `agents` with that id changes
-its name, icon, prompt, `showThinking` (`expanded` | `latest` | `collapsed`), launch settings (its
+its name, icon (a key: a glyph / line icon, or a brand logo: claude, codex, antigravity, gemini, openai, cursor, copilot, opencode, cline, grok, deepseek, qwen, kimi), prompt, `showThinking` (`expanded` | `latest` | `collapsed`), launch settings (its
 engine is always itself; `gerdr config set agents.codex.showThinking latest` seeds the entry if needed, or
 `gerdr agent create` adds one). `gerdr agent rm claude` only takes it off the lists — sessions on it and agents on its
 engine keep working — and `gerdr agent restore claude` puts it back. Antigravity (id `agy`, command `agy acp`) is listed by itself once `agy` is installed (unless another agent already
@@ -354,7 +354,7 @@ gerdr panel update [<panel>]                       # git pull; the user's own ch
 gerdr panel update --all                           # every panel with new commits, in every project
 gerdr panel rename <panel> "任务看板"                # the name shown for it, for this person
 gerdr panel rename <panel> tasks --dir             # its directory (and key: <project>/tasks) instead; see below
-gerdr panel icon <panel> kanban [--color blue]     # glyph / line icon key, sprite:<key>, --text 任务, --image f.svg / f.png; none = the panel's own
+gerdr panel icon <panel> kanban [--color blue]     # glyph / line icon key, brand logo (gemini, cursor…), sprite:<key>, --text 任务, --image f.svg / f.png; none = the panel's own
 gerdr panel move <panel> 1                         # its place on the rail (1 = top, Code counts), as dragging does; `.` = Code
 gerdr panel badge <panel> 3 | dot | clear          # a red number / dot on its rail button ("something new"); --add N adds to it
 gerdr panel rm <panel>                             # to the trash, data and all

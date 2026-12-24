@@ -10,13 +10,14 @@ import { t } from "@/lib/i18n";
 import { nativePickIconImage } from "@/lib/native";
 import { FitSprite } from "./AddonSlot";
 import { AgentGlyph, GLYPHS, LINES, PALETTE, isHexColor, solidIconColor } from "./AgentGlyph";
+import { LOGOS } from "./AgentLogo";
 import { ImageIcon } from "./ImageIcon";
 import { imageToIcon, isImageIcon, TEXT_ICON } from "@/lib/iconImage";
 import type { MessageKey } from "@/lib/messages";
 
 /**
  * An icon as gerdr stores one, for agents (AgentDef.icon / color) and panels (ui.json icon / color) alike: a colourful
- * glyph or a line icon by key (AgentGlyph GLYPHS / LINES), or "sprite:<key>", a picture an add-on brought
+ * glyph, a line icon or a brand logo by key (AgentGlyph GLYPHS / LINES, AgentLogo LOGOS), or "sprite:<key>", a picture an add-on brought
  * (g.slot("sprite"), drawn still); plus a colour (a PALETTE key) for the built-in ones. "" is the owner's default.
  * Projects and panels also take "text:<up to 3 characters>" (drawn on a tile of the colour, which may also be a
  * "#rrggbb") and an uploaded picture, kept inline as a small data URL (lib/iconImage.ts) so it goes wherever the
@@ -26,7 +27,13 @@ import { SPRITE } from "./AgentIcon";
 
 /** Whether an icon value is one this picker knows: else the owner draws its default. */
 export const knownIcon = (icon?: string) =>
-  !!icon && (!!GLYPHS[icon] || !!LINES[icon] || icon.startsWith(SPRITE) || (icon.startsWith(TEXT_ICON) && icon.length > TEXT_ICON.length) || isImageIcon(icon));
+  !!icon &&
+  (!!GLYPHS[icon] ||
+    !!LINES[icon] ||
+    !!LOGOS[icon] ||
+    icon.startsWith(SPRITE) ||
+    (icon.startsWith(TEXT_ICON) && icon.length > TEXT_ICON.length) ||
+    isImageIcon(icon));
 
 /** Compare black and white against a hex fill using its relative sRGB luminance. */
 export function iconTextColor(background?: string): string {
@@ -110,8 +117,8 @@ export function AddonIcon({
 
 /**
  * Picks one: the default (`def`, the owner's: a vendor logo, an automatic glyph, a panel's briefcase), a colourful
- * glyph, a line icon or a sprite add-ons brought; then a colour for whichever built-in icon shows (none for sprites
- * and for a default the owner draws itself: `colorable` says).
+ * glyph, a brand logo, a line icon or a sprite add-ons brought; then a colour for whichever built-in icon shows (none
+ * for logos, sprites and for a default the owner draws itself: `colorable` says).
  */
 export function IconPicker({
   icon,
@@ -173,19 +180,21 @@ export function IconPicker({
       {body}
     </button>
   );
-  const icons = (list: Record<string, { label: MessageKey }>) =>
+  const icons = (list: Record<string, { label: string }>, title: (label: string) => string) =>
     Object.entries(list).map(([k, g]) =>
-      cell(icon === k, t(g.label), () => onChange({ icon: k }), <AgentGlyph name={k} color={color} className="size-5" solid={custom} />, k),
+      cell(icon === k, title(g.label), () => onChange({ icon: k }), <AgentGlyph name={k} color={color} className="size-5" solid={custom} />, k),
     );
+  const tr = (label: string) => t(label as MessageKey);
   const shown = icon || def.glyph || "orbit";
   const plain = isImageIcon(shown) ? <ImageIcon icon={shown} className="size-5" /> : <AgentGlyph name={shown} className="size-5" />;
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap gap-1">
         {cell(!icon, def.title, () => onChange({ icon: "" }), def.node)}
-        {icons(GLYPHS)}
+        {icons(GLYPHS, tr)}
       </div>
-      <div className="flex flex-wrap gap-1">{icons(LINES)}</div>
+      <div className="flex flex-wrap gap-1">{icons(LOGOS, (name) => name)}</div>
+      <div className="flex flex-wrap gap-1">{icons(LINES, tr)}</div>
       {custom && (
         // Its own words or its own picture: a project's or panel's face that isn't one of the stock icons (asked for)
         <div className="flex flex-wrap items-center gap-1 border-t pt-1">
@@ -230,7 +239,7 @@ export function IconPicker({
           )}
         </div>
       )}
-      {colorable && (
+      {colorable && !LOGOS[shown] && (
         <div className="flex flex-wrap gap-1 border-t pt-1">
           {cell(!color, t("agentSettings.colorDefault"), () => onChange({ color: "" }), plain)}
           {Object.entries(PALETTE).map(([k, c]) =>

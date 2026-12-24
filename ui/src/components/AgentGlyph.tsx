@@ -40,6 +40,7 @@ import {
 import { t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
 import { cn } from "@/lib/utils";
+import { AgentLogo, LOGOS } from "./AgentLogo";
 
 // Built-in abstract icons for agents (roles). The robot head they all used to share was hard to tell apart once there
 // were several Native roles, so each glyph is a distinct shape AND a distinct hue: either alone tells two rows apart.
@@ -47,7 +48,8 @@ import { cn } from "@/lib/utils";
 // both the light and the dark background. A role picks one in Settings → Agent (`icon` in config.json); one that
 // didn't gets a stable pick from its id (autoGlyph). Next to them, line icons (LINES, from lucide, which the UI already
 // uses; the robot head is one): grey by default, for a role whose job is easier to show than to tell apart by colour.
-// Either kind can be recoloured with one of the PALETTE gradients (`color` in config.json).
+// Either kind can be recoloured with one of the PALETTE gradients (`color` in config.json). Brand logos (AgentLogo LOGOS)
+// are drawn by the same component and share the key space, but keep their own colours.
 
 type Glyph = { label: MessageKey; from: string; to: string; draw: (paint: string, id: string) => ReactNode };
 
@@ -258,8 +260,14 @@ function colorStops(color?: string): { from: string; to: string } | undefined {
   return { from: `rgb(${r}, ${g}, ${b})`, to: color };
 }
 
-/** color: a PALETTE key or "#rrggbb"; none / unknown = the glyph's own colours. */
-export function AgentGlyph({ name, color, className, solid }: { name: string; color?: string; className?: string; solid?: boolean }) {
+type GlyphProps = { name: string; color?: string; className?: string; solid?: boolean };
+
+/** A built-in icon by key: a logo, a line icon or a glyph. color: a PALETTE key or "#rrggbb"; none / unknown = its own colours. */
+export function AgentGlyph(p: GlyphProps) {
+  return LOGOS[p.name] ? <AgentLogo name={p.name} className={p.className} /> : <PaintedGlyph {...p} />;
+}
+
+function PaintedGlyph({ name, color, className, solid }: GlyphProps) {
   const line = LINES[name];
   const key = line || GLYPHS[name] ? name : autoGlyph(name);
   const g = GLYPHS[key];

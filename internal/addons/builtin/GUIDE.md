@@ -460,7 +460,7 @@ add-on installed later shows up by itself:
 (its add-on removed), the value is the first option — `g.settings.get` and a service's settings line say the same.
 With no option at all the field is disabled and the value is missing: say in `description` what to install.
 
-An `icon` is a string picked from the same icons as an agent's: Gerdr's glyphs and line icons, and the sprites other
+An `icon` is a string picked from the same icons as an agent's: Gerdr's glyphs, line icons and brand logos, and the sprites other
 add-ons brought (`"sprite:<key>"`), so a picture pack installed later shows up by itself. Its `default` is usually a
 lucide name (`"Coffee"`). Draw the value with `<g.ui.Icon icon={g.settings.get("on")} className="size-4" />`, which
 handles every kind; `state="working"` makes a sprite move (its own animation; the default `"idle"` is still):

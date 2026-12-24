@@ -90,7 +90,9 @@ const agentsHelp = `Each element of agents is one agent (role) offered when star
   bin, args  claude / codex only: another executable, extra arguments
   env        claude / codex / command: environment variables (e.g. {"CLAUDE_CONFIG_DIR": "~/.claude-work"} for a
              second account, {"OPENCODE_CONFIG": "~/oc-work.json"} for another opencode config)
-  icon, color  the picture in the lists (Settings → Agent's picker draws the choices)
+  icon, color  the picture in the lists (Settings → Agent's picker draws the choices): a glyph or line icon key
+             (spark, rocket…) with a palette colour, or a brand logo, which keeps its own colours: claude, codex,
+             antigravity, gemini, openai, cursor, copilot, opencode, cline, grok, deepseek, qwen, kimi
   showThinking how thinking shows in chats for this agent: expanded (default, own rows, open) |
                latest (own rows, last line only, click to open) | collapsed (folded with tool calls)
   hidden     built-in ones (and agy) only: true = taken out of the agent lists (` + "`gerdr agent rm claude`" + ` /
