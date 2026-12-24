@@ -20,7 +20,7 @@ const PILL = { brand: "bg-brand", ok: "bg-ok", warn: "bg-warn", bad: "bg-bad" } 
 
 // When a row last moved: rows found by the same word are told apart by it (the person, 2026-12-24)
 function RowTime({ at, className }: { at: number; className?: string }) {
-  return <span className={cn("shrink-0 text-[11px] text-muted-foreground tabular-nums", className)}>{when(at)}</span>;
+  return <span className={cn("shrink-0 text-[11px] text-muted-foreground tabular-nums", className)}>{when(at, { clock: true })}</span>;
 }
 
 // The command palette (prefix+: / ⌘K; a query starting with "/" lists only commands): the shown panel's own rows (useSearchItems in @gerdr/core), the conversations

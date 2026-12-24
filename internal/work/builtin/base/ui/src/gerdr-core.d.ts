@@ -641,10 +641,10 @@ declare module "@gerdr/core" {
   export function useCodeRows(of?: "here" | "code"): CodeRowInfo[];
   /**
    * When something happened, the way every list in Gerdr writes it: 刚刚, 3 分钟前 (`short`: 3m), then 16:53 today,
-   * 昨天, 12/11, 2025/12/11. Use it for any "last active / last run / sent at" in a list, so all lists read alike.
+   * 昨天, 12/11, 2025/12/11 (`clock`: with the time after it, 12/11 16:53). Use it for any "last active / last run / sent at" in a list, so all lists read alike.
    * Gerdr after 2026-12-19: check it exists before relying on it.
    */
-  export function when(at: string | number | undefined, opts?: { short?: boolean; now?: number }): string;
+  export function when(at: string | number | undefined, opts?: { short?: boolean; now?: number; clock?: boolean }): string;
   /**
    * With CodeView: Code's own row (icon, status dot, unread, ⌘ number, its menu), the one row to draw every row of your
    * list with, so they all look and behave as in Code:
