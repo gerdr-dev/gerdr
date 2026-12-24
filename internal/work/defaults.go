@@ -156,15 +156,7 @@ func (r *Runner) InstallDefault(ctx context.Context, d DefaultPanel, version str
 		if _, err := os.Stat(filepath.Join(dir, "ui", "package.json")); err != nil {
 			return fmt.Errorf("%s isn't a Gerdr panel: it has no ui/package.json", url)
 		}
-		var c struct {
-			MinGerdr string `json:"minGerdr"`
-		}
-		b, _ := os.ReadFile(filepath.Join(dir, "ui", "ui.json"))
-		_ = json.Unmarshal(b, &c)
-		if c.MinGerdr != "" && !strings.HasSuffix(version, "-dev") && compareVersions(version, c.MinGerdr) < 0 {
-			return fmt.Errorf("%w (%s)", ErrNeedsNewer, c.MinGerdr)
-		}
-		return nil
+		return checkMinGerdr(dir, version)
 	})
 	if err != nil {
 		return "", err

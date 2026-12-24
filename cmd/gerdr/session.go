@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"os/signal"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -1725,6 +1726,58 @@ prints its stack and exits 1. Ctrl-C stops the run. --input-file - reads the inp
 // panelCmd: `gerdr panel`, a project's panels (its own and the ones added: work/source.go), the same as
 // Settings → Panels. The project is the current directory's (or --project); a panel is named by its name, the project's
 // own by the project's id, or any by its whole key ("<project>/<name>").
+// isZipArg: does what `gerdr panel install` was given name a zip (a file or a download address), not a repository?
+func isZipArg(s string) bool {
+	if u, err := url.Parse(s); err == nil && (u.Scheme == "https" || u.Scheme == "http") {
+		s = u.Path
+	}
+	return strings.EqualFold(path.Ext(filepath.ToSlash(s)), ".zip")
+}
+
+// zipArg: a zip named on the command line, a file or an http(s) address to download, as the absolute path the server
+// opens. done removes the download.
+func zipArg(s string) (file string, done func(), err error) {
+	done = func() {}
+	u, err := url.Parse(s)
+	if err != nil || u.Scheme != "https" && u.Scheme != "http" {
+		if file, err = filepath.Abs(s); err == nil {
+			_, err = os.Stat(file)
+		}
+		return file, done, err
+	}
+	resp, err := (&http.Client{Timeout: 5 * time.Minute}).Get(s)
+	if err != nil {
+		return "", done, err
+	}
+	defer resp.Body.Close()
+	// A link that needs signing in (Lark, Google Drive) answers with a web page
+	if resp.StatusCode != http.StatusOK || strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		return "", done, fmt.Errorf(i18n.S("这个地址没有直接给出 zip 文件（%s %s）。要登录才能下载的链接，先把文件下载下来再装", "this address doesn't give a zip file (%s %s). For a link that needs signing in, download the file first"), resp.Status, resp.Header.Get("Content-Type"))
+	}
+	dir, err := os.MkdirTemp("", "gerdr-panel-zip-")
+	if err != nil {
+		return "", done, err
+	}
+	done = func() { os.RemoveAll(dir) }
+	// Named after the address: the panel gets its name from it
+	name := path.Base(u.Path)
+	if !strings.EqualFold(path.Ext(name), ".zip") || strings.ContainsAny(name, `\:`) {
+		name = "panel.zip"
+	}
+	file = filepath.Join(dir, name)
+	f, err := os.Create(file)
+	if err != nil {
+		return "", done, err
+	}
+	const max = 512 << 20
+	n, err := io.Copy(f, io.LimitReader(resp.Body, max+1))
+	err = errors.Join(err, f.Close())
+	if err == nil && n > max {
+		err = errors.New(i18n.S("zip 文件太大", "the zip file is too big"))
+	}
+	return file, done, err
+}
+
 func panelCmd() *cobra.Command {
 	var projectArg string
 	which := func() string {
@@ -1745,7 +1798,7 @@ func panelCmd() *cobra.Command {
 		return work.PanelKey(project(), arg)
 	}
 	client := func() (*apiClient, error) { return newAPIClient() }
-	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, catalog, install from git or an add-on, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status); pass work to another panel (intakes, intake)"}
+	cmd := &cobra.Command{Use: "panel", Short: "A project's panels: list, catalog, install from git, a zip file or an add-on, add a blank one or one on another's screen, update, change the icon, reorder, put a dot / number on its button, remove; and run what's in one (run, functions, logs, schedules, triggers, secret, status); pass work to another panel (intakes, intake)"}
 	cmd.PersistentFlags().StringVar(&projectArg, "project", "", "project id, or a panel's key (<project>/<name>) for run / functions / logs …  (default: the one the current directory belongs to, else the panel whose ctx.exec started this command)")
 	cmd.AddCommand(panelFnCmds(which)...)
 	cmd.AddCommand(intakeCmds()...)
@@ -1784,9 +1837,19 @@ func panelCmd() *cobra.Command {
 	var store string
 	var name string
 	install := &cobra.Command{
-		Use:   "install <git-url | addon:ID/PANEL[,PANEL...]>",
-		Short: "Install trusted code from git or an add-on (panel catalog). For a new add-on specify --store SOURCE. Services and schedules can start immediately",
-		Args:  cobra.ExactArgs(1),
+		Use:   "install <git-url | zip file or URL | addon:ID/PANEL[,PANEL...]>",
+		Short: "Install trusted code from git, a zip file or an add-on (panel catalog). For a new add-on specify --store SOURCE. Services and schedules can start immediately",
+		Long: `Install a panel into the project. Its code runs on this computer: only from sources you trust.
+
+  gerdr panel install owner/repo                       a git repository
+  gerdr panel install ./board.zip [--name board]       a zip file: the panel's folder (ui/, local/ …) at its top or in
+                                                       one folder, as GitHub's Download ZIP makes it. user/ (someone's
+                                                       data), .git and node_modules in it are left out
+  gerdr panel install https://host/board.zip           the same, downloaded. A link that needs signing in (Lark,
+                                                       Google Drive) doesn't work: download it first. A newer zip:
+                                                       gerdr panel update board --zip board-2.zip
+  gerdr panel install addon:ID/PANEL --store SOURCE    from an add-on (gerdr panel catalog)`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
 			if err != nil {
@@ -1802,6 +1865,13 @@ func panelCmd() *cobra.Command {
 				body = map[string]any{"project": project(), "addon": id, "store": store, "panels": strings.Split(panels, ",")}
 			} else if store != "" {
 				return fmt.Errorf("--store requires addon:ID/PANEL")
+			} else if isZipArg(args[0]) {
+				file, done, err := zipArg(args[0])
+				defer done()
+				if err != nil {
+					return err
+				}
+				body = map[string]any{"project": project(), "zip": file, "name": name}
 			}
 			if err := c.do("POST", "/api/work/install", body, &out); err != nil {
 				return err
@@ -1811,7 +1881,7 @@ func panelCmd() *cobra.Command {
 		},
 	}
 	install.Flags().StringVar(&store, "store", "", "trusted store source from panel catalog")
-	install.Flags().StringVar(&name, "name", "", "the panel's name (default: the repository's)")
+	install.Flags().StringVar(&name, "name", "", "the panel's name (default: the repository's or the zip file's)")
 	cmd.AddCommand(install)
 	var baseOf, newTitle string
 	newPanel := &cobra.Command{
@@ -1867,10 +1937,11 @@ did comes to the panel's agent as a message, which changes screen.tsx. The panel
 	newPanel.Flags().StringVar(&baseOf, "base", "", `put it on this screen: "." (Code), or a panel of the project by name`)
 	newPanel.Flags().StringVar(&newTitle, "title", "", "with --base: its name on the rail (default: <name>)")
 	cmd.AddCommand(newPanel)
-	var updateAll bool
+	var updateAll, updateForce bool
+	var updateZip string
 	update := &cobra.Command{
 		Use:   "update [panel]",
-		Short: "Pull the panel's repository; the user's own changes are rebased on top (default: the panel of the current directory)",
+		Short: "Pull the panel's repository, or take a newer zip file (--zip); the user's own changes stay on top (default: the panel of the current directory)",
 		Long: `Pull a panel's repository; the user's own changes are rebased on top.
 
   gerdr panel update            the panel of the current directory
@@ -1878,14 +1949,24 @@ did comes to the panel's agent as a message, which changes screen.tsx. The panel
   gerdr panel update --all      every panel, in every project, known to have new commits (` + "`gerdr panel check`" + `
                                 refreshes what is known for a project; Gerdr checks by itself every few hours).
                                 The same repository installed in several projects is a clone in each: this
-                                updates them all. One that fails is listed and the rest go on.`,
+                                updates them all. One that fails is listed and the rest go on.
+  gerdr panel update board --zip board-2.zip
+                                from a zip file, for a panel with no repository to follow. user/ and files the zip
+                                doesn't know stay; a file changed here and in the zip stops it with nothing applied,
+                                --force then takes the zip's. Replaced files go to the trash (backup).`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, args []string) error {
 			c, err := client()
 			if err != nil {
 				return err
 			}
+			if updateForce && updateZip == "" {
+				return fmt.Errorf("%s", i18n.S("--force 只用于 --zip", "--force goes with --zip"))
+			}
 			if updateAll {
+				if updateZip != "" {
+					return fmt.Errorf("%s", i18n.S("--all 不能和 --zip 一起用", "--all takes no --zip"))
+				}
 				if len(args) > 0 {
 					return fmt.Errorf("%s", i18n.S("--all 不能和面板名一起用", "--all takes no panel"))
 				}
@@ -1895,8 +1976,17 @@ did comes to the panel's agent as a message, which changes screen.tsx. The panel
 			if len(args) == 1 {
 				key = keyOf(args[0])
 			}
+			body := map[string]any{"project": key}
+			if updateZip != "" {
+				file, done, err := zipArg(updateZip)
+				defer done()
+				if err != nil {
+					return err
+				}
+				body["zip"], body["force"] = file, updateForce
+			}
 			var out map[string]any
-			if err := c.do("POST", "/api/work/update", map[string]any{"project": key}, &out); err != nil {
+			if err := c.do("POST", "/api/work/update", body, &out); err != nil {
 				return err
 			}
 			printJSON(out)
@@ -1904,6 +1994,8 @@ did comes to the panel's agent as a message, which changes screen.tsx. The panel
 		},
 	}
 	update.Flags().BoolVar(&updateAll, "all", false, "update every panel with new commits, in every project")
+	update.Flags().StringVar(&updateZip, "zip", "", "update from this zip (a file or a download URL) instead of a repository")
+	update.Flags().BoolVar(&updateForce, "force", false, "with --zip: take the zip's version of files changed here too, and a zip whose panel has another name")
 	cmd.AddCommand(update)
 	var renameDir bool
 	rename := &cobra.Command{

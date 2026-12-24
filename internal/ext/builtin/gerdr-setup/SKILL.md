@@ -347,10 +347,12 @@ gerdr panel catalog --project default              # installed + store add-on pa
 gerdr panel install addon:studio/build,reports --store SOURCE --project default  # one trusted package, two panels
 gerdr panel install addon:studio/build --project other  # reuse installed files offline
 gerdr panel install owner/repo [--name board]      # clone a published panel (its code runs here: confirm with the user)
+gerdr panel install ./board.zip [--name board]     # the same from a zip file or https://…/board.zip
 gerdr panel new <name>                             # a blank one; how to build it: the gerdr-panel skill
 gerdr panel new <name> --base superagent [--title 运营]   # one on another panel's (or code's) screen, adding to it (below)
 gerdr panel check                                  # fetch the panels' repositories, list those with new commits (nothing applied)
 gerdr panel update [<panel>]                       # git pull; the user's own changes stay on top
+gerdr panel update <panel> --zip board-2.zip       # a newer zip, for a panel with no repository; details below
 gerdr panel update --all                           # every panel with new commits, in every project
 gerdr panel rename <panel> "任务看板"                # the name shown for it, for this person
 gerdr panel rename <panel> tasks --dir             # its directory (and key: <project>/tasks) instead; see below
@@ -372,6 +374,11 @@ in its ui/ui.json). Other panels only show that an update is waiting; update the
 
 Updates are never applied by themselves: Gerdr fetches every few hours and tells the user (a dot on Settings, 有更新
 on the panel's row); `gerdr panel list` shows `source.behind` (new commits) and `source.web` (the repository's page).
+
+From a zip (command line only, not in the UI): the panel's folder zipped without `user/`, or GitHub's Download ZIP. A link
+that needs signing in (a Lark / Drive file): download it with your own tools, then install the file. On an update, what the user changed and `user/` stay. When the same file changed on both
+sides nothing is applied and the files are listed: ask the user before `--force` (the zip's version wins, theirs goes to
+the trash, `backup` in the output). A panel that follows a repository or an add-on refuses `--zip`.
 
 A badge is only a mark: no inbox item, no notification, and it goes once the user opens the panel. For something that
 needs the user, a panel's function uses `ctx.inbox`; its functions set the badge with `ctx.badge`.

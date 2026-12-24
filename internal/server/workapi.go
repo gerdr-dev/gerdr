@@ -12,6 +12,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/internal/uisite"
+	"github.com/gerdr-dev/gerdr/internal/version"
 	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
@@ -129,6 +130,8 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 			Hash    string   `json:"hash"`
 			Panels  []string `json:"panels"`
 			Name    string   `json:"name"`
+			// Zip: a zip file on this computer (absolute path) instead of a repository
+			Zip string `json:"zip"`
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
@@ -153,13 +156,22 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 			writeJSON(w, map[string]any{"key": keys[0], "keys": keys})
 			return
 		}
-		key, err := s.Work.Install(r.Context(), b.Project, b.URL, b.Name)
+		var key string
+		var err error
+		if b.Zip != "" {
+			key, err = s.Work.InstallZip(b.Project, b.Zip, b.Name, version.Version)
+		} else {
+			key, err = s.Work.Install(r.Context(), b.Project, b.URL, b.Name)
+		}
 		if err != nil {
 			httpError(w, 400, err.Error())
 			return
 		}
-		s.Log.Info("work: panel installed", "key", key, "url", b.URL)
+		s.Log.Info("work: panel installed", "key", key, "url", b.URL, "zip", b.Zip)
 		_, _ = s.mountWork(key)
+		if b.Zip != "" && s.Hub != nil {
+			s.Hub.Broadcast("panel_installs", nil) // from the command line: open pages show its button at once
+		}
 		writeJSON(w, map[string]any{"key": key})
 	})
 	// A project's panels for the rail and Settings → Panels: its own Work (unless removed) and the rest, each with what
@@ -453,9 +465,25 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/work/update", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Project string `json:"project"`
+			// Zip: take the panel from this zip file (absolute path); Force: over the person's own changes too
+			Zip   string `json:"zip"`
+			Force bool   `json:"force"`
 		}
 		if err := decode(r, &b); err != nil {
 			httpError(w, 400, err.Error())
+			return
+		}
+		if b.Zip != "" {
+			res, err := s.Work.UpdateZip(b.Project, b.Zip, version.Version, b.Force)
+			if err != nil {
+				httpError(w, 400, err.Error())
+				return
+			}
+			s.Log.Info("work: panel updated from a zip", "key", b.Project, "zip", b.Zip, "written", len(res.Written), "removed", len(res.Removed))
+			if s.Hub != nil {
+				s.Hub.Broadcast("panel_installs", nil) // its name or icon may have changed
+			}
+			writeJSON(w, res)
 			return
 		}
 		out, n, err := s.Work.Update(r.Context(), b.Project)

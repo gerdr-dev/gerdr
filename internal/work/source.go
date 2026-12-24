@@ -15,7 +15,7 @@ import (
 )
 
 // A Work is a whole app (pages, local functions, skills, schedules), so a project can have more than its own: panels
-// installed from a git repository someone published (Install), or blank ones to build (NewPanel). Adding never
+// installed from a git repository someone published (Install) or a zip file (zip.go), or blank ones to build (NewPanel). Adding never
 // replaces anything; removing a panel moves it, data and all, to trash/panels/, never deletes it. Secrets aren't in
 // a Work (secrets.json), so a panel finds them by name like any other.
 
@@ -31,6 +31,8 @@ type Source struct {
 	Behind int `json:"behind,omitempty"`
 	// Web: the remote as a page a browser opens (https://host/owner/repo), when it is one; empty for file:// and the like.
 	Web string `json:"web,omitempty"`
+	// Zip: the zip file it was installed or last updated from (zip.go), its name only.
+	Zip string `json:"zip,omitempty"`
 }
 
 func (r *Runner) Source(project string) (Source, error) {
@@ -40,9 +42,9 @@ func (r *Runner) Source(project string) (Source, error) {
 		return Source{}, err
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		return Source{}, nil
+		return Source{Zip: readZipOf(dir).Name}, nil
 	}
-	s := Source{Git: true}
+	s := Source{Git: true, Zip: readZipOf(dir).Name}
 	s.Remote, _ = git(dir, "remote", "get-url", "origin")
 	s.Branch, _ = git(dir, "rev-parse", "--abbrev-ref", "HEAD")
 	st, _ := git(dir, "status", "--porcelain")

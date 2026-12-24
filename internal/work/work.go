@@ -74,6 +74,7 @@ type Runner struct {
 	Paused func(project string) bool
 	Log    *slog.Logger
 
+	zipMu     sync.Mutex // one update from a zip at a time (zip.go)
 	mu        sync.Mutex
 	installed map[string]bool
 	runs      map[string]*Run
