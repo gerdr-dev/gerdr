@@ -94,7 +94,7 @@ npm i -g @openai/codex                           # Codex，然后 codex login
 - **mac**：`Gerdr-x.y.z-mac-arm64.dmg`（Apple 芯片：M1 及以后）或 `Gerdr-x.y.z-mac-x64.dmg`（Intel），拖进「应用程序」。第一次打开如果提示「无法验证开发者」，
   在 Finder 里右键 → 打开（或 `xattr -dr com.apple.quarantine /Applications/Gerdr.app`）。
 - **安卓**：`Gerdr-x.y.z-android.apk`，连的是你自己那台 Gerdr（要先配好[远程访问](docs/guide/remote.zh-CN.md)）。
-- **iOS**：发版里还没有，先用 Xcode 自己装到 iPhone 上（[怎么装](docs/dev/IOS.md#building-and-installing)）。和安卓一样走远程访问连你的 Gerdr。
+- **iOS**：iPhone 和 iPad（iOS 16 起）从 [TestFlight](https://testflight.apple.com/join/eWEruJed) 装测试版，用系统相机扫配对码；还没有后台通知。也可以用 Xcode 自己装（[怎么装](docs/dev/IOS.md#building-and-installing)）。
 - **Windows**：`Gerdr-x.y.z-windows-x64-setup.exe`，双击安装，之后自动更新。没签名，SmartScreen 拦的话点「更多信息 → 仍要运行」。
 
 打开 App，写下要做的事，发送就开始。也可以在终端里：

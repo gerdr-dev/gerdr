@@ -104,7 +104,7 @@ Then grab Gerdr from [releases](https://github.com/gerdr-dev/gerdr/releases/late
   Applications. If macOS says the developer can't be verified, right-click → Open in Finder
   (or `xattr -dr com.apple.quarantine /Applications/Gerdr.app`).
 - **Android** — `Gerdr-x.y.z-android.apk`. It connects to your own Gerdr through [remote access](docs/guide/remote.md).
-- **iOS** — not in releases yet; build it with Xcode and install it on your iPhone ([how](docs/dev/IOS.md#building-and-installing)).
+- **iOS** — beta on [TestFlight](https://testflight.apple.com/join/eWEruJed) for iPhone and iPad (iOS 16+); scan the pairing code with the Camera app. No background notifications yet. Or build it yourself with Xcode ([how](docs/dev/IOS.md#building-and-installing)).
   Like Android, it connects through remote access.
 - **Windows** — `Gerdr-x.y.z-windows-x64-setup.exe`; run it to install, and it updates itself after that.
   Unsigned: on SmartScreen click More info → Run anyway.

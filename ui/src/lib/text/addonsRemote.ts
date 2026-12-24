@@ -106,7 +106,7 @@ export const zh = {
     "这台设备只借出 {d}：配上后 {d} 内能用，到点自动退出，要再用得重新扫码配对；期间用了也不会延长。对方就算在设备上开启 Face ID / 指纹或加了 Passkey，也不会变成长期设备。想提前收回，在「配过对的设备」里点「踢掉」。",
   "phoneAccess.lendHint": "要把这台电脑临时借给别人用？把上面的有效期选成「1 天」或「30 分钟」，到点对方就自动失去访问。",
   "phoneAccess.desc": "同 Wi-Fi 或已连 Tailscale 时直接用 Gerdr App 扫码连，无需登录、域名和证书；配好下方外网地址后扫码也会自动走。",
-  "phoneAccess.how": "在手机上打开 Gerdr App，添加服务器，扫这个码。",
+  "phoneAccess.how": "安卓：打开 Gerdr App，点「扫码配对」。iPhone：用系统相机扫。",
   "phoneAccess.after":
     "配上后这台设备长期有效（90 天不用才过期）。想更安全，可以在那台设备上开启 Face ID / 指纹或加一把 Passkey，之后每天验证一次。不要了就在「配过对的设备」里踢掉。",
   "phoneAccess.afterTemp": "扫完要按一次 Face ID / 指纹，这台设备才长期有效；不按的话 {n} 分钟后就得重新配对。不要了就在「配过对的设备」里踢掉。",
@@ -577,7 +577,7 @@ export const en: Record<keyof typeof zh, string> = {
   "phoneAccess.lendHint": 'Lending this computer to someone for a while? Pick "1 day" or "30 minutes" above and their access ends by itself then.',
   "phoneAccess.desc":
     "Scan with the Gerdr App on the same Wi-Fi or Tailscale—no sign-in, domain, or certificate needed. Also uses your domain or relay below once configured.",
-  "phoneAccess.how": "Open the Gerdr App on your phone, add a server, and scan this code.",
+  "phoneAccess.how": "Android: open the Gerdr App and tap “Scan pairing code”. iPhone: scan it with the Camera app.",
   "phoneAccess.after":
     "Once paired, the device stays signed in (it expires after 90 days unused). For more protection, turn on Face ID / fingerprint or add a passkey on it; it then verifies once a day. Remove it under Paired devices when it's no longer needed.",
   "phoneAccess.afterTemp":
