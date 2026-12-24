@@ -202,7 +202,8 @@ badge, rename, removal and `gerdr panel` work unchanged.
 - **What a panel's assistant is** (decided 2026-12-22): resident, for the person's work in the panel, as the secretary
   is; changing the panel is one of the things to ask it, not a second agent. On a panel of pages it has no conversations
   of its own: the list has them all, and the block shows one of them (marked there; its row goes to the block, the
-  rest open as panes). They were two sets of the same agent, and the person couldn't tell which to use (2026-12-22;
+  rest open as panes: a click puts the cursor in that chat and marks the row current, the pane in front a lighter tint,
+  until a pane or another row is touched, `useColumnChat` in `lib/looked.ts`). They were two sets of the same agent, and the person couldn't tell which to use (2026-12-22;
   `useWorkChats`, `adoptChats` tags the ones from before). Every assistant's header has the same row: new conversation (none for one that is a page, the secretary's
   single conversation), ⋯ (history, a new one with another agent, open on the right), hide the column.
 - `<Browser follow />` shows the page of what is in front: the one shown for it last, else the last its agent opened,

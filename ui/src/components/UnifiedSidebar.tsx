@@ -351,6 +351,7 @@ export function PaneRow({
   untitled,
   icon,
   splitDrag,
+  aside,
 }: {
   pane: string;
   where?: React.ReactNode;
@@ -360,6 +361,7 @@ export function PaneRow({
   untitled?: string;
   icon?: React.ReactNode;
   splitDrag?: boolean;
+  aside?: boolean;
 }) {
   const layout = useStore((s) => s.layout);
   const loc = allLeaves(layout).find((x) => x.pane.id === id);
@@ -383,8 +385,8 @@ export function PaneRow({
       inSplit={inSplit}
       unread={unread}
       inActive={inActive}
-      current={here && (!inSplit || loc.tab.focus === id)}
-      visible={here && inSplit}
+      current={here && !aside && (!inSplit || loc.tab.focus === id)}
+      visible={here && (inSplit || !!aside)}
       inActiveTab={loc.tab.id === cur.activeTab}
       where={where}
       below={below}

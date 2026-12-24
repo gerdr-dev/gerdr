@@ -5,7 +5,9 @@ import { t } from "@/lib/i18n";
 import { onShowSession } from "@/lib/panelRoute";
 import { set } from "@/lib/store";
 import { cn } from "@/lib/utils";
-import { openBeside, useBesideChat } from "@/lib/compose";
+import { openBeside, useBesideChat, useBesideInHand } from "@/lib/compose";
+import { focusComposer } from "@/lib/focusComposer";
+import { setColumnChat } from "@/lib/looked";
 import { adoptChats, isEmptyChat, panelOfKey, spaceOfKey, useWorkChats, workDir } from "@/lib/work";
 import { CodeRow, CodeView, newCodeTab, showInCodeView, useCodeDirs, useCodeHome, useCodeOrder, useCodeOverview, useCodeRows, useCodeStart } from "./CodeView";
 import { useOpenPage } from "./openPage";
@@ -97,11 +99,21 @@ function Side({ menu }: { menu: PagesMenu }) {
   const key = useContext(PanelKeyContext)!;
   const { rows, panes, listed, loose, beside } = useOpened(menu);
   const [all, setAll] = useState(false);
+  const inHand = useBesideInHand(key);
   const open = useOpenPage();
   const front = rows.find((r) => r.current)?.page;
+  // It is on show already as a rule: without the cursor there and its row marked, a click seemed to do nothing (the
+  // person, 2026-12-24: 「右栏点不中」)
+  const goBeside = (id: string) => {
+    openBeside(id, key);
+    setColumnChat(key);
+    focusComposer(() => `mount:${id}`);
+    set({ drawer: false });
+  };
   // where: not the folder, which is this panel's for all of them ("财务 财务")
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1.5 pb-2">
+    // Any other row picked takes the mark back, the pane already in front too (no layout change tells of that one)
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1.5 pb-2" onClickCapture={() => setColumnChat("")}>
       {menu.map((g, i) => (
         <div key={g.title ?? i}>
           {g.title && <div className="flex h-7 items-center pl-1.5 text-[11px] font-medium text-muted-foreground select-none">{g.title}</div>}
@@ -111,7 +123,7 @@ function Side({ menu }: { menu: PagesMenu }) {
               type="button"
               className={cn(
                 "flex h-7 w-full cursor-default items-center gap-2 rounded-md px-1.5 text-left text-[12px] select-none max-md:h-11 max-md:text-[14px]",
-                front?.key === key && front?.path === x.to ? "bg-accent" : "hover:bg-accent/60",
+                front?.key === key && front?.path === x.to ? (inHand ? "bg-accent/40" : "bg-accent") : "hover:bg-accent/60",
               )}
               onClick={() => (open?.(x.to), set({ drawer: false }))}
             >
@@ -134,12 +146,12 @@ function Side({ menu }: { menu: PagesMenu }) {
           </button>
         </div>
         {panes.map((r) => (
-          <CodeRow key={r.pane} pane={r.pane} where={r.kind === "session" ? "" : undefined} />
+          <CodeRow key={r.pane} pane={r.pane} where={r.kind === "session" ? "" : undefined} aside={inHand} />
         ))}
         {(all ? listed : listed.slice(0, FEW)).map((id) =>
           // Shown in the right column: its row goes there, not to a second copy in a pane
           id === beside ? (
-            <CodeRow key={id} session={id} where={t("pagesView.beside")} onPick={() => (openBeside(id, key), set({ drawer: false }))} />
+            <CodeRow key={id} session={id} where={t("pagesView.beside")} current={inHand} onPick={() => goBeside(id)} />
           ) : (
             <CodeRow key={id} session={id} where="" />
           ),

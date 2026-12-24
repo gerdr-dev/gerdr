@@ -251,7 +251,19 @@ export function CodeRow(props: CodeRowProps) {
   const found = useStore((s) => ((pane && !inPane) || !session ? undefined : locateSession(s.layout, session)?.pane.id));
   const id = inPane ? found : (pane ?? found);
   if (id)
-    return <PaneRow pane={id} where={where} below={below} time={time} timeBelow={timeBelow} untitled={untitled} icon={props.icon} splitDrag={splitDrag} />;
+    return (
+      <PaneRow
+        pane={id}
+        where={where}
+        below={below}
+        time={time}
+        timeBelow={timeBelow}
+        untitled={untitled}
+        icon={props.icon}
+        splitDrag={splitDrag}
+        aside={props.aside}
+      />
+    );
   if (!session && props.label == null) return null;
   return (
     <LooseRow
@@ -278,6 +290,8 @@ export type CodeRowProps = {
   timeBelow?: boolean;
   untitled?: string;
   current?: boolean;
+  /** A pane's row: something outside the panes is in hand (the right column's chat), so the pane in front is only on screen. */
+  aside?: boolean;
   label?: string;
   /**
    * Instead of the row's own icon, unless it is a conversation's (the agent's). On a page's pane too, which is then

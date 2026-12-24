@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { api, type BotIntake } from "@/lib/api";
 import { t } from "@/lib/i18n";
+import { focusComposer } from "@/lib/focusComposer";
 import { locateSession } from "@/lib/layout";
 import { hostedClose } from "@/lib/actions/hosted";
 import { openPanelView } from "@/lib/actions/panelViews";
@@ -115,19 +116,10 @@ export async function openBotChat(key: string, show: (id: string) => void = (id)
   const id = r.result?.session;
   if (id) {
     show(id);
-    focusComposerOf(id);
+    // The message box of its pane, once it is drawn
+    focusComposer(() => locateSession(get().layout, id)?.pane.id);
   }
   return id;
-}
-
-// The message box of a conversation's pane, once it is drawn (a pane shown just now mounts a frame or a few later)
-function focusComposerOf(session: string, tries = 30) {
-  const pane = locateSession(get().layout, session)?.pane.id;
-  const box = pane ? document.querySelector<HTMLTextAreaElement>(`textarea[data-composer="${CSS.escape(pane)}"]`) : null;
-  if (box) {
-    box.focus();
-    box.setSelectionRange(box.value.length, box.value.length);
-  } else if (tries > 0) requestAnimationFrame(() => focusComposerOf(session, tries - 1));
 }
 
 /**

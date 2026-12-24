@@ -36,6 +36,24 @@ export function useLooked(): Looked {
   return useMemo(() => (own ? { panel: own } : seen), [own, seen]);
 }
 
+/**
+ * The panel whose assistant's chat in the right column was touched last, after any pane ("" = a pane was). A panel of
+ * pages marks that conversation's row as the current one then (core/PagesView.tsx): the layout's focus only knows panes.
+ */
+let columnChat = "";
+
+export function setColumnChat(key: string) {
+  if (key === columnChat) return;
+  columnChat = key;
+  for (const f of subs) f();
+}
+
+export const useColumnChat = () =>
+  useSyncExternalStore(
+    (f) => (subs.add(f), () => void subs.delete(f)),
+    () => columnChat,
+  );
+
 /** What pane `p` shows, as Looked: a panel's page, or a conversation a panel started (panel "" otherwise). */
 function paneOf(s: ReturnType<typeof get>, p: PaneLeaf | null | undefined): Looked {
   if (!p) return { panel: "" };
@@ -74,6 +92,7 @@ export function startLooked() {
     if (now === shown) return;
     const moved = !shown.startsWith(`${s.layoutOwner}\n`);
     shown = now;
+    setColumnChat("");
     // Come to another panel's screen with nothing of a panel in front (a browser, a terminal): that panel, not the last
     setLooked(at.panel || !moved ? at : { panel: s.layoutOwner });
   };
@@ -88,6 +107,8 @@ export function startLooked() {
       if (layoutEditOn()) return;
       const el = e.target instanceof Element ? e.target : null;
       const block = el?.closest(`[${LOOKED_ATTR}]`);
+      if (el?.closest("[data-pane-id]")) setColumnChat("");
+      else if (block && el?.closest('[data-region="RightColumn"] [data-composer-scope]')) setColumnChat(block.getAttribute(LOOKED_ATTR) ?? "");
       if (block) return setLooked({ panel: block.getAttribute(LOOKED_ATTR) ?? "" });
       const id = el?.closest("[data-pane-id]")?.getAttribute("data-pane-id");
       if (id) setLooked(paneOf(get(), allLeaves(get().layout).find((x) => x.pane.id === id)?.pane));

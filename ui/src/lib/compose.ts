@@ -15,7 +15,7 @@
 import { currentSpace } from "./layout";
 import { CODE, get, hostsCode, panelKeyOn, panelOn, set, setComposed, setWorkPanel, useStore, type State } from "./store";
 import { panelsOf, usePanels, type Panel } from "./panels";
-import { startLooked } from "./looked";
+import { startLooked, useColumnChat } from "./looked";
 import { isPhone, usePhone } from "./phone";
 import { mountInfo } from "./mounts";
 import { locale } from "./i18n";
@@ -238,6 +238,16 @@ export function useBesideChat(key: string): string {
   const beside = useAssistantBeside(key);
   const session = useWorkSession(key);
   return (beside && session) || "";
+}
+
+/** Whether that conversation is the thing in hand: its chat touched last (lib/looked.ts) and in sight, neither the column nor its block folded. */
+export function useBesideInHand(key: string): boolean {
+  const inHand = useColumnChat() === key;
+  const inSight = useStore((s) => {
+    const slots = s.besideAssistants[""] ?? s.besideAssistants[key];
+    return !rightFolded(s) && !!slots?.some((x) => !s.layout.slots?.[x]?.folded);
+  });
+  return inHand && inSight;
 }
 
 /** Show conversation `session` in the right column's assistant of panel `key` (useAssistantBeside), bringing the column back when hidden. */
