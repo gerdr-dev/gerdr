@@ -474,6 +474,12 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   had those turns as real turns, so there is nothing on its side to roll back to.
 - Refused when the source is running (the copy would miss the tail) or when the agent is the same (that's a plain
   resume).
+- **One name, here and in the agent**: renaming a session in Gerdr renames the agent's own (`_gerdr/rename`, hub
+  `pushTitle`): claude by the control request `rename_session` while it runs, else by appending its `custom-title` /
+  `agent-name` lines to the transcript; codex by `thread/name/set`; native in its meta. Auto titles aren't pushed.
+  The agent tells the change back (claude `session_title_changed`): `pushedTitle` keeps that from undoing a second
+  rename made meanwhile. A name read back from the transcript by a new process (`stored`) that was known already
+  (`Record.AgentTitle`) is no news: it used to put an old /rename back over a later name.
 - **Fork** (`CreateOptions.Fork`, the session menu's "Fork…", `/fork`, `gerdr session fork`): a new conversation named
   "Fork: <title>", the original left as it is. Two ways, by engine (`Hub.engine`: a role's base):
   - **Same engine** (hub/fork.go `forkSame`): the agent copies its own session (`_gerdr/fork`) and the fork resumes

@@ -1329,6 +1329,16 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 			return nil, err
 		}
 		return acpx.TakeoverResponse{SessionId: acp.SessionId(res.Thread.ID)}, nil
+	case acpx.MethodRename:
+		var p acpx.RenameRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, acp.NewInvalidParams(err.Error())
+		}
+		rpc, err := a.client(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{}, rpc.Call(ctx, "thread/name/set", map[string]any{"threadId": string(p.SessionId), "name": p.Title}, nil)
 	case acpx.MethodFork:
 		// A fork with the same engine (hub/fork.go): the app-server's own thread/fork, which copies the history into a
 		// new thread and registers it in codex's databases; copying the rollout file here would miss those. The

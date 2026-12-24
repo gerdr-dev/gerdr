@@ -41,6 +41,27 @@ func (a *Agent) rename(ctx context.Context, s *session, args string) (acp.Prompt
 	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 }
 
+// setTitle answers acpx.MethodRename: the person named the session in the client. Nothing is reported back.
+func (a *Agent) setTitle(id, title string) error {
+	a.mu.Lock()
+	s := a.sessions[id]
+	a.mu.Unlock()
+	if s != nil {
+		s.mu.Lock()
+		s.meta.Title = title
+		s.mu.Unlock()
+		s.saveMeta()
+		return nil
+	}
+	es, err := a.st.load(id)
+	if err != nil {
+		return err
+	}
+	m := lastMeta(es)
+	m.Title = title
+	return a.st.append(id, entry{T: "meta", At: time.Now().UnixMilli(), Meta: &m})
+}
+
 // suggestTitle names the session from the user's messages in it, with the session's own model. "" = nothing said yet.
 func (a *Agent) suggestTitle(ctx context.Context, s *session) (string, error) {
 	s.mu.Lock()

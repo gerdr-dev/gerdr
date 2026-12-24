@@ -56,6 +56,10 @@ const (
 	// thread/fork, since its threads are also registered in its own databases. Unsupported agents, or a source with
 	// nothing written yet, answer an error and the client hands the history over as text instead (hub/fork.go).
 	MethodFork = "_gerdr/fork"
+	// MethodRename: client → agent. The person named the session in the client: the agent's own name for it (what its
+	// /resume list and other apps show) follows. The session needn't be attached. Agents without it answer method not
+	// found, and one that hasn't written the session down yet an error: the name is then the client's alone.
+	MethodRename = "_gerdr/rename"
 	// MethodTranscriptStat：client → agent。这个会话在 agent 自己的记录文件有多大、什么时候改的。gerdr 的对话日志只记它
 	// 自己经手的事；别处（herdr / 终端）接着聊过的话，记录文件会长、gerdr 这边不知道 —— 拿它判断要不要从记录重新载入。
 	MethodTranscriptStat = "_gerdr/transcript_stat"
@@ -173,6 +177,12 @@ type TakeoverRequest struct {
 
 type TakeoverResponse struct {
 	SessionId acp.SessionId `json:"sessionId"` // fork 之后是新的
+}
+
+type RenameRequest struct {
+	SessionId acp.SessionId `json:"sessionId"`
+	Cwd       string        `json:"cwd,omitempty"`
+	Title     string        `json:"title"`
 }
 
 type ForkRequest struct {

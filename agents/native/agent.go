@@ -661,6 +661,12 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 			return nil, err
 		}
 		return acpx.RewindResponse{SessionId: acp.SessionId(s.currentID())}, nil
+	case acpx.MethodRename:
+		var p acpx.RenameRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, acp.NewInvalidParams(err.Error())
+		}
+		return map[string]any{}, a.setTitle(string(p.SessionId), p.Title)
 	case acpx.MethodFork:
 		var p acpx.ForkRequest
 		if err := json.Unmarshal(params, &p); err != nil {

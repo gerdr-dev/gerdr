@@ -32,6 +32,8 @@ type fakeAgent struct {
 	finished   chan string
 	forkBefore string              // the last MethodFork's Before
 	forkExact  bool                // and its Exact
+	renames    []string            // MethodRename's titles
+	onRename   func(title string)  // before it answers
 	silent     bool                // the first turn says nothing (Escape rolls it back)
 	stopDelay  time.Duration       // how long the first turn takes to stop after Cancel (a claude still starting up)
 	started    chan struct{}       // the first prompt reached the agent (nil = not reported)
@@ -141,6 +143,18 @@ func (f *fakeAgent) HandleExtensionMethod(ctx context.Context, method string, pa
 		f.rewinds = append(f.rewinds, p.MessageId)
 		f.mu.Unlock()
 		return acpx.RewindResponse{}, nil
+	case acpx.MethodRename:
+		var p acpx.RenameRequest
+		_ = json.Unmarshal(params, &p)
+		f.mu.Lock()
+		f.renames = append(f.renames, p.Title)
+		f.mu.Unlock()
+		if f.onRename != nil {
+			f.onRename(p.Title)
+		}
+		_ = f.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: p.SessionId, Update: acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{
+			Title: &p.Title, Meta: acpx.Meta(map[string]any{"renamed": true})}}})
+		return map[string]any{}, nil
 	case acpx.MethodFork:
 		var p acpx.ForkRequest
 		_ = json.Unmarshal(params, &p)
@@ -363,4 +377,27 @@ func TestSteerCommandsAgent(t *testing.T) {
 	close(f.release)
 	waitPrompt(t, f)
 	waitIdle(t, s)
+}
+
+// Naming a session here names the agent's too, and the agent's word of it doesn't undo a name given meanwhile.
+func TestRenameReachesAgent(t *testing.T) {
+	s, f := startFake(t, false)
+	f.onRename = func(title string) {
+		if title == "A" {
+			s.Rename("B", false) // the person again, before the agent has told A back
+		}
+	}
+	s.Rename("A", false) // "fake" isn't a built-in agent: not pushed by itself
+	s.pushTitle()
+	time.Sleep(50 * time.Millisecond) // the echo comes on its own
+	if got := s.Summary().Title; got != "B" {
+		t.Fatalf("after the echo of A: %q", got)
+	}
+	s.pushTitle()
+	time.Sleep(50 * time.Millisecond)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.rec.Title != "B" || s.rec.AgentTitle != "B" || len(f.renames) != 2 || f.renames[1] != "B" {
+		t.Fatalf("%q %q %v", s.rec.Title, s.rec.AgentTitle, f.renames)
+	}
 }

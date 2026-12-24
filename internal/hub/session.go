@@ -165,6 +165,8 @@ type Session struct {
 	// loaded: events holds the log. False = it's only on disk (memory.go): idle sessions don't keep their history in
 	// memory, every access goes through loadLocked first.
 	loaded        bool
+	titlePush     sync.Mutex // one pushTitle at a time
+	pushedTitle   string     // the name pushTitle gave the agent, until the agent's word of it came
 	lastSeq       int64     // Seq of the log's last event, kept while unloaded (Summary.LastSeq)
 	stopReason    string    // last turn_end's StopReason, kept while unloaded (Summary.StopReason)
 	stopError     string    // last turn_end's Error, kept while unloaded (Summary.StopError)
@@ -1104,15 +1106,53 @@ func (s *Session) setAgentConfig(ctx context.Context, c *agenthost.Host, id, val
 
 // Rename: a person's (or an agent's, `gerdr session rename`) name for the session. fixed = its name for good, as one
 // given at start (Record.TitleFixed): kept through /clear. Otherwise a fixed name stays fixed under the new title.
-// An empty title hands naming back to auto-naming.
+// An empty title hands naming back to auto-naming. The agent's own name for it follows (pushTitle), so its /resume list
+// and Gerdr don't say two things.
 func (s *Session) Rename(title string, fixed bool) {
 	s.mu.Lock()
 	s.rec.Title = strings.TrimSpace(title)
 	s.rec.CustomTitle = s.rec.Title != ""
 	s.rec.TitleFixed = (s.rec.TitleFixed || fixed) && s.rec.CustomTitle
+	push := s.rec.CustomTitle && s.rec.AgentSessionID != "" && builtinAgent(s.h.Base(s.rec.Agent))
 	s.mu.Unlock()
 	s.h.saveIndex()
 	s.h.broadcastSession(s)
+	if push {
+		go s.pushTitle()
+	}
+}
+
+// pushTitle gives the agent the name the person set here. In the background and best effort: an agent that can't take
+// it now (nothing written yet) keeps its old name, which AgentTitle then keeps from coming back over this one.
+func (s *Session) pushTitle() {
+	s.titlePush.Lock() // in order; each sends the name as it is by then
+	defer s.titlePush.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	s.mu.Lock()
+	agent, sid, cwd, title := s.rec.Agent, s.rec.AgentSessionID, s.rec.Cwd, s.rec.Title
+	if !s.rec.CustomTitle || sid == "" {
+		s.mu.Unlock()
+		return
+	}
+	s.pushedTitle = title // before asking: the agent's word of it can come before the answer
+	s.mu.Unlock()
+	c, err := s.h.host(ctx, agent)
+	if err == nil {
+		_, err = agenthost.Call[map[string]any](ctx, c, acpx.MethodRename, acpx.RenameRequest{SessionId: acp.SessionId(sid), Cwd: cwd, Title: title})
+	}
+	s.mu.Lock()
+	if err != nil {
+		s.pushedTitle = ""
+	} else {
+		s.rec.AgentTitle = title
+	}
+	s.mu.Unlock()
+	if err != nil {
+		s.h.log.Info("agent's session name not changed", "session", s.ID(), "err", err)
+		return
+	}
+	s.h.saveIndex()
 }
 
 func (s *Session) close(ctx context.Context) {

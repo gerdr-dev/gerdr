@@ -107,7 +107,14 @@ func (s *Session) onUpdate(u acp.SessionUpdate) {
 			fork := !renamed && s.inFork()
 			s.mu.Lock()
 			custom := s.rec.CustomTitle || fork
-			if renamed && stored && custom && (s.rec.AgentTitle == "" || s.rec.AgentTitle == *t) {
+			echo := renamed && !stored && s.pushedTitle != "" && s.pushedTitle == *t
+			if renamed {
+				s.pushedTitle = ""
+			}
+			if echo {
+				// Our own pushTitle, told back: the person may have named it again since
+				custom, s.rec.AgentTitle = true, *t
+			} else if renamed && stored && custom && (s.rec.AgentTitle == "" || s.rec.AgentTitle == *t) {
 				// The name it already had (Record.AgentTitle), and the person named the session in Gerdr since. Not known
 				// from before (a record older than AgentTitle): which came last can't be told, so what is on screen stays.
 				s.rec.AgentTitle = *t

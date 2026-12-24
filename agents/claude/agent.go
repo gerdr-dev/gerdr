@@ -992,6 +992,12 @@ func (a *Agent) HandleExtensionMethod(ctx context.Context, method string, params
 			return nil, err
 		}
 		return s.takeover(p.Action)
+	case acpx.MethodRename:
+		var p acpx.RenameRequest
+		if err := json.Unmarshal(params, &p); err != nil {
+			return nil, acp.NewInvalidParams(err.Error())
+		}
+		return map[string]any{}, a.rename(ctx, p)
 	case acpx.MethodFork:
 		var p acpx.ForkRequest
 		if err := json.Unmarshal(params, &p); err != nil {

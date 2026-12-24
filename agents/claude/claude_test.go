@@ -548,3 +548,19 @@ func TestUnslashPath(t *testing.T) {
 		}
 	}
 }
+
+func TestAppendTitle(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "s.jsonl")
+	if err := appendTitle(p, "x", "no"); err == nil {
+		t.Fatal("made a transcript claude never started")
+	}
+	_ = os.WriteFile(p, []byte(`{"type":"user","message":{"role":"user","content":"hi"}}
+{"type":"custom-title","customTitle":"old","sessionId":"x"}
+`), 0o600)
+	if err := appendTitle(p, "x", `我的 "名字"`); err != nil {
+		t.Fatal(err)
+	}
+	if c, _ := titles(p); c != `我的 "名字"` {
+		t.Fatalf("%q", c)
+	}
+}
