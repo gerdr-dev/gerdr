@@ -1,9 +1,24 @@
 import UIKit
+import UserNotifications
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        // Before this returns, or iOS drops the tap that started the App
+        UNUserNotificationCenter.current().delegate = Push.shared
+        return true
+    }
+
     func application(_ application: UIApplication, configurationForConnecting s: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         UISceneConfiguration(name: "Default", sessionRole: s.role)
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        Push.shared.registered(.success(token))
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Push.shared.registered(.failure(error))
     }
 }
 
@@ -18,6 +33,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         w.rootViewController = root
         w.makeKeyAndVisible()
         window = w
+        Push.shared.onTap = { [weak root] server, session in root?.openNotice(server: server, session: session) }
         // Launched by a pairing link (the Camera app's QR scanner hands `gerdr://…` to the App)
         if let u = options.urlContexts.first?.url { root.openLink(u) }
         #if DEBUG
@@ -76,6 +92,15 @@ final class RootViewController: UIViewController {
         var top: UIViewController = self
         while let next = top.presentedViewController { top = next }
         top.present(a, animated: true)
+    }
+
+    /// A tapped notification: the page of the computer it came from, on that conversation.
+    func openNotice(server: String, session: String?) {
+        guard Server.recent().contains(server), let u = URL(string: server) else { return }
+        presentedViewController?.dismiss(animated: false)
+        current?.presentedViewController?.dismiss(animated: false)
+        if (current as? WebViewController)?.home != server { selectServer(u) }
+        if let session { (current as? WebViewController)?.focus(session) }
     }
 
     private func selectServer(_ url: URL) {

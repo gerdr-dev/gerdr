@@ -18,6 +18,7 @@ import (
 //	POST /api/remote/cli/*               passkey 的退路：在浏览器里批准（device flow，auth/cliapprove.go）
 //	POST /api/remote/appkey/*            re-verify with the phone's Face ID instead of the browser (appkey.go)
 //	GET  /api/app/notices | agents       后台通知的长轮询（appwatch.go）
+//	/api/app/push                        the iPhone App's notifications, through Apple (apppush.go)
 
 func (s *Server) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /.well-known/assetlinks.json", s.assetLinks)
@@ -47,6 +48,7 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/remote/appkey/{op}", s.apiAppKey)
 	mux.HandleFunc("GET /api/app/notices", s.appNotices)
 	mux.HandleFunc("GET /api/app/agents", s.appAgents)
+	s.appPushRoutes(mux)
 }
 
 // assetLinks：Digital Asset Links。安卓的 Credential Manager 在 App 里（包括 App 的 WebView）给某个域名刷 passkey 之前，

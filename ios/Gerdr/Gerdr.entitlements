@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- What notifications need (docs/dev/IOS.md); only signed in with GERDR_PUSH = YES, and a free Apple ID can't sign
+     aps-environment. The App's own Keychain group stays first, as new items go into the first one; the second is the
+     notification extension's, for the keys they share. For TestFlight, tools/ios-archive.sh turns development into
+     production. -->
+<plist version="1.0">
+<dict>
+	<key>aps-environment</key>
+	<string>development</string>
+	<key>keychain-access-groups</key>
+	<array>
+		<string>$(AppIdentifierPrefix)$(GERDR_BUNDLE_ID)</string>
+		<string>$(AppIdentifierPrefix)$(GERDR_BUNDLE_ID).notice</string>
+	</array>
+</dict>
+</plist>

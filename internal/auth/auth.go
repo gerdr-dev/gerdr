@@ -85,6 +85,8 @@ type Device struct {
 	Peer bool `json:"peer,omitempty"`
 	// AppKey: the phone App's hardware-bound key for re-verifying with Face ID (appkey.go). Gone with the device.
 	AppKey *AppKey `json:"appKey,omitempty"`
+	// Push: the iPhone App's registration for notifications (push.go). Gone with the device.
+	Push *Push `json:"push,omitempty"`
 }
 
 func (d Device) Expired(now time.Time) bool {
@@ -388,12 +390,18 @@ func (s *Store) newLocked(ua, ip, note string) (*Device, string) {
 
 /* ------------------------------------------------------------------ 设备 */
 
+// Devices lists the paired devices. It is what pages get too, so a device's push registration comes without its token
+// and key: that it has one is all they need (PushDevices has them).
 func (s *Store) Devices() []Device {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make([]Device, 0, len(s.devs))
 	for _, d := range s.devs {
-		out = append(out, *d)
+		c := *d
+		if d.Push != nil {
+			c.Push = &Push{Lang: d.Push.Lang}
+		}
+		out = append(out, c)
 	}
 	return out
 }

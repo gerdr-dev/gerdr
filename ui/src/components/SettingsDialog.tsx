@@ -40,7 +40,7 @@ import { languagePref, locale, setLanguage, t, type LanguagePref } from "@/lib/i
 import type { MessageKey } from "@/lib/messages";
 import { AddonSettings } from "./AddonSettings";
 import { AgentSettings } from "./AgentSettings";
-import { AndroidSettings } from "./AndroidSettings";
+import { AndroidSettings, PhoneNotify } from "./AndroidSettings";
 import { AwakeSetting } from "./AwakeSetting";
 import { BrowserSettings } from "./BrowserSettings";
 import { DoctorPanel } from "./DoctorPanel";
@@ -141,7 +141,7 @@ const INDEX: [Page, MessageKey, MessageKey?][] = [
   ["general", "settings.keepTabs", "settings.keepTabs.hint"],
   ["general", "settings.import.herdr", "settings.import.herdr.hint"],
   ["general", "settings.import.claudeDesktop", "settings.import.claudeDesktop.hint"],
-  ["notify", "settings.notify.system", "settings.notify.system.hint"],
+  isApp() ? ["notify", "androidSettings.notify"] : ["notify", "settings.notify.system", "settings.notify.system.hint"],
   ["notify", "settings.notify.done", "settings.notify.done.hint"],
   ["notify", "settings.inbox.permission", "settings.inbox.permission.hint"],
   ["notify", "settings.inbox.ask", "settings.inbox.ask.hint"],
@@ -166,7 +166,9 @@ function search(q: string): Hit[] {
     return words.every((w) => all.includes(w));
   };
   const pages: Hit[] = ITEMS.filter((i) => has(i.label(), i.id)).map((i) => ({ page: i.id }));
-  const rows: Hit[] = INDEX.filter(([, l, h]) => has(t(l), h ? t(h) : "")).map(([page, l]) => ({ page, label: t(l) }));
+  // An iPhone App without notifications doesn't have the row
+  const here = (l: MessageKey) => l !== "androidSettings.notify" || !isIOSApp() || androidCan("notify");
+  const rows: Hit[] = INDEX.filter(([, l, h]) => here(l) && has(t(l), h ? t(h) : "")).map(([page, l]) => ({ page, label: t(l) }));
   return [...pages, ...rows];
 }
 
@@ -457,7 +459,7 @@ export function SettingsDialog({ open }: { open: boolean }) {
                 </Select>
               </Row>
             </Section>
-            {/* Only in a phone App (its shell keeps these): Android's background notifications, volume keys, server; iOS's server */}
+            {/* Only in a phone App (its shell keeps these): the server, Android's version and volume keys */}
             {isApp() && (
               <Section title={t("settings.thisPhone")} local>
                 <AndroidSettings />
@@ -481,9 +483,19 @@ export function SettingsDialog({ open }: { open: boolean }) {
         return (
           <div className="space-y-6 pt-1">
             <Section title={t("settings.notify")}>
-              <Row label={t("settings.notify.system")} hint={t("settings.notify.system.hint")} local>
-                <Switch checked={dev.notifications} onCheckedChange={(v) => setPref({ notifications: v })} />
-              </Row>
+              {isApp() ? (
+                <PhoneNotify
+                  row={(hint, control) => (
+                    <Row label={t("androidSettings.notify")} hint={hint} local>
+                      {control}
+                    </Row>
+                  )}
+                />
+              ) : (
+                <Row label={t("settings.notify.system")} hint={t("settings.notify.system.hint")} local>
+                  <Switch checked={dev.notifications} onCheckedChange={(v) => setPref({ notifications: v })} />
+                </Row>
+              )}
               <Row label={t("settings.notify.done")} hint={t("settings.notify.done.hint")}>
                 <Switch checked={cfg.notifyDone !== false} onCheckedChange={(v) => setConfig({ notifyDone: v })} />
               </Row>

@@ -209,6 +209,7 @@ optional (for signing in from browsers / other devices without a code).
 
 App 关着 / 锁屏时，一个前台服务（`NoticeService`）挂在两个长轮询上，**不经过任何第三方**（国内机型多半没有 Google 服务，FCM 收不到还不报错）：
 
+- The switch is in the App's Settings → Notifications (`AndroidNotify`), where a browser has "System notifications".
 - `GET /api/app/notices?since=&wait=50`：「等你」「跑完了」「出错了」，口径和界面上的系统通知（App.tsx 的 useAttention）一样，
   但在服务端算（`appwatch.go` 订阅 hub）。不带 since 的第一拍只对底不回提示 —— 不然重启手机、App 被杀后拉起都会把旧提示全弹一遍。
 - `GET /api/app/agents?ver=&wait=50`：所有会话的状态一览，常驻通知和桌面小部件照它画。
@@ -379,7 +380,8 @@ wrong twice.
 ## 桥
 
 The iOS App (ios/, docs/dev/IOS.md) speaks the same format as `window.gerdrIOS` and answers a subset of the table
-below (hello, theme, open, setup, login, copyImage, lan, route, ws, http); keep the two shells in step when a message changes.
+below (hello, theme, open, setup, login, appkey, enroll, copyImage, lan, route, notify, focus, ws, http; `seen` is its
+alone); keep the two shells in step when a message changes.
 
 页面 ↔ 壳 是 JSON 字符串、按 `t` 分派；JS 对象 `gerdrAndroid`，壳用 `addWebMessageListener` **只对服务器那个 origin 注入**
 （不用 `addJavascriptInterface`：页面里渲染着 agent 的输出）。两边对不上是完全静默的。
@@ -394,7 +396,8 @@ below (hello, theme, open, setup, login, copyImage, lan, route, ws, http); keep 
 | `login` | 页 → 壳 → 页 | passkey 退路：`reauth`；回 `state`（done / error / cancel）+ `msg` |
 | `enroll` | 页 → 壳 | Make and register the App key now: sent when the person chooses to keep the device (KeepDevice.tsx, Settings → Remote access) while whoami says `appKeyFresh`, so re-verifying is a fingerprint rather than the browser. No reply: the page polls whoami for `appKey`, then sends `appkey` once so the person sees the fingerprint prompt. The server refuses it outside that window |
 | `appkey` | 页 → 壳 → 页 | Re-verify with the App key (fingerprint; "App key" above); answers `state` (done / error / cancel) + `msg`. Offered only when hello says `appKey` and whoami says the device has one |
-| `notify` | 页 ↔ 壳 | 后台通知的开关 / 权限 / 电池优化 / 试一下 |
+| `notify` | 页 ↔ 壳 | Background notifications (Settings → Notifications, `PhoneNotify`). Page → shell: `op` get, set (`on`); on Android also test, battery; on iOS start (the page is up), settings. Shell → page: `on`, `perm`; on Android also `battery`; on iOS `denied`, `error` and `push` (`token`, `key`, `lang`), which the page registers with the computer (IOS.md "Notifications"), in a second message when Apple's token takes a moment |
+| `seen` | 页 → 壳 | iOS only: `session` is in front of someone, so its notification comes off the lock screen (IOS.md "Notifications") |
 | `volkeys` / `key` | 页 ↔ 壳 | 音量键当 ↑ / ↓（等于在焦点会话的输入框里按方向键：翻历史、提问时选选项） |
 | `arrows` | 页 → 壳 | Whether ↑ / ↓ have a use right now (soft keyboard up, a dropdown open, a question waiting in the focused session: `syncArrows`). Off = the volume keys stay volume keys. Never sent (an older page) = always mapped, the old behaviour |
 | `copyImage` | 页 → 壳 → 页 | Long-press "copy image": base64 `data` + `mime` (WebView's clipboard API can't write images); answers `ok` / `error`. The hello reply carries `copyImage: true` so the menu hides it on older Apps |

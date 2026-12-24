@@ -1,15 +1,13 @@
 # iPhone App: background notifications
 
-Built, and tested in the Simulator through Apple's real servers, on 2026-12-24; then put off before going live. The code
-is done. What is open is **where to keep the key** that Apple takes pushes with.
+Built, tested in the Simulator through Apple's real servers (2026-12-24), and in main, **switched off**. What is open is
+**where to keep the key** that Apple takes pushes with; until a relay runs that has it, nothing could arrive.
 
 ## What there is
 
-- **The branch `ios-push`** (if GitHub doesn't have it, it is on the maintainer's Mac). The App asks for the permission
-  and registers with the computer; the computer sends the notices the Android App polls for, sealed for that phone
-  (`server/apppush.go`); an extension in the App opens them. Also there: the switch in the App's Settings →
-  Notifications, `gerdr remote notify-test`, `make ios-archive`, tests, the guides. "Notifications" in its
-  docs/dev/IOS.md says why each part is as it is and what to know about the Simulator: read that first.
+- **The App and the computer's side**, in main. [IOS.md](../IOS.md) "Notifications" says how it works, why each part is
+  as it is and what to know about the Simulator: read that first. Off is `GERDR_PUSH = NO` in ios/Config.xcconfig: the
+  App is built without push and says so to its page, so nobody is asked for the permission or shown a switch.
 - **The relay** between the computers and Apple: `dialhome push`, in dialhome since v0.2.15 (docs/CONNECT.md §8 there
   has the protocol). It runs nowhere.
 - **At Apple**: push is on for the App and its extension, and there is a key. No TestFlight build has push in it.
@@ -43,12 +41,14 @@ being made; the one there is now works for every App of the account, so revoke i
 
 ## Going live, in this order
 
-1. The relay. A made-up token sent to the public address gives 410; then one real notice to a Simulator.
-2. `ios-push` rebased on main, what it says about the relay corrected if that became a Worker (IOS.md, CONNECT.md),
-   and a Gerdr release.
-3. The TestFlight build, soon after: README and the guides on the branch already say that iPhones get notifications.
-   "TestFlight" in its IOS.md has the commands, and how to see that push is in the signature. Without it the App
-   installs all the same and stays silent.
+1. The relay. A made-up token sent to the public address gives 410; then one real notice to a Simulator, from an App
+   built with `GERDR_PUSH=YES`.
+2. In main: `GERDR_PUSH = YES`, `gerdr remote notify-test` back in the help (`Hidden` in cmd/gerdr/remote.go), and what
+   says that iPhones have none: README, docs/guide/remote, the gerdr-setup skill, IOS.md, CLAUDE.md, the comment in
+   server/apppush.go. If the relay became a Worker, also what IOS.md and CONNECT.md say about it.
+3. The TestFlight build: IOS.md "TestFlight" has the commands, and how to see that push is in the signature. Without it
+   the App installs all the same and stays silent. Computers need a Gerdr that has all this, so the longer it has been
+   in main by then, the more of them do.
 4. The website, once that build can be installed. Its privacy policy has to name the relay and Apple.
 5. On a real iPhone, which it hasn't been on: a notice with the phone locked and the App closed, and the "verify again"
    one (`reauthHours`), which can't happen in the Simulator.

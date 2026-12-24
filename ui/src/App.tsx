@@ -16,6 +16,7 @@ import { PhonePager } from "./components/PhonePager";
 import { type DrawerList, UnifiedSidebar as UnifiedSidebarView } from "./components/UnifiedSidebar";
 import { Rail as RailView, RailCorner } from "./components/Rail";
 import { tabName } from "./lib/actions";
+import { windowFocused } from "./lib/front";
 import { handleKeydown, handleKeyup, releaseHeld } from "./lib/commands";
 import { ACTION_TITLES, setPrefixLabel, toAccelerator, type KeyAction } from "./lib/keys";
 import { activeTab, currentSpace, leaves, mutedSession, spaceList, type Tab } from "./lib/layout";
@@ -94,7 +95,7 @@ function useAttention() {
       prev = s.sessions;
       // 手机上左右分屏只画焦点那一边，另一边看不见，不能算「看着呢」
       const visible = new Set(visibleSessions(s.layout, isPhone()));
-      const away = document.visibilityState !== "visible" || !document.hasFocus();
+      const away = document.visibilityState !== "visible" || !windowFocused();
       // Approvals, questions and errors that go in the inbox get their system notification from there (lib/inbox.ts),
       // with the actual command / question; these generic ones are only for kinds the user kept out of the inbox
       const inbox = s.config.inbox ?? {};

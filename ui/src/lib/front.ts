@@ -44,7 +44,13 @@ if (typeof window !== "undefined") {
   armIdle();
 }
 
-export const windowInFront = () => document.visibilityState === "visible" && document.hasFocus() && !idle && Date.now() - lastInput < IDLE_MS;
+/**
+ * document.hasFocus(), but true in the iOS App: its web view has no focus until a finger has been on the page, though
+ * the page is all there is on the screen. The conversation the App opened on counted as looked at by nobody.
+ */
+export const windowFocused = () => "gerdrIOS" in window || document.hasFocus();
+
+export const windowInFront = () => document.visibilityState === "visible" && windowFocused() && !idle && Date.now() - lastInput < IDLE_MS;
 
 function subscribe(cb: () => void) {
   listeners.add(cb);
