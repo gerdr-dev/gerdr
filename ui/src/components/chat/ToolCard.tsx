@@ -1,5 +1,5 @@
 import { Component, useEffect, useState, type ReactNode } from "react";
-import { Check, CircleHelp, ClipboardList, Info, Undo2 } from "lucide-react";
+import { Check, CircleHelp, ClipboardList, Info, Send, Undo2 } from "lucide-react";
 import { ChoiceCard, ChoiceKicker, ChoiceList, ChoiceOther, ChoiceRow, ChoiceTitle, Markdown, type GPart, type ToolPart } from "@gerdr/chat";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -20,6 +20,7 @@ import { t } from "@/lib/i18n";
  * already acting on it.
  * `multi`: options are ticked rather than sent on click, and a submit button sends the ticked ones (and anything
  * written under "other"), one per line.
+ * `placeholder`: what the box asks for in this question ("What should change?") instead of the generic "something else".
  */
 export type Card = {
   /** A card type a UI registered (lib/cards.ts): its component draws it; the fields below are the fallback. */
@@ -32,7 +33,16 @@ export type Card = {
   ref?: string;
   /** The panel whose tool made it (its project key), stamped by Gerdr: its type is looked up in that panel's cards. */
   panel?: string;
-  choose?: { project: string; fn: string; input?: Record<string, unknown>; field: string; options: string[]; other?: boolean; multi?: boolean };
+  choose?: {
+    project: string;
+    fn: string;
+    input?: Record<string, unknown>;
+    field: string;
+    options: string[];
+    other?: boolean;
+    multi?: boolean;
+    placeholder?: string;
+  };
 };
 
 // 3s: long enough to catch a mis-tap, short enough that a deliberate pick doesn't sit waiting (6s felt slow). A panel
@@ -343,15 +353,30 @@ export function BuiltinCard({
           })}
           {open ? (
             ch.other !== false ? (
-              <ChoiceOther
-                value={own}
-                onChange={(e) => setOwn(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === "Enter" && own.trim()) multi ? submit() : choose(own.trim());
-                }}
-                placeholder={ch.options.length ? t("toolCard.other") : t("toolCard.answer")}
-              />
+              <div className="relative">
+                <ChoiceOther
+                  value={own}
+                  onChange={(e) => setOwn(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                    if (e.key === "Enter" && own.trim()) multi ? submit() : choose(own.trim());
+                  }}
+                  placeholder={ch.placeholder || (ch.options.length ? t("toolCard.other") : t("toolCard.answer"))}
+                  className={cn(!multi && own.trim() && "pr-20")}
+                />
+                {/* Enter was the only way to send it, and nothing said so. Laid over the box's end, so the card keeps its
+                    height as it comes and goes; a multiple choice has its submit button below */}
+                {!multi && own.trim() && (
+                  <Button
+                    size="sm"
+                    className="absolute top-1/2 right-1.5 h-7 -translate-y-1/2 gap-1 px-2.5 text-[12px] has-[>svg]:px-2.5"
+                    onClick={() => choose(own.trim())}
+                  >
+                    <Send className="size-3" />
+                    {t("toolCard.send")}
+                  </Button>
+                )}
+              </div>
             ) : (
               <div className={cn(row, "text-muted-foreground/70")}>{t("toolCard.pick")}</div>
             )
