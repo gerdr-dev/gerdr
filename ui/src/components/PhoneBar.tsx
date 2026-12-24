@@ -4,7 +4,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } 
 import type { PaneLeaf } from "@/lib/layout";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { Button } from "@/components/ui/button";
-import { addTab, closeAt, focusPane, panelAway, panelHome, tabName } from "@/lib/actions";
+import { addTab, closeAt, focusPane, panelBack, panelHome, tabName } from "@/lib/actions";
 import { setPaneChat } from "@/lib/hostView";
 import { activeWs, allLeaves, currentSpace, findLeaf, leaves, phoneRoot, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
@@ -60,10 +60,17 @@ export function PhoneBar() {
   const closable = !!lonePane;
   // A panel's page alone on screen: its pane bar is left out for this one (Panes.tsx PanelPaneView), so what that bar
   // says goes here — a conversation its list opened in the pane (PanelView.session) or another page of it, with the
-  // ‹ back to its list. Without it a phone had no way back, under the panel's bare name (docs/dev/OWNERSHIP.md rule 3)
+  // ‹ back to its list. Without it a phone had no way back, under the panel's bare name (docs/dev/OWNERSHIP.md rule 3).
+  // Not over a page that has a way back of its own (panelBack): two ‹ one above the other, going to different places
   const view = lonePane?.panel;
   const viewInfo = usePanelInfo(view?.key ?? "");
-  const back = !view ? undefined : view.session ? () => setPaneChat(lonePane!.id, undefined) : panelAway(view) ? () => panelHome(lonePane!.id) : undefined;
+  const back = !view
+    ? undefined
+    : view.session
+      ? () => setPaneChat(lonePane!.id, undefined)
+      : panelBack(view, viewInfo)
+        ? () => panelHome(lonePane!.id)
+        : undefined;
   const cur = pageTitle(layout, sessions, unread, swipe.shown ?? tab.id, viewInfo) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
   const side = ([-1, 1] as const).map((at) => ({ at, p: pageTitle(layout, sessions, unread, at < 0 ? swipe.prev : swipe.next) }));
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher

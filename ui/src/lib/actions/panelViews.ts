@@ -179,8 +179,14 @@ export function openAssistant(key: string, path: string | undefined, to?: PaneSp
 /** A page's path without its query and hash: the page it is on. */
 const pageOf = (path?: string) => (path || "/").replace(/[?#].*$/, "") || "/";
 
-/** Whether panel pane `v`'s page has moved on from the one it was opened at (its back button shows). */
+/** Whether panel pane `v`'s page has moved on from the one it was opened at. */
 export const panelAway = (v: PanelView) => pageOf(v.path) !== pageOf(v.home);
+
+/**
+ * Whether its bar shows the ‹ back to the page it was opened at: once it has moved on, unless the panel's pages have a
+ * way back of their own (ui.json "ownBack": the 内容 panel's go to the page above; the person, 2026-12-24: 重复了).
+ */
+export const panelBack = (v: PanelView, info?: { ownBack?: boolean }) => panelAway(v) && !info?.ownBack;
 
 /**
  * Back to the page panel pane `paneId` was opened at (its back button; its entry clicked while it is in front): the

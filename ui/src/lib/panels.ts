@@ -35,6 +35,8 @@ export type Panel = {
    * screen; none when it draws its own chats instead ("chat": false) and names no page.
    */
   assistant?: { path: string } | { work: true } | null;
+  /** Its pages have a way back of their own (ui.json "ownBack"): no ‹ of ours over them (actions/panelViews.ts panelBack). */
+  ownBack?: boolean;
 };
 
 function assistantOf(config: Record<string, unknown>): Panel["assistant"] {
@@ -184,6 +186,7 @@ export async function loadPanels(space: string): Promise<Cached> {
     ...(typeof p.config.base === "string" ? { base: p.config.base } : {}),
     parts: parseParts(p.config.parts),
     assistant: assistantOf(p.config),
+    ownBack: p.config.ownBack === true,
   });
   const panels = r.panels.map(entry);
   const c = {

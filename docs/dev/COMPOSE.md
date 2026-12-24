@@ -338,7 +338,8 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
 - **`usePageTitle(title)`** (only in a split): the page names what it shows (`PanelView.title`), so the pane's head, its
   row and its tab read "串门…" rather than "内容 · 内容列表". Dropped when the page moves on.
 - **A page in a pane can go back** to the page it was opened at (`PanelView.home`): the pane bar's "‹" once it has
-  moved on (`panelAway`, `panelHome`), and a tile clicked while what it opened is in front. Gerdr steers the page
+  moved on (`panelAway`, `panelHome`), and a tile clicked while what it opened is in front. A panel
+  whose pages have a way back of their own says `"ownBack": true` in ui.json: no "‹" over them. Gerdr steers the page
   through its pane's path: `MountRoot` sends the page's router there (`createApp({ onRouter })`,
   internal/uisite/routes.go).
 - **On a phone** there is no right column: the assistant's chip in the drawer shows it over a page of its panel

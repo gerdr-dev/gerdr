@@ -207,7 +207,9 @@ panel's own code: ask before changing it.
     row's empty space drag the window with `-webkit-app-region: drag` (`no-drag` on its buttons), and `"screen": true`
     when what the user has on screen should go along with what they say to this panel's conversations (`useScreenContext`,
     the file open in an `ArtifactsFolder`; not the selected text): for a page people read and point at ("this one"),
-    not a board or a dashboard; off, none of it is sent. `"start"`: what the panel says where there is nothing yet, on
+    not a board or a dashboard; off, none of it is sent. `"ownBack": true` when every page below the first has a button
+    back or up of its own: a page in a split gets a "‹" in Gerdr's bar once it has moved on, and the two would sit one
+    over the other. `"start"`: what the panel says where there is nothing yet, on
     its new-conversation page and in its assistant's empty chat. `title` is what the user can do here, a few words over
     the box; `text` what the panel is, a sentence or two; `placeholder` the grey line in the box; each a string or
     `{"zh": …, "en": …}`. `"steps": "start.steps"` names a local function that answers what is worth having set up first

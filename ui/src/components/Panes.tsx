@@ -59,7 +59,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import {
   basename,
   closeAt,
-  panelAway,
+  panelBack,
   panelHome,
   closeSession,
   duplicateFocused,
@@ -1509,7 +1509,7 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   // conversation dragged beside it showed the three rows again (2026-12-10: 手机上竟然出现了三个标题)
   const alone = usePhone() && phoneRoot(tab).type === "pane";
   // The screen's right column shows this panel's agent: no button for a second one here
-  const away = panelAway(v);
+  const away = panelBack(v, info);
   // A conversation the panel's list shows in this pane, in place of the list (core CodeView in another panel's split):
   // the bar is that conversation's, as a conversation's pane has it — its title, status, the panel's tag and menu
   // (docs/dev/OWNERSHIP.md rule 3) — with the way back to the list first
