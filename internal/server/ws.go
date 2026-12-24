@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+	"unicode/utf8"
 
 	"github.com/gorilla/websocket"
 
@@ -36,6 +37,26 @@ var upgrader = websocket.Upgrader{
 // device as "cards_closed" so the same card doesn't stay up on the others (ui/src/lib/inbox.ts).
 // wsCompressMin: messages smaller than this go out uncompressed (see write below).
 const wsCompressMin = 4 << 10
+
+// wsPart: a page that opens /ws?parts=1 gets a longer message in pieces of this size, {t:"part", s:"…", end:true on the
+// last}: the JSON cut up, put together again by the page (lib/sync.ts). A browser says nothing of a message until all of
+// it is in, and pongs wait behind it: a conversation's log of several MB took more than 25 s to reach a phone on a
+// mobile network, so the page took the connection for dead and dropped it, and the next one started from nothing. Pieces
+// also get the write deadline each, instead of one 30 s for everything.
+const wsPart = 128 << 10
+
+// cutParts cuts b into pieces of at most n bytes, never inside a character.
+func cutParts(b []byte, n int) (out []string) {
+	for len(b) > n {
+		i := n
+		for i > n-utf8.UTFMax && !utf8.RuneStart(b[i]) {
+			i--
+		}
+		out = append(out, string(b[:i]))
+		b = b[i:]
+	}
+	return append(out, string(b))
+}
 
 func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	conn, err := upgrader.Upgrade(w, r, nil)
@@ -115,11 +136,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	flush := time.NewTimer(time.Hour)
 	flush.Stop()
 	// 写失败（多半是写期限到了还没写完：远程慢、一帧太大）记一笔：连接断了界面只会显示「离线」，原因在这儿查
-	write := func(v any) bool {
-		b, err := json.Marshal(v)
-		if err != nil {
-			return false
-		}
+	send := func(b []byte) bool {
 		start := time.Now()
 		_ = conn.SetWriteDeadline(start.Add(30 * time.Second))
 		// Compress only what's worth it: each compressed message takes a deflate writer of several hundred KB (from a
@@ -131,6 +148,29 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 				s.Log.Info("ws write failed", "remote", auth.FromRemote(r), "bytes", len(b), "took", time.Since(start).Round(time.Millisecond), "err", err)
 			}
 			return false
+		}
+		return true
+	}
+	parts := r.URL.Query().Has("parts")
+	write := func(v any) bool {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return false
+		}
+		if !parts || len(b) <= wsPart {
+			return send(b)
+		}
+		pieces := cutParts(b, wsPart)
+		for i, p := range pieces {
+			select {
+			case <-done:
+				return false
+			default:
+			}
+			b, err := json.Marshal(map[string]any{"t": "part", "s": p, "end": i == len(pieces)-1})
+			if err != nil || !send(b) {
+				return false
+			}
 		}
 		return true
 	}

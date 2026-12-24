@@ -85,6 +85,14 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   other side's ICE has failed for sure) it ends the sessions and the control-plane connection at once and starts over;
   after less it asks for a sign of life newer than the wake. `TestFrozenProcess` does it for real (SIGSTOP). In logcat:
   `connect: didn't run for 46s`.
+- A path that dies while the App is in use says nothing either: for a few seconds the session still counts as heard
+  from, and what is opened on it then hung until ICE failed (33 s; a phone's log, 2026-12-24 17:15). All of the
+  WebView's connections were stuck in TLS handshakes, so the page's retries had none to go out on and only killing the
+  App helped. Now a session nothing comes back on within 5 s of a stream being opened is given up
+  (`expectAnswer` in `connect/session.go`; `TestPathDiesUnnoticed`: 39.7 s → 5.3 s).
+- Long messages on /ws go to the page in 128 KB pieces (`wsPart` in server/ws.go). A browser says nothing of a message
+  until it is whole, so a conversation's log of several MB on a slow line looked like a dead connection to the page's
+  heartbeat: it was dropped after about 30 s and started over, for ever.
 - mDNS candidates are off: they hide host addresses behind `.local` names only resolvable on the same LAN.
 - Hand devices public STUN servers besides the connector's (Cloudflare, Google): one network (the home Mac, 2026-12-07)
   got no answer from the connector's UDP at all, so it never learnt its public address and two hole-punchable NATs

@@ -209,7 +209,8 @@ function connect(replace = false) {
   }
   if (!replace) set({ conn: { state: "connecting" } });
   const proto = location.protocol === "https:" ? "wss:" : "ws:";
-  const sock = new WebSocket(`${proto}//${location.host}/ws`);
+  const sock = new WebSocket(`${proto}//${location.host}/ws?parts=1`);
+  let parts = ""; // of a long message coming in pieces (server/ws.go wsPart)
   if (replace) pending = sock;
   else {
     ws = sock;
@@ -266,6 +267,18 @@ function connect(replace = false) {
       batch = JSON.parse(ev.data);
     } catch {
       return;
+    }
+    const part = batch as unknown as { t?: string; s?: string; end?: boolean };
+    if (part?.t === "part") {
+      parts += part.s ?? "";
+      if (!part.end) return;
+      const whole = parts;
+      parts = "";
+      try {
+        batch = JSON.parse(whole);
+      } catch {
+        return;
+      }
     }
     if (!Array.isArray(batch)) batch = [batch];
     for (const m of batch) handle(m);
