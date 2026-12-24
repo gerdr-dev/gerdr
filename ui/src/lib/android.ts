@@ -11,7 +11,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { t } from "./i18n";
-import { api } from "./api";
+import { api, type PushRegistration } from "./api";
 import { hasAsk, watchAsks } from "@gerdr/chat/askkeys";
 import { focusSession } from "./actions";
 import { navBackInPane } from "./actions/nav";
@@ -25,8 +25,9 @@ export type AndroidMsg = { t: string; [k: string]: unknown };
 type Port = { postMessage(data: string): void; onmessage: ((e: { data: string }) => void) | null };
 
 // The iOS App (ios/, WebViewController.swift) injects `gerdrIOS` with the same shape and message format, only on
-// its server's origin too. It answers a subset (hello, theme, open, setup, login, copyImage, focus); the rest is
-// Android's alone (back and volume keys, LAN routing, notifications, self-update), so those stay behind isAndroid().
+// its server's origin too. It answers a subset (hello, theme, open, setup, login, copyImage, notify, focus…); the rest
+// is Android's alone (back and volume keys, self-update…), so those stay behind isAndroid(). `notify` differs: the iOS
+// App can't fetch its notices, so it gives the page what the computer needs to send them (syncPush).
 const g0 = globalThis as unknown as { gerdrAndroid?: Port; gerdrIOS?: Port };
 const port = g0.gerdrAndroid ?? g0.gerdrIOS;
 const subs = new Map<string, Set<(m: AndroidMsg) => void>>();
@@ -248,8 +249,8 @@ export function initAndroid() {
   g.__gerdrAndroidOff?.();
   const focusOff = onAndroid("focus", focusFromNotice, false);
   if (isIOSApp()) {
-    // iOS: hello, the colour around the safe area, a notification tap (once the shell has them). No back / volume
-    // keys, no LAN routing, and WebKit doesn't stretch the page like Android's WebView (gateStretch)
+    // iOS: hello, the colour around the safe area, notifications and a tap on one. No back / volume keys, and WebKit
+    // doesn't stretch the page like Android's WebView (gateStretch)
     document.documentElement.classList.add("ios-app");
     postAndroid({ t: "hello" });
     syncAndroidTheme();
@@ -258,9 +259,11 @@ export function initAndroid() {
     const onVis = () => document.visibilityState === "visible" && sendLan();
     document.addEventListener("visibilitychange", onVis);
     const edgeOff = watchEdgeSwipe();
+    const pushOff = syncPush();
     g.__gerdrAndroidOff = () => {
       document.removeEventListener("visibilitychange", onVis);
       edgeOff();
+      pushOff();
       focusOff();
     };
     return;
@@ -302,6 +305,31 @@ export function initAndroid() {
     document.removeEventListener("visibilitychange", onVisible);
     offs.forEach((off) => off());
   };
+}
+
+/** Someone has this conversation in front of them: the iOS App takes its notification off the lock screen. */
+export function noticeSeen(session: string) {
+  if (isIOSApp()) postAndroid({ t: "seen", session });
+}
+
+/**
+ * The iOS App's background notifications: the computer sends them through Apple (server/apppush.go), so it needs this
+ * phone's push token and the key to seal them with. The App has both and the page is signed in, so the page passes
+ * them on: at every start (iOS may have changed the token) and when the switch in Settings is turned.
+ * "start" also makes iOS ask whether Gerdr may notify, the first time.
+ */
+function syncPush(): () => void {
+  let told: string | undefined;
+  const offHello = onAndroid("hello", (m) => m.notify && postAndroid({ t: "notify", op: "start" }));
+  const offNotify = onAndroid("notify", (m) => {
+    const push = m.on && m.perm ? (m.push as PushRegistration | undefined) : null;
+    if (push === undefined) return; // iOS hasn't given the token yet: another message comes with it
+    const now = JSON.stringify(push);
+    if (now === told) return;
+    told = now;
+    (push ? api.pushOn(push) : api.pushOff()).catch(() => (told = undefined));
+  });
+  return () => (offHello(), offNotify());
 }
 
 /**

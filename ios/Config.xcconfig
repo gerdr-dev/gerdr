@@ -2,4 +2,7 @@
 // A free Apple ID's personal team can't take a bundle id another team already registered, so it is a setting too.
 GERDR_BUNDLE_ID = io.github.zbysir.gerdr
 DEVELOPMENT_TEAM =
+// Background notifications (docs/dev/IOS.md "Notifications"). NO until there is a relay with the App's push key: the App
+// would ask for the permission and nothing would ever come. docs/dev/todo/ios-push.md
+GERDR_PUSH = NO
 #include? "Local.xcconfig"

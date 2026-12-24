@@ -5,7 +5,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo 0.1.
 LDFLAGS := -s -w -X github.com/gerdr-dev/gerdr/internal/version.Version=$(VERSION)
 UISNAP := internal/webui/ui
 
-.PHONY: gconnect-android gconnect-ios all ui rescue sync-ui build test typecheck fmt test-e2e app dmg win icon install clean dev ios ios-project ios-typecheck
+.PHONY: gconnect-android gconnect-ios all ui rescue sync-ui build test typecheck fmt test-e2e app dmg win icon install clean dev ios ios-archive ios-project ios-typecheck
 
 all: build
 
@@ -109,9 +109,14 @@ ios-project:
 ios: gconnect-ios ios-project
 	open ios/Gerdr.xcodeproj
 
+# For TestFlight: make ios-archive TEAM=<team id> BUILD=<higher than the last>. Local; the upload is a step of its own
+# (docs/dev/IOS.md "TestFlight")
+ios-archive: gconnect-ios ios-project
+	tools/ios-archive.sh $(TEAM) $(BUILD)
+
 ios-typecheck:
 	swiftc -typecheck -swift-version 5 -target arm64-apple-ios16.4-macabi -sdk $(IOS_SDK) \
-		-F $(IOS_SDK)/System/iOSSupport/System/Library/Frameworks -I $(IOS_SDK)/System/iOSSupport/usr/lib/swift ios/Gerdr/*.swift
+		-F $(IOS_SDK)/System/iOSSupport/System/Library/Frameworks -I $(IOS_SDK)/System/iOSSupport/usr/lib/swift ios/Gerdr/*.swift ios/Shared/*.swift ios/Notice/*.swift
 
 # 从 ui/public/icon.svg 重新生成 App 图标（desktop/res/icon.png 入库，打包时不需要 rsvg-convert —— Windows 包在任何机器上都能打）。
 # 照 macOS 图标的网格：1024 的画布里图形占中间 824，四周各留 100，不然在 Dock 里比别的图标大一圈。要 brew install librsvg。

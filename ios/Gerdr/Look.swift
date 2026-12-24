@@ -1,10 +1,5 @@
 import UIKit
 
-/// Text the shell itself shows, zh or en by the phone's first language (the page has its own i18n).
-func L(_ zh: String, _ en: String) -> String {
-    (Locale.preferredLanguages.first ?? "en").hasPrefix("zh") ? zh : en
-}
-
 /// The App's version (CFBundleShortVersionString), sent in the hello reply and the user agent.
 let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
 

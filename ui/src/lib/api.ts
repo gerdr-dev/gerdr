@@ -171,6 +171,9 @@ export function onAuthLost(f: () => void) {
   authLost = f;
 }
 
+/** What the iPhone App gives the computer to notify it by: Apple's address of the App, the key to seal with, zh | en */
+export type PushRegistration = { token: string; key: string; lang: string };
+
 async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // About a conversation that is only being started: it waits for the real one (lib/begun.ts)
   const early = standInIn(path);
@@ -863,6 +866,10 @@ export const api = {
       /** Passkeys this device registered or signed in with */
       ownPasskeys?: number;
     }>("GET", "/api/remote/whoami"),
+  /** This phone's background notifications, iPhone App only (server/apppush.go); lib/android.ts registers it */
+  pushOn: (p: PushRegistration) => req("POST", "/api/app/push", p),
+  pushOff: () => req("DELETE", "/api/app/push"),
+  pushTest: () => req("POST", "/api/app/push/test"),
   /** 出配对码：只有本机口能调（远程那一侧服务端直接 403） */
   /** ttlMinutes: the device it pairs is only lent for that long; replace: a code minted before, voided */
   remotePairCode: (o?: { ttlMinutes?: number; replace?: string }) =>

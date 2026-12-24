@@ -18,10 +18,18 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private let pinned: Pinned?
     /// `scheme://host[:port]` the bridge answers to (Server.origin)
     let origin: String
+    /// The same server as the App's list has it (Server.recent). Not `origin` for a pinned server opened at an address
+    let home: String
 
     private var web: WKWebView!
     /// The page said hello: only then is there someone to answer. Reset with every new document.
     private var helloed = false
+    /// The page is Gerdr itself, signed in, not the pairing page (which says hello too but has no theme to tell)
+    private var signedIn = false {
+        didSet { Push.shared.front = signedIn ? home : (Push.shared.front == home ? nil : Push.shared.front) }
+    }
+    /// The conversation of a tapped notification, until the page can take it (focus)
+    private var pendingFocus: String?
     /// The WebView's user agent, for the device flow's requests (the server names the device from it)
     private var ua = ""
     private var light = true
@@ -47,6 +55,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     init(root: RootViewController, server: URL, start: URL) {
         self.root = root
+        home = Server.origin(server)
         let p = Pinned.load(host: server.host)
         pinned = p
         // No WebKit proxy to take `https://<host>` to an address: open one itself. A different origin per address,
@@ -77,6 +86,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
 
     func disconnect() {
+        signedIn = false
         web?.stopLoading()
         if let login {
             login.task?.cancel()
@@ -166,6 +176,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         if let t = leftAt, Date().timeIntervalSince(t) > 20 { route?.renew() }
         leftAt = nil
         route?.reprobe()
+        if signedIn, Push.available { tellPush(ask: false) } // they may have been to iOS's settings and changed it there
     }
 
     /// Only this domain goes through the proxy (matchDomains). allowFailover: if the proxy is gone (the App was
@@ -232,10 +243,24 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
             post(["t": "hello", "platform": "ios", "version": appVersion, "webauthn": false, "scan": false, "copyImage": true,
                   "lan": route != nil, "appKey": AppKey.available,
                   // net: add-ons' g.socket / g.fetch go from the phone straight to the service (NativeNet)
-                  "net": true])
+                  // notify: background notifications (Push)
+                  "net": true, "notify": Push.available])
             route?.announce() // a new document: its label starts from the current state
         case "theme":
             applyTheme(m["bg"] as? String ?? "", light: m["light"] as? Bool ?? true)
+            signedIn = true
+            if let id = pendingFocus { focus(id) }
+        case "notify":
+            switch m["op"] as? String {
+            case "start": tellPush(ask: true) // the page is up: the computer gets what it needs to send some
+            case "set":
+                Push.set(home, on: m["on"] as? Bool ?? false)
+                tellPush(ask: true)
+            case "settings": openExternal(URL(string: UIApplication.openNotificationSettingsURLString)!)
+            default: tellPush(ask: false)
+            }
+        case "seen":
+            if let id = m["session"] as? String { Push.shared.drop(server: home, session: id) }
         case "open":
             if let s = m["url"] as? String, let u = URL(string: s) { openExternal(u) }
         case "setup":
@@ -271,7 +296,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         case "http":
             net.fetch(m)
         default:
-            break // Android-only messages (lan, volkeys, notify…) and anything newer than this App
+            break // Android-only messages (volkeys, media…) and anything newer than this App
         }
     }
 
@@ -282,6 +307,18 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
               let lit = try? JSONSerialization.data(withJSONObject: s, options: .fragmentsAllowed),
               let jsString = String(data: lit, encoding: .utf8) else { return }
         web.evaluateJavaScript("window.gerdrIOS && window.gerdrIOS.onmessage && window.gerdrIOS.onmessage({ data: \(jsString) })")
+    }
+
+    /// Open a conversation in the page: a notification for it was tapped.
+    func focus(_ session: String) {
+        // Not on `theme` alone: the page tells its colour once before it says hello, and hears nothing until then
+        let ready = signedIn && helloed
+        pendingFocus = ready ? nil : session
+        if ready { post(["t": "focus", "session": session]) }
+    }
+
+    private func tellPush(ask: Bool) {
+        Push.shared.state(server: home, name: pinned?.name ?? server.host ?? home, ask: ask) { [weak self] m in self?.post(m) }
     }
 
     private func applyTheme(_ bg: String, light: Bool) {
@@ -348,6 +385,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
 
     func webView(_ w: WKWebView, didCommit navigation: WKNavigation!) {
         helloed = false // a new document has to say hello again; the old one's channel is gone
+        signedIn = false
         netMade?.closeAll()
     }
 

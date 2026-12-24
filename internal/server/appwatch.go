@@ -75,6 +75,7 @@ func (s *Server) watch() *appWatch {
 			w.last[sum.ID] = watchState{sum.Status, sum.Title, time.Now().UnixMilli()}
 		}
 		go s.watchLoop()
+		go s.pushLoop() // the iPhone App's, which can't poll (apppush.go)
 	})
 	return w
 }

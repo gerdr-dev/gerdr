@@ -160,8 +160,34 @@ func remoteCmd() *cobra.Command {
 				if d.Note != "" {
 					name = d.Note + " (" + d.Label + ")"
 				}
-				fmt.Printf(i18n.S("  %s  %-22s 最后 %s（%s）\n", "  %s  %-22s last seen %s (%s)\n"), d.ID, name, d.LastSeen.Local().Format("01-02 15:04"), d.LastIP)
+				push := ""
+				if d.Push != nil {
+					push = i18n.S("  通知开着", "  notifications on")
+				}
+				fmt.Printf(i18n.S("  %s  %-22s 最后 %s（%s）%s\n", "  %s  %-22s last seen %s (%s)%s\n"), d.ID, name, d.LastSeen.Local().Format("01-02 15:04"), d.LastIP, push)
 			}
+			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Hidden: true, // until iPhones can have notifications: docs/dev/todo/ios-push.md
+		Use:    i18n.S("notify-test <设备 id>", "notify-test <device-id>"),
+		Short:  i18n.S("给一台 iPhone 发一条测试通知，看它的后台通知通不通", "Send an iPhone a test notification, to see whether its background notifications work"),
+		Long: i18n.S("给一台 iPhone 发一条测试通知，走的就是平时那条路（这台电脑 → 推送中转 → 苹果 → 手机），发不出去会说哪一步不行。\n"+
+			"只有在 App 里开着通知的 iPhone 才有（gerdr remote devices 里写着「通知开着」）；安卓 App 是自己连着电脑收的，在它的设置里点「试一下」。",
+			"Send an iPhone a test notification the way the real ones go (this computer → push relay → Apple → phone), and say\n"+
+				"what went wrong if it can't. Only for an iPhone with notifications on in its App (\"notifications on\" in gerdr\n"+
+				"remote devices). The Android App fetches its own: use Try it in its settings."),
+		Args: cobra.ExactArgs(1),
+		RunE: func(_ *cobra.Command, args []string) error {
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			if err := c.do("POST", "/api/app/push/test?device="+url.QueryEscape(args[0]), nil, nil); err != nil {
+				return err
+			}
+			fmt.Println(i18n.S("  苹果收下了，手机上几秒内会弹出来", "  Apple took it; it shows on the phone within seconds"))
 			return nil
 		},
 	})

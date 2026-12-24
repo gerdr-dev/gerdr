@@ -1,26 +1,31 @@
 # iOS App: a thin native shell around WKWebView
 
 **In one line**: `ios/` is the iOS counterpart of `android/` (docs/dev/ANDROID.md): a WKWebView loading your own
-Gerdr's remote address, the UI reused whole, the shell only doing what the page can't. This first version is the
-thin shell, passkey sign-in and LAN routing (iOS 17+); background notifications, widgets and self-update are not in
-it yet (see "Not done yet" for what each would take on iOS).
+Gerdr's remote address, the UI reused whole, the shell only doing what the page can't: passkey sign-in, LAN routing
+(iOS 17+). Background notifications are built and switched off ("Notifications"). Widgets and self-update are not in it
+(see "Not done yet" for what each would take on iOS).
 
 ```
 ios/
   project.yml           XcodeGen spec; Gerdr.xcodeproj and Gerdr/Info.plist are generated, not in git
-  Config.xcconfig       bundle id + team, overridden by Local.xcconfig (not in git; copy Local.xcconfig.example)
+  Config.xcconfig       bundle id, team, notifications on / off; overridden by Local.xcconfig (not in git; copy
+                        Local.xcconfig.example)
   Gerdr/
     App.swift           AppDelegate / SceneDelegate / RootViewController (address form ↔ web page)
     SetupViewController.swift   saved server picker and address form
     WebViewController.swift     WKWebView, navigation lock, bridge, loading / error covers, downloads, login overlay
     Login.swift         the device flow's HTTP (passkey through Safari)
+    Push.swift          notifications: iOS's permission, Apple's token, what a tap on one does
     LanRoute.swift      LAN routing: the in-App CONNECT proxy, probing, network watching (iOS 17+)
     NativeNet.swift     add-ons' g.socket / g.fetch from the phone itself (bridge `ws` / `http`), not through the computer
     Server.swift        parsing / saving the address, origin format, local hosts; Pinned (servers without a
                         domain, their gerdr:// link) and Pin (certificate fingerprints)
     Css.swift           the page's CSS colours (rgb / oklch / #hex) → UIColor
-    Look.swift          native screens' colours (same values as index.css's tokens) and controls; L(zh, en)
-UI side: ui/src/lib/android.ts (isIOSApp / isApp), components/AndroidSettings.tsx (IOSSettings),
+    Look.swift          native screens' colours (same values as index.css's tokens) and controls
+    Gerdr.entitlements  push, and the Keychain part shared with Notice/
+  Notice/               the notification extension: opens what a computer sealed, before iOS shows it
+  Shared/               compiled into both: the notice and its keys (Notice.swift), L(zh, en)
+UI side: ui/src/lib/android.ts (isIOSApp / isApp), components/AndroidSettings.tsx (IOSSettings, IOSNotify),
          internal/server/pairpage.html (`droid` also takes gerdrIOS)
 ```
 
@@ -48,6 +53,27 @@ Needs Xcode (the Command Line Tools alone can't build for iOS) and `brew install
 that ship inside the Command Line Tools' macOS SDK. It catches API and type mistakes, not iOS-only availability or
 runtime behaviour; build in Xcode before trusting a change.
 
+### TestFlight
+
+`make ios-archive TEAM=<team id> BUILD=<higher than the last>` writes `build/ios/Gerdr.xcarchive`, and `Upload.plist`
+beside it. Then, with the Apple ID signed in to Xcode:
+
+```
+xcodebuild -exportArchive -archivePath build/ios/Gerdr.xcarchive -exportOptionsPlist build/ios/Upload.plist \
+	-exportPath build/ios/out -allowProvisioningUpdates
+```
+
+This signs and uploads it, and makes the App Store profiles in the Apple account if they aren't there (for the App, and
+for Notice/ with notifications on). **There is no trying it out**: with `destination` = `export` instead of `upload`, Xcode 27 still opens an
+upload for that version and build number in App Store Connect (2026-12-24: stopped right there, it left an empty one,
+"awaiting upload"; no build came of it).
+
+With notifications on, `make ios-archive` puts push into the archive (tools/ios-archive.sh says why that takes care).
+Before inviting anyone, look at what the upload signed with: `Entitlements for … Gerdr.app` in the newest
+`$TMPDIR/Gerdr_*.xcdistributionlogs/IDEDistributionPipeline.log` must have `aps-environment = production` and both
+`keychain-access-groups`. Without them the App installs all the same, and its Settings → Notifications says it couldn't
+register with Apple.
+
 ### Simulator, from the command line
 
 What was used to test it (an Intel Mac on macOS 15; any Mac with Xcode works the same):
@@ -65,11 +91,12 @@ What was used to test it (an Intel Mac on macOS 15; any Mac with Xcode works the
   line can tap). Logs: `simctl spawn <udid> log show --predicate 'eventMessage CONTAINS "LanRoute"'`.
 - The downloaded iOS 26.3 Simulator runtime has no PingFang (only Hiragino): native screens still draw Chinese, but
   WebKit draws it as boxes. A Simulator quirk; a phone has the font.
+
 ## The bridge
 
 Same message format as Android (JSON strings dispatched on `t`, table in docs/dev/ANDROID.md "桥"), so the page has
 one code path: `ui/src/lib/android.ts` takes `window.gerdrIOS` when there is no `gerdrAndroid`. `isAndroid()` now
-means Android only (keys, LAN, notifications, update); `isApp()` is either App, `isIOSApp()` iOS.
+means Android only (keys, update); `isApp()` is either App, `isIOSApp()` iOS.
 
 - A `WKUserScript` at document start defines `gerdrIOS` (postMessage + onmessage) **only when `location.origin` is
   the server's** and only in the main frame. `window.webkit.messageHandlers.gerdr` itself is visible to every frame
@@ -78,9 +105,11 @@ means Android only (keys, LAN, notifications, update); `isApp()` is either App, 
 - Shell → page is `evaluateJavaScript("gerdrIOS.onmessage({data: <JSON string>})")`, only after the page's hello
   and only while the web view is on the server's origin (reset on every commit).
 - Messages iOS answers: `hello` (reply: `platform: "ios"`, `webauthn: false`, `scan: false`, `copyImage: true`,
-  `lan` = it routes over the LAN, `net: true`), `theme`, `open`, `setup`, `login`, `appkey`, `enroll`, `copyImage`, `lan`,
+  `lan` = it routes over the LAN, `net: true`, `notify` = this build can have notifications), `theme`, `open`, `setup`,
+  `login`, `appkey`, `enroll`, `copyImage`, `lan`, `notify` / `seen` ("Notifications"),
   `ws` / `http` (add-ons' connections made by the phone: NativeNet.swift on URLSession, same messages as Android's
-  NativeNet.kt, docs/dev/ADDONS.md); it sends `route`. Everything else is ignored, as Android ignores what it doesn't know.
+  NativeNet.kt, docs/dev/ADDONS.md); it sends `route` and `focus`. Everything else is ignored, as Android ignores what
+  it doesn't know.
 
 ## Passkey: through Safari, not in the WKWebView
 
@@ -260,6 +289,98 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
   other hosts are refused. Not tested: WebKit itself on a device going through the proxy to a pinned host (WebSocket
   included), and the App key over the page's fetch (no Secure Enclave in the Simulator).
 
+## Notifications
+
+**Switched off for now**: `GERDR_PUSH = NO` in ios/Config.xcconfig, as no relay runs yet that has the push key
+([todo/ios-push.md](todo/ios-push.md): why, and how to go on). The App then tells its page it has none (`notify: false`
+in its hello), so iOS isn't asked and there is no switch in Settings; it is signed without push, and Notice/ stays out
+of it. The computer's side has no switch, it only sends to phones that registered. All of what follows is built and
+tested.
+
+"Waiting for you", "done" and "error" while the App isn't running. Which notices there are is decided once for both
+Apps, on the computer (`server/appwatch.go`); only the way they travel differs. Android's App keeps a foreground service
+on a long poll. iOS suspends an App seconds after it leaves the screen, and the one thing that still reaches the phone
+is Apple's push (APNs), which takes only what is signed with the App maker's key. That key can't be on every user's
+computer, so there is a relay that has it:
+
+```
+computer (server/apppush.go) ──POST /connect/push──▶ push relay (dialhome) ──APNs──▶ iPhone: Notice/ opens it, iOS shows it
+```
+
+- **Sealed end to end.** The App makes a random key for each computer (`NoticeKey`), the computer seals every notice with
+  it (AES-256-GCM, `sealNotice`), and the notification extension, which iOS runs for each push before showing it, opens
+  it and words it in the phone's language. The relay and Apple see the phone's push token, the time, how long the
+  notice is, and `collapse`, a keyed hash of the conversation's id. If the extension can't open one (its key is gone, or
+  the phone was restarted and not unlocked yet), a line the relay puts in shows instead: "Something in Gerdr needs a
+  look. Open the App."
+- **The relay** is `dialhome push`, a process of its own behind the Connect server's address (`config.ConnectServer()`;
+  dialhome's docs/CONNECT.md §8 has the protocol and the settings). It needs no Connect sign-in and stores nothing.
+  Knowing a phone's token is what it takes to ring it, and then with no more than that stand-in line.
+- **The computer keeps the registration on the paired device** (`auth.Device.Push`: token, key, language), so revoking
+  the device ends its notifications. A token names the App on a phone, not a pairing: a phone that pairs again is a new
+  device with the same token, which the old entry hands over, or everything would arrive twice.
+- **Registering goes through the page.** The App has the token and the key, the page has the signed-in connection to the
+  computer, whatever its route. At every start (iOS may have changed the token) the page sends `notify {op: "start"}`,
+  the shell answers with `push`, the page posts it (`syncPush` in android.ts → `POST /api/app/push`). The first "start"
+  is also what brings up iOS's question. Switched off in Settings → Notifications, the computer forgets the phone and
+  sends nothing. The switch is per computer.
+- **The Keychain part** both use is the extension's own group (`<team>.<bundle id>.notice`), which the App's entitlements
+  add to the App's: no App Group needed. Its name starts with the team, which only the build knows, hence
+  `GerdrNoticeGroup` in both Info.plists. "After first unlock", as notices arrive on a locked phone.
+- **One notice per conversation, the newest** (`collapse` is Apple's `apns-collapse-id`), and each a card of its own
+  (`threadIdentifier`): in one pile for the App, "Done" of one conversation lay over "Waiting for you" of another.
+- **Taken back when its conversation is looked at**, not when the App opens. The page sends `seen {session}` for the
+  conversation in front of someone, the shell removes what it said. Not by the unread marks, which look like the same
+  thing: those are set by an open page, so with the App closed there are none, and going by them wiped every notice the
+  moment the App opened.
+- **Quiet in front**: while the page of a computer is on show and signed in, its notices make no banner; the page has
+  its own card. Another computer's still do.
+- **A tap** opens the notice's computer and conversation (`openNotice`), switching computers if needed. `focus` waits for
+  the page's `theme` (this is Gerdr, not the pairing page) *and* its `hello`: the page tells its colour once before it
+  says hello, when it can't be told anything yet. On `theme` alone, a tap that started the App landed on whatever
+  conversation was open last.
+- **`document.hasFocus()` is false in a WKWebView until a finger has been on it.** The conversation a notice had just
+  opened counted as looked at by nobody: it stayed unread, with a "waiting for you" card about itself on top. Hence
+  `windowFocused` in ui/src/lib/front.ts.
+- **Several computers**: the notice says which one it is from. The push itself doesn't (the relay would read it), so the
+  extension tries the keys it has, one per computer.
+- **Due to verify again** (`reauthHours`): the phone is told so once and gets nothing more until it has, as the Android
+  App's poll gets a 401 then.
+- **Agents write Markdown, a notification shows it raw**: `plainText` in appwatch.go takes the marks away, for Android too.
+
+**A build of your own.** A free Apple ID can't sign push (the build fails: "do not support the Push Notifications
+capability"), so leave `GERDR_PUSH` at NO. With a paid account, put `GERDR_PUSH = YES` in Local.xcconfig; the official
+relay's key belongs to the official App, though (Apple would refuse the token, the relay say 410 and the computer forget
+it), so run a relay with your own key (`dialhome push`) and point the computer at it (`GERDR_CONNECT_SERVER`, which
+Gerdr Connect then uses as well).
+
+**When none arrive**: `gerdr remote devices` says "notifications on" for a phone that registered, and
+`gerdr remote notify-test <device id>` (not in the help while they are off) sends one the way the real ones go and says
+what failed. "Try it" in the App's
+Settings → Notifications does the same.
+
+**Tested in the Simulator**, which takes real pushes: it gets a token of Apple's sandbox (the relay tries production
+first, then that). 2026-12-24, iOS 26.3, two throwaway computers, through Apple: the question after pairing; the three
+kinds of notice on a locked screen; a tap with the App killed, in the background, and showing the other computer; the
+switch off and on again; refused; a notice while the relay was down (it came on the retry); in Chinese and English.
+What to know there:
+
+- Build with `GERDR_PUSH=YES CODE_SIGN_IDENTITY=-`, not with signing off as above: that leaves the entitlements out, push
+  among them.
+- `simctl` can't tap. An XCUITest that reads its next step from a file can, SpringBoard's banners and lock screen included.
+- Two computers on one address share the sign-in cookie (cookies ignore the port, and without WebKit's proxy pages open
+  at the address): give the second one another address, or it looks as if switching computers signs you out.
+- On the lock screen, wake the phone first, then swipe the notice right to open it. For a picture of it, no
+  `simctl status_bar override`: a time like 9:41 makes the date January 1.
+- "Apple took it" and nothing shows: the Simulator lost its connection to Apple, as it does now and then for up to a
+  minute. The newest notice of each conversation comes once it is back (`simctl spawn <udid> log show --predicate
+  'process == "apsd"'`, "receivedPushWithTopic").
+- Installing the App again and again there can leave a notice in the list, hours old, that no App takes back.
+- Its Settings has no page for an App's notifications, so "Allow" after a refusal ends on the first page.
+
+Not seen on a phone yet: the "verify again" notice (Go tests only: the Simulator has no App key, so nothing there is
+ever due).
+
 ## Other shell duties
 
 - **Safe area**: the UI never pads for notches / the home indicator (no `env(safe-area-inset-*)`), so the web view
@@ -286,10 +407,8 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
 
 ## Not done yet
 
-- **Background notifications**: built on a branch and put off before going live, see
-  [todo/ios-push.md](todo/ios-push.md). iOS doesn't let an App keep long-polling in the background; it needs APNs pushes,
-  i.e. a paid account and a push relay between each Gerdr and Apple. Local notifications while the App is open work
-  without that.
+- **Background notifications**: built, and off until there is a relay with the push key. "Notifications" above;
+  [todo/ios-push.md](todo/ios-push.md).
 - **Widgets, self-update**: a widget needs an App Group and a background refresh; updating is reinstalling from Xcode
   (or TestFlight with a paid account).
 - **Scanning the pairing QR in the App**: hello says `scan: false`. The Camera app's scanner opens Safari for an

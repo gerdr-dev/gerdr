@@ -202,6 +202,10 @@ bound by gomobile into `android/app/libs/gconnect.aar` (`make gconnect-android`)
 Measured 2026-12-07 on the Android emulator (API 36) and the iOS 26.3 Simulator against such a control plane: sign in →
 pair → Gerdr's UI through Connect → still connected (and signed in) after the App was killed and opened again.
 
+**The iPhone App's notifications** (off for now: todo/ios-push.md) go through the same address (`POST /connect/push`),
+and that is all they share: it is another process there, a computer that never signed in to Connect uses it too, and the
+notice is sealed for the phone. IOS.md "Notifications".
+
 ## Measured (2026-12-07, connect.gerdr.dev on the dialhome VPS)
 
 Real Google sign-in; this Mac (Clash TUN on) controlling a home Mac on another ISP: paired in 4 s, path `direct`,

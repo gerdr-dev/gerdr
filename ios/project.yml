@@ -17,14 +17,20 @@ targets:
   Gerdr:
     type: application
     platform: iOS
-    sources: [Gerdr]
+    sources: [Gerdr, Shared]
     # Gerdr Connect's Go library (`make gconnect-ios`): static, so linked and not embedded
     dependencies:
       - framework: Frameworks/Gconnect.xcframework
         embed: false
+      - target: GerdrNotice
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(GERDR_BUNDLE_ID)
+        # GERDR_PUSH (Config.xcconfig) NO: signed without push, and the notification extension stays out of the App
+        CODE_SIGN_ENTITLEMENTS: $(GERDR_ENTITLEMENTS_$(GERDR_PUSH))
+        GERDR_ENTITLEMENTS_YES: Gerdr/Gerdr.entitlements
+        EXCLUDED_SOURCE_FILE_NAMES: $(GERDR_LEFT_OUT_$(GERDR_PUSH))
+        GERDR_LEFT_OUT_NO: GerdrNotice.appex
         CODE_SIGN_STYLE: Automatic
         TARGETED_DEVICE_FAMILY: "1,2"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -63,6 +69,10 @@ targets:
         # Re-verifying this device with its App key (AppKey.swift); without it Face ID kills the App on first use
         NSFaceIDUsageDescription: Verify that it's you before Gerdr lets this phone back in.
         NSMicrophoneUsageDescription: Record audio for a video or voice input in a conversation.
+        # The Keychain part the App shares with its notification extension (Shared/Notice.swift)
+        GerdrNoticeGroup: $(AppIdentifierPrefix)$(GERDR_BUNDLE_ID).notice
+        # iOS doesn't tell an App what it was signed with (Push.available)
+        GerdrPush: $(GERDR_PUSH)
         # http://localhost / LAN IPs only while debugging against `make dev`; the real address is always https
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
@@ -72,3 +82,25 @@ targets:
           NSAllowsArbitraryLoadsInWebContent: true
         # Asked the first time LanRoute probes the Mac's LAN port. Denied = always through the relay, silently
         NSLocalNetworkUsageDescription: At home, connect straight to the Gerdr on your computer over Wi-Fi instead of through the relay.
+
+  # Opens each notice before iOS shows it (docs/dev/IOS.md "Notifications")
+  GerdrNotice:
+    type: app-extension
+    platform: iOS
+    sources: [Notice, Shared]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(GERDR_BUNDLE_ID).notice
+        CODE_SIGN_STYLE: Automatic
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ENABLE_USER_SCRIPT_SANDBOXING: YES
+    info:
+      path: Notice/Info.plist
+      properties:
+        CFBundleDisplayName: Gerdr
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        GerdrNoticeGroup: $(AppIdentifierPrefix)$(GERDR_BUNDLE_ID).notice
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.usernotifications.service
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService

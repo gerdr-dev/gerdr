@@ -447,6 +447,10 @@ These aren't auto-approved, and a pairing code (`gerdr remote pair`) lets a new 
 `gerdr remote devices` lists the paired devices; `gerdr remote note <device-id> <note>` gives one the user's own name
 ("my Pixel", shown in Settings too; no note clears it).
 
+The Android App notifies the user when an agent waits for them, finishes or fails, with the App closed too; the iPhone
+App can't yet. The switch is in the App itself (its Settings → Notifications) and needs the phone's permission, so leave
+it to the user. "Session finished" in Settings → Notifications turns off the finished ones.
+
 With a domain and a DNS provider, local ports come along: a server you start on `http://localhost:8765` opens on a
 paired phone at `https://8765.<host>/` (Gerdr signs the phone in, then proxies; ports 1024–65535). Links like
 `http://localhost:8765/x` in your replies switch to it by themselves, so just write the full local URL.
