@@ -81,6 +81,8 @@ final class LanRoute {
     /// Of the relay ones, those through Gerdr Connect: the page asks connectPath how they really go
     private var openConnect = 0
     private var relayUps: [ObjectIdentifier: NWConnection] = [:]
+    /// Every open tunnel's far end, the LAN's too (renew)
+    private var ups: [ObjectIdentifier: NWConnection] = [:]
     private var stopped = false
 
     /// The route changed: `{t:"route", lan, relay, connect, connectPath, next, proxied}` for the page. Called on the main queue.
@@ -134,7 +136,8 @@ final class LanRoute {
             self.listener = nil
             self.monitor?.cancel()
             self.monitor = nil
-            self.relayUps.values.forEach { $0.cancel() }
+            self.ups.values.forEach { $0.cancel() }
+            self.ups.removeAll()
             self.relayUps.removeAll()
         }
     }
@@ -157,6 +160,16 @@ final class LanRoute {
     /// Send the current state again (a new page). Not a re-probe: that would drop the LAN route on every load.
     func announce() {
         q.async { self.changed() }
+    }
+
+    /// Back after a while in the background: close every tunnel, so that WebKit dials again. One held while the App was
+    /// suspended can be dead without a sign (the router or the mobile network forgot it, the computer slept), and WebKit
+    /// keeps putting requests on its pooled connections: the page then spins until they time out.
+    func renew() {
+        q.async {
+            if !self.ups.isEmpty { NSLog("LanRoute: back in front, closing %d tunnels", self.ups.count) }
+            self.ups.values.forEach { $0.cancel() }
+        }
     }
 
     /// Back in the foreground / the network changed: drop, then probe.
@@ -443,6 +456,7 @@ final class LanRoute {
     private func tunnel(_ c: NWConnection, _ up: NWConnection, via: Target, rest: Data) {
         let id = ObjectIdentifier(up)
         let isLan = via.lan, isConnect = via.connect != nil
+        ups[id] = up
         if isConnect { openConnect += 1 }
         if isLan { openLan += 1 } else { openRelay += 1; relayUps[id] = up }
         changed()
@@ -452,11 +466,12 @@ final class LanRoute {
             closed = true
             c.cancel()
             up.cancel()
+            self.ups[id] = nil
             if isLan { self.openLan -= 1 } else { self.openRelay -= 1; self.relayUps[id] = nil }
             if isConnect { self.openConnect -= 1 }
             self.changed()
         }
-        // closeRelay cancels `up` from outside: that has to tear the tunnel down too
+        // closeRelay / renew cancel `up` from outside: that has to tear the tunnel down too
         up.stateUpdateHandler = { st in
             switch st {
             case .failed, .cancelled: close()

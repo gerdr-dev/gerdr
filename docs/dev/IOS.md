@@ -175,6 +175,11 @@ plumbing differs:
   retries every 20 s.
 - The first probe makes iOS ask for **Local Network** access (NSLocalNetworkUsageDescription). Denied, or the macOS
   firewall on the Mac blocking port 7878: no error anywhere, the App simply stays on the relay.
+- Back in front after more than 20 s, every open tunnel is closed (`LanRoute.renew`): one held through the suspension
+  can be dead without a sign, and WebKit goes on using it. Measured 2026-12-24 on macOS with LanRoute.swift and a real
+  WKWebView, the direct connection cut silently between two page loads: the second took 13 s, with `renew` 0.03 s. (Not
+  run on an iPhone.) Connect's sessions look after themselves (CONNECT.md, waking up). Android: ANDROID.md
+  "Connections that died in the background".
 - A suspended App can lose its listening socket: the listener restarts and the WebView gets the new port (`onProxy`).
 - Before iOS 17, or on an IP / http address, there's no proxy: everything goes the usual way and hello says `lan:
   false`, so the page hides the LAN / relay label.

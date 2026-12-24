@@ -30,6 +30,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     private var login: LoginRun?
     /// LAN routing (iOS 17+, an https domain); nil = everything goes the usual way
     private var route: LanRoute?
+    private var leftAt: Date? // into the background
     private var pendingRoute: [String: Any]?
     /// A pinned server presented another certificate: the load then fails as "cancelled", which failed() would
     /// otherwise take for a navigation that was merely replaced and leave the spinner up for good
@@ -137,6 +138,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         showLoading()
         // Back in the foreground: they may have come home meanwhile, probe the LAN again
         NotificationCenter.default.addObserver(self, selector: #selector(foreground), name: UIApplication.willEnterForegroundNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(background), name: UIApplication.didEnterBackgroundNotification, object: nil)
         if let p = pinned, !Pinned.webKitProxy, server.host == p.host {
             return showError(L("这台电脑只能经中继连接", "This computer can only be reached through its relay"),
                              L("没有域名时经中继连接要 iOS 17 以上。", "Without a domain, going through the relay needs iOS 17 or later."))
@@ -156,8 +158,13 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         }
     }
 
+    @objc private func background() { leftAt = Date() }
+
     @objc private func foreground() {
         GConnect.resume()
+        // As long as the page itself takes to distrust its connection (ui lib/sync.ts wake)
+        if let t = leftAt, Date().timeIntervalSince(t) > 20 { route?.renew() }
+        leftAt = nil
         route?.reprobe()
     }
 
