@@ -10,11 +10,11 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
-import android.util.Log
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
 import android.os.Message
+import android.os.SystemClock
 import android.text.InputType
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -179,6 +179,7 @@ open class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Log.init(this)
         AppUpdate.listeners.add(onUpdate)
         MicFocus.start(this)
         // 图标深浅先跟系统明暗（原生那几屏也跟系统走，见 values-night）；页面起来后由 applyTheme 接手
@@ -397,10 +398,15 @@ open class MainActivity : ComponentActivity() {
         root.postDelayed(release, 600)
     }
 
+    private var pausedAt = 0L // SystemClock.elapsedRealtime, 0 = never
+
     override fun onResume() {
         super.onResume()
         resumed.incrementAndGet()
         front = true
+        val away = if (pausedAt == 0L) 0 else SystemClock.elapsedRealtime() - pausedAt
+        Log.i("App", "in front" + if (pausedAt == 0L) "" else " after ${away / 1000} s away")
+        if (away > 5000) UiCache.distrust()
         web?.onResume()
         // 回前台：人可能已经从公司回到家了，重新探一次局域网
         LanRoute.reprobe()
@@ -431,6 +437,8 @@ open class MainActivity : ComponentActivity() {
     override fun onPause() {
         resumed.decrementAndGet()
         front = false
+        pausedAt = SystemClock.elapsedRealtime()
+        Log.i("App", "out of front")
         // 页面那边会收到 visibilitychange（hidden），终端的「回前台发探针、僵了就重连」照常工作
         // Labs "stay connected in the background", or a call going on (setCall): the page keeps running instead
         if (!keepConnected && !inCall) web?.onPause()
@@ -964,14 +972,17 @@ open class MainActivity : ComponentActivity() {
             UiCache.intercept(this@MainActivity, origin, req)
 
         override fun onPageFinished(view: WebView, url: String?) {
+            if (view === web) Log.i("App", "page finished loading")
             if (view === web) hideLoading() // 兜底：页面里没接桥的旧版服务端不会 hello
         }
 
         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            if (view === web) Log.i("App", "page started loading")
             if (view === web) bridge?.reset() // 新页面要重新 hello，旧的回信通道已经作废
         }
 
         override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+            if (view === web && req.isForMainFrame) Log.w("App", "page failed: ${err.errorCode} ${err.description}")
             if (view === web && req.isForMainFrame) showError("连不上这台 Gerdr", err.description?.toString())
         }
 

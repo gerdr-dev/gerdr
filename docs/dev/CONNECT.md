@@ -66,7 +66,7 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   wherever nothing direct gets through; a phone on 5G against a computer on an office network took 9.2 s to its first
   connection, 3.7-5.0 s with this order.) The console's dial timeout for a `connect:` address is 45 s, the Apps'
   reach 40 s.
-- On the phone, `adb logcat -s LanRoute GoLog` says per connection how long it took and which way it went, and per
+- On Android, the App's own log file (ANDROID.md "The App's log"; `adb logcat -s LanRoute GoLog` for the last minutes) says per connection how long it took and which way it went, and per
   Connect session how long the control plane and the session took and whether it ended up direct or on TURN.
 - Waking up, the first dial to the control plane can lose its packets while the mobile network is still coming back;
   dialhome's `connect/dial.go` starts another beside it after 2 s rather than wait 15 s for that one (17.8 s to

@@ -3,7 +3,6 @@ package io.github.zbysir.gerdr
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
-import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -11,6 +10,7 @@ import okhttp3.Cache
 import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.ConnectionPool
 import okhttp3.Headers
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -45,7 +45,12 @@ object UiCache {
     private const val SIZE = 64L * 1024 * 1024 // a build is about 2 MB compressed; the oldest files go first
 
     /** One client per server: its own trust (the pin) and its own queue. The disk cache under them is shared. */
-    private class Site(val fp: String, val http: OkHttpClient)
+    private class Site(val fp: String, @Volatile var http: OkHttpClient) {
+        /** When something last came in over [http] (elapsedRealtime: it goes on while the phone sleeps) */
+        @Volatile var heard = 0L
+        /** Requests under way to the computer (the dispatcher's own count has the reads from disk in it) */
+        val asking = AtomicInteger()
+    }
 
     private val sites = ConcurrentHashMap<String, Site>()
     private var cache: Cache? = null
@@ -85,7 +90,7 @@ object UiCache {
             CookieManager.getInstance().getCookie(origin)?.let { set("Cookie", it) }
         }.build()
         val body = get(site, u.toString(), who) { fetchAll(site, origin, who) }
-        return WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("X-Content-Type-Options" to "nosniff"), Later(body))
+        return WebResourceResponse(mime, "utf-8", 200, "OK", mapOf("X-Content-Type-Options" to "nosniff"), Later(u.path, body))
     }
 
     /** A file from disk, else from the computer; [missing] runs in the second case */
@@ -104,23 +109,49 @@ object UiCache {
         return body
     }
 
+    /**
+     * Go on with new connections. An open one can be dead without a sign: the App frozen in the background (MIUI does
+     * within seconds), a mobile network that forgot it meanwhile, another network. OkHttp hands it out all the same,
+     * and gives it to the retry as well, since nothing tells it the connection is at fault. The first page load after a
+     * night in the background spun until the App was killed: 30 s for every file, twice, and then all of them failed.
+     */
+    private fun renew(site: Site, old: OkHttpClient, why: String) = synchronized(site) {
+        if (site.http !== old) return // someone else did
+        site.http = old.newBuilder().connectionPool(ConnectionPool()).build()
+        old.connectionPool.evictAll()
+        Log.i(TAG, "new connections: $why")
+    }
+
+    /** Back in front after a while: what is still on its way over the old connections starts again on new ones */
+    fun distrust() {
+        for (site in sites.values) {
+            val old = site.http
+            if (old.connectionPool.connectionCount() == 0) continue
+            renew(site, old, "back in front")
+            disk.execute { old.dispatcher.cancelAll() } // each call's onFailure asks again
+        }
+    }
+
     private fun request(url: String, who: Headers) = Request.Builder().url(url).headers(who).build()
 
     /**
      * Get every file the page is going to ask for, all at once: the page lists them (its modulepreload links), so read
      * it a second time for that list. Only when a file was missing, so a page whose files are all here costs nothing.
      */
-    private fun fetchAll(site: Site, origin: String, who: Headers) {
-        if (!listed.compareAndSet(false, true)) return
+    private fun fetchAll(site: Site, origin: String, who: Headers, retry: Boolean = true) {
+        if (retry && !listed.compareAndSet(false, true)) return
         val t0 = SystemClock.elapsedRealtime()
         val n0 = downloads.get()
-        site.http.newCall(request("$origin/", who)).enqueue(object : Callback {
+        val http = client(site)
+        site.asking.incrementAndGet()
+        http.newCall(request("$origin/", who)).enqueue(object : Callback {
             override fun onResponse(call: Call, response: Response) {
                 val page = try {
                     response.use { if (it.code == 200) it.body!!.string() else "" }
                 } catch (e: IOException) {
                     return onFailure(call, e)
                 }
+                site.asking.decrementAndGet()
                 val urls = PRELOAD.findAll(page).map { origin + it.groupValues[1].replace("&amp;", "&") }
                     .filter { mimeOf(Uri.parse(it)) != null }.distinct().toList()
                 CompletableFuture.allOf(*urls.map { get(site, it, who) }.toTypedArray()).whenComplete { _, e ->
@@ -130,7 +161,10 @@ object UiCache {
             }
 
             override fun onFailure(call: Call, e: IOException) {
+                site.asking.decrementAndGet()
                 Log.i(TAG, "no list of the UI's files: $e")
+                renew(site, http, "$e")
+                if (retry) fetchAll(site, origin, who, retry = false)
             }
         })
     }
@@ -175,16 +209,29 @@ object UiCache {
         null // a damaged entry is a miss
     }
 
+    /** The client to ask with: with new connections when the ones it has have been silent for a while (renew) */
+    private fun client(site: Site): OkHttpClient {
+        val http = site.http
+        val quiet = SystemClock.elapsedRealtime() - site.heard
+        if (quiet > 5000 && site.asking.get() == 0 && http.connectionPool.connectionCount() > 0) {
+            renew(site, http, "unused for ${quiet / 1000} s")
+        }
+        return site.http
+    }
+
     private fun download(site: Site, r: Request, body: CompletableFuture<ByteArray>, retry: Boolean) {
+        val http = client(site)
         // With no connection yet, let one request make it and the others wait: 64 at once would make 64
-        if (site.http.connectionPool.connectionCount() == 0) site.http.dispatcher.maxRequestsPerHost = 1
-        site.http.newCall(r).enqueue(object : Callback {
+        if (http.connectionPool.connectionCount() == 0) http.dispatcher.maxRequestsPerHost = 1
+        site.asking.incrementAndGet()
+        http.newCall(r).enqueue(object : Callback {
             override fun onResponse(call: Call, response: Response) {
                 val b = try {
                     response.use {
                         // The computer answered: a file of a build it no longer has (404), a device it no longer
                         // knows (401). Asking again, or through the WebView, would say the same
                         if (it.code != 200) {
+                            site.asking.decrementAndGet()
                             body.completeExceptionally(IOException("HTTP ${it.code}"))
                             return
                         }
@@ -193,12 +240,17 @@ object UiCache {
                 } catch (e: IOException) {
                     return onFailure(call, e)
                 }
+                site.asking.decrementAndGet()
+                site.heard = SystemClock.elapsedRealtime()
                 downloads.incrementAndGet()
                 body.complete(b)
             }
 
             override fun onFailure(call: Call, e: IOException) {
-                // Once more: LanRoute cuts relayed connections when a direct way opens, whatever is on them
+                site.asking.decrementAndGet()
+                // Once more, on another connection: LanRoute cuts relayed ones when a direct way opens, whatever is
+                // on them, and this one may be dead (renew)
+                renew(site, http, "${r.url.encodedPath}: $e")
                 if (retry) return download(site, r, body, retry = false)
                 standAside("${r.url.encodedPath}: $e")
                 body.completeExceptionally(e)
@@ -212,10 +264,14 @@ object UiCache {
     }
 
     /** A file on its way: reading waits for it. available() stays 0, as the WebView takes any other number for the size. */
-    private class Later(private val body: CompletableFuture<ByteArray>) : InputStream() {
+    private class Later(private val path: String?, private val body: CompletableFuture<ByteArray>) : InputStream() {
         private val bytes by lazy {
+            val t0 = SystemClock.elapsedRealtime()
             try {
-                ByteArrayInputStream(body.get(90, TimeUnit.SECONDS))
+                ByteArrayInputStream(body.get(90, TimeUnit.SECONDS)).also {
+                    val took = SystemClock.elapsedRealtime() - t0
+                    if (took > 3000) Log.i(TAG, "the page waited $took ms for $path")
+                }
             } catch (e: ExecutionException) {
                 throw IOException(e.cause)
             } catch (e: TimeoutException) {

@@ -401,3 +401,19 @@ below (hello, theme, open, setup, login, copyImage, lan, route, ws, http); keep 
 | `open` / `setup` / `fullscreen` | 页 → 壳 | 外部链接交给系统浏览器 / 回到填地址那屏 / 藏系统栏 |
 | `ws` | 页 ↔ 壳 | An add-on's `g.socket` made by the phone (`NativeNet.kt`, OkHttp; `ui/src/lib/appnet.ts`). Page → shell: `op` open (`id`, `url`, `headers`, `protocols`) / send (`id`, `text` or base64 `b64`) / close (`id`, `code`, `reason`). Shell → page: `id` + `ev` open (`protocol`) / message (`text` or `b64`) / error (`msg`, `unreachable`) / close (`code`, `reason`). `unreachable`: no answer to the handshake, so the page opens the same socket through the backend instead. Offered when the hello reply says `net: true` |
 | `http` | 页 → 壳 → 页 | An add-on's `g.fetch` made by the phone: the backend's `/api/addons/{id}/fetch` request and answer shapes plus `id`, or `error` + `unreachable` (nothing of the request went out: the page retries through the backend). Same limits as the backend: 30s, 10 MB, http(s) only |
+
+## The App's log
+
+`adb pull /sdcard/Android/data/io.github.zbysir.gerdr/files/logs` (release builds too, no root): `app.log` and, once it
+is over 2 MB, the one before as `app.1.log`. `Log.kt` writes it beside logcat, Go's log included: logcat is shared by
+the whole phone and on MIUI had lost every line of the App's within ten minutes. The App going to and from the front,
+page loads, each connection's route, and in UiCache every file the page waited more than 3 s for.
+
+## Connections that died in the background
+
+A connection the App held when it was frozen can be dead without a sign on waking, and OkHttp hands it out all the same,
+to the retry too. UiCache did that: after a night in the background with the UI rebuilt meanwhile, the page spun until
+the App was killed (2026-12-24). Reproduced on a JVM with the same OkHttp and settings, connections cut silently: 30
+files, 60 s, all failed; with `renew` 0.1 s, 2.1 s when back in front 2 s into it, 30 s with nothing but the timeout to
+go by. So a client kept across time in the background needs its connections replaced (`UiCache.renew`, `distrust`), not
+only a retry.

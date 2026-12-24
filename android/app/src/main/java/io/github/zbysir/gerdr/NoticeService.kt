@@ -93,6 +93,7 @@ class NoticeService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Log.init(this)
         channels(this)
         val type = if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0
         val origin = Server.load(this)?.let(Server::origin)
@@ -163,7 +164,7 @@ class NoticeService : Service() {
             } catch (e: Exception) {
                 if (Thread.currentThread().isInterrupted) return
                 // 断网 / 切网 / 服务端重启：退避重连，别把错误弹给人 —— 回来了自己就接上
-                android.util.Log.w(TAG, "提示这一拍失败，${backoff}ms 后重试", e)
+                Log.w(TAG, "提示这一拍失败，${backoff}ms 后重试", e)
                 nap(backoff)
                 backoff = (backoff * 2).coerceAtMost(60_000)
             }
@@ -188,7 +189,7 @@ class NoticeService : Service() {
             try {
                 val t0 = System.currentTimeMillis()
                 val (status, body) = run.get("/api/app/agents?ver=$ver&wait=50", token)
-                android.util.Log.i(TAG, "一览：HTTP $status，等了 ${System.currentTimeMillis() - t0}ms（ver=$ver）")
+                Log.i(TAG, "一览：HTTP $status，等了 ${System.currentTimeMillis() - t0}ms（ver=$ver）")
                 if (status == 401 || status == 403) {
                     // 登录失效的提醒归提示那条循环发，这边只把一览换成一句实话
                     run.publish { postStatus(statusNote(null, "登录失效了，打开 App 重新登录")) }
@@ -200,7 +201,7 @@ class NoticeService : Service() {
                 ver = j.optLong("ver")
                 val arr = j.optJSONArray("agents") ?: org.json.JSONArray()
                 val list = (0 until arr.length()).map { arr.getJSONObject(it) }
-                android.util.Log.i(TAG, "一览：ver→$ver，在动 ${list.count { Agents.active(it.optString("status")) }} 个")
+                Log.i(TAG, "一览：ver→$ver，在动 ${list.count { Agents.active(it.optString("status")) }} 个")
                 run.publish {
                     postStatus(statusNote(list, origin = origin))
                     AgentsWidget.push(this, list) // 桌面小部件跟着同一份数据刷新
@@ -210,7 +211,7 @@ class NoticeService : Service() {
                 return
             } catch (e: Exception) {
                 if (Thread.currentThread().isInterrupted) return
-                android.util.Log.w(TAG, "状态一览这一拍失败，${backoff}ms 后重试", e)
+                Log.w(TAG, "状态一览这一拍失败，${backoff}ms 后重试", e)
                 nap(backoff)
                 backoff = (backoff * 2).coerceAtMost(60_000)
             }

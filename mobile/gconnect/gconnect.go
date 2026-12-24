@@ -59,6 +59,20 @@ func (n *Node) SignedIn() bool {
 	return ok
 }
 
+// Logger takes the lines of Go's log.
+type Logger interface{ Log(line string) }
+
+// SetLogger sends Go's log to l as well as where gomobile puts it (logcat, os_log), which keeps it for minutes only on a
+// busy phone. Call it once, before the Node starts.
+func SetLogger(l Logger) { log.SetOutput(io.MultiWriter(log.Writer(), logWriter{l})) }
+
+type logWriter struct{ l Logger }
+
+func (w logWriter) Write(b []byte) (int, error) {
+	w.l.Log(string(b))
+	return len(b), nil
+}
+
 // LoginStart begins signing in and returns the address to open in a browser (a Custom Tab /
 // ASWebAuthenticationSession: Google refuses embedded WebViews). The browser comes back to a loopback port this
 // Node listens on; [Node.LoginWait] returns once that happened. Starting again cancels the one before.

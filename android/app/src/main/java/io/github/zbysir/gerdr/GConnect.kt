@@ -2,7 +2,6 @@ package io.github.zbysir.gerdr
 
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
