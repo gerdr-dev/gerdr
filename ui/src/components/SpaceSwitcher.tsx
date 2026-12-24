@@ -375,7 +375,6 @@ export function SpaceMenu({ title }: { title?: boolean }) {
               <Check className={cn("size-3.5", sp.id !== here && "invisible")} />
               <span className="min-w-0 flex-1 truncate">{sp.name}</span>
               {sp.paused && <Pause className="size-3 shrink-0 fill-current text-warn" strokeWidth={0} aria-label={t("spaceSwitcher.paused")} />}
-              <span className="text-[11px] text-muted-foreground tabular-nums">{spaceWorkspaces(layout, sp.id).length}</span>
               <StatusDot status={st?.status} unread={!!st?.unread} />
             </DropdownMenuItem>
           );
