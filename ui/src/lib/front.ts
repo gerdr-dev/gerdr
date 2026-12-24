@@ -37,6 +37,10 @@ if (typeof window !== "undefined") {
   for (const ev of ["keydown", "pointerdown", "pointermove", "wheel", "touchstart"]) window.addEventListener(ev, onInput, { capture: true, passive: true });
   // Coming back to the window counts as being there
   window.addEventListener("focus", onInput);
+  // In the phone Apps the page keeps its focus while in the background, so coming back shows only here. Without it the
+  // page a notification opened, minutes after the last touch, still took its person for away: the card about the very
+  // conversation on screen came up over it and stayed
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && onInput());
   armIdle();
 }
 

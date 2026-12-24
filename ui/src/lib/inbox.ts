@@ -616,10 +616,15 @@ export function watchInbox() {
   moveLocalState();
   refreshState();
   refreshPanelInbox();
-  // Coming back to a window already showing the conversation counts as opening it too
+  // Coming back to a window already showing the conversation counts as opening it too. In the phone Apps that is only a
+  // visibilitychange (see front.ts): the card drawn while the App was in the background stayed over the conversation
+  // its notification had just opened
+  const back = () => document.visibilityState === "visible" && dropSeenCards();
   window.addEventListener("focus", dropSeenCards);
+  document.addEventListener("visibilitychange", back);
   return () => {
     unsub();
     window.removeEventListener("focus", dropSeenCards);
+    document.removeEventListener("visibilitychange", back);
   };
 }
