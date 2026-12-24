@@ -299,6 +299,7 @@ shows a spinner while `run`'s promise is pending; a second tap aborts `ctx.signa
 several actions installed they sit behind a "⋯" on each message.
 
 Sound goes through `g.audio.play(clips, { signal })`: one player for every add-on, so a new sound ends the last one.
+A video or audio the user starts in the page ends it too, and with a `signal` it pauses theirs (without: a chime over it).
 Pass `ctx.signal` and the button shows a stop square while it plays. `clips` is one clip (Blob / bytes / URL) or an
 async generator of clips: Gerdr asks for the next as soon as one starts playing, so a long text starts at once.
 

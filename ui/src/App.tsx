@@ -32,6 +32,7 @@ import { systemNotify } from "./lib/notify";
 import { watchInbox } from "./lib/inbox";
 import { watchBadges } from "./lib/badges";
 import { watchSelectionCopy } from "./lib/copysel";
+import { watchPlayers } from "./lib/onePlayer";
 import { focusedAfterClose, watchNavButtons } from "./lib/actions/nav";
 import { takeSwipeCommit } from "./lib/phoneSwipe";
 import { reloadAddons, setTabNameFn } from "./lib/addons";
@@ -263,6 +264,7 @@ export default function App() {
     const unscrollX = () => window.scrollX && window.scrollTo(0, window.scrollY);
     window.addEventListener("scroll", unscrollX);
     const unwatchCopy = watchSelectionCopy();
+    const unwatchPlayers = watchPlayers(); // starting a video / audio pauses the one playing
     const unwatchInbox = watchInbox(); // errors, questions / approvals, low battery → the inbox
     const unwatchBadges = watchBadges(); // panels' dots / numbers on their rail buttons
     const unwatchNav = watchNavButtons(); // the mouse's back / forward buttons → where focus was before
@@ -284,6 +286,7 @@ export default function App() {
       window.removeEventListener("blur", releaseHeld);
       window.removeEventListener("scroll", unscrollX);
       unwatchCopy();
+      unwatchPlayers();
       unwatchInbox();
       unwatchBadges();
       unwatchNav();

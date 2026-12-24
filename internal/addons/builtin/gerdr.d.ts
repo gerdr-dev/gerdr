@@ -444,6 +444,8 @@ declare global {
      * gaps. Resolves true when it played to the end, false when stopped (signal, stop(), another play()); rejects when a
      * clip can't be played. Browsers only play sound started by a tap: from a message action's run() it works (Gerdr
      * prepares the player during the tap); started by nothing the user did, it may be refused.
+     * It takes turns with the videos and audio in the page: one the user starts stops this, and a play() given a signal
+     * pauses them (without one, a chime, it sounds over them).
      * opts.onClip(index): called as each clip starts sounding (0, 1, 2…), to follow along — highlight what is being said.
      */
     audio: {

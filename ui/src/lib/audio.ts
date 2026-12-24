@@ -7,6 +7,7 @@
 // A play() given the signal of a message action's run (ctx.signal) also tells that action's button that sound is on,
 // so it shows "stop" instead of a spinner (lib/messageActions.ts).
 import { t } from "./i18n";
+import { pausePlayers } from "./onePlayer";
 
 /** A clip: bytes or a Blob of audio, or a URL to it (https:, blob:; the page's CSP has no data: for media). */
 export type Clip = string | Blob | ArrayBuffer | ArrayBufferView;
@@ -83,6 +84,9 @@ export async function playAudio(clips: Clips, opts?: { signal?: AbortSignal; onC
   try {
     // onClip: told when each clip starts sounding, so an add-on can follow along (mark the paragraph being read)
     const started = (i: number) => {
+      // The page's videos and audio make way for something the user started, which comes with a signal (a message read
+      // aloud). Without one it may be a chime, and that must not leave their video paused.
+      if (outer) pausePlayers();
       tell?.(true);
       try {
         opts?.onClip?.(i);

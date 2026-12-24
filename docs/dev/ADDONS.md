@@ -152,6 +152,7 @@ sees: `internal/addons/builtin/gerdr.d.ts`, copied into `~/.gerdr/addons` on eve
   gesture and an add-on's audio arrives long after it. Clips may come as an iterable; the next is pulled when one starts
   playing, so a generator synthesizes ahead. A play() given a run's `ctx.signal` tells that run's button that sound is
   on (stop square instead of spinner): linked by the signal, so `g.audio` needs no notion of messages.
+  It takes turns with the `<video>` / `<audio>` in the page (ui/src/lib/onePlayer.ts: one player at a time).
 - `g.fetch(…, { binary: true })` answers base64 (`bytes()` / `blob()`): many TTS APIs answer with audio, which a JSON
   string can't carry.
 - `g.usage()` is /api/usage (the quotas). `g.turns()` is /api/turns (internal/hub/turns.go): one record per finished
