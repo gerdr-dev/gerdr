@@ -241,6 +241,22 @@ func TestLastAgentText(t *testing.T) {
 	}
 }
 
+// A notification draws no Markdown: a table used to show as "|---|---|"
+func TestPlainText(t *testing.T) {
+	for md, want := range map[string]string{
+		"这周按渠道的营收：\n\n| 渠道 | 本周 | 环比 |\n|---|---:|:--|\n| 搜索 | 48,200 | +6% |\n| 小程序 | 31,500 | **+22%** |\n\n变化最大的是**小程序**。": "这周按渠道的营收：\n渠道 | 本周 | 环比\n搜索 | 48,200 | +6%\n小程序 | 31,500 | +22%\n变化最大的是小程序。",
+		"## 改好了\n\n- `a_b.go` 改了 *一处*\n- [x] 见 [说明](docs/a.md)\n\n1. 先跑 `go test ./...`\n---\n> 都过了":                          "改好了\n· a_b.go 改了 一处\n· 见 说明\n1. 先跑 go test ./...\n都过了",
+		"Run this:\n```sh\nmake test | tee log\n```\nthen look.":               "Run this:\n（代码）\nthen look.",
+		"cut off in the middle\n```go\nfunc main() {":                          "cut off in the middle\n（代码）",
+		"plain: 2 * 3 * 4, snake_case_name, a < b, x | y, -1, C:\\dir <br>end": "plain: 2 * 3 * 4, snake_case_name, a < b, x | y, -1, C:\\dir end",
+		"  \n": "",
+	} {
+		if got := plainText(md); got != want {
+			t.Errorf("%q\n got %q\nwant %q", md, got, want)
+		}
+	}
+}
+
 func TestAppNoticeCompletionPreview(t *testing.T) {
 	h := reportHub(t)
 	s := &Server{Hub: h}

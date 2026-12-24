@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -328,9 +329,40 @@ func lastAgentText(evs []*hub.Event) string {
 	for i := len(parts) - 1; i >= 0; i-- {
 		b.WriteString(parts[i])
 	}
-	t := strings.TrimSpace(b.String())
+	t := plainText(b.String())
 	if r := []rune(t); len(r) > 300 {
 		t = string(r[:300]) + "…"
 	}
 	return t
+}
+
+// A notification shows text as it is, and an agent's last words are Markdown: tables, bold, code. plainText takes the
+// marks away, keeping the lines (blank ones cost a notification half its room). The pages' own is plainText in
+// ui/src/lib/messageActions.ts.
+var plainSteps = []struct {
+	re *regexp.Regexp
+	to string
+}{
+	{regexp.MustCompile("(?s)```.*?(?:```|\\z)"), "\x00"}, // a code block: "(code)", in the computer's language
+	{regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)`), ""},
+	{regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`), "$1"},
+	{regexp.MustCompile(`</?[A-Za-z][^>\n]*>`), ""},
+	{regexp.MustCompile(`(?m)^[ \t]*\|?[ \t]*:?-{3,}.*$`), ""},      // under a table's head; a rule
+	{regexp.MustCompile(`(?m)^[ \t]*(?:[*_][ \t]*){3,}$`), ""},      // the other rules
+	{regexp.MustCompile(`(?m)^[ \t]*\|[ \t]*|[ \t]*\|[ \t]*$`), ""}, // a table row's ends
+	{regexp.MustCompile(`(?m)^[ \t]*(?:#{1,6}[ \t]+|>[ \t]?)`), ""}, // headings, quotes
+	{regexp.MustCompile(`(?m)^[ \t]*[-*+][ \t]+(?:\[[ xX]\][ \t]+)?`), "· "},
+	{regexp.MustCompile(`\*\*(.+?)\*\*`), "$1"},
+	{regexp.MustCompile(`__(.+?)__`), "$1"},
+	{regexp.MustCompile(`~~(.+?)~~`), "$1"},
+	{regexp.MustCompile(`\*(\S[^*\n]*?)\*`), "$1"},
+	{regexp.MustCompile("`([^`\n]*)`"), "$1"},
+	{regexp.MustCompile(`[ \t]*\n\s*`), "\n"},
+}
+
+func plainText(md string) string {
+	for _, s := range plainSteps {
+		md = s.re.ReplaceAllString(md, s.to)
+	}
+	return strings.TrimSpace(strings.ReplaceAll(md, "\x00", i18n.S("（代码）", "(code)")))
 }
