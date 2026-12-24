@@ -132,6 +132,14 @@ export function insertComposerText(paneId: string, s: string) {
   setComposerText(paneId, t.slice(0, start) + s + t.slice(end), start + s.length);
 }
 
+/** Text dropped on composer `box`: at its caret as if typed, so ⌘Z takes it out again, spaced off from the words around it. */
+export function typeInComposer(box: HTMLTextAreaElement, text: string) {
+  const { value: v, selectionStart: a, selectionEnd: b } = box;
+  const s = (a > 0 && !/\s/.test(v[a - 1]) ? " " : "") + text + (/\s/.test(v[b] ?? "") ? "" : " ");
+  box.focus({ preventScroll: true });
+  if (!document.execCommand("insertText", false, s)) insertComposerText(box.dataset.composer!, s);
+}
+
 // Each pane's unsettled stretch (setComposerText's pending), with the text it belongs to
 export type PendingRange = { start: number; end: number; look?: "pending" | "cancel" };
 const pendings = new Map<string, PendingRange & { text: string }>();

@@ -1,6 +1,7 @@
 import { useContext, useLayoutEffect, useMemo } from "react";
-import { closeAt, openPanelView, panelPathOf, setPanelPaneTitle, setPanelViewPath } from "@/lib/actions";
-import { useStore } from "@/lib/store";
+import { startOpenDrag, type SplitOpen } from "@/components/TabDrag";
+import { closeAt, openPanelView, panelPathOf, panelViewPane, setPanelPaneTitle, setPanelViewPath } from "@/lib/actions";
+import { get, useStore } from "@/lib/store";
 import { CodeSideContext, PanelKeyContext, PanelPaneContext } from "./visible";
 
 /**
@@ -29,6 +30,38 @@ export function useOpenPage(opts?: { fromPane?: boolean }): ((path: string) => v
     () =>
       on ? (path: string) => openPanelView({ key: key!, path, home: path }, undefined, from) : here ? (path: string) => setPanelViewPath(here, path) : null,
     [key, on, from, here],
+  );
+}
+
+/**
+ * For a panel's rows that stand for its pages (the 内容 panel's articles): dragged, a row opens its page split where it is
+ * dropped, as everything else dragged in Gerdr does (the person, 2026-12-24: 我们所有地方的拖拽都是分屏). Dropped on a
+ * message box, `text` goes in it; `own`: the list's own sorting (TabDrag SplitOpen). Call it from the row's
+ * onPointerDown. The same pointer drag as a pane's, not an HTML one: that can't share its preview or its ghost. Not for a
+ * finger, whose press is a scroll or a menu. Null outside a panel.
+ */
+export type DragPage = { path: string; title: string; text?: string; own?: SplitOpen["own"] };
+export function useDragPage(): ((e: React.PointerEvent<HTMLElement>, what: DragPage) => void) | null {
+  const key = useContext(PanelKeyContext);
+  // Opened from a screen piece (a block of the list), as a click there is (useOpenPage)
+  const from = useContext(PanelPaneContext)?.from;
+  return useMemo(
+    () =>
+      key
+        ? (e, { path, title, text, own }) => {
+            if (e.button !== 0 || e.pointerType === "touch") return;
+            const view = { key, path, home: path };
+            // The row whole, buttons in it included: a name in a tree is a button, and a press on it is still a click
+            // until the pointer moves
+            const press = { button: 0, pointerType: e.pointerType, pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY };
+            startOpenDrag(
+              { ...press, target: e.currentTarget, currentTarget: e.currentTarget } as unknown as React.PointerEvent<HTMLElement>,
+              { open: (to) => openPanelView(view, to, from), from: panelViewPane(get().layout, view)?.pane.id, text, own },
+              { label: title },
+            );
+          }
+        : null,
+    [key, from],
   );
 }
 

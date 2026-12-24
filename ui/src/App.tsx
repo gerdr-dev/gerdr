@@ -6,7 +6,6 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ConnToast } from "./components/ConnStatus";
 import { PhoneBar as PhoneBarView } from "./components/PhoneBar";
 import { TabBar as TabBarView } from "./components/TabBar";
-import { ComposerDrop } from "./components/ComposerDrop";
 import { Dialogs as DialogsView } from "./components/Dialogs";
 import { GerdrChatProvider } from "./lib/chatHost";
 import { AppContextMenu as AppContextMenuView } from "./components/AppContextMenu";
@@ -466,7 +465,6 @@ export default function App() {
         <Dialogs />
         {/* Add-ons' dialogs / drawers (g.slot("overlay")): always mounted, whatever the sidebar or mode is doing */}
         <AddonSlot name="overlay" />
-        <ComposerDrop />
         <AppContextMenu />
         <CliApprove />
         {/* A device just paired with a code: keep it (passkey / Face ID) or use it just for now */}

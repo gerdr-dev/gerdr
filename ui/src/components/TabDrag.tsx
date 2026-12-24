@@ -5,6 +5,7 @@ import { mergeTab, movePane, moveTab, moveTabToWorkspace, moveWorkspace, placeRo
 import { activeWs, allLeaves, locateSession, type Side, type Workspace } from "@/lib/layout";
 import { activeIds, addActive } from "@/lib/overview";
 import { get, setLayout } from "@/lib/store";
+import { typeInComposer } from "@/lib/composerText";
 import { cn } from "@/lib/utils";
 import { AgentIcon } from "./AgentIcon";
 import { t as tr } from "@/lib/i18n"; // `t` is the drop target below
@@ -65,7 +66,11 @@ type Target =
   /** A sidebar group (workspace) put before the `to`-th group of its session, counted without it (actions.moveWorkspace). */
   | { kind: "wsorder"; to: number; line: Box }
   /** The pointer within EDGE px of the window's `side` edge: the dragged pane of a split leaves as a new tab. `rect`: that pane. */
-  | { kind: "edge"; side: Side; rect: Box };
+  | { kind: "edge"; side: Side; rect: Box }
+  /** A conversation's message box, for something that has words for it (SplitOpen.text). */
+  | { kind: "text"; box: HTMLTextAreaElement; rect: Box }
+  /** The list it was dragged from takes it (SplitOpen.own): that list draws where. */
+  | { kind: "own" };
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -172,7 +177,17 @@ export function startLooseDrag(e: React.PointerEvent<HTMLElement>, carry: Carry,
  * header, core/sections.tsx): onto a pane only, and `open` puts it there. from: a pane already showing it, which
  * isn't a target (it would split beside itself).
  */
-export type SplitOpen = { open: (to: PaneSpot) => void; from?: string };
+export type SplitOpen = {
+  open: (to: PaneSpot) => void;
+  from?: string;
+  /** Dropped on a message box, these words go in it instead (an article: its file's path). Only the box: the rest of a chat is a pane like any other. */
+  text?: string;
+  /**
+   * The list it is dragged from also sorts by dragging: asked first on every move with what is under the pointer; true
+   * = the place is the list's (it draws the mark), and `drop` is called for a release there. `end`: over, either way.
+   */
+  own?: { over: (el: Element | null, x: number, y: number) => boolean; drop: () => void; end: () => void };
+};
 export function startOpenDrag(e: React.PointerEvent<HTMLElement>, what: SplitOpen, ghost: TabGhost) {
   startDrag(e, undefined, -1, undefined, ghost, undefined, undefined, what);
 }
@@ -260,6 +275,10 @@ function startDrag(
   const locate = (x: number, y: number): Target | null => {
     if (splitSession || carry || splitOpen) {
       const hit = document.elementFromPoint(x, y);
+      if (splitOpen?.own?.over(hit, x, y)) return { kind: "own" };
+      const area = splitOpen?.text ? hit?.closest<HTMLElement>(".gerdr-composer") : null;
+      const words = area?.querySelector<HTMLTextAreaElement>("textarea[data-composer]");
+      if (area && words) return { kind: "text", box: words, rect: box(area.getBoundingClientRect()) };
       const dropEl = carry ? hit?.closest<HTMLElement>("[data-row-drop]") : null;
       if (dropEl) return { kind: "drop", el: dropEl, pane: "", session: splitSession, carry, rect: box(dropEl.getBoundingClientRect()) };
       const target = splitSession || splitOpen ? paneTarget(hit, x, y) : null;
@@ -405,11 +424,15 @@ function startDrag(
     if (!tabId) {
       if (splitSession && t0?.kind === "pane") splitWithSession(splitSession, t0);
       else if (splitOpen && t0?.kind === "pane") splitOpen.open(t0);
+      else if (t0?.kind === "text") typeInComposer(t0.box, splitOpen!.text!);
+      else if (t0?.kind === "own") splitOpen?.own?.drop();
       else if (t0?.kind === "drop") t0.el.dispatchEvent(new CustomEvent(ROW_DROP, { detail: { pane: "", session: t0.session, drag: t0.carry } }));
+      splitOpen?.own?.end();
       update(null);
       return;
     }
-    const t = t0?.kind === "wsorder" ? null : t0; // only a group drag (startWsDrag) has those
+    // Only a group drag (startWsDrag) and what opens where it is dropped (startOpenDrag) have those
+    const t = t0?.kind === "wsorder" || t0?.kind === "text" || t0?.kind === "own" ? null : t0;
     const restore = () => shown !== origActive && get().layout.workspaces.some((w) => w.tabs.some((x) => x.id === origActive)) && showTab(origActive);
     const b = tabBar();
     if (t && b) {
@@ -571,6 +594,11 @@ export function TabDragLayer() {
           style={fixed(t.rect)}
         >
           <span className="rounded-md bg-background/90 px-2 py-1 text-[12px] text-foreground shadow-sm">{tr(SIDE_TEXT[t.side])}</span>
+        </div>
+      )}
+      {t?.kind === "text" && (
+        <div className="fixed flex items-center rounded-2xl border-2 border-brand bg-brand/15 pl-4" style={fixed(t.rect)}>
+          <span className="rounded-md bg-background/90 px-2 py-1 text-[12px] text-foreground shadow-sm">{tr("tabDrag.text")}</span>
         </div>
       )}
       {t?.kind === "active" && <div className="fixed rounded-md bg-brand/10 ring-2 ring-brand" style={fixed(t.rect)} />}

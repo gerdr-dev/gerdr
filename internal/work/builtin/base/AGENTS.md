@@ -254,10 +254,9 @@ panel's own code: ask before changing it.
     `useScreenContext` to bind a selection to one conversation.
     On a Gerdr older than these, `import * as core from "@gerdr/core"` and check `core.usePanelPane` before calling it,
     or raise `minGerdr`: a named import of a missing export stops the whole page from loading.
-  - Rows people drag: `e.dataTransfer.setData("application/x-gerdr-text", text)` in `onDragStart` lets the row be dropped
-    anywhere on a conversation or the new-conversation page, which puts `text` in its composer as if pasted (a file's
-    absolute path, a link: what the agent can open). `effectAllowed` must allow a copy (`"copyMove"` for rows that are
-    also sorted by dragging).
+  - Rows that stand for your pages drag as everything in Gerdr does, opening split where they are dropped: `useDragPage()`
+    from `@gerdr/core`, called in the row's `onPointerDown` with `{ path, title }`; `text` (a file's absolute path, a
+    link) goes in a conversation's message box when dropped on it, `own` keeps your list's sorting by dragging.
   - Languages: Gerdr's interface is Chinese or English, per device. A page's own text follows it with `locale()` from
     `@gerdr/core` (fixed while the page is open; changing the language reloads it): keep each text as a pair, e.g. a
     helper `L("任务", "Tasks")` returning the one for `locale()`, so both are edited together. Text a local function

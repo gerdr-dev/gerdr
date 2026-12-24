@@ -3,7 +3,7 @@
 // draws, on the same connection. Gerdr upgrades this file; don't edit it.
 
 declare module "@gerdr/core" {
-  import type { ComponentType, ReactNode } from "react";
+  import type { ComponentType, PointerEvent, ReactNode } from "react";
 
   /**
    * One conversation: the whole chat with its input box (images, files, permissions, questions, cards), the same as a
@@ -379,6 +379,28 @@ declare module "@gerdr/core" {
    */
   /** With fromPane, a hosted page can open another tab without navigating away from itself. */
   export function useOpenPage(opts?: { fromPane?: boolean }): ((path: string) => void) | null;
+
+  /**
+   * Rows that stand for your pages (an article in a list): dragged onto a pane, page `path` opens split on the side it is
+   * dropped, as everything dragged in Gerdr does. Null outside a panel; a Gerdr from before it has none: call it through
+   * the namespace and check it's there. Fingers don't drag (a press there is a scroll or a menu).
+   *   const drag = useDragPage(); onPointerDown={(e) => drag?.(e, { path: `/a/${id}`, title })}
+   * text: put in a conversation's message box when dropped on it (a file's absolute path, a link: what its agent can
+   * open). own: your list sorts by dragging too. `over` is asked on every move with the element under the pointer: true =
+   * that place is your list's (draw your mark there), and `drop` is called when it is let go there; `end` when the drag
+   * is over either way (clear the mark).
+   */
+  export function useDragPage():
+    | ((
+        e: PointerEvent<HTMLElement>,
+        what: {
+          path: string;
+          title: string;
+          text?: string;
+          own?: { over: (el: Element | null, x: number, y: number) => boolean; drop: () => void; end: () => void };
+        },
+      ) => void)
+    | null;
 
   /**
    * In a pane (usePanelPane place "pane"): what this page shows, named (an article's title), for the pane's head, its
