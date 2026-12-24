@@ -34,6 +34,8 @@ export function compactTable(node: Json, h: Helpers) {
         .join("\n")
         .replace(/[ \t]*\r?\n[ \t]*/g, "<br>")
         .replace(/\s+/g, " ")
+        // A | in a cell's text would split the cell, so the row came back with a column too many
+        .replace(/(?<!\\)\|/g, "\\|")
         .trim(),
       header: cell.type === "tableHeader",
       align: cell.attrs?.align as string | undefined,

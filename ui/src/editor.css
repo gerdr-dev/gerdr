@@ -137,6 +137,8 @@
 }
 .gerdr-editor .ProseMirror :is(th, td) {
   overflow-wrap: anywhere;
+  /* an empty column is still wide enough to click into */
+  min-width: 7em;
   border: 1px solid var(--border);
   padding: 0.3em 0.7em;
   text-align: left;
@@ -148,6 +150,20 @@
 .gerdr-editor .ProseMirror th {
   font-weight: 600;
   background: var(--muted);
+}
+@media (max-width: 640px) {
+  .gerdr-editor .ProseMirror :is(th, td) {
+    min-width: 4.5em;
+  }
+}
+/* Cells selected (a row / column grip, a drag across cells): prosemirror-tables marks them, the browser's own
+   selection under them is hidden */
+.gerdr-editor .ProseMirror .selectedCell {
+  /* srgb: mixed in oklch with the near-grey background the hue wanders, and blue came out pink */
+  background: color-mix(in srgb, var(--brand) 16%, var(--background));
+}
+.gerdr-editor .ProseMirror.ProseMirror-hideselection ::selection {
+  background: transparent;
 }
 .gerdr-editor .ProseMirror img {
   height: auto;

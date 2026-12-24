@@ -823,6 +823,14 @@ export function Toolbar({ editor, ask }: { editor: Editor; ask: AskURL }) {
     { key: "quote", title: t("editor.quote"), icon: Quote, on: editor.isActive("blockquote"), run: () => c().toggleBlockquote().run() },
     { key: "pre", title: t("editor.codeBlock"), icon: SquareCode, on: editor.isActive("codeBlock"), run: () => c().toggleCodeBlock().run() },
     { key: "hr", title: t("editor.hr"), icon: Minus, on: false, run: () => c().setHorizontalRule().run() },
+    {
+      key: "table",
+      title: t("editor.table"),
+      icon: TableIcon,
+      on: editor.isActive("table"),
+      // Not inside a table: Markdown has no nested ones
+      run: () => !editor.isActive("table") && c().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
+    },
   ];
   // One row on a phone, swiped sideways: wrapped to two it took another strip off a screen already short on room
   // px-2.5 + the button's own 6px puts the icons on the 16px line the file header and the text share (px-4)

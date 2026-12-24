@@ -7,6 +7,7 @@
  * Notion-like to edit:
  * - `/` opens the block menu (headings, lists, to-dos, quote, code, table, image; a host adds its own items);
  * - a handle left of the block under the mouse: ⋮⋮ drags the block, + adds one below, a click opens its menu;
+ * - a table has grips on its row and column (menu, drag to move) and + strips to add one (table.tsx);
  * - selecting text shows a small bar (bold, italic, strike, code, link), or a fixed bar on top (`toolbar`);
  * - Markdown shortcuts as you type (# , - , 1. , [] , > , ```), Notion's keys (⌘D, ⌘⇧↑↓, ⌘⌥4–8, ⌘Enter, ⌘K);
  * - pasted images are saved next to the file (.images/<random>.<ext>) and written as a relative link;
@@ -54,6 +55,7 @@ import {
   type EditorMenuItem,
   type MenuState,
 } from "./parts";
+import { TableControls } from "./table";
 
 export type { EditorMenu, EditorMenuItem };
 
@@ -426,6 +428,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
         data-own-keys="meta+s ctrl+s meta+d ctrl+d meta+k ctrl+k meta+e ctrl+e meta+shift+arrowup meta+shift+arrowdown"
       >
         <BlockHandle editor={editor} />
+        <TableControls editor={editor} />
         <ImageZoom editor={editor} onZoom={(img) => zoomImage(editor, img)} />
         <EditorContent editor={editor} className="gerdr-editor" />
         {/* The space under the text, as in Notion: a click there writes on a new empty line at the end (the last one
