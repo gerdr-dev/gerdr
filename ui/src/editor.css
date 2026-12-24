@@ -188,6 +188,12 @@
   max-width: 100%;
   border-radius: var(--radius);
 }
-.gerdr-editor .ProseMirror img.ProseMirror-selectednode {
+.gerdr-editor .ProseMirror video {
+  height: auto;
+  max-width: 100%;
+  border-radius: var(--radius);
+  background: var(--muted);
+}
+.gerdr-editor .ProseMirror :is(img, video).ProseMirror-selectednode {
   outline: 2px solid var(--brand);
 }

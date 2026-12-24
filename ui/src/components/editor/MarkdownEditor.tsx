@@ -11,7 +11,8 @@
  * - selecting text shows a small bar (bold, italic, strike, code, link), or a fixed bar on top (`toolbar`);
  * - Markdown shortcuts as you type (# , - , 1. , [] , > , ```), Notion's keys (⌘D, ⌘⇧↑↓, ⌘⌥4–8, ⌘Enter, ⌘K);
  * - pasted images are saved next to the file (.images/<random>.<ext>) and written as a relative link;
- * - a click on an image opens the lightbox, a right click selects it (so the menu's Cut / Copy work).
+ * - a click on an image selects it, a double click opens the lightbox;
+ * - a video (`![](cut.mp4)`, <video>) plays in place (video.ts), a link to a local file opens it in the file viewer.
  *
  * A host brings what is its own (the content panel's [[ page links and page blocks) through props: extensions, menus,
  * blocks, readLink, onPaste, onLinkClick, onContextMenu, keys. Nothing of a panel's lives here.
@@ -36,8 +37,11 @@ import { openLightbox } from "@gerdr/chat";
 import { api, fileRawURL } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-import { MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Json, type ParseHelpers } from "./markdown";
-import { htmlNodes, imageHtml } from "./html";
+import { openPath } from "@/lib/actions";
+import { EXTERNAL_OR_API, linkedFile, resolveLocalPath } from "@/lib/mdPaths";
+import { MdTable, MdTableCell, MdTableHeader, mdTweaks, toMarkdown, type Helpers, type Json, type ParseHelpers } from "./markdown";
+import { htmlNodes, imageHtml, onlyMedia } from "./html";
+import { isVideo, playSelected, videoPlayer, videoView } from "./video";
 import {
   BlockHandle,
   blockCommands,
@@ -89,7 +93,7 @@ export type MarkdownEditorProps = {
   readLink?: (link: MarkdownLink) => Json | null;
   /** Pasted (after images, which the editor saves): true when the host took it. */
   onPaste?: (editor: Editor, event: ClipboardEvent) => boolean;
-  /** A link clicked: true when the host took it. Otherwise a web link opens in the browser. */
+  /** A link clicked: true when the host took it. Otherwise a web link opens in the browser, a local file in the viewer. */
   onLinkClick?: (href: string, event: MouseEvent) => boolean;
   /** A right click in the text: true when the host showed its own menu (call preventDefault). */
   onContextMenu?: (event: MouseEvent) => boolean;
@@ -100,16 +104,17 @@ export type MarkdownEditorProps = {
 
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf("/") + 1);
 
-/** An image's src as written → a URL the page can load: relative ones are read from the file's folder. */
+/** An image's or video's src as written → a URL the page can load: relative ones are read from the file's folder. */
 function imageURL(src: string, dir: string, host?: string) {
-  if (!src || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(src)) return src;
-  let p = src;
-  try {
-    p = decodeURI(src);
-  } catch {
-    // a stray % in a written path: use it as written
-  }
-  return fileRawURL(p.startsWith("/") ? p : dir + p.replace(/^\.\//, ""), false, host);
+  if (!src || EXTERNAL_OR_API.test(src)) return src;
+  return fileRawURL(resolveLocalPath(dir, src), false, host);
+}
+
+/** An address as it goes in the ( ) of a link or image: one with a space or a lone bracket is only read back in < >. */
+function destination(url: string) {
+  let depth = 0;
+  for (const c of url) if ((depth += c === "(" ? 1 : c === ")" ? -1 : 0) < 0) break;
+  return /\s/.test(url) || depth ? `<${url}>` : url;
 }
 
 // The bytes stay next to the Markdown, under a dot folder (listings of pages skip it), and the link is relative, so
@@ -150,7 +155,7 @@ async function pasteImages(editor: Editor, dir: string, files: File[], host?: st
 }
 
 /** Right-clicking an image selects it first, as a left click would: Gerdr's menu enables Cut / Copy only on a selection. */
-function selectImage(editor: Editor, img: HTMLImageElement) {
+function selectImage(editor: Editor, img: HTMLElement) {
   const view = editor.view;
   // posAtDOM on a leaf node view may land just before or just inside it; take the one whose DOM is this image
   const at = view.posAtDOM(img, 0);
@@ -288,7 +293,15 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
           }
           return h.applyMark("link", h.parseInline(token.tokens || []), { href: token.href, title: token.title || null });
         },
-      } as never).configure({ openOnClick: false, autolink: true }),
+        renderMarkdown: (node: Json, h: Helpers) => {
+          const { href, title } = (node.attrs ?? {}) as Record<string, string | null>;
+          return `[${h.renderChildren(node as Json)}](${destination(href ?? "")}${title ? ` "${title}"` : ""})`;
+        },
+      } as never).configure({
+        openOnClick: false,
+        autolink: true,
+        isAllowedUri: (url, { defaultValidate }) => defaultValidate(url) || /^file:\/\//i.test(url),
+      }),
       Markdown.configure({ markedOptions: { gfm: true } }),
       mdTweaks,
       // Shown through Gerdr's file URL; copying a block and saving Markdown both keep the src as written. A resized one
@@ -296,21 +309,31 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
       // GitHub and most Markdown viewers honour, and read back by html.ts.
       Image.extend({
         addAttributes() {
-          // The <img> it was read from, if it was one (html.ts)
-          return { ...this.parent?.(), html: { default: null, rendered: false } };
+          // The <img> or <video> it was read from, if it was one (html.ts); in the HTML too, so a copied one keeps it
+          const html = {
+            default: null,
+            parseHTML: (el: HTMLElement) => el.getAttribute("data-md-source"),
+            renderHTML: (a: { html?: string | null }) => (a.html ? { "data-md-source": a.html } : {}),
+          };
+          return { ...this.parent?.(), html };
         },
         renderMarkdown: (node: Json) => {
           const { src, alt, title, width, html } = (node.attrs ?? {}) as Record<string, string | number | null>;
           if (html) return imageHtml(String(html), width);
-          if (!width) return title ? `![${alt ?? ""}](${src ?? ""} "${title}")` : `![${alt ?? ""}](${src ?? ""})`;
+          if (!width) return `![${alt ?? ""}](${destination(String(src ?? ""))}${title ? ` "${title}"` : ""})`;
           const attr = (v: unknown) => String(v).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
           return `<img src="${attr(src ?? "")}"${alt ? ` alt="${attr(alt)}"` : ""}${title ? ` title="${attr(title)}"` : ""} width="${attr(width)}">`;
         },
         addNodeView:
           () =>
-          ({ HTMLAttributes }) => {
-            const img = document.createElement("img");
+          ({ HTMLAttributes, node }) => {
             const { src, ...attrs } = HTMLAttributes;
+            const tag = node.attrs.html ? onlyMedia(node.attrs.html) : null;
+            if (tag?.localName === "video" || isVideo(String(src ?? ""))) {
+              const url = (s: string) => imageURL(s, dir, host);
+              return videoView(videoPlayer(url(String(src ?? "")), tag, url));
+            }
+            const img = document.createElement("img");
             for (const [key, v] of Object.entries(attrs)) if (v != null) img.setAttribute(key, String(v));
             img.src = imageURL(String(src ?? ""), dir, host);
             return { dom: img };
@@ -350,6 +373,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
             "Mod-Alt-6": () => ed.chain().focus().toggleOrderedList().run(),
             "Mod-Alt-8": () => ed.chain().focus().toggleCodeBlock().run(),
             "Mod-Enter": () => toggleTodo(ed),
+            Space: () => playSelected(ed),
             "Mod-k": () => toggleLink(ed, (ph) => askRef.current(ph)),
             ...own,
           };
@@ -388,7 +412,7 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
         contextmenu: (_view, event) => {
           const ed = editorRef.current;
           const target = event.target as HTMLElement | null;
-          if (ed && target instanceof HTMLImageElement && ed.view.dom.contains(target)) {
+          if (ed && (target instanceof HTMLImageElement || target instanceof HTMLVideoElement) && ed.view.dom.contains(target)) {
             selectImage(ed, target);
             return false;
           }
@@ -414,7 +438,11 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
           window.open(href, "_blank", "noopener");
           return true;
         }
-        return false;
+        // A file: opened as a path in the chat is, ⌥-click beside
+        const file = linkedFile(dir, href);
+        if (file === null) return false;
+        void openPath(file, undefined, { beside: event.altKey, host });
+        return true;
       },
     },
   });

@@ -17,6 +17,7 @@ import { t } from "@/lib/i18n";
 import { useCopied } from "@/lib/useCopied";
 import { pluginsKey, useMarkdownPlugins } from "@/lib/markdownPlugins";
 import { useCodeBlockVersion } from "@/lib/addons";
+import { EXTERNAL_OR_API, linkedFile, NOT_FILE_LINK, resolveLocalPath } from "@/lib/mdPaths";
 import { MdCode } from "./chat/MermaidBlock";
 import { MdCarousel } from "./MdCarousel";
 
@@ -270,41 +271,12 @@ function TextBody({ stat, url }: { stat: FileStat; url: string }) {
 /** A hast node's text: a code block's source, as the carousel needs it raw. */
 const hastText = (n: any): string => (n?.type === "text" ? n.value : (n?.children ?? []).map(hastText).join(""));
 
-const EXTERNAL_OR_API = /^(?:https?:|data:|blob:|\/\/|\/api\/|\/h\/)/i;
 const MEDIA_TAGS = new Set(["img", "video", "audio", "source"]);
 
 function parentDir(p: string): string {
   const s = p.replace(/\\/g, "/");
   const i = s.lastIndexOf("/");
   return i > 0 ? s.slice(0, i) : i === 0 ? "/" : "";
-}
-
-/** Resolve a Markdown link or image/media src relative to the viewed .md file's directory into a local path for fileRawURL. */
-function resolveLocalPath(baseDir: string, raw: string): string {
-  let s = raw.trim();
-  if (/^file:\/\//i.test(s)) {
-    s = s.replace(/^file:\/\//i, "");
-    if (/^\/[a-zA-Z]:/.test(s)) s = s.slice(1);
-  }
-  try {
-    s = decodeURIComponent(s); // not decodeURI: it leaves %23 and %3F, which a file named `a#1.png` is written with
-  } catch {
-    // keep raw if malformed percent-encoding
-  }
-  s = s.replace(/\\/g, "/");
-  if (s.startsWith("/") || s.startsWith("~/") || /^[a-zA-Z]:\//.test(s)) return s;
-  const parts = (baseDir ? `${baseDir}/${s}` : s).split("/");
-  const out: string[] = [];
-  for (const part of parts) {
-    if (!part || part === ".") continue;
-    if (part === "..") {
-      if (out.length && out[out.length - 1] !== "..") out.pop();
-    } else {
-      out.push(part);
-    }
-  }
-  const leading = baseDir.startsWith("/") ? "/" : "";
-  return leading + out.join("/");
 }
 
 /**
@@ -329,10 +301,6 @@ function rehypeLocalMedia({ dir, host }: { dir: string; host?: string }) {
   };
 }
 
-// A link that isn't a file: a web address or any other scheme (not file:, not a Windows drive), an anchor in this
-// file, the backend's own addresses
-const NOT_FILE_LINK = /^(?:#|\/\/|\/api\/|\/h\/|(?!file:|[a-z]:(?:[\\/]|%5c))[a-z][a-z0-9+.-]*:)/i;
-
 /**
  * Links to other files (`[video](cut.mp4)`, `../a.md#part`, `file:///x`) as absolute paths, resolved against the .md
  * file's own directory as Markdown means them. Runs before sanitize and harden, which drop file: and block a bare name
@@ -342,9 +310,8 @@ function rehypeLocalLinks({ dir }: { dir: string }) {
   return (tree: any) => {
     const walk = (node: any) => {
       const href = node.type === "element" && node.tagName === "a" ? node.properties?.href : undefined;
-      if (typeof href === "string" && href.trim() && !NOT_FILE_LINK.test(href.trim())) {
-        // The viewer can't jump to a heading, and `a.md#part` is no file; a "#" followed by an extension is in the name
-        const path = resolveLocalPath(dir, href.trim().replace(/#[^/.]*$/, ""));
+      const path = typeof href === "string" ? linkedFile(dir, href) : null;
+      if (path !== null) {
         node.properties.href = (path.startsWith("/") ? "" : "/") + path.split("/").map(encodeURIComponent).join("/");
       }
       for (const child of node.children ?? []) walk(child);

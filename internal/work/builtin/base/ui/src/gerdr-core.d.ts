@@ -204,7 +204,7 @@ declare module "@gerdr/core" {
     readLink?: (link: MarkdownLink) => object | null;
     /** Runs after pasted images (which the editor saves); true = taken. */
     onPaste?: (editor: any, event: ClipboardEvent) => boolean;
-    /** true = taken; otherwise a web link opens in the browser. */
+    /** true = taken; otherwise a web link opens in the browser, a local file in the file viewer. */
     onLinkClick?: (href: string, event: MouseEvent) => boolean;
     /** A right click in the text: true when you showed your own menu (call preventDefault). */
     onContextMenu?: (event: MouseEvent) => boolean;

@@ -5,10 +5,11 @@
  * - a block (<details>, <div>…, a comment on its own line): its source, editable as text (mdHtml);
  * - a pair of tags inside text (<kbd>K</kbd>): drawn as that element, what is inside editable (mdTag);
  * - any other tag or comment inside text: its source, small and grey (mdRaw); <br> a line break (mdBr);
- * - an <img> on its own: an image, its source kept until it is resized (imageHtml).
+ * - an <img> or <video> on its own: an image / a player, its source kept until it is resized (imageHtml).
  */
 import { Node, type AnyExtension } from "@tiptap/react";
 import type { Helpers, Json, ParseHelpers } from "./markdown";
+import { videoPlayer, videoSrc } from "./video";
 
 type Token = { type: string; raw: string; text?: string; html?: string; open?: string; close?: string; tokens?: unknown[] };
 type Lexer = { inlineTokens: (src: string) => unknown[] };
@@ -44,24 +45,25 @@ function inlineHtml(src: string, lexer: Lexer): Token | undefined {
   if (!end) return { type: "mdRaw", raw: open };
   const inner = src.slice(open.length, end[0]);
   const raw = src.slice(0, end[1]);
-  // An image is a block in this editor and can't sit inside text: the whole pair (a linked badge) stays one piece
-  if (/<img\b|!\[/i.test(inner)) return { type: "mdRaw", raw };
+  // An image is a block in this editor and can't sit inside text: the whole pair (a linked badge, a <video>) stays one piece
+  if (/^video$/i.test(name) || /<(?:img|video)\b|!\[/i.test(inner)) return { type: "mdRaw", raw };
   return { type: "mdTag", raw, open, close: src.slice(end[0], end[1]), tokens: lexer.inlineTokens(inner) };
 }
 
-/** The one <img> a piece of HTML is, or null. */
-function onlyImage(html: string): HTMLImageElement | null {
-  if (!/^\s*<img\b[^>]*>\s*$/i.test(html)) return null;
-  const img = images(html)[0];
-  return img?.getAttribute("src") ? img : null;
+/** The one <img> or <video> a piece of HTML is, or null. */
+export function onlyMedia(html: string): Element | null {
+  if (!/^\s*(?:<img\b[^>]*>|<video\b[^>]*\/>|<video\b[^>]*>(?:(?!<\/?video\b)[\s\S])*<\/video\s*>)\s*$/i.test(html)) return null;
+  const el = media(html)[0];
+  return el && srcOf(el) ? el : null;
 }
 
-/** The images in a piece of HTML, from a document of their own: nothing in it runs or loads. */
-const images = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("img"));
+/** The images and videos in a piece of HTML, from a document of their own: nothing in it runs or loads. */
+const media = (html: string) => Array.from(new DOMParser().parseFromString(html, "text/html").querySelectorAll("img:not(video img), video"));
+const srcOf = (el: Element) => (el.localName === "video" ? videoSrc(el) : (el.getAttribute("src") ?? ""));
 
 /** An image read from <img>, written back: as it was, or with its new width once resized. */
 export function imageHtml(html: string, width: unknown) {
-  const was = onlyImage(html)?.getAttribute("width") ?? null;
+  const was = onlyMedia(html)?.getAttribute("width") ?? null;
   if (String(width ?? "") === String(was ?? "")) return html;
   const bare = html.replace(/\s+(?:width|height)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi, "");
   return width ? bare.replace(/\s*(\/?)>\s*$/, (_, slash: string) => ` width="${width}"${slash && " /"}>`) : bare;
@@ -71,15 +73,16 @@ const source = { default: "", rendered: false };
 
 /** The nodes. `url` turns an image's src as written into one the page can load. */
 export function htmlNodes(url: (src: string) => string): AnyExtension[] {
-  // The images in the source, shown as well: a README's centered logo is a <p align> around an <img>
+  // The images and videos in the source, shown as well: a README's centered logo is a <p align> around an <img>
   const draw = (box: HTMLElement, html: string) =>
     box.replaceChildren(
-      ...images(html)
-        .filter((img) => img.getAttribute("src"))
+      ...media(html)
+        .filter(srcOf)
         .map((img) => {
+          if (img.localName === "video") return videoPlayer(url(srcOf(img)), img, url);
           const el = document.createElement("img");
-          el.src = url(img.getAttribute("src")!);
-          el.alt = img.alt;
+          el.src = url(srcOf(img));
+          el.alt = img.getAttribute("alt") ?? "";
           // As styles: the editor's own img rule (height: auto) wins over the attributes
           for (const k of ["width", "height"] as const) {
             const v = /^(\d+)(%|px)?$/.exec(img.getAttribute(k) ?? "");
@@ -131,19 +134,22 @@ export function htmlNodes(url: (src: string) => string): AnyExtension[] {
     markdownTokenName: "html",
     parseMarkdown: (token: Token) => {
       const html = token.raw.replace(/\s+$/, "");
-      const img = onlyImage(html);
+      const img = onlyMedia(html);
       if (img) {
         const attr = (k: string) => img.getAttribute(k);
-        return { type: "image", attrs: { src: attr("src"), alt: attr("alt"), title: attr("title"), width: attr("width"), height: attr("height"), html } };
+        return { type: "image", attrs: { src: srcOf(img), alt: attr("alt"), title: attr("title"), width: attr("width"), height: attr("height"), html } };
       }
       return html ? { type: "mdHtml", content: [{ type: "text", text: html }] } : null;
     },
-    // marked reads the other blocks itself. A comment's block it ends at the end of the line, text after it included
+    // marked reads the other blocks itself. A comment's block it ends at the end of the line, text after it included;
+    // a <video …></video> on one line it takes for text, and one with a blank line inside it cuts in two
     markdownTokenizer: {
       name: "html",
       level: "block",
       start: () => -1, // marked already ends a paragraph at a line starting with <!--
       tokenize: (src: string, _tokens: unknown, lexer: Lexer) => {
+        const video = /^ {0,3}<video\b[^>]*>(?:(?!<\/?video\b)[\s\S])*<\/video\s*>(?=[ \t]*(?:\n[ \t]*\n|\n?$))[ \t]*\n*/i.exec(src)?.[0];
+        if (video) return { type: "html", raw: video, text: video };
         const [raw, text, rest] = /^ {0,3}(<!--[\s\S]*?-->)([^\n]*)(?:\n+|$)/.exec(src) ?? [];
         if (!raw) return undefined;
         if (!rest.trim()) return { type: "html", raw, text };
