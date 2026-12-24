@@ -28,6 +28,11 @@ share is in the code twice.
   takes its place in the same chat. Nothing could be started: the page is back with the words in its box. Tests:
   `bun test tools/starttest`. ⌘D (`starting` in the store) and handing an earlier conversation to another agent
   (`startingPanes`) still show that they are starting: they could show the conversation the same way.
+- `ui/src/lib/folderPins.ts`: the folders kept on top of the folder list (`pinnedFolders` in config.json), one list for
+  every device and for both pages. The old page had pins on phones only, each phone with its own, and the start page
+  came without any: the person missed them the next day. What else only the old page has (compared on 2026-12-24) is in how
+  it picks a folder: on a computer the folders are buttons on the page itself, on a phone its list has a search, the
+  latest used first, and dragging into another order.
 
 ## Taking the old one out
 
@@ -39,7 +44,8 @@ share is in the code twice.
 4. The switch: `oldStartPage` in store/config.ts and store/prefs.ts, the row in SettingsDialog.tsx, its texts in
    messages.ts, the key in cmd/gerdr/configcmd.go, and the sentence about it in docs/guide/usage.md (and its Chinese copy).
 
-The site (gerdr.dev) has pictures and clips of the old page: to record again once a version with the new one is out.
+The site (gerdr.dev) may still show the old page. Its Chinese homepage's clips don't (looked through on 2026-12-24); the
+other clips and the pictures in the docs haven't been looked at.
 
 ## Known gaps
 

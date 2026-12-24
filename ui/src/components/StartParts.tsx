@@ -1,11 +1,12 @@
-import { ArrowUp, Check, ChevronDown, Download, Folder, Laptop, Server, Settings2, Sparkles } from "lucide-react";
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { ArrowUp, Check, ChevronDown, Download, Folder, Laptop, Pin, Server, Settings2, Sparkles } from "lucide-react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { OptionMenu, OptionsMenu, type OptGroup } from "@gerdr/chat/components/OptionMenu";
 import { useTouchMenu } from "@gerdr/chat/ui/touch-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { setDefaults } from "@/lib/defaults";
+import { pinnedFirst, toggleFolderPin, useFolderPins } from "@/lib/folderPins";
 import { set, type AgentDef } from "@/lib/store";
 import type { StartStep, StartWords } from "@/lib/startPages";
 import type { AgentInfo } from "@/lib/types";
@@ -249,7 +250,7 @@ export function HostMenu({
   );
 }
 
-/** The working folder: the usual ones in one click, any other by typing its path. */
+/** The working folder: the usual ones in one click, the pinned ones on top, any other by typing its path. */
 export function FolderMenu({
   label,
   dirs,
@@ -270,6 +271,14 @@ export function FolderMenu({
   hostHome?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const pins = useFolderPins();
+  const list = useRef<HTMLDivElement>(null);
+  const togglePin = (dir: string) => {
+    toggleFolderPin(dir);
+    // It goes to the top at once, which may be out of sight: a frame later, or React, which puts the focus back on the
+    // button it moved, puts the list back where it was too
+    if (!pins.includes(dir)) requestAnimationFrame(() => list.current?.scrollTo({ top: 0, behavior: "smooth" }));
+  };
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -281,25 +290,50 @@ export function FolderMenu({
       <PopoverContent
         align="start"
         className="w-96 max-w-[calc(100vw-2rem)] space-y-1 p-1.5"
-        // With folders to pick from, the path field waits below them instead of opening its own list over everything
-        onOpenAutoFocus={(e) => dirs.length > 0 && e.preventDefault()}
+        // With folders to pick from, the path field waits below them instead of opening its own list over everything. The
+        // focus goes from the button to the first folder: left there, the next Tab closes the menu and no key gets into it
+        onOpenAutoFocus={(e) => {
+          if (!dirs.length) return;
+          e.preventDefault();
+          if (document.activeElement?.matches("button")) list.current?.querySelector("button")?.focus();
+        }}
         onCloseAutoFocus={backToBox}
       >
         {dirs.length > 0 && (
-          <div className="max-h-64 overflow-auto">
-            {dirs.map((d) => (
-              <button
-                key={d.id}
-                type="button"
-                onClick={() => (onChange(d.cwd), setOpen(false))}
-                className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[13px] hover:bg-accent"
-              >
-                <Folder className={cn("size-3.5 shrink-0", !d.color && "text-muted-foreground")} style={d.color ? { color: d.color } : undefined} />
-                <span className="shrink-0">{d.name}</span>
-                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{d.cwd}</span>
-                {d.cwd === cwd && <Check className="size-3.5 shrink-0 text-brand" />}
-              </button>
-            ))}
+          <div ref={list} className="max-h-64 overflow-auto">
+            {pinnedFirst(dirs, pins).map((d) => {
+              const pinned = pins.includes(d.cwd);
+              const pin = t(pinned ? "newSession.unpinWorkspace" : "newSession.pinWorkspace", { name: d.name });
+              return (
+                <div key={d.id} className="group/dir flex rounded-sm hover:bg-accent">
+                  <button
+                    type="button"
+                    onClick={() => (onChange(d.cwd), setOpen(false))}
+                    className="flex min-w-0 flex-1 items-center gap-2 py-1.5 pl-2 text-left text-[13px]"
+                  >
+                    <Folder className={cn("size-3.5 shrink-0", !d.color && "text-muted-foreground")} style={d.color ? { color: d.color } : undefined} />
+                    <span className="shrink-0">{d.name}</span>
+                    <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground">{d.cwd}</span>
+                    {d.cwd === cwd && <Check className="size-3.5 shrink-0 text-brand" />}
+                  </button>
+                  <button
+                    type="button"
+                    title={pin}
+                    aria-label={pin}
+                    aria-pressed={pinned}
+                    onClick={() => togglePin(d.cwd)}
+                    className={cn(
+                      "flex w-8 shrink-0 items-center justify-center rounded-sm focus-visible:opacity-100",
+                      pinned
+                        ? "text-brand"
+                        : "text-muted-foreground opacity-0 group-hover/dir:opacity-100 hover:text-foreground [@media(hover:none)]:opacity-60",
+                    )}
+                  >
+                    <Pin className={cn("size-3.5", pinned && "fill-current")} />
+                  </button>
+                </div>
+              );
+            })}
           </div>
         )}
         {/* "~/", not "~": the home folder's own folders are listed at once, so a newcomer picks instead of typing */}

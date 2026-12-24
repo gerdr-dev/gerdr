@@ -14,8 +14,9 @@ same sessions. On macOS, Settings → General → *Run in background* installs a
 after you quit the app ([details](../dev/SERVICE.md)).
 
 New session: write what you want done and send it; that starts the session. The agent, its model, the folder and what it
-may do are picked around the box. Earlier sessions in that folder are listed below; click one to continue it. (The page of
-older versions, where you first pick an agent and a folder, is in Settings → Labs.)
+may do are picked around the box. The pin beside a folder keeps it at the top of the folder list, on your phone and your
+computers alike. Earlier sessions in that folder are listed below; click one to continue it. (The page of older versions,
+where you first pick an agent and a folder, is in Settings → Labs.)
 
 In the input box: `enter` sends, `shift+enter` is a newline (switchable to `⌘+enter` in Settings), `/` opens slash
 commands, `esc` interrupts, pasted or dropped images are sent along. Sending while the agent runs is an interjection

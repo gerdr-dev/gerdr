@@ -3,6 +3,7 @@ import { Ellipsis, Folder, Pin, Search } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { useVvhStyle } from "@/lib/phone";
+import { setFolderPins, toggleFolderPin, useFolderPins } from "@/lib/folderPins";
 import { get } from "@/lib/store";
 import { workProjectOf } from "@/lib/work";
 import { useWorkspaceDrag } from "./useWorkspaceDrag";
@@ -43,8 +44,7 @@ export function PhoneWorkspacePicker({
   onPick: (cwd: string) => void;
   onStart: (cwd: string) => void;
 }) {
-  const key = "gerdr.workspacePins." + scope;
-  const [pins, setPins] = useState(() => readPaths(key));
+  const pins = useFolderPins();
   const orderKey = "gerdr.workspaceOrder." + scope;
   const [order, setOrder] = useState(() => readPaths(orderKey));
   const [open, show] = useState(false);
@@ -68,18 +68,13 @@ export function PhoneWorkspacePicker({
       byPath.delete(path);
     }
   }
-  const save = (nextPins: string[], nextOrder: string[]) => {
-    setPins(nextPins);
-    setOrder(nextOrder);
-    savePaths(key, nextPins);
-    savePaths(orderKey, nextOrder);
+  const saveOrder = (next: string[]) => {
+    setOrder(next);
+    savePaths(orderKey, next);
   };
   const togglePin = (cwd: string) => {
-    const next = pins.includes(cwd) ? pins.filter((p) => p !== cwd) : [cwd, ...pins];
-    save(
-      next,
-      order.filter((p) => p !== cwd),
-    );
+    toggleFolderPin(cwd);
+    saveOrder(order.filter((p) => p !== cwd));
   };
   const move = (from: string, to: string) => {
     const paths = ordered.map((d) => d.cwd);
@@ -92,9 +87,9 @@ export function PhoneWorkspacePicker({
     const pinned = new Set(pins);
     if (pinned.has(to)) pinned.add(from);
     else pinned.delete(from);
-    const nextPins = paths.filter((p) => pinned.has(p));
-    const nextOrder = paths.filter((p, i) => !pinned.has(p) && (i <= Math.max(a, b) || order.includes(p)));
-    save(nextPins, nextOrder);
+    // Pinned ones that aren't in this list stay pinned: other lists have them
+    setFolderPins((all) => [...paths.filter((p) => pinned.has(p)), ...all.filter((p) => !paths.includes(p))]);
+    saveOrder(paths.filter((p, i) => !pinned.has(p) && (i <= Math.max(a, b) || order.includes(p))));
   };
   const drag = useWorkspaceDrag(move);
   const dragProps = (d: Dir, i: number, limit: number) => ({

@@ -55,6 +55,7 @@ var configKeys = map[string]configKey{
 	"defaultModes":    {kind: "object", desc: `per agent id: the mode new sessions start in, e.g. {"claude": "acceptEdits"}`},
 	"defaultConfig":   {kind: "object", desc: `per agent id: option id → value for new sessions, e.g. {"claude": {"model": "opus", "effort": "high"}}`},
 	"pinnedCommands":  {kind: "array", desc: "slash commands (no /) pinned beside the input box"},
+	"pinnedFolders":   {kind: "array", desc: `folders kept at the top of the new-conversation page's folder list, the first on top, on every device; one shows only where the list has it (Code: the workspaces' folders; a panel: its own, e.g. the Superagent's repositories), e.g. ["~/dev/app"]`},
 	"agents":          {kind: "array", desc: "agents from Settings → Agent (who runs a conversation): {id, name, base: claude|codex|native, prompt, providers, showThinking, env…; skills / mcp: old lists, still applied}; address one as agents.<id>; `gerdr config keys agents` for every field", more: agentsHelp},
 	"agentOrder":      {kind: "array", desc: "display order of agents in Settings → Agent and the new-session picker: list of agent ids (claude, codex, native, or your agents' ids); unlisted ones follow in default order"},
 
