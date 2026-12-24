@@ -61,9 +61,6 @@ function RailProjects() {
     const initials = spaceInitials(sp.name);
     const text = sp.icon?.startsWith(TEXT_ICON) ? sp.icon.slice(TEXT_ICON.length) || initials : !sp.icon && custom ? initials : "";
     const fill = solidIconColor(sp.color);
-    // Letters with no colour of their own, the usual project: a quiet tile. It was solid white, the loudest thing on the
-    // rail (the person, 2026-12-24); the bar at the edge marks the picked one, as on the panels below
-    const plain = !custom || (!!text && !fill);
     const wideChars = [...text].filter((ch) => ch.codePointAt(0)! >= 0x2e80).length;
     // Another project's agents are out of every list on screen: its dot is the only thing that tells you it needs you
     const st = on ? undefined : spaceStatus(layout, sp, sessions, unread, badges);
@@ -82,9 +79,9 @@ function RailProjects() {
                   "relative flex size-9 shrink-0 items-center justify-center rounded-lg border text-[12px] font-semibold",
                   !on
                     ? "border-transparent text-muted-foreground hover:text-foreground"
-                    : plain
-                      ? "border-transparent bg-accent text-foreground"
-                      : "border-foreground bg-background",
+                    : custom
+                      ? "border-foreground bg-background"
+                      : "border-foreground bg-foreground text-background", // solid: a grey tile was tried and turned down (2026-12-24)
                   MENU_OPEN,
                 )}
                 onClick={() => switchSpace(sp.id)}
@@ -94,7 +91,7 @@ function RailProjects() {
                 {text ? (
                   <span
                     className="flex size-7 items-center justify-center rounded-md"
-                    style={on && fill ? { backgroundColor: fill, color: iconTextColor(fill) } : undefined}
+                    style={on ? { backgroundColor: fill ?? "var(--foreground)", color: iconTextColor(fill) } : undefined}
                   >
                     <span className={cn("max-w-full truncate", wideChars === 3 ? "text-[9px]" : wideChars === 2 && text.length >= 3 && "text-[10px]")}>
                       {text}
