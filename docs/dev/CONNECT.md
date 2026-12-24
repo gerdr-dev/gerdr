@@ -76,7 +76,7 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
   working `/ws`: 10 s away 0.5 s, the session survives; 35 s 6.0 s, 75 s 3.3 s; 70 s in the background and in front 3 s
   after the network was back 8.6 s. The slow ones were two waits: dialhome v0.2.12 started only four dials and then sat
   out their 15 s, and the page kept the 8 s pause it had grown to while away. With dials that keep starting (dialhome
-  after v0.2.12) and `reconnectNow` resetting the pause: 0.4, 1.1 and 0.4 s. The Simulator doesn't suspend an App in the
+  from v0.2.13) and `reconnectNow` resetting the pause: 0.4, 1.1 and 0.4 s. The Simulator doesn't suspend an App in the
   background: SIGSTOP the App and its WebKit processes for that (30 s: 0.4 s, 150 s: 2.6 s, before these changes).
 - An App frozen in the background (Android, MIUI within seconds of leaving it) wakes with a session the other side gave
   up long ago, and can't tell from its timestamps: the kernel kept receiving meanwhile, so the packets queued in the
