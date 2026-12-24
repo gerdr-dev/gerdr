@@ -76,9 +76,11 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
   and reopen the App once; with the background service on that is safe even mid-turn (it only replaces the watcher,
   the service and its agents keep running), and the new watcher then restarts the service once idle.
   Same rule as App updates: docs/dev/UPDATE.md.
-- 改完界面、看过没问题后跑 `make sync-ui`，同步到正在用的 `~/.gerdr/ui`（开着的 Gerdr 直接热更新）：
-  正在用的 Gerdr 读的是那份，不是仓库里的 ui/，不同步用户就看不到改动。别手动 cp 或在那边 git 提交 ——
-  `gerdr ui sync` 会一起更新清单（不然下次升级会把它当成被人改过），那边被人改过时也会拒绝覆盖。
+- Once a UI change is checked, run `make sync-ui`: it goes to `~/.gerdr/ui`, the copy the Gerdr in use reads (open pages
+  update live); left in the repository's ui/, the user never sees it. Don't cp by hand or commit over there:
+  `gerdr ui sync` also updates the manifest (or the next upgrade takes the files for the user's own edits) and won't
+  overwrite what the user changed. It can't tell that another agent synced something newer: be level with local main first
+  (`git rev-list --count HEAD..main` says 0), or their files go back to your older ones.
 - Tailwind runs in the browser: something drawn unstyled / at the wrong size for a frame after it mounts, or a class /
   CSS rule that silently does nothing → docs/dev/TAILWIND.md. Also there: a phone drawing one wrong frame (boxes missing,
   text on text) when an animation ends, which looks like Tailwind and is compositing.
