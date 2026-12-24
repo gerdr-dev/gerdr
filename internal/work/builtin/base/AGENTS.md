@@ -153,8 +153,9 @@ The structure is the code; what the person changes by hand as they work is their
 a block's height, folded, the page it moved to, a browser's page, the right column's width (kept per block `id`, so
 keep the `id` when you move a block, and give two blocks of the same page two ids, two entries of one page an `id`
 each; a block and an entry of one page are kept apart already). `height` / `folded` on a block are
-only how it starts. The person rearranges the screen with ⌥ held 2s (drag a block, × to take one out, a tray of what can
-be added). Letting go, Gerdr makes the plain steps in `ui/src/screen.tsx` itself (so read the file again before you
+only how it starts. The person rearranges the screen with ⌃⌥ (Ctrl+Alt) held 2s, or ⌘K → 编辑布局 (Edit layout): drag a
+block, × to take one out, a tray of what can be added; ⌥ alone does nothing. Letting go (or 完成 / Done, when it was
+opened from ⌘K), Gerdr makes the plain steps in `ui/src/screen.tsx` itself (so read the file again before you
 change it: it may have changed since you last did), and hands you only those it can't place in the code, as an
 instruction that names the code (`<Section id="log" …/>`) and where it goes: a piece inside a `{condition}` or a
 `.map`, or one another file draws. Change `ui/src/screen.tsx` to match (create it if there is none) and keep the rest

@@ -35,8 +35,8 @@ const basedScreen = `import { UnderList } from "@gerdr/core";
 //                 <Browser id="browser" follow />, Sections
 //
 // ` + "`gerdr panel list`" + ` shows what each panel offers (config.parts). Heights, folding and the page each piece is on are the
-// person's, kept by Gerdr: don't put them here. The person arranges this screen by holding ⌥ and dragging: Gerdr
-// writes plain changes here itself (read this file again before changing it), and you get as a message what it
+// person's, kept by Gerdr: don't put them here. The person arranges this screen by holding ⌃⌥ (Ctrl+Alt) and dragging:
+// Gerdr writes plain changes here itself (read this file again before changing it), and you get as a message what it
 // couldn't place: change this file to match. AGENTS.md, "Other panels' pages in yours".
 export default function Screen() {
   return <UnderList>{null}</UnderList>;
