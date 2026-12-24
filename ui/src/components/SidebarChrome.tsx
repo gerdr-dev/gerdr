@@ -2,8 +2,7 @@ import { Command, PanelLeft, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { ModeSwitch } from "@/components/WorkView";
-import { currentSpace, spaceList } from "@/lib/layout";
-import { codeLayout, get, set, setSidebarW, SIDEBAR_W, toggleSidebar, useStore } from "@/lib/store";
+import { get, set, setSidebarW, SIDEBAR_W, toggleSidebar, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { SCROLL_GUTTER } from "@/lib/gutter";
 import { updateWaitsForClick } from "@/lib/native";
@@ -12,7 +11,7 @@ import { useLanRoute } from "@/lib/android";
 import { usePhone } from "@/lib/phone";
 import { InboxButton } from "./Inbox";
 import { ConnStatus, RouteLabel } from "./ConnStatus";
-import { SpaceSwitcher } from "./SpaceSwitcher";
+import { SpaceMenu, SpaceSwitcher } from "./SpaceSwitcher";
 import { t } from "@/lib/i18n";
 
 /*
@@ -31,10 +30,10 @@ export function SidebarBottom({ sidebarToggle }: { sidebarToggle?: boolean }) {
 
 /**
  * The top of Code mode's list beside the rail: which project it lists, and the button that hides it (the rail's Code
- * button brings it back, as does the tab bar's). The project switcher and the mode switch are on the rail.
+ * button brings it back, as does the tab bar's). Its name opens the project's menu (left or right click); the chips and
+ * the panels are on the rail.
  */
 export function ListHeader() {
-  const name = useStore((s) => spaceList(codeLayout(s)).find((x) => x.id === currentSpace(s.layout))?.name);
   return (
     // The list's scrollbar gutter kept here too (lib/gutter.ts): its button stays above the list's +s
     <div
@@ -42,7 +41,10 @@ export function ListHeader() {
       className={cn("flex h-10 shrink-0 items-center gap-1 border-b pr-1.5 pl-3", SCROLL_GUTTER)}
       style={{ WebkitAppRegion: "drag" } as any}
     >
-      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold">{name}</span>
+      {/* Only the name is a button: the rest of the bar still moves the window */}
+      <div className="flex min-w-0 flex-1">
+        <SpaceMenu title />
+      </div>
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="icon" className="size-7 text-muted-foreground" style={{ WebkitAppRegion: "no-drag" } as any} onClick={toggleSidebar}>

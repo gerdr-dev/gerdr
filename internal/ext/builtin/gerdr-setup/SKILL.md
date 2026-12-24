@@ -203,7 +203,7 @@ folder are in your system prompt (the "# Memory" section's Project heading). The
 right-click menu → Skills & memory, or in Settings → Projects & panels (with one project, the rail shows no project
 buttons: they appear from the second one on).
 
-Projects are listed and created from the command line too (New project in ⌘K or in Settings → Projects & panels; the name is also the id that
+Projects are listed and created from the command line too (New project in the menu of the project's name over the list, in ⌘K or in Settings → Projects & panels; the name is also the id that
 `--project` takes; a name used before gets its workspaces back; no window switches to it):
 
 ```bash

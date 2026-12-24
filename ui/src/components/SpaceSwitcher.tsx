@@ -6,6 +6,7 @@ import {
   Blocks,
   Palette,
   Check,
+  ChevronDown,
   ChevronsUpDown,
   Pause,
   Pencil,
@@ -325,35 +326,49 @@ function ProjectPicker({ sp, children, ...rest }: { sp: Space; children: React.R
   );
 }
 
-/** The folded form of the switcher: the current session's name, a dot when another one needs you, everything else in a menu. */
-function SpaceMenu() {
+/**
+ * The folded form of the switcher: the current session's name, a dot when another one needs you, everything else in a menu.
+ * `title`: the project's name over the list beside the rail (ListHeader), where it is a heading first: no dot (the rail's
+ * chips have them). With one project the rail shows none, and this is where a new one is found (the person, 2026-12-24).
+ * A right click opens the same menu.
+ */
+export function SpaceMenu({ title }: { title?: boolean }) {
+  const [open, setOpen] = useState(false);
   const layout = useStore((s) => codeLayout(s));
   const sessions = useStore((s) => s.sessions);
   const unread = useStore((s) => s.unread);
   const badges = useBadges((s) => s.byPanel);
   const spaces = spaceList(layout);
   const here = currentSpace(layout);
-  const cur = spaces.find((s) => s.id === here)!;
+  const cur = spaces.find((s) => s.id === here);
   const elsewhere = spaces
     .filter((s) => s.id !== here)
     .map((s) => spaceStatus(layout, s, sessions, unread, badges))
     .filter((x) => x)
     .sort((a, b) => +(b!.status === "waiting") - +(a!.status === "waiting"))[0];
+  if (!cur) return null; // no layout yet
   return (
-    <DropdownMenu>
+    <DropdownMenu open={open} onOpenChange={setOpen}>
       <DropdownMenuTrigger asChild>
         <button
-          className="-ml-1 flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[12px] font-semibold text-muted-foreground hover:bg-accent/60 hover:text-foreground data-[state=open]:bg-accent"
+          className={cn(
+            "flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left text-[12px] font-semibold text-muted-foreground hover:bg-accent/60 hover:text-foreground data-[state=open]:bg-accent",
+            title ? "-ml-1.5" : "-ml-1", // a title's text starts where the plain heading's did
+          )}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            setOpen(true);
+          }}
           style={{ WebkitAppRegion: "no-drag" } as any}
         >
           <span className="min-w-0 truncate text-foreground">{cur.name}</span>
-          {elsewhere && <StatusDot status={elsewhere.status} unread={elsewhere.unread} />}
-          <ChevronsUpDown className="size-3 shrink-0" />
+          {!title && elsewhere && <StatusDot status={elsewhere.status} unread={elsewhere.unread} />}
+          {title ? <ChevronDown className="size-3 shrink-0" /> : <ChevronsUpDown className="size-3 shrink-0" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
-        <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("spaceSwitcher.isolated")}</DropdownMenuLabel>
-        {spaces.map((sp) => {
+        {spaces.length > 1 && <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{t("spaceSwitcher.isolated")}</DropdownMenuLabel>}
+        {(spaces.length > 1 ? spaces : []).map((sp) => {
           const st = spaceStatus(layout, sp, sessions, unread, badges);
           return (
             <DropdownMenuItem key={sp.id} onClick={() => switchSpace(sp.id)}>
@@ -365,30 +380,35 @@ function SpaceMenu() {
             </DropdownMenuItem>
           );
         })}
+        <DropdownMenuItem onClick={newSpaceDialog}>
+          <Plus className="size-3.5" /> {t("spaceSwitcher.newEllipsis")}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         {canNewWindow() && (
-          <DropdownMenuItem onClick={() => nativeNewWindow(cur.id)}>{t("spaceSwitcher.openNamedInNewWindow", { name: cur.name })}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => nativeNewWindow(cur.id)}>
+            <SquareArrowOutUpRight className="size-3.5" /> {t("nav.openInNewWindow")}
+          </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={newSpaceDialog}>
-          <Plus className="size-3.5" /> {t("nav.newProject")}
-        </DropdownMenuItem>
         <DropdownMenuItem onClick={() => renameSpaceDialog(cur)}>
-          <Pencil className="size-3.5" /> {t("spaceSwitcher.renameNamed", { name: cur.name })}
+          <Pencil className="size-3.5" /> {t("spaceSwitcher.renameEllipsis")}
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => projectIconDialog(cur)}>
+          <Palette className="size-3.5" /> {t("projectIcon.menu")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => projectExtDialog(cur)}>
-          <Blocks className="size-3.5" /> {t("spaceSwitcher.extNamed", { name: cur.name })}
+          <Blocks className="size-3.5" /> {t("spaceSwitcher.extEllipsis")}
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => toggleSpacePaused(cur)}>
           {cur.paused ? <Play className="size-3.5" /> : <Pause className="size-3.5" />} {cur.paused ? t("spaceSwitcher.resume") : t("spaceSwitcher.pause")}
         </DropdownMenuItem>
         {spaces.length > 1 && (
           <DropdownMenuItem onClick={() => askCloseSpace(cur)}>
-            <X className="size-3.5" /> {t("spaceSwitcher.closeNamed", { name: cur.name })}
+            <X className="size-3.5" /> {t("spaceSwitcher.closeProject")}
           </DropdownMenuItem>
         )}
         {cur.id !== DEFAULT_SPACE && (
           <DropdownMenuItem variant="destructive" onClick={() => askDeleteSpace(cur)}>
-            <Trash2 className="size-3.5" /> {t("spaceSwitcher.deleteNamed", { name: cur.name })}
+            <Trash2 className="size-3.5" /> {t("spaceSwitcher.deleteProject")}
           </DropdownMenuItem>
         )}
       </DropdownMenuContent>
