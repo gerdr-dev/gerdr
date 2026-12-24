@@ -286,7 +286,8 @@ App pins by fingerprint (base32 of SHA-256 over the leaf's DER, `Pin.fingerprint
 
 ## Not done yet
 
-- **Background notifications**: iOS doesn't let an App keep long-polling in the background; it needs APNs pushes,
+- **Background notifications**: built on a branch and put off before going live, see
+  [todo/ios-push.md](todo/ios-push.md). iOS doesn't let an App keep long-polling in the background; it needs APNs pushes,
   i.e. a paid account and a push relay between each Gerdr and Apple. Local notifications while the App is open work
   without that.
 - **Widgets, self-update**: a widget needs an App Group and a background refresh; updating is reinstalling from Xcode
