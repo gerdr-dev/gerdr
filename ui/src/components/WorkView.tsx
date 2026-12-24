@@ -36,7 +36,9 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { locateSession, spaceList, type Layout } from "@/lib/layout";
 import { usePhone } from "@/lib/phone";
-import { CODE, codeLayout, dropGuessedHost, get, set, useStore } from "@/lib/store";
+import { inSight, useChatInHand } from "@/lib/chatInHand";
+import { useWindowInFront } from "@/lib/front";
+import { CODE, codeLayout, dropGuessedHost, get, markRead, set, useStore } from "@/lib/store";
 import { syncWatch } from "@/lib/sync";
 import { cn } from "@/lib/utils";
 import { openInCode, useSessions } from "@/core/sessions";
@@ -806,7 +808,19 @@ function WorkChat() {
   useEffect(() => {
     if (ready && !session) ensureWorkSession().catch((e) => setErr(e.message ?? String(e)));
   }, [ready, session]);
-  if (session) return <ChatView key={session.id} session={session} paneId={`${WORK_PANE}:${project}`} focused={false} />;
+  const box = useRef<HTMLDivElement>(null);
+  const inHand = useChatInHand(box);
+  const front = useWindowInFront();
+  const unread = useStore((s) => !!(id && s.unread[id]));
+  useEffect(() => {
+    if (id && inHand && front && unread && inSight(box.current)) markRead(id);
+  }, [id, inHand, front, unread]);
+  if (session)
+    return (
+      <div ref={box} className="h-full min-h-0">
+        <ChatView key={session.id} session={session} paneId={`${WORK_PANE}:${project}`} focused={false} />
+      </div>
+    );
   return (
     <div className="flex h-full items-center justify-center gap-2 p-6 text-center text-[12px] text-muted-foreground">
       {err ? (

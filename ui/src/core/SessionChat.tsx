@@ -16,6 +16,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { takeSubagents } from "@/lib/subagents";
 import { addShownChat } from "@/lib/shownChats";
+import { inSight, useChatInHand } from "@/lib/chatInHand";
 import { StatusDot } from "@/components/AgentIcon";
 
 /** Streams a conversation while a mounted page shows it (store mountWatch), like a pane on screen. */
@@ -78,13 +79,14 @@ export function SessionChat({
   useEffect(() => (sendNow ? holdSendNow(id) : undefined), [id, sendNow]);
   const session = useStore((s) => s.sessions[id]);
   const ready = useStore((s) => s.ready);
-  // Shown and focused in a panel (a board's drawer) is seen, as a focused pane in Code is (Panes.tsx): its unread mark
+  // Shown and focused in a panel (a board's drawer), or touched last, is seen, as a focused pane in Code is (Panes.tsx): its unread mark
   // clears, also when a turn ends while it is open. Only with the window in front: unread is shared by every device
   const unread = useStore((s) => !!s.unread[id]);
   const front = useWindowInFront();
+  const inHand = useChatInHand(box);
   useEffect(() => {
-    if (focused && front && unread && !shownSub) markRead(id);
-  }, [focused, front, unread, id, shownSub]);
+    if ((focused || (inHand && inSight(box.current))) && front && unread && !shownSub) markRead(id);
+  }, [focused, inHand, front, unread, id, shownSub]);
   useEffect(() => {
     if (focused && front && !shownSub) noticeSeen(id);
   }, [focused, front, id, shownSub]);
