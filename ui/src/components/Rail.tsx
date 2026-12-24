@@ -1,5 +1,5 @@
 import { dismissPanelUpdates, usePanelUpdates } from "@/lib/panels";
-import { Command, Plus, Settings } from "lucide-react";
+import { Command, Settings } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { switchSpace } from "@/lib/actions";
@@ -19,7 +19,7 @@ import { InboxButton } from "./Inbox";
 import { PanelButtons, panelList } from "./PanelButtons";
 import { useBadges } from "@/lib/badges";
 import { SpaceDropLine, startSpaceDrag } from "./SpaceDrag";
-import { newSpaceDialog, PausedMark, SpaceMenuItems, spaceStatus } from "./SpaceSwitcher";
+import { PausedMark, SpaceMenuItems, spaceStatus } from "./SpaceSwitcher";
 import { t } from "@/lib/i18n";
 
 /*
@@ -57,6 +57,9 @@ function RailProjects() {
     const initials = spaceInitials(sp.name);
     const text = sp.icon?.startsWith(TEXT_ICON) ? sp.icon.slice(TEXT_ICON.length) || initials : !sp.icon && custom ? initials : "";
     const fill = solidIconColor(sp.color);
+    // Letters with no colour of their own, the usual project: a quiet tile. It was solid white, the loudest thing on the
+    // rail (the person, 2026-12-24); the bar at the edge marks the picked one, as on the panels below
+    const plain = !custom || (!!text && !fill);
     const wideChars = [...text].filter((ch) => ch.codePointAt(0)! >= 0x2e80).length;
     // Another project's agents are out of every list on screen: its dot is the only thing that tells you it needs you
     const st = on ? undefined : spaceStatus(layout, sp, sessions, unread, badges);
@@ -73,13 +76,11 @@ function RailProjects() {
                 aria-current={on || undefined}
                 className={cn(
                   "relative flex size-9 shrink-0 items-center justify-center rounded-lg border text-[12px] font-semibold",
-                  custom
-                    ? on
-                      ? "border-foreground bg-background"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                    : on
-                      ? "border-foreground bg-foreground text-background"
-                      : "bg-background text-muted-foreground hover:text-foreground",
+                  !on
+                    ? "border-transparent text-muted-foreground hover:text-foreground"
+                    : plain
+                      ? "border-transparent bg-accent text-foreground"
+                      : "border-foreground bg-background",
                   "data-[state=open]:ring-2 data-[state=open]:ring-brand/60",
                 )}
                 onClick={() => switchSpace(sp.id)}
@@ -89,7 +90,7 @@ function RailProjects() {
                 {text ? (
                   <span
                     className="flex size-7 items-center justify-center rounded-md"
-                    style={on ? { backgroundColor: fill ?? "var(--foreground)", color: iconTextColor(fill) } : undefined}
+                    style={on && fill ? { backgroundColor: fill, color: iconTextColor(fill) } : undefined}
                   >
                     <span className={cn("max-w-full truncate", wideChars === 3 ? "text-[9px]" : wideChars === 2 && text.length >= 3 && "text-[10px]")}>
                       {text}
@@ -146,6 +147,13 @@ export function RailCorner() {
 
 export function Rail() {
   const titleBar = nativeTitleBar();
+  // Most people have one project, and nothing to switch to: its chip and a "+" took the rail's best place for nothing
+  // (the person, 2026-12-24). They show from the second project on, or while the only one is paused (its mark is what
+  // tells). New project: ⌘K, Settings → Projects & panels, a chip's menu; not the panels' "+", which is for panels only.
+  const showProjects = useStore((s) => {
+    const spaces = spaceList(codeLayout(s));
+    return spaces.length > 1 || !!spaces[0]?.paused;
+  });
   const doctorBad = useStore((s) => s.doctor?.level === "bad");
   const updateWaits = useStore((s) => updateWaitsForClick(s.appUpdate)); // an update closed with "Later"
   const panelUpdates = useStore((s) => s.panelUpdates);
@@ -174,25 +182,17 @@ export function Rail() {
       <div className="flex min-h-full flex-col items-center">
         {/* The desktop App's traffic lights start here (lib/native.ts nativeTitleBar): their row, which drags the window */}
         {titleBar && <div className="w-full shrink-0" style={{ height: titleBar.height, WebkitAppRegion: "drag" } as React.CSSProperties} />}
-        {/* Under the App's title bar the first chip's top is level with the line beside it, the header's bottom border (asked for) */}
-        <div
-          data-space-list="rail"
-          className={cn("relative flex w-full flex-col items-center gap-2 pb-1 short:gap-1.5", titleBar ? "pt-0" : "pt-2.5 short:pt-2")}
-        >
-          <RailProjects />
-          <SpaceDropLine list="rail" axis="y" />
-          {tip(
-            t("rail.newProjectHint"),
-            <button
-              aria-label={t("nav.newProject")}
-              className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-dashed text-muted-foreground hover:text-foreground"
-              onClick={newSpaceDialog}
-            >
-              <Plus className="size-4" />
-            </button>,
-          )}
-        </div>
-        <div className="my-2 h-px w-7 shrink-0 bg-border short:my-1.5" />
+        {/* Under the App's title bar the first button's top is level with the line beside it, the header's bottom border (asked for) */}
+        {!titleBar && <div className="h-2.5 shrink-0 short:h-2" />}
+        {showProjects && (
+          <>
+            <div data-space-list="rail" className="relative flex w-full flex-col items-center gap-2 pb-1 short:gap-1.5">
+              <RailProjects />
+              <SpaceDropLine list="rail" axis="y" />
+            </div>
+            <div className="my-2 h-px w-7 shrink-0 bg-border short:my-1.5" />
+          </>
+        )}
         <div data-space-list={panelList("rail")} className="relative flex shrink-0 flex-col items-center gap-0.5 rounded-lg bg-muted p-0.5">
           <PanelButtons className={panelBtn} />
         </div>

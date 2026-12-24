@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Blocks, Bot, Download, Ellipsis, Loader2, Palette, Pencil, RefreshCw, RotateCcw, SquarePlus, Trash2 } from "lucide-react";
+import { Blocks, Bot, Download, Ellipsis, Loader2, Palette, Pause, Pencil, Play, Plus, RefreshCw, RotateCcw, SquarePlus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,7 +15,7 @@ import { askAgentToEditPanel, removePanel, updatePanel } from "@/lib/panelAction
 import { PluginDefaults } from "./AgentPlugins";
 import { InstallingPanelRow } from "./InstallingPanel";
 import { PanelIcon, ProjectIcon } from "./PanelIcon";
-import { projectExtDialog, projectIconDialog } from "./SpaceSwitcher";
+import { newSpaceDialog, projectExtDialog, projectIconDialog, toggleSpacePaused } from "./SpaceSwitcher";
 import { spaceInitials, type Space } from "@/lib/layout";
 
 /**
@@ -54,15 +54,21 @@ export function PanelSettings() {
       <p className="text-[12px] text-muted-foreground">{t("panelSettings.intro")}</p>
       {/* The projects as a row of tabs, not a dropdown (asked for): which one is shown, and the others, at a glance. It
           scrolls sideways when they don't fit */}
-      <Tabs value={project} onValueChange={setProject}>
-        <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {spaces.map((s) => (
-            <TabsTrigger key={s.id} value={s.id} className="flex-none">
-              {s.name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      <div className="flex items-center gap-2">
+        <Tabs value={project} onValueChange={setProject} className="min-w-0">
+          <TabsList className="max-w-full justify-start overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {spaces.map((s) => (
+              <TabsTrigger key={s.id} value={s.id} className="flex-none">
+                {s.name}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        {/* With one project the rail shows none, so a new one, and pausing it (ProjectRow), are here */}
+        <Button size="sm" variant="ghost" className="shrink-0" title={t("spaceSwitcher.newProjectHint")} onClick={newSpaceDialog}>
+          <Plus /> {t("nav.newProject")}
+        </Button>
+      </div>
       {sp && <ProjectRow sp={sp} />}
       <div className="pt-2 text-[12px] font-medium text-muted-foreground">{t("panelSettings.panels")}</div>
       {/* Under the panels heading, by the panel list it acts on (asked for; it was over the project tabs) */}
@@ -151,6 +157,15 @@ function ProjectRow({ sp }: { sp: Space }) {
         </Button>
         <Button size="icon-sm" variant="ghost" title={t("spaceSwitcher.extEllipsis")} onClick={() => projectExtDialog(sp)}>
           <Blocks />
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title={sp.paused ? t("spaceSwitcher.resume") : t("spaceSwitcher.pause")}
+          aria-label={sp.paused ? t("spaceSwitcher.resume") : t("spaceSwitcher.pause")}
+          onClick={() => toggleSpacePaused(sp)}
+        >
+          {sp.paused ? <Play /> : <Pause />}
         </Button>
       </div>
     </div>

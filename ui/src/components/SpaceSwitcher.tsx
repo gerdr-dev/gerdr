@@ -190,6 +190,12 @@ export function SpaceMenuItems({ sp, axis }: { sp: Space; axis: "x" | "y" }) {
         </ContextMenuItem>
       )}
       <ContextMenuSeparator />
+      {/* The rail has no "+" for it (Rail.tsx); the header's row has one */}
+      {axis === "y" && (
+        <ContextMenuItem onClick={newSpaceDialog}>
+          <Plus /> {t("spaceSwitcher.newEllipsis")}
+        </ContextMenuItem>
+      )}
       <WorkSourceItems project={sp.id} />
       {(spaces.length > 1 || sp.id !== DEFAULT_SPACE) && <ContextMenuSeparator />}
       {spaces.length > 1 && (

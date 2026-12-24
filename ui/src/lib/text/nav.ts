@@ -105,6 +105,7 @@ export const zh = {
   "spaceSwitcher.renameNamed": "重命名「{name}」…",
   "spaceSwitcher.closeNamed": "关闭「{name}」",
   "spaceSwitcher.deleteNamed": "删除「{name}」…",
+  "spaceSwitcher.newEllipsis": "新项目…",
   "spaceSwitcher.pause": "暂停运行",
   "spaceSwitcher.resume": "继续运行",
   "spaceSwitcher.paused": "已暂停：不会自己唤起这里的 AI",
@@ -114,7 +115,6 @@ export const zh = {
   "spaceSwitcher.resumedToast": "「{name}」继续运行：暂停期间攒下的现在送出",
 
   "rail.showSessionList": "显示对话列表",
-  "rail.newProjectHint": "新项目（每个项目有自己的工作空间、Agent 和面板，互相看不见；右键项目可重命名、删除，拖动排序）",
   "rail.settingsDoctorBad": "设置（诊断发现了问题：设置 → 实验室 → 诊断）",
   "rail.settingsUpdate": "设置（有更新等你点：设置 → 通用 → 版本与后台）",
   "rail.settingsPanelUpdates": "设置（{n} 个面板有更新：设置 → 项目与面板）",
@@ -362,6 +362,7 @@ export const en: Record<keyof typeof zh, string> = {
   "spaceSwitcher.renameNamed": "Rename “{name}”…",
   "spaceSwitcher.closeNamed": "Close “{name}”",
   "spaceSwitcher.deleteNamed": "Delete “{name}”…",
+  "spaceSwitcher.newEllipsis": "New project…",
   "spaceSwitcher.pause": "Pause",
   "spaceSwitcher.resume": "Resume",
   "spaceSwitcher.paused": "Paused: nothing wakes the AI here by itself",
@@ -371,8 +372,6 @@ export const en: Record<keyof typeof zh, string> = {
   "spaceSwitcher.resumedToast": "“{name}” resumed: what was held while paused goes now",
 
   "rail.showSessionList": "Show session list",
-  "rail.newProjectHint":
-    "New project (each project has its own workspaces, agents and panels, invisible to the others; right-click a project to rename or delete it, drag to reorder)",
   "rail.settingsDoctorBad": "Settings (diagnostics found a problem: Settings → Labs → Diagnostics)",
   "rail.settingsUpdate": "Settings (an update is waiting for you: Settings → General → Version and background)",
   "rail.settingsPanelUpdates": "Settings ({n} panel(s) have an update: Settings → Projects & panels)",

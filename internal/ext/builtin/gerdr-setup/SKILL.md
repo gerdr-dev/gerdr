@@ -200,9 +200,10 @@ MCP tokens (headers, env) are secrets like API keys: put in only what the user h
 A Gerdr project (the user's lb, default…) spans several repositories and has its own skills and memory, kept on this
 computer and given only to that project's sessions, whatever agent runs them. Your own project's id and its memory
 folder are in your system prompt (the "# Memory" section's Project heading). The user edits both in the project's
-right-click menu → Skills & memory.
+right-click menu → Skills & memory, or in Settings → Projects & panels (with one project, the rail shows no project
+buttons: they appear from the second one on).
 
-Projects are listed and created from the command line too (the sidebar's New project; the name is also the id that
+Projects are listed and created from the command line too (New project in ⌘K or in Settings → Projects & panels; the name is also the id that
 `--project` takes; a name used before gets its workspaces back; no window switches to it):
 
 ```bash
