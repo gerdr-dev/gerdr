@@ -323,13 +323,12 @@ export function FolderMenu({
                     aria-pressed={pinned}
                     onClick={() => togglePin(d.cwd)}
                     className={cn(
-                      "flex w-8 shrink-0 items-center justify-center rounded-sm focus-visible:opacity-100",
-                      pinned
-                        ? "text-brand"
-                        : "text-muted-foreground opacity-0 group-hover/dir:opacity-100 hover:text-foreground [@media(hover:none)]:opacity-60",
+                      "flex w-8 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground focus-visible:opacity-100",
+                      !pinned && "opacity-0 group-hover/dir:opacity-100 [@media(hover:none)]:opacity-40",
                     )}
                   >
-                    <Pin className={cn("size-3.5", pinned && "fill-current")} />
+                    {/* A thin grey line, pinned or not: filled and blue, it was the loudest thing in the list (user report) */}
+                    <Pin className="size-3.25" strokeWidth={1.5} />
                   </button>
                 </div>
               );

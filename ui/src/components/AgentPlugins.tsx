@@ -279,10 +279,11 @@ export function AgentPluginPicker({
                 }}
                 className={cn(
                   "flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-background/60 hover:text-foreground focus-visible:opacity-100",
-                  pinned ? "text-brand" : "opacity-0 group-hover/plugin:opacity-100",
+                  !pinned && "opacity-0 group-hover/plugin:opacity-100",
                 )}
               >
-                <Pin className={cn("size-3.5", pinned && "fill-brand")} />
+                {/* As in the folder list beside it (StartParts) */}
+                <Pin className="size-3.25" strokeWidth={1.5} />
               </button>
             );
             const control = (
