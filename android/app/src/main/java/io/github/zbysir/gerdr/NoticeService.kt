@@ -106,7 +106,7 @@ class NoticeService : Service() {
         }
         if (changed) {
             polling?.cancel()
-            nm().cancel(ID_AUTH)
+            unring(this, ID_AUTH)
             AgentsWidget.clear(this)
             val run = PollRun(origin)
             polling = run
@@ -147,7 +147,7 @@ class NoticeService : Service() {
                 if (status != 200) throw IOException("HTTP $status")
                 if (authWarned) {
                     authWarned = false
-                    run.publish { nm().cancel(ID_AUTH) }
+                    run.publish { unring(this@NoticeService, ID_AUTH) }
                 }
                 val j = JSONObject(body)
                 val seq = j.optLong("seq")
@@ -192,7 +192,7 @@ class NoticeService : Service() {
                 Log.i(TAG, "一览：HTTP $status，等了 ${System.currentTimeMillis() - t0}ms（ver=$ver）")
                 if (status == 401 || status == 403) {
                     // 登录失效的提醒归提示那条循环发，这边只把一览换成一句实话
-                    run.publish { postStatus(statusNote(null, "登录失效了，打开 App 重新登录")) }
+                    run.publish { postStatus(statusNote(null, L("登录失效了，打开 App 重新登录", "Signed out: open the App and sign in again"))) }
                     nap(5 * 60_000)
                     continue
                 }
@@ -236,17 +236,17 @@ class NoticeService : Service() {
         val status = n.optString("status")
         val agent = n.optString("agent").ifEmpty { "agent" }
         val head = when (status) {
-            "waiting" -> "在等你"
-            "error" -> "出错了"
-            else -> "完成"
+            "waiting" -> L("在等你", "Waiting for you")
+            "error" -> L("出错了", "Error")
+            else -> L("完成", "Done")
         }
         // 标题写「完成 · 会话标题」，不带 agent 名：通知一多，前面那串「claude 跑完了」把标题挤得只剩几个字（用户要的）。
         // 会话还没标题时才用 agent 名顶上，不然光一个「完成」不知道是谁
-        val title = n.optString("title").let { if (it.isEmpty()) "$agent $head" else "$head · $it" }
+        val title = n.optString("title").let { if (it.isEmpty()) L("$agent $head", "$agent · $head") else "$head · $it" }
         val text = n.optString("text").ifBlank {
             when (status) {
-                "waiting" -> "要你批准或回答问题"
-                "error" -> "回来看一眼"
+                "waiting" -> L("要你批准或回答问题", "It needs your approval or an answer")
+                "error" -> L("回来看一眼", "Have a look")
                 else -> ""
             }
         }
@@ -266,20 +266,21 @@ class NoticeService : Service() {
                     setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 }
             }
-            .build()
-        nm().notify(origin, ID_AGENT_BASE + (session.hashCode() and 0xffff), note)
+        ring(this, origin, ID_AGENT_BASE + (session.hashCode() and 0xffff), note)
     }
 
     private fun authNote(origin: String, passkey: Boolean) {
         if (!canNotify(this)) return
         val note = NotificationCompat.Builder(this, CH_AGENT)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle(if (passkey) "Gerdr 要你验证一次" else "Gerdr 的登录失效了")
-            .setContentText(if (passkey) "打开 App 用 passkey 验证，验完接着收通知" else "打开 App 重新登录，之后才收得到通知")
+            .setContentTitle(if (passkey) L("Gerdr 要你验证一次", "Gerdr needs you to verify") else L("Gerdr 的登录失效了", "Gerdr is signed out"))
+            .setContentText(
+                if (passkey) L("打开 App 用 passkey 验证，验完接着收通知", "Open the App and verify with your passkey to keep getting notifications")
+                else L("打开 App 重新登录，之后才收得到通知", "Open the App and sign in again to get notifications"),
+            )
             .setAutoCancel(true)
             .setContentIntent(openApp(this, null, origin))
-            .build()
-        nm().notify(ID_AUTH, note)
+        ring(this, null, ID_AUTH, note)
     }
 
     /**
@@ -295,8 +296,8 @@ class NoticeService : Service() {
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
         if (list == null) {
-            return b.setContentIntent(openApp(this, null))
-                .setContentTitle(note ?: "正在连接 ${Server.load(this)?.host?.let { h -> Pinned.forHost(h)?.name?.takeIf { it.isNotEmpty() } ?: h } ?: ""}…").build()
+            val name = Server.load(this)?.host?.let { h -> Pinned.forHost(h)?.name?.takeIf { it.isNotEmpty() } ?: h } ?: ""
+            return b.setContentIntent(openApp(this, null)).setContentTitle(note ?: L("正在连接 $name…", "Connecting to $name…")).build()
         }
         val sum = Agents.summarize(list)
         /*
@@ -307,7 +308,7 @@ class NoticeService : Service() {
          */
         val small = rows(sum.shown.take(2), origin, null, more = sum.shown.size - 2)
         val big = rows(sum.shown.take(MAX_LINES), origin, listOfNotNull(
-            if (sum.shown.size > MAX_LINES) "还有 ${sum.shown.size - MAX_LINES} 个在动" else null,
+            if (sum.shown.size > MAX_LINES) L("还有 ${sum.shown.size - MAX_LINES} 个在动", "${sum.shown.size - MAX_LINES} more active") else null,
             sum.foot,
         ).joinToString("，").ifEmpty { null })
         // Some Android skins use the whole card's action, even when the visible row has its own action.
@@ -358,8 +359,11 @@ class NoticeService : Service() {
         //（真机上撞到的）。DEFAULT + 频道静音 + setSilent，看得见、不响不震
         private const val CH_STATUS = "agents"
         private const val MAX_LINES = 7
+        private const val GROUP_AGENT = "agent"
         private const val ID_SERVICE = 1
         private const val ID_AUTH = 2
+        private const val ID_TEST = 3
+        private const val ID_GROUP = 4
         private const val ID_AGENT_BASE = 1000
         private const val PREFS = "notify"
         /** 点通知带进 MainActivity 的会话 id */
@@ -389,21 +393,53 @@ class NoticeService : Service() {
         fun channels(ctx: Context) {
             val nm = ctx.getSystemService(NotificationManager::class.java)
             nm.createNotificationChannel(
-                NotificationChannel(CH_AGENT, "agent 的消息", NotificationManager.IMPORTANCE_HIGH).apply {
-                    description = "agent 等你回答、跑完了"
+                NotificationChannel(CH_AGENT, L("agent 的消息", "Messages from agents"), NotificationManager.IMPORTANCE_HIGH).apply {
+                    description = L("agent 等你回答、跑完了", "An agent is waiting for you, or has finished")
                 },
             )
             // 常驻那一条：agent 状态一览。LOW = 看得见但不响不震
             nm.deleteNotificationChannel("service")
             nm.deleteNotificationChannel("status")
             nm.createNotificationChannel(
-                NotificationChannel(CH_STATUS, "agent 状态一览", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                    description = "常驻通知栏：哪几个 agent 在跑、哪几个在等你"
+                NotificationChannel(CH_STATUS, L("agent 状态一览", "Agent status"), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = L("常驻通知栏：哪几个 agent 在跑、哪几个在等你", "Always in the shade: which agents are running and which wait for you")
                     setShowBadge(false)
                     setSound(null, null)
                     enableVibration(false)
                 },
             )
+        }
+
+        /**
+         * Posts a notice that is meant to be heard, in a group of the App's own. Left ungrouped, Android 16 groups an
+         * App's notifications by itself from the second one on (the ongoing status is always the first) and marks the
+         * one it adds as silent (`addAutogroupKeyLocked` in NotificationManagerService): it lands in the shade without
+         * a sound and without popping up, with the channel still at high importance. A group that has its summary is
+         * left alone, so the summary goes first; it stays quiet itself (GROUP_ALERT_CHILDREN) and, being auto-cancel,
+         * goes with the last notice.
+         */
+        private fun ring(ctx: Context, tag: String?, id: Int, note: NotificationCompat.Builder) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.notify(
+                ID_GROUP,
+                NotificationCompat.Builder(ctx, CH_AGENT)
+                    .setSmallIcon(R.drawable.ic_notify)
+                    .setContentTitle(L("agent 的消息", "Messages from agents"))
+                    .setGroup(GROUP_AGENT)
+                    .setGroupSummary(true)
+                    .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                    .setAutoCancel(true)
+                    .setContentIntent(openApp(ctx, null))
+                    .build(),
+            )
+            nm.notify(tag, id, note.setGroup(GROUP_AGENT).setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN).build())
+        }
+
+        /** Takes a notice back; the group's summary too when nothing else is in it (alone it would show as an empty one) */
+        private fun unring(ctx: Context, id: Int) {
+            val nm = ctx.getSystemService(NotificationManager::class.java)
+            nm.cancel(id)
+            if (nm.activeNotifications.none { it.id != id && it.id != ID_GROUP && it.notification.group == GROUP_AGENT }) nm.cancel(ID_GROUP)
         }
 
         /** 测试通知（设置里「试一下」）：不看开关、不看在不在前台，当场弹一条 */
@@ -412,12 +448,11 @@ class NoticeService : Service() {
             if (!canNotify(ctx)) return
             val note = NotificationCompat.Builder(ctx, CH_AGENT)
                 .setSmallIcon(R.drawable.ic_notify)
-                .setContentTitle("Gerdr 通知试一下")
-                .setContentText("看到这条就说明通知是通的")
+                .setContentTitle(L("Gerdr 通知试一下", "Gerdr test notification"))
+                .setContentText(L("看到这条就说明通知是通的", "If you can see this, notifications work"))
                 .setAutoCancel(true)
                 .setContentIntent(openApp(ctx, null))
-                .build()
-            ctx.getSystemService(NotificationManager::class.java).notify(ID_AUTH + 1, note)
+            ring(ctx, null, ID_TEST, note)
         }
 
         /**

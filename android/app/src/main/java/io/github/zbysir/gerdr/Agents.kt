@@ -30,11 +30,11 @@ object Agents {
         val wait = list.count { it.optString("status") == "waiting" }
         val run = list.count { it.optString("status") == "running" }
         val title = when {
-            list.isEmpty() -> "没有 agent"
-            wait == 0 && run == 0 -> "${list.size} 个 agent 都停着"
+            list.isEmpty() -> L("没有 agent", "No agents")
+            wait == 0 && run == 0 -> L("${list.size} 个 agent 都停着", if (list.size == 1) "1 agent, idle" else "${list.size} agents, all idle")
             else -> listOfNotNull(
-                if (wait > 0) "$wait 个等你" else null,
-                if (run > 0) "$run 个在跑" else null,
+                if (wait > 0) L("$wait 个等你", "$wait waiting for you") else null,
+                if (run > 0) L("$run 个在跑", "$run running") else null,
             ).joinToString(" · ")
         }
         val active = sorted.filter { active(it.optString("status")) }
@@ -42,8 +42,8 @@ object Agents {
         val idle = list.size - active.size
         val foot = when {
             list.isEmpty() -> null
-            active.isEmpty() -> "${list.size} 个都停着"
-            idle > 0 -> "另有 $idle 个停着"
+            active.isEmpty() -> L("${list.size} 个都停着", if (list.size == 1) "Idle" else "All ${list.size} idle")
+            idle > 0 -> L("另有 $idle 个停着", "$idle more idle")
             else -> null
         }
         return Summary(title, shown, foot)
@@ -54,11 +54,11 @@ object Agents {
 
     /** 「在跑」只画一个黄点：它是常态，一屏都是两个字反而看不出谁在等你 */
     fun label(status: String) = when (status) {
-        "waiting" -> "等你"
+        "waiting" -> L("等你", "Waiting")
         "running" -> "●"
-        "error" -> "出错"
-        "idle" -> "空闲"
-        "starting" -> "启动"
+        "error" -> L("出错", "Error")
+        "idle" -> L("空闲", "Idle")
+        "starting" -> L("启动", "Starting")
         else -> status.ifEmpty { "?" }
     }
 

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="widget_desc">agent 状态一览：哪几个在等你、哪几个在跑</string>
     <string name="servers_title">服务器</string>
     <string name="servers_switch">换服务器</string>
     <string name="servers_current">当前服务器</string>

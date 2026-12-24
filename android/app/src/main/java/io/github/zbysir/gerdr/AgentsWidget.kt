@@ -6,13 +6,12 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import org.json.JSONArray
 import org.json.JSONObject
-import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
 
 /**
  * 桌面小部件：agent 状态一览。和常驻通知是**同一份数据**（NoticeService 长轮询
@@ -69,7 +68,7 @@ class AgentsWidget : AppWidgetProvider() {
             if (raw == null) {
                 ROWS.forEach { v.setViewVisibility(it[0], View.GONE) }
                 v.setTextViewText(R.id.title, "Gerdr")
-                v.setTextViewText(R.id.foot, "打开一次 App 登录，之后这里显示 agent 状态")
+                v.setTextViewText(R.id.foot, L("打开一次 App 登录，之后这里显示 agent 状态", "Open the App and sign in once; your agents then show here"))
                 v.setViewVisibility(R.id.foot, View.VISIBLE)
             } else {
                 val arr = JSONArray(raw)
@@ -89,7 +88,7 @@ class AgentsWidget : AppWidgetProvider() {
                     v.setTextViewText(row[2], Agents.what(a))
                 }
                 val foot = listOfNotNull(
-                    if (sum.shown.size > MAX_ROWS) "还有 ${sum.shown.size - MAX_ROWS} 个在动" else null,
+                    if (sum.shown.size > MAX_ROWS) L("还有 ${sum.shown.size - MAX_ROWS} 个在动", "${sum.shown.size - MAX_ROWS} more active") else null,
                     sum.foot,
                 ).joinToString("，")
                 v.setTextViewText(R.id.foot, foot)
@@ -97,7 +96,7 @@ class AgentsWidget : AppWidgetProvider() {
             }
             v.setTextViewText(
                 R.id.`when`,
-                if (at > 0) SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(at)) else "",
+                if (at > 0) DateFormat.getTimeFormat(ctx).format(Date(at)) else "",
             )
             val open = PendingIntent.getActivity(
                 ctx, 0,

@@ -39,16 +39,16 @@ class Login(private val origin: String, private val ua: String) {
         val (status, b) = post("/api/remote/cli/start", JSONObject(), cookie)
         when {
             status == 409 && b.optString("reason") == "nopasskey" ->
-                throw Failure("这台 Gerdr 还没注册 passkey，只能用配对码")
-            status == 404 -> throw Failure("这台 Gerdr 太旧了，不认 passkey 批准，先更新它")
-            status != 200 -> throw Failure(b.optString("error").ifEmpty { "发起失败（HTTP $status）" })
+                throw Failure(L("这台 Gerdr 还没注册 passkey，只能用配对码", "This Gerdr has no passkey yet; use a pairing code"))
+            status == 404 -> throw Failure(L("这台 Gerdr 太旧了，不认 passkey 批准，先更新它", "This Gerdr is too old to be approved with a passkey; update it first"))
+            status != 200 -> throw Failure(b.optString("error").ifEmpty { L("发起失败（HTTP $status）", "Couldn't start (HTTP $status)") })
         }
         return Start(b.getString("id"), b.getString("poll"), b.getString("code"), b.getString("url"))
     }
 
     fun poll(s: Start): Poll {
         val (status, b) = post("/api/remote/cli/poll", JSONObject().put("id", s.id).put("poll", s.poll), null)
-        if (status != 200) throw Failure(b.optString("error").ifEmpty { "码过期了，再来一次" })
+        if (status != 200) throw Failure(b.optString("error").ifEmpty { L("码过期了，再来一次", "The code has expired; try again") })
         return when (b.optString("state")) {
             "approved" -> Poll.Approved(b.optString("token").ifEmpty { null }, b.optString("label"))
             "denied" -> Poll.Denied
@@ -98,7 +98,7 @@ class Login(private val origin: String, private val ua: String) {
             val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
             return status to json
         } catch (e: IOException) {
-            throw Offline("连不上 $origin：${e.message}")
+            throw Offline(L("连不上 $origin：${e.message}", "Can't reach $origin: ${e.message}"))
         } finally {
             c.disconnect()
         }

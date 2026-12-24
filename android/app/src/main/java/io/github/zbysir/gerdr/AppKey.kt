@@ -29,9 +29,6 @@ import java.security.spec.ECGenParameterSpec
  * (setInvalidatedByBiometricEnrollment; then the browser approval makes a new one). One key per server origin.
  * Uses the platform BiometricPrompt (API 28+), not androidx's: MainActivity is a ComponentActivity.
  */
-/** The phone's language: zh or en (the page has its own i18n; these are the system prompt's words). */
-private fun L(zh: String, en: String) = if (java.util.Locale.getDefault().language == "zh") zh else en
-
 object AppKey {
     private fun alias(origin: String) = "gerdr.appkey:$origin"
 

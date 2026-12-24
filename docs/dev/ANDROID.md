@@ -20,6 +20,7 @@ android/app/src/main/java/io/github/zbysir/gerdr/
   NativeNet.kt      add-ons' g.socket / g.fetch from the phone itself (bridge `ws` / `http`), not through the computer
   Login.kt          passkey 的退路：device flow
   NoticeService.kt  后台通知：前台服务长轮询 /api/app/*
+  Lang.kt           L(zh, en): the phone's language, for the words written in code
   Agents.kt         会话一览挑哪几行、什么颜色（常驻通知和桌面小部件共用）
   AgentsWidget.kt   桌面小部件
 服务端：internal/lan、internal/remote/lan.go（直连口）、internal/server/appapi.go（assetlinks、device flow）、
@@ -216,6 +217,13 @@ App 关着 / 锁屏时，一个前台服务（`NoticeService`）挂在两个长�
 - Tapping an agent row opens that conversation. A tap on the ongoing card itself opens the first visible agent.
   The shell keeps the notification's target through pairing and sends `focus` once the main UI can open it.
   One-off alerts stay quiet in the foreground, where the page already shows them.
+- **An alert goes in a group of our own, summary first** (`NoticeService.ring`). Android 16 groups an App's loose
+  notifications by itself from the second one on, and the ongoing status is always the first; what it adds to that group
+  it marks silent. Every alert then landed in the shade with no sound and without popping up, the channel still at high
+  importance and the permission granted. To see it: `adb logcat -b events | grep notification_alert`; the last number is
+  why a notification stayed quiet (0 = it rang, 2048 = marked silent, 32768 = the system's own cooldown after many in a
+  row, which a test sending one after another runs into: `settings put system notification_cooldown_enabled 0`).
+- Words written in Kotlin (alerts, channels, the widget, the App's own screens) go through `L(zh, en)` in Lang.kt.
 - 小米 HyperOS 那几个坑（频道级别、RemoteViews 按 view id 认控件）见 NoticeService.kt / widget 布局里的注释。
 
 ## Staying connected in the background (Labs)

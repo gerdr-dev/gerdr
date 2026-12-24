@@ -89,7 +89,7 @@ object AppUpdate {
                 download(url, apk, feed.optLong("size"))
                 if (sha256(apk) != feed.getString("sha256")) {
                     apk.delete()
-                    throw Exception("下载的安装包校验不对")
+                    throw Exception(L("下载的安装包校验不对", "The download is damaged (its checksum doesn't match)"))
                 }
                 phase = "ready"
             } catch (e: Exception) {
@@ -108,7 +108,7 @@ object AppUpdate {
     fun install(act: Activity) {
         if (phase != "ready") return
         if (Build.VERSION.SDK_INT >= 26 && !act.packageManager.canRequestPackageInstalls()) {
-            Toast.makeText(act, "先允许 Gerdr 安装应用，回来再点一次安装", Toast.LENGTH_LONG).show()
+            Toast.makeText(act, L("先允许 Gerdr 安装应用，回来再点一次安装", "Allow Gerdr to install apps, then come back and tap Install again"), Toast.LENGTH_LONG).show()
             act.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${act.packageName}")))
             return
         }
@@ -147,7 +147,7 @@ object AppUpdate {
                 PackageInstaller.STATUS_SUCCESS -> {}
                 else -> {
                     // Cancelled in the dialog, or the system refused (e.g. signed with another key)
-                    val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "没装上"
+                    val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: L("没装上", "Couldn't install it")
                     error = if (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, 0) == PackageInstaller.STATUS_FAILURE_ABORTED) "" else msg
                     phase = "ready"
                     changed()
@@ -186,7 +186,7 @@ object AppUpdate {
                     }
                 }
             }
-            if (!tmp.renameTo(to)) throw Exception("存不下安装包")
+            if (!tmp.renameTo(to)) throw Exception(L("存不下安装包", "Couldn't save the download"))
         } finally {
             c.disconnect()
         }
@@ -201,7 +201,7 @@ object AppUpdate {
         if (c.responseCode !in 200..299) {
             val code = c.responseCode
             c.disconnect()
-            throw Exception("GitHub 回了 $code")
+            throw Exception(L("GitHub 回了 $code", "GitHub answered $code"))
         }
         return c
     }

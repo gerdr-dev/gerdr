@@ -152,7 +152,7 @@ open class MainActivity : ComponentActivity() {
     private fun scanQR(cb: (String) -> Unit) {
         scanCb = cb
         scanner.launch(
-            ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("扫电脑上「配对新设备」的二维码")
+            ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt(L("扫电脑上「添加设备」里的二维码", "Scan the QR code under “Add device” on your computer"))
                 .setBeepEnabled(false).setOrientationLocked(false),
         )
     }
@@ -850,7 +850,7 @@ open class MainActivity : ComponentActivity() {
         }
         box.addView(spin, LinearLayout.LayoutParams(dp(28), dp(28)).apply { topMargin = dp(28) })
         box.addView(
-            look.text("正在连接 ${displayName(host)}…", 14f, look.muted).apply { gravity = Gravity.CENTER },
+            look.text(L("正在连接 ${displayName(host)}…", "Connecting to ${displayName(host)}…"), 14f, look.muted).apply { gravity = Gravity.CENTER },
             LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(16) },
         )
         // 真实进度（WebChromeClient.onProgressChanged），细细一条，让人看见「在动」
@@ -861,7 +861,10 @@ open class MainActivity : ComponentActivity() {
         }
         box.addView(bar, LinearLayout.LayoutParams(dp(160), dp(3)).apply { topMargin = dp(14) })
         val slow = look.text(
-            "网络比较慢。第一次打开要下载一次界面（之后有缓存，会快很多）。",
+            L(
+                "网络比较慢。第一次打开要下载一次界面（之后有缓存，会快很多）。",
+                "The network is slow. The first time, the interface has to be downloaded; after that it is cached and much faster.",
+            ),
             12f, look.muted,
         ).apply {
             gravity = Gravity.CENTER
@@ -914,7 +917,7 @@ open class MainActivity : ComponentActivity() {
         card.addView(look.title(title))
         // 完整地址（带 https:// 和端口）：连不上时人第一件事是核对是不是填错了 / 换了地址
         card.addView(
-            look.text("当前服务器", 12f, look.muted),
+            look.text(L("当前服务器", "Current server"), 12f, look.muted),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) },
         )
         card.addView(
@@ -934,7 +937,7 @@ open class MainActivity : ComponentActivity() {
             )
         }
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val retry = look.button("重试", primary = true)
+        val retry = look.button(L("重试", "Retry"), primary = true)
         val change = look.button(getString(R.string.servers_switch), primary = false)
         row.addView(retry, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         row.addView(change, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
@@ -983,12 +986,12 @@ open class MainActivity : ComponentActivity() {
 
         override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
             if (view === web && req.isForMainFrame) Log.w("App", "page failed: ${err.errorCode} ${err.description}")
-            if (view === web && req.isForMainFrame) showError("连不上这台 Gerdr", err.description?.toString())
+            if (view === web && req.isForMainFrame) showError(L("连不上这台 Gerdr", "Can't reach this Gerdr"), err.description?.toString())
         }
 
         override fun onReceivedHttpError(view: WebView, req: WebResourceRequest, response: WebResourceResponse) {
             if (view === web && loading != null && req.isForMainFrame && response.statusCode >= 500) {
-                showError("连不上这台 Gerdr", "HTTP ${response.statusCode}")
+                showError(L("连不上这台 Gerdr", "Can't reach this Gerdr"), "HTTP ${response.statusCode}")
             }
         }
 
@@ -1015,8 +1018,17 @@ open class MainActivity : ComponentActivity() {
             }
             handler.cancel()
             if (view === web && Server.origin(u) == origin) {
-                if (pin != null) showError("证书和配对时的不一致", "这个地址上回应的不是配对的那台电脑（证书指纹对不上）。在电脑上重新出一个配对码再连。")
-                else showError("证书不被这台手机信任", "App 只认正式签发的证书（比如 ACME 签的），自签的不行。")
+                if (pin != null) showError(
+                    L("证书和配对时的不一致", "Not the computer you paired with"),
+                    L(
+                        "这个地址上回应的不是配对的那台电脑（证书指纹对不上）。在电脑上重新出一个配对码再连。",
+                        "What answers at this address has a different certificate. Make a new pairing code on the computer and connect again.",
+                    ),
+                )
+                else showError(
+                    L("证书不被这台手机信任", "This phone doesn't trust the certificate"),
+                    L("App 只认正式签发的证书（比如 ACME 签的），自签的不行。", "The App only takes certificates from a public authority (ACME, for example), not self-signed ones."),
+                )
             }
         }
 
@@ -1190,7 +1202,7 @@ open class MainActivity : ComponentActivity() {
                     when (p) {
                         is Login.Poll.Pending -> continue
                         is Login.Poll.Denied -> {
-                            main.post { endLogin(run, "error", "在浏览器里被拒绝了") }
+                            main.post { endLogin(run, "error", L("在浏览器里被拒绝了", "Declined in the browser")) }
                             return@execute
                         }
                         is Login.Poll.Approved -> {
@@ -1264,7 +1276,7 @@ open class MainActivity : ComponentActivity() {
         fun reply(state: String, msg: String?) {
             main.post { if (bridge === b) b.appKeyState(state, msg) }
         }
-        if (cookie == null || !AppKey.exists(o)) return reply("error", "这台手机上没有登记过的密钥，用浏览器批准一次")
+        if (cookie == null || !AppKey.exists(o)) return reply("error", L("这台手机上没有登记过的密钥，用浏览器批准一次", "This phone has no key yet: approve it once in the browser"))
         val api = Login(o, webUA)
         Thread {
             val c = try {
@@ -1273,7 +1285,7 @@ open class MainActivity : ComponentActivity() {
                 return@Thread reply("error", e.message)
             }
             // The host signed is the server's; it must be the one this App was pointed at
-            if (!c.host.equals(Uri.parse(o).host, ignoreCase = true)) return@Thread reply("error", "服务器报的地址和 App 里的不一致")
+            if (!c.host.equals(Uri.parse(o).host, ignoreCase = true)) return@Thread reply("error", L("服务器报的地址和 App 里的不一致", "The server gives a different address from the one in the App"))
             main.post {
                 if (bridge !== b) return@post
                 AppKey.sign(this, o, c.host, c.deviceId, c.nonce) { r ->
@@ -1291,7 +1303,7 @@ open class MainActivity : ComponentActivity() {
                             Log.i("AppKey", "sign failed: ${r.msg}")
                             // Voided (a new fingerprint enrolled): the browser approval makes a new key
                             if (r.voided) AppKey.delete(o)
-                            reply("error", "指纹验证没成（密钥可能已失效），用浏览器批准一次")
+                            reply("error", L("指纹验证没成（密钥可能已失效），用浏览器批准一次", "The fingerprint check failed (the key may no longer be valid): approve once in the browser"))
                         }
                     }
                 }
@@ -1335,15 +1347,15 @@ open class MainActivity : ComponentActivity() {
         try {
             startActivityForResult(tab.intent, REQ_APPROVE)
         } catch (_: ActivityNotFoundException) {
-            login?.let { endLogin(it, "error", "这台手机上没有浏览器，打不开批准页") }
+            login?.let { endLogin(it, "error", L("这台手机上没有浏览器，打不开批准页", "No browser on this phone to open the approval page")) }
         }
     }
 
     private fun copyCode(code: String, toast: Boolean) {
         val cm = getSystemService(android.content.ClipboardManager::class.java)
-        cm.setPrimaryClip(android.content.ClipData.newPlainText("Gerdr 批准码", code))
+        cm.setPrimaryClip(android.content.ClipData.newPlainText(L("Gerdr 批准码", "Gerdr approval code"), code))
         // Android 13+ 系统自己会弹「已复制」，别再叠一条
-        if (toast && android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this, "已复制", Toast.LENGTH_SHORT).show()
+        if (toast && android.os.Build.VERSION.SDK_INT < 33) Toast.makeText(this, L("已复制", "Copied"), Toast.LENGTH_SHORT).show()
     }
 
     /**
@@ -1389,9 +1401,14 @@ open class MainActivity : ComponentActivity() {
             ).apply { setLayerInset(1, 0, 0, 0, dp(1).coerceAtLeast(1)) }
             isClickable = true
         }
-        box.addView(look.title(if (run.reauth) "在浏览器里验证这台设备" else "在浏览器里批准这台设备"))
+        box.addView(look.title(if (run.reauth) L("在浏览器里验证这台设备", "Verify this device in the browser") else L("在浏览器里批准这台设备", "Approve this device in the browser")))
         box.addView(
-            look.lead("在下面打开的批准页里输入这个码，看清发起方是「Android · App」，再刷一次 passkey。"),
+            look.lead(
+                L(
+                    "在下面打开的批准页里输入这个码，看清发起方是「Android · App」，再刷一次 passkey。",
+                    "Open the approval page below and enter this code there. Check that the request comes from “Android · App”, then use your passkey.",
+                ),
+            ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) },
         )
         val shown = if (st.code.length == 8) st.code.substring(0, 4) + "-" + st.code.substring(4) else st.code
@@ -1407,12 +1424,15 @@ open class MainActivity : ComponentActivity() {
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) },
         )
         box.addView(
-            look.text("点一下码就复制；打开批准页时已经替你复制好了，在那边粘贴就行。", 12f, look.muted),
+            look.text(
+                L("点一下码就复制；打开批准页时已经替你复制好了，在那边粘贴就行。", "Tap the code to copy it. Opening the approval page copies it too: just paste it there."),
+                12f, look.muted,
+            ),
             LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6) },
         )
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val reopen = look.button("打开批准页", primary = true)
-        val cancel = look.button("取消", primary = false)
+        val reopen = look.button(L("打开批准页", "Open the approval page"), primary = true)
+        val cancel = look.button(L("取消", "Cancel"), primary = false)
         row.addView(reopen, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
         row.addView(cancel, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = dp(8) })
         box.addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(14) })
@@ -1507,7 +1527,7 @@ open class MainActivity : ComponentActivity() {
     private fun download(url: String, ua: String?, disposition: String?, mime: String?) {
         val u = Uri.parse(url)
         if (u.scheme != "http" && u.scheme != "https") {
-            Toast.makeText(this, "这个文件没法下载", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L("这个文件没法下载", "This file can't be downloaded"), Toast.LENGTH_SHORT).show()
             return
         }
         if (Server.origin(u) != origin) return openExternal(url)
@@ -1547,7 +1567,7 @@ open class MainActivity : ComponentActivity() {
                 Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
         } catch (_: ActivityNotFoundException) {
-            Toast.makeText(this, "没有能打开这个链接的应用", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, L("没有能打开这个链接的应用", "No app here can open this link"), Toast.LENGTH_SHORT).show()
         }
     }
 
