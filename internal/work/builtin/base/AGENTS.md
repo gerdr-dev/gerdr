@@ -195,8 +195,9 @@ panel's own code: ask before changing it.
     hidden, while another is shown, and `document.visibilityState` stays "visible" all the while.
   - `ui/ui.json` — the title, `"icon"` / `"color"` (its button on Gerdr's rail, the same choices as an agent's icon:
     a glyph or line icon like `kanban`, or `sprite:<key>` from an add-on; or the panel's own picture, a file beside
-    ui.json: `"icon": "icon.svg"`, also PNG, JPEG, WebP, GIF, at most 64 KB, best square; `color` doesn't apply to it. An SVG
-    needs its `xmlns` and fixed colours that read on both light and dark, as `currentColor` is black there), and `"chat": false` when the page draws its
+    ui.json: `"icon": "icon.svg"`, also PNG, JPEG, WebP, GIF, at most 64 KB, best square. An SVG
+    needs its `xmlns`; draw it in `currentColor`, line 2 wide on a 24 grid or solid, and it is like the icons beside it:
+    grey, lit when the panel is on screen, `color` applies. With colours of its own it always shows those), and `"chat": false` when the page draws its
     own chats with `SessionChat` (it then gets the whole width; without it, you are the column on its right), and
     `"titleBar": true` when the page's own header is laid out for the macOS App's title bar: the App has no system
     bar, its traffic lights sit over the page's top-left, so by default Gerdr puts a strip of their height above the

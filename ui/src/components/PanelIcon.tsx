@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { api } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { panelOwnFace, panelsChanged } from "@/lib/panels";
+import { isTintIcon } from "@/lib/iconImage";
 import { set, useDialogOf } from "@/lib/store";
 import { setSpaceIcon } from "@/lib/actions";
 import { spaceInitials } from "@/lib/layout";
@@ -36,7 +37,7 @@ export function ProjectIcon({ name, icon, color, className }: { name: string; ic
 }
 
 /** The built-in glyph the picker's colours are shown on for a panel's default. */
-const knownGlyph = (icon?: string) => (icon && knownIcon(icon) && !/^(data|text|sprite):/.test(icon) ? icon : "tiles");
+const knownGlyph = (icon?: string) => (icon && knownIcon(icon) && (isTintIcon(icon) || !/^(data|text|sprite):/.test(icon)) ? icon : "tiles");
 
 export const hasProjectIcon = (sp: { icon?: string; color?: string }) => !!(sp.icon || sp.color);
 
@@ -107,7 +108,7 @@ export function PanelIconDialog() {
             if (p.icon !== undefined) setIcon(p.icon);
             if (p.color !== undefined) setColor(p.color);
           }}
-          colorable={!face.startsWith("sprite:") && !face.startsWith("data:")}
+          colorable={!face.startsWith("sprite:") && (!face.startsWith("data:") || isTintIcon(face))}
           custom
           def={
             isProject

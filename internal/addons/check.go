@@ -22,6 +22,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/gerdr-dev/gerdr/internal/iconfile"
 )
 
 // Problem is one thing wrong in an addon.json.
@@ -101,6 +103,11 @@ func CheckManifest(b []byte, dir string) []Problem {
 			add(at+".id", "%q is taken; the agent is ignored", a.ID)
 		case len(a.Providers) == 0:
 			add(at+".providers", "is empty: the agent is ignored, name the providers it runs on")
+		}
+		if dir != "" {
+			if _, err := iconfile.Resolve(dir, a.Icon); err != nil {
+				add(at+".icon", "%v", err)
+			}
 		}
 		seen[a.ID] = true
 	}

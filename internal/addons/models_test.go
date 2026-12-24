@@ -88,3 +88,25 @@ func TestServiceModels(t *testing.T) {
 	_ = s.Send("brings", []byte(`"out"`))
 	waitFor(t, "signed out", func() bool { return !has() && told.Load() == n+1 })
 }
+
+// An agent's icon can be a file of its add-on; one outside it, or missing, is the default icon and a problem to report.
+func TestAgentIconFile(t *testing.T) {
+	dir := t.TempDir()
+	put := func(p, body string) {
+		t.Helper()
+		p = filepath.Join(dir, "addons", p)
+		_ = os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("a/art/mark.svg", `<svg xmlns="http://www.w3.org/2000/svg"/>`)
+	for icon, want := range map[string]string{"art/mark.svg": "data:image/svg+xml;base64,", "hex": "hex", "../x.svg": "", "none.svg": ""} {
+		body := `{"agents":[{"id":"x","icon":"` + icon + `","providers":["acme"]}]}`
+		put("a/addon.json", body)
+		as := New(dir, slog.Default()).Agents()
+		if len(as) != 1 || !strings.HasPrefix(as[0].Icon, want) || (want == "") != (as[0].Icon == "") {
+			t.Errorf("%s: %+v", icon, as)
+		}
+	}
+}

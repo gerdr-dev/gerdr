@@ -24,7 +24,7 @@ import (
 	_ "golang.org/x/image/webp"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
-	"github.com/gerdr-dev/gerdr/internal/work"
+	"github.com/gerdr-dev/gerdr/internal/iconfile"
 )
 
 const (
@@ -72,7 +72,7 @@ func IconError(icon, color string) error {
 // shrunk to iconPx, as a PNG data URL — what the UI's upload does. An SVG is kept as it is, sharp at any size.
 func IconFromImage(path string) (string, error) {
 	if strings.EqualFold(filepath.Ext(path), ".svg") {
-		return work.IconDataURL(path)
+		return iconfile.DataURL(path)
 	}
 	raw, err := os.ReadFile(path)
 	if err != nil {

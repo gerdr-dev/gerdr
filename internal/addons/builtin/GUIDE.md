@@ -649,7 +649,8 @@ pages don't get the key. A provider of the person's own with the same id wins.
              "prompt": "… Read {dir}/skills/acme/SKILL.md before …" }]
 ```
 
-They run on Gerdr Agent. `{dir}` in the prompt is your add-on's folder. While none of its providers is there the agent
+`icon` is a built-in icon or a picture file of the add-on (`"icon.svg"`; in `currentColor` it takes the text colour).
+Use a file for a logo: a sprite is offered in every icon picker. They run on Gerdr Agent. `{dir}` in the prompt is your add-on's folder. While none of its providers is there the agent
 is listed as unavailable with your service's status line as the reason, so say it there ("Sign in to use Acme's
 models"). The person can edit the agent or take it off the list in Settings → Agent.
 

@@ -3,13 +3,16 @@ import { useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import type { AgentInfo, SessionSummary } from "@/lib/types";
 import { slots } from "@/lib/addons";
+import { isImageIcon } from "@/lib/iconImage";
 import { AgentGlyph, NATIVE_GLYPH, autoGlyph } from "./AgentGlyph";
+import { ImageIcon } from "./ImageIcon";
 import { FitSprite } from "./AddonSlot";
 
 /** AgentDef.icon prefix for a sprite: "sprite:addon:id". */
 export const SPRITE = "sprite:";
 
-// An agent's icon: the glyph or sprite (an add-on's picture, g.slot("sprite"), standing still) its role picked
+// An agent's icon: the glyph or sprite (an add-on's picture, g.slot("sprite"), standing still) its role picked, or the
+// picture file its add-on ships
 // (Settings → Agent); else the vendor logo for Claude Code / Codex / Antigravity and
 // their variants (Claude's orange starburst, Codex's gradient cloud with a >_ cut out; paths from simple-icons /
 // lobehub icons, no backing tile, original colours on both themes); else a built-in abstract glyph — fixed for
@@ -26,6 +29,7 @@ export function AgentIcon({ agent: id, info: remote, className }: { agent: strin
   // "sprite:<key>": drawn while its add-on is loaded; without it (disabled, removed, not loaded yet) the default below
   const sprite = icon?.startsWith(SPRITE) ? slots.sprite.find((r) => r.key === icon.slice(SPRITE.length)) : undefined;
   if (sprite) return <FitSprite reg={sprite} className={className} />;
+  if (isImageIcon(icon)) return <ImageIcon icon={icon!} color={color} className={cn("text-foreground", className)} />;
   // The hub supplies a fallback glyph for the unconfigured local agy preset. Only a user's choice overrides the logo.
   if (icon && !icon.startsWith(SPRITE) && (agent !== "agy" || def || remote)) return <AgentGlyph name={icon} color={color} className={className} />;
   if (agent === "agy" || agent === "claude" || agent === "codex") return <EngineIcon agent={agent} className={className} />;

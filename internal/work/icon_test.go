@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gerdr-dev/gerdr/internal/iconfile"
 )
 
 // A panel's icon can be a file beside its ui.json; the person's pick goes over it, and clearing the pick brings the
@@ -50,7 +52,7 @@ func TestPanelIconFile(t *testing.T) {
 	// Files outside ui/, by path or by link, and pictures too big or unreadable: the default icon
 	os.WriteFile(filepath.Join(dir, "secret.png"), []byte("x"), 0o644)
 	_ = os.Symlink(filepath.Join(dir, "secret.png"), filepath.Join(dir, "ui", "link.png"))
-	put("big.png", strings.Repeat("x", MaxIconBytes+1))
+	put("big.png", strings.Repeat("x", iconfile.MaxBytes+1))
 	put("bare.svg", `<svg viewBox="0 0 24 24"/>`)
 	for _, bad := range []string{"../secret.png", "link.png", "big.png", "bare.svg", "none.svg"} {
 		put("ui.json", `{"icon":"`+bad+`"}`)

@@ -24,13 +24,16 @@ import (
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/agents/native"
+	"github.com/gerdr-dev/gerdr/internal/iconfile"
 )
 
 // AgentSpec is one agent an add-on brings (addon.json agents): Gerdr Agent with its own name, instructions and
 // providers. No other engine and no command: that is a program to run, which is what the service is for.
 type AgentSpec struct {
-	ID    string `json:"id"`
-	Name  string `json:"name,omitempty"`
+	ID   string `json:"id"`
+	Name string `json:"name,omitempty"`
+	// Icon: a built-in one, a sprite, or a picture file of the add-on ("icon.svg"), given to the UI as a data URL. A file
+	// rather than a sprite for the agent's own mark: sprites are offered in every icon picker.
 	Icon  string `json:"icon,omitempty"`
 	Color string `json:"color,omitempty"`
 	// Prompt: its extra instructions. {dir} is the add-on's folder, for pointing at files it ships.
@@ -68,6 +71,11 @@ func (m *Manager) Agents() []AddonAgent {
 				continue
 			}
 			seen[a.ID] = true
+			if v, err := iconfile.Resolve(dir, a.Icon); err == nil {
+				a.Icon = v
+			} else {
+				a.Icon = "" // the default icon; `gerdr addon check` says why
+			}
 			a.Prompt = strings.ReplaceAll(a.Prompt, "{dir}", dir)
 			out = append(out, AddonAgent{AgentSpec: a, Addon: id})
 		}

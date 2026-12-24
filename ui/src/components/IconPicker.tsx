@@ -10,7 +10,8 @@ import { t } from "@/lib/i18n";
 import { nativePickIconImage } from "@/lib/native";
 import { FitSprite } from "./AddonSlot";
 import { AgentGlyph, GLYPHS, LINES, PALETTE, isHexColor, solidIconColor } from "./AgentGlyph";
-import { imageIconClass, imageToIcon, isImageIcon, TEXT_ICON } from "@/lib/iconImage";
+import { ImageIcon } from "./ImageIcon";
+import { imageToIcon, isImageIcon, TEXT_ICON } from "@/lib/iconImage";
 import type { MessageKey } from "@/lib/messages";
 
 /**
@@ -80,7 +81,7 @@ export function StoredIcon({
     return sprite ? <FitSprite reg={sprite} className={className} state={state} clip={clip} /> : <>{fallback}</>;
   }
   if (icon.startsWith(TEXT_ICON)) return <TextIcon text={icon.slice(TEXT_ICON.length)} color={color} className={className} />;
-  if (isImageIcon(icon)) return <img src={icon} alt="" draggable={false} className={cn("shrink-0", imageIconClass(icon), className)} />;
+  if (isImageIcon(icon)) return <ImageIcon icon={icon} color={color} className={className} />;
   return <AgentGlyph name={icon} color={color} className={className} solid />;
 }
 
@@ -176,6 +177,8 @@ export function IconPicker({
     Object.entries(list).map(([k, g]) =>
       cell(icon === k, t(g.label), () => onChange({ icon: k }), <AgentGlyph name={k} color={color} className="size-5" solid={custom} />, k),
     );
+  const shown = icon || def.glyph || "orbit";
+  const plain = isImageIcon(shown) ? <ImageIcon icon={shown} className="size-5" /> : <AgentGlyph name={shown} className="size-5" />;
   return (
     <div className="space-y-1">
       <div className="flex flex-wrap gap-1">
@@ -197,7 +200,7 @@ export function IconPicker({
               className="w-16 bg-transparent text-[12px] outline-none placeholder:text-muted-foreground"
             />
           </label>
-          {isImageIcon(icon) && cell(true, t("iconPicker.image"), () => {}, <img src={icon} alt="" className={cn("size-6", imageIconClass(icon))} />)}
+          {isImageIcon(icon) && cell(true, t("iconPicker.image"), () => {}, <ImageIcon icon={icon} color={color} className="size-6" />)}
           <button
             type="button"
             disabled={uploading}
@@ -229,7 +232,7 @@ export function IconPicker({
       )}
       {colorable && (
         <div className="flex flex-wrap gap-1 border-t pt-1">
-          {cell(!color, t("agentSettings.colorDefault"), () => onChange({ color: "" }), <AgentGlyph name={icon || def.glyph || "orbit"} className="size-5" />)}
+          {cell(!color, t("agentSettings.colorDefault"), () => onChange({ color: "" }), plain)}
           {Object.entries(PALETTE).map(([k, c]) =>
             cell(
               color === k,
