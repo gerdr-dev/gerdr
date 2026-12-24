@@ -67,6 +67,7 @@ export function DirPicker({
   host,
   hostHome,
   compact,
+  inList,
   floatStatus,
   skipPanels,
 }: {
@@ -79,6 +80,9 @@ export function DirPicker({
   host?: string;
   hostHome?: string;
   compact?: boolean;
+  /** The last row of a list of folders (FolderMenu): icons and paths, its suggestions' too, are as big as the other rows'
+   * and start where theirs do. */
+  inList?: boolean;
   /** Draw the status line over the gap below instead of reserving a row for it: the start page already has a
    * 20px gap there, and an always-empty reserved row made that gap twice the others (user report). */
   floatStatus?: boolean;
@@ -196,16 +200,18 @@ export function DirPicker({
       <Popover open={open}>
         <PopoverAnchor asChild>
           <div className="relative">
-            <Folder className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Folder className={cn("absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground", inList && "left-2 size-3.5")} />
             <Input
               autoFocus={autoFocus}
               className={cn(
                 "pl-8 font-mono text-[13px]",
                 compact && "h-7 py-0",
+                inList && "h-7 py-0 pl-7.25 text-[11px] md:text-[11px]", // md: too, Input has a size of its own there
                 status?.kind === "missing" && "border-warn",
                 status?.kind === "bad" && "border-bad",
               )}
               value={value}
+              spellCheck={false}
               placeholder={t("newSession.dirPlaceholder")}
               onFocus={() => setFocused(true)}
               onBlur={() => setFocused(false)}
@@ -246,7 +252,9 @@ export function DirPicker({
         </PopoverAnchor>
         <PopoverContent
           align="start"
-          className="w-[var(--radix-popover-trigger-width)] min-w-80 p-1"
+          // In a list it lies over the other rows: 5px out (its border and padding), its icons and names stand where theirs do
+          alignOffset={inList ? -5 : 0}
+          className={cn("w-[var(--radix-popover-trigger-width)] min-w-80 p-1", inList && "w-[calc(var(--radix-popover-trigger-width)+10px)]")}
           onOpenAutoFocus={(e) => e.preventDefault()}
           // Clicking a row mustn't blur the input (that closes the list before the click lands)
           onMouseDown={(e) => e.preventDefault()}
@@ -260,6 +268,7 @@ export function DirPicker({
                   data-row={i}
                   className={cn(
                     "flex w-full items-center gap-2 rounded-sm px-2 py-1 text-left font-mono text-[12px] hover:bg-accent",
+                    inList && "text-[11px]",
                     i === hi && "bg-accent",
                     r.kind === "up" && "text-muted-foreground",
                   )}

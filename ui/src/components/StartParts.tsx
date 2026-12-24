@@ -337,7 +337,7 @@ export function FolderMenu({
         )}
         {/* "~/", not "~": the home folder's own folders are listed at once, so a newcomer picks instead of typing */}
         <DirPicker
-          compact
+          inList
           floatStatus
           skipPanels
           value={value === "~" ? "~/" : value}

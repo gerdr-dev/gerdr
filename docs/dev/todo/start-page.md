@@ -38,8 +38,8 @@ share is in the code twice.
 
 1. Panes.tsx: always `StartPage`. store/layoutSync.ts: `written` without `startPageOn`.
 2. NewSession.tsx: delete the page (`NewSession`), keep what StartPage and the pickers import from it (`DirPicker`,
-   `ensureDir`, the starting panes…), then `skipPanels` is `DirPicker`'s only way. PhoneWorkspacePicker.tsx is used by that
-   page alone.
+   `ensureDir`, the starting panes…), then `skipPanels` is `DirPicker`'s only way and its `compact` goes. PhoneWorkspacePicker.tsx
+   is used by that page alone.
 3. AgentPlugins.tsx: the picker's look without `chip` goes.
 4. The switch: `oldStartPage` in store/config.ts and store/prefs.ts, the row in SettingsDialog.tsx, its texts in
    messages.ts, the key in cmd/gerdr/configcmd.go, and the sentence about it in docs/guide/usage.md (and its Chinese copy).
