@@ -112,8 +112,9 @@ export function ChatView({
     return () => window.removeEventListener("gerdr:refocus", f);
   }, [focused]);
 
-  // 焦点不在任何输入框里（刚点过对话区、按过 Esc……）时直接敲字：字进这个 pane 的输入框，不用先去点它。
-  // 只认能打出字的单个键（没带 ⌘ / Ctrl / Alt）；快捷键、方向键、翻页照旧归页面（滚对话、切 pane）。
+  // Keys with the focus outside any text box: Ctrl+C, and answering a waiting question card. Typing is not taken to the
+  // composer from there (the person had it removed, 2026-12-25): it stole Space from the page, buttons and players. The
+  // caret goes back by clicking the box or the conversation's empty space (clickToType).
   useEffect(() => {
     if (!focused || sub) return;
     const onKey = (e: KeyboardEvent) => {
@@ -131,12 +132,7 @@ export function ChatView({
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       // 有问题在等回答：↑↓ / 数字 / 回车先给提问卡（和输入框里一样，见 lib/askkeys）
-      if (askKey(session.id, e)) {
-        e.preventDefault();
-        return;
-      }
-      if (e.key.length !== 1) return;
-      composer.current?.focus(); // 在 keydown 里换焦点，这个键的字就落到新焦点上
+      if (askKey(session.id, e)) e.preventDefault();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -46,8 +46,8 @@ function onRelease(e: Event) {
 }
 
 // Space on the player itself, done here and marked as handled: the browser would play / pause too, but only after the
-// page has seen the key, and a conversation takes a key typed outside any box for its composer (ChatView, and panels
-// that do the same): it moved the focus there and the space was typed instead. Capturing, to come before all of them and
+// page has seen the key, and a page may take keys pressed outside any box for itself (a waiting question card is
+// answered with Space, ChatView; a panel may type them into its box). Capturing, to come before all of them and
 // because the browser's own handling ignores a preventDefault made any later (it would play / pause a second time).
 function onSpace(e: KeyboardEvent) {
   const el = e.target;

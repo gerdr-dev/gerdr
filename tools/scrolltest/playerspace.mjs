@@ -1,6 +1,7 @@
 // Space on a video in a chat plays / pauses it (ui/src/lib/onePlayer.ts): after a click and a drag on its timeline and
 // with the focus on the player, while the focused pane is another conversation and while it is the video's own. It must
-// not scroll the chat, nor be typed into a composer (a key typed outside any box goes there). A letter still does.
+// not scroll the chat, nor be typed into a composer. Keys typed outside any box don't reach a composer at all; a click
+// on the conversation's empty space puts the caret back.
 //   node gen.mjs --turns=2 && make dev, then node playerspace.mjs     (gen.mjs's clips at least 20s; exits 1 on a miss)
 // Lays the video session and the text one side by side in the debug instance's page.
 import { launch, open, useStore } from "./lib.mjs";
@@ -50,11 +51,17 @@ for (const focus of ["right", "left"]) {
   });
   await step("player focused", () => v.evaluate((v) => v.focus()));
   await v.evaluate((v) => v.focus());
-  await page.keyboard.press("a");
-  await page.waitForTimeout(200);
-  const typed = (await state()).typed;
-  if (typed !== "a") bad++;
-  console.log(`${typed === "a" ? "ok " : "BAD"} focused pane ${focus}, a letter goes to the composer: ${JSON.stringify(typed)}`);
+  for (const [name, want, ready] of [
+    ["a letter on the player goes nowhere", "", () => {}],
+    ["after a click on empty space it is typed", "a", () => page.mouse.click(box.x + box.width / 2, box.y - 8)],
+  ]) {
+    await ready();
+    await page.keyboard.press("a");
+    await page.waitForTimeout(200);
+    const { typed } = await state();
+    if (typed !== want) bad++;
+    console.log(`${typed === want ? "ok " : "BAD"} focused pane ${focus}, ${name}: ${JSON.stringify(typed)}`);
+  }
   await page.keyboard.press("Backspace");
 }
 await browser.close();
