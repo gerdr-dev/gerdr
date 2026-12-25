@@ -413,6 +413,11 @@
   color: var(--brand);
   cursor: pointer;
 }
+.copy-bubble-action .copy-bubble-copy {
+  margin-left: -5px; /* a button has its own padding, the "Copied" label the bubble's */
+  margin-right: -6px;
+  color: inherit;
+}
 .copy-bubble-action button:hover,
 .copy-bubble-action button:focus-visible {
   background: var(--accent);

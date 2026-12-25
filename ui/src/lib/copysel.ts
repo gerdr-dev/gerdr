@@ -7,6 +7,7 @@
 //   - 复制完光标回到这个 pane 的输入框（终端本来就在终端里）。
 // 对话等普通页面看 DOM 选区（document 上的 mouseup）；终端是 xterm 自己画的选区，不进 DOM，Terminal.tsx 里单独接。
 // 输入框 / 可编辑区域里的选区不管：在那里选字是为了改、为了删，复制走了还清掉选区就没法改了。
+import { copyText } from "./clipboard";
 import { dialogOver, isCoarse } from "./phone";
 import { get, prefOf } from "./store";
 import { t } from "./i18n";
@@ -38,15 +39,32 @@ export function copyInPlace() {
 const visible = (el: HTMLElement) =>
   el.isConnected && !el.closest('[aria-hidden="true"]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility === "visible";
 
-/** Plain DOM and CSS so the popup is styled and positioned before its first frame. */
-function showBubble({ x, y }: CopyPoint, quote?: SelectionQuote) {
+/**
+ * Plain DOM and CSS so the popup is styled and positioned before its first frame. `copy`: the text isn't copied yet, so
+ * a Copy button stands where "Copied" would, and the popup stays for as long as the selection does.
+ */
+function showBubble({ x, y }: CopyPoint, quote?: SelectionQuote, copy?: () => void) {
   removeBubble?.();
   const el = document.createElement("div");
   el.className = "copy-bubble";
-  const label = document.createElement("span");
-  label.setAttribute("role", "status");
-  label.textContent = t("common.copied");
-  el.appendChild(label);
+  if (copy) {
+    // The buttons act on the selection: pressing one mustn't clear it
+    el.onmousedown = (e) => e.preventDefault();
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "copy-bubble-copy";
+    button.textContent = t("common.copy");
+    button.onclick = () => {
+      close();
+      copy();
+    };
+    el.appendChild(button);
+  } else {
+    const label = document.createElement("span");
+    label.setAttribute("role", "status");
+    label.textContent = t("common.copied");
+    el.appendChild(label);
+  }
   let detach: () => void;
   const close = () => {
     detach();
@@ -81,9 +99,16 @@ function showBubble({ x, y }: CopyPoint, quote?: SelectionQuote) {
     for (let parent: HTMLElement | null = quote.box; parent; parent = parent.parentElement) {
       observer.observe(parent, { childList: true, attributes: true, attributeFilter: ["class", "style", "hidden", "aria-hidden", "data-session"] });
     }
-    const timeout = setTimeout(close, QUOTE_SUGGESTION_MS);
+    const timeout = copy ? undefined : setTimeout(close, QUOTE_SUGGESTION_MS);
+    const gone = () => window.getSelection()?.isCollapsed !== false && close();
+    if (copy) {
+      document.addEventListener("selectionchange", gone);
+      window.addEventListener("wheel", close, { capture: true, passive: true }); // the text scrolls away from under it
+    }
     detach = () => {
       clearTimeout(timeout);
+      document.removeEventListener("selectionchange", gone);
+      window.removeEventListener("wheel", close, true);
       observer.disconnect();
       window.removeEventListener("pointerdown", outside, true);
       window.removeEventListener("keydown", key, true);
@@ -117,6 +142,17 @@ export function offerQuote(quote: SelectionQuote | undefined, at?: CopyPoint) {
   return true;
 }
 
+/** Copy on select is off: text selected in a chat with the mouse gets Copy and Quote buttons where the mouse let go. */
+function offerActions(sel: Selection, at: CopyPoint) {
+  const quote = quoteSelection(sel);
+  if (!quote || !visible(quote.box)) return;
+  showBubble(at, quote, () => {
+    // execCommand keeps the formatting (a pasted table stays a table); the text alone is the fallback
+    if (copyInPlace()) showBubble(at);
+    else void copyText(quote.text).then(() => showBubble(at));
+  });
+}
+
 /** 复制并提示；clear 是清掉选区的办法，多击时晚一点再清。at: where the mouse let go (the bubble goes there). */
 export function copySelected(text: string, multiClick: boolean, clear: () => void, at: CopyPoint, showQuote?: () => boolean) {
   // Empty or whitespace-only: don't touch the clipboard or toast. Double-clicking blank space selects an invisible
@@ -143,7 +179,7 @@ function editable(n: Node | null): boolean {
   return !!el?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])");
 }
 
-/** Tracks manual copies from the chat, and copies DOM selections on mouseup when Copy on select is enabled. */
+/** Tracks manual copies from the chat; on mouseup copies the DOM selection (Copy on select) or offers to copy / quote it. */
 export function watchSelectionCopy(): () => void {
   let seq = 0;
   let pointer: CopyPoint | undefined;
@@ -160,7 +196,7 @@ export function watchSelectionCopy(): () => void {
   };
   const onUp = (e: MouseEvent) => {
     onMove(e);
-    if (e.button !== 0 || !copyOnSelectOn()) return;
+    if (e.button !== 0 || (!copyOnSelectOn() && isCoarse())) return; // a touch screen has its own menu on a selection
     if ((e.target as Element | null)?.closest?.(".xterm, .copy-bubble-action, [data-quote-bar]")) return;
     // 等浏览器把这次点击的选区定下来（mouseup 当下双击的选区有时还没落）。只认最后一次松手：双击点得快时，第一下的检查
     // 还没跑第二下就把词选上了，按第一下（单击）算会当成拖选马上清掉
@@ -171,6 +207,7 @@ export function watchSelectionCopy(): () => void {
       if (!sel || sel.isCollapsed || !sel.rangeCount) return;
       // 输入框里的选区不进 getSelection 的节点，看焦点（点对话里的字时焦点会离开输入框）
       if (editable(sel.anchorNode) || editable(sel.focusNode) || editable(document.activeElement)) return;
+      if (!copyOnSelectOn()) return offerActions(sel, { x: e.clientX, y: e.clientY });
       // 复制完把光标放回这个 pane 的输入框，接着就能粘贴 / 打字（用户要的）。清选区那一刻再聚焦：聚焦输入框会顶掉页面选区，
       // 早了双击的高亮就看不到了。不在 pane 里（设置弹窗之类）、没有输入框的 pane（子 agent）不动焦点；触屏上不聚焦（会弹键盘）
       // A grid tile (Overview) is a pane too, but has no data-pane-id: that id names a real pane elsewhere (context menu).
