@@ -293,7 +293,7 @@ func TestPaneMinimizeRestore(t *testing.T) {
 	floated, _ := apply(t, browser, call("pane.float", LayoutParams{ID: "p2"}))
 	fmin, _ := apply(t, floated, call("pane.minimize", LayoutParams{ID: "p2"}))
 	fback, _ := apply(t, fmin, call("pane.restore", LayoutParams{ID: "p2"}))
-	if b := box(fback); b == nil || b["min"] != nil || b["docked"] != nil {
+	if b := box(fback); b == nil || b["min"] != nil || b["docked"] != nil || b["unchipped"] != true {
 		t.Fatalf("minimized from floating: restore should leave it floating, unfolded: %v", b)
 	}
 	docked, _ := apply(t, min, call("pane.dock", LayoutParams{ID: "p2"}))

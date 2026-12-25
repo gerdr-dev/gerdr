@@ -235,7 +235,9 @@ projbrowser.Open: the App connected → OpenNative in the project's profile; els
   restore`; asked for). From the ⋯ menu (a docked pane floats first, so the same rules as floating) or by pulling a
   floating box's edge 40 px past its smallest size: a "release to minimize" hint covers it and letting go minimizes
   (`SHRINK_TO_MIN`). Nothing draws the page meanwhile, so its stream is closed. The chip puts it back where it was:
-  in the split when it was docked (`FloatBox.docked`, asked for), else its floating box.
+  in the split when it was docked (`FloatBox.docked`, asked for), else its floating box. The button on a floating box's
+  bar goes back to what the box came from (asked for): one opened from its chip minimizes (`FloatBox.unchipped`, set by
+  restore), one lifted out of the split docks.
 - **A floating pane shows the stream, of a page at a fixed size.** A Browser pane floated over the others
   (picture-in-picture, `Tab.float`) doesn't place the App's page: it shows the stream's pictures and sends clicks and
   keys through it, as a phone does (`nativeView` is off while floating). Stills every second came first and couldn't

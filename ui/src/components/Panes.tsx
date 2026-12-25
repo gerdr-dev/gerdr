@@ -21,6 +21,7 @@ import {
   MoreHorizontal,
   PanelRightOpen,
   PanelTopOpen,
+  PanelRight,
   PictureInPicture2,
   Plus,
   Rows2,
@@ -1393,7 +1394,7 @@ function FloatItem({ pane, tab }: { pane: PaneLeaf; tab: Tab; count?: Count }) {
   if (!on && !floatable(tab, pane.id)) return null;
   return (
     <DropdownMenuItem onClick={() => toggleFloatPane(pane.id)}>
-      <PictureInPicture2 /> {t(on ? "panes.dock" : "panes.float")}
+      {on ? <PanelRight /> : <PictureInPicture2 />} {t(on ? "panes.dock" : "panes.float")}
       <ActionKeys action="float" />
     </DropdownMenuItem>
   );
@@ -1410,22 +1411,27 @@ function MinimizeItem({ pane, tab }: { pane: PaneLeaf; tab: Tab }) {
   );
 }
 
-/** The same as a button on the Browser pane's bar (asked for there, and later in its ⋯ too, beside Minimize). */
+/**
+ * The way in and out of floating as a button on the Browser pane's bar. On a floating box it goes back to what the box
+ * came from (asked for): opened from its chip it minimizes, lifted out of the split it docks. The other one is in ⋯.
+ */
 function FloatButton({ pane, tab }: { pane: PaneLeaf; tab: Tab }) {
   if (usePhone()) return null;
-  const on = !!tab.float?.[pane.id];
-  if (!on && !floatable(tab, pane.id)) return null;
-  const label = t(on ? "panes.dock" : "panes.float");
-  const key = keyText("float");
+  const box = tab.float?.[pane.id];
+  if (!box && !floatable(tab, pane.id)) return null;
+  const toChip = !!box?.unchipped;
+  const label = t(toChip ? "panes.minimize" : box ? "panes.dock" : "panes.float");
+  const key = toChip ? "" : keyText("float"); // the shortcut always docks
+  const Icon = toChip ? Minus : box ? PanelRight : PictureInPicture2;
   return (
     <Button
       variant="ghost"
       size="icon"
-      className={cn("size-6 shrink-0", on && "text-brand")}
+      className="size-6 shrink-0"
       title={key ? `${label} (${key})` : label}
-      onClick={() => toggleFloatPane(pane.id)}
+      onClick={() => (toChip ? minimizePane(pane.id) : toggleFloatPane(pane.id))}
     >
-      <PictureInPicture2 className="size-3.5" />
+      <Icon className="size-3.5" />
     </Button>
   );
 }

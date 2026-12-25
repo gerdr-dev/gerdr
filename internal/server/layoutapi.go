@@ -307,6 +307,7 @@ func (c *layoutCall) run(method string, p LayoutParams) (any, error) {
 				return c.setFloat(t, id, false, "")
 			}
 			delete(b, "min")
+			b["unchipped"] = true // its bar's button folds it again (Panes.tsx FloatButton)
 			t["focus"] = id
 			c.changed = true
 			return node{"ok": true}, nil

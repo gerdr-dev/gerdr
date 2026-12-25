@@ -85,8 +85,20 @@ export type PaneNode = PaneLeaf | PaneSplit;
  *  default. x / y / w / h stay fractions of the tab (where it is; the backend's pane rect reads w / h). */
 /** min: folded to a chip at the box's corner (minimizePane); docked: it was a docked pane when minimized, so the chip
  *  puts it back in the split rather than opening a floating box (asked for); chip: where the user dragged that chip
- *  (lib/chipDrag.ts), unset = the tab's top right corner */
-export type FloatBox = { x: number; y: number; w: number; h: number; fit?: FloatFit; pw?: number; min?: boolean; docked?: boolean; chip?: ChipSpot };
+ *  (lib/chipDrag.ts), unset = the tab's top right corner; unchipped: the box was last opened from its chip, not lifted
+ *  out of the split, so its bar's button folds it again instead of docking it (Panes.tsx FloatButton) */
+export type FloatBox = {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  fit?: FloatFit;
+  pw?: number;
+  min?: boolean;
+  docked?: boolean;
+  chip?: ChipSpot;
+  unchipped?: boolean;
+};
 /**
  * A floating Browser pane's page is laid out at a fixed size, one of these (picked in its ⋯ menu, a desktop by default),
  * and the box keeps that shape: shrunk to the box's size, sites switched to their phone layout. The box's h follows
@@ -372,7 +384,7 @@ export function restoreFloat(tab: Tab, paneId: string): Tab {
   if (!b?.min) return tab;
   if (b.docked) return toggleFloat(tab, paneId);
   const { min: _, docked: __, ...rest } = b;
-  return { ...tab, float: { ...tab.float, [paneId]: rest }, focus: paneId };
+  return { ...tab, float: { ...tab.float, [paneId]: { ...rest, unchipped: true } }, focus: paneId };
 }
 
 export function setFloatFit(tab: Tab, paneId: string, fit: FloatFit): Tab {
