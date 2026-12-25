@@ -5,7 +5,7 @@
 // <video>s, and a new player anywhere must not have to remember this. `play` doesn't bubble, but capturing sees it. An
 // element never put in the page (new Audio()) isn't seen: that is what audio.ts calls pausePlayers for.
 //
-// Space after seeking is here for the same reason (onRelease).
+// Space after seeking is here for the same reason (onRelease, onSpace).
 import { stopAudio } from "./audio";
 
 // What was started and may still be playing. Not removed on `pause`: an element taken out of the page while playing
@@ -45,11 +45,27 @@ function onRelease(e: Event) {
   if (el instanceof HTMLMediaElement && el.controls && document.activeElement === el) el.focus({ preventScroll: true });
 }
 
+// Space on the player itself, done here and marked as handled: the browser would play / pause too, but only after the
+// page has seen the key, and a conversation takes a key typed outside any box for its composer (ChatView, and panels
+// that do the same): it moved the focus there and the space was typed instead. Capturing, to come before all of them and
+// because the browser's own handling ignores a preventDefault made any later (it would play / pause a second time).
+function onSpace(e: KeyboardEvent) {
+  const el = e.target;
+  if (e.key !== " " || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (!(el instanceof HTMLMediaElement) || !el.controls) return;
+  e.preventDefault();
+  if (e.repeat) return; // held down: once
+  if (el.paused) void el.play().catch(() => {});
+  else el.pause();
+}
+
 export function watchPlayers(): () => void {
   document.addEventListener("play", onPlay, true);
   document.addEventListener("lostpointercapture", onRelease, true);
+  document.addEventListener("keydown", onSpace, true);
   return () => {
     document.removeEventListener("play", onPlay, true);
     document.removeEventListener("lostpointercapture", onRelease, true);
+    document.removeEventListener("keydown", onSpace, true);
   };
 }
