@@ -2,11 +2,14 @@ import { toast } from "sonner";
 import { api, ApiError } from "../api";
 import { stripLineAnchor } from "../paths";
 import { isPhone } from "../phone";
-import { activeTab, leaves, rid, setPane, split, updateTab, type PaneLeaf } from "../layout";
-import { set, setLayout } from "../store";
+import { activeTab, currentSpace, leaves, rid, setPane, split, updateTab, type PaneLeaf } from "../layout";
+import { codeLayout, get, set, setLayout } from "../store";
 import { t } from "../i18n";
 import { IS_MAC } from "../keys";
 import { isNative, nativeOpenPath } from "../native";
+import { pageOfFile } from "../panelFiles";
+import { loadPanels, panelsOf } from "../panels";
+import { openPanelView } from "./panelViews";
 
 // ---- 文件 ----
 
@@ -19,6 +22,9 @@ let openSeq = 0;
  * dropped instead of a viewer popping up out of nowhere.
  * beside: in a pane next to the focused one (⌥-click) instead of the viewer dialog; a phone shows one pane at a time,
  * so there it is the dialog anyway.
+ * A file that is a page of one of the project's panels (ui.json "files": the 内容 panel's articles) opens as that page.
+ * Agents name what they wrote by its path, and the viewer showed the raw Markdown, read-only, where the person expected
+ * the article (2026-12-26).
  */
 /**
  * host: the path is on another computer (a session running there, docs/dev/MULTIHOST.md).
@@ -51,6 +57,14 @@ export async function openPath(raw: string, cwd?: string, opts: { beside?: boole
         });
         return;
       }
+      const page = opts.host ? undefined : await panelPage(stat.path);
+      if (seq !== openSeq) return;
+      if (page) {
+        set({ dialog: null }); // the picker or the viewer the path was clicked in
+        const tab = activeTab(get().layout);
+        openPanelView(page, beside ? { tabId: tab.id, paneId: tab.zoom ?? tab.focus, side: "right" } : undefined);
+        return;
+      }
       if (beside) openFilePane(stat.path, opts.host);
       else set({ dialog: { kind: "file", stat } });
       return;
@@ -64,6 +78,19 @@ export async function openPath(raw: string, cwd?: string, opts: { beside?: boole
     }
   }
   if (seq === openSeq) toast.error((err as Error)?.message ?? t("actionsFiles.openFailed"));
+}
+
+/** The page of a panel of the project on screen that file `path` (absolute) is, if it is one. */
+async function panelPage(path: string) {
+  const space = currentSpace(codeLayout());
+  const panels =
+    panelsOf(space) ??
+    (await loadPanels(space)
+      .then((c) => c.panels)
+      .catch(() => []));
+  const at = pageOfFile(path, panels);
+  // Its home is where it was opened, as a page picked in a list (core useOpenPage): no ‹ to the panel's front page
+  return at && { ...at, home: at.path };
 }
 
 /** Not rooted anywhere: `a/b.md`, not `/a`, `~/a`, `file://…` or `C:\a` */

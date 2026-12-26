@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { api, ApiError, isNetworkError, type InstallingPanel } from "@/lib/api";
 import { CODE, useStore } from "@/lib/store";
 import { parseParts, type PanelPart } from "@/lib/compose";
+import { parseFilePages, type FilePages } from "@/lib/panelFiles";
 
 /**
  * A project's panels (server work.Runner: its own Work, unless the user removed it, and the ones installed or added),
@@ -37,6 +38,8 @@ export type Panel = {
   assistant?: { path: string } | { work: true } | null;
   /** Its pages have a way back of their own (ui.json "ownBack"): no ‹ of ours over them (actions/panelViews.ts panelBack). */
   ownBack?: boolean;
+  /** Files of its folder that are pages of it (ui.json "files", lib/panelFiles.ts): a path to one opens the page. */
+  files?: FilePages;
 };
 
 function assistantOf(config: Record<string, unknown>): Panel["assistant"] {
@@ -187,6 +190,7 @@ export async function loadPanels(space: string): Promise<Cached> {
     parts: parseParts(p.config.parts),
     assistant: assistantOf(p.config),
     ownBack: p.config.ownBack === true,
+    files: parseFilePages(p.config.files),
   });
   const panels = r.panels.map(entry);
   const c = {

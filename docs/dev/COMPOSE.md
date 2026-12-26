@@ -342,6 +342,9 @@ is null on its own screen, `{ id, place: "pane" }` in a split (`PaneLeaf.panel`)
   whose pages have a way back of their own says `"ownBack": true` in ui.json: no "‹" over them. Gerdr steers the page
   through its pane's path: `MountRoot` sends the page's router there (`createApp({ onRouter })`,
   internal/uisite/routes.go).
+- **A file that is a page** (ui.json `"files"`, ui/src/lib/panelFiles.ts): a path to it clicked in a chat opens the
+  panel's page (`openPath` → `openPanelView`), ⌥-click beside, for panels of the project on screen. No link scheme of
+  our own: agents already write the file's path, which also works in old replies and for agents outside the panel.
 - **On a phone** there is no right column: the assistant's chip in the drawer shows it over a page of its panel
   (`openAssistant`, `PanelView.assistant`, not drawn on a wider screen).
 - **What's on screen** (`useScreenContext`) is the latest page that is on screen now: an article left in a background
