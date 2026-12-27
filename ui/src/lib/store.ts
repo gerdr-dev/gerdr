@@ -730,6 +730,17 @@ export function setCodeHost(key: string, host: CodeHost | null) {
   saveCodeHosts(next);
 }
 
+/**
+ * Panel `key` is about to come on screen with panes of its own, before its page has ever loaded on this device: taken
+ * as hosting Code until it says so itself (as a remembered host is, see loadCodeHosts). Unknown, its panes counted as
+ * not on screen, and opening a tab in them switched to Code (actions showCode).
+ */
+export function guessCodeHost(key: string) {
+  if (get().codeHosts[key]) return;
+  guessedHosts.add(key);
+  set({ codeHosts: { ...get().codeHosts, [key]: { list: "replace" } } });
+}
+
 /** Panel `key` has drawn (or failed) without mounting CodeView: a remembered "it hosts Code" was wrong, give its page back. */
 export function dropGuessedHost(key: string) {
   if (!guessedHosts.has(key)) return;

@@ -1,6 +1,20 @@
 import { allLeaves, currentSpace, setPane } from "./layout";
 import { api } from "./api";
-import { CODE, codeLayout, codeShown, get, hasPanelLayout, panelOn, panelsApart, setLayout, setWorkPanel, showLayout, upsertSession, useStore } from "./store";
+import {
+  CODE,
+  codeLayout,
+  codeShown,
+  get,
+  guessCodeHost,
+  hasPanelLayout,
+  panelOn,
+  panelsApart,
+  setLayout,
+  setWorkPanel,
+  showLayout,
+  upsertSession,
+  useStore,
+} from "./store";
 import { panelOfKey, spaceOfKey } from "./work";
 
 // Code mode and each panel drawing its own Code list (core CodeView list="replace") have panes of their own, stored and
@@ -69,6 +83,7 @@ export function showOwner(owner: string) {
     // Code's: Code, unless what's on screen already shows Code's layout (a panel adding to Code's list)
     if (get().layoutOwner !== "" || !codeShown()) setWorkPanel(currentSpace(codeLayout()), CODE);
   } else {
+    guessCodeHost(owner);
     setWorkPanel(spaceOfKey(owner), panelOfKey(owner));
   }
   // At once, not on the next change: the caller goes on to act on the layout now on screen

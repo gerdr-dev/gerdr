@@ -312,11 +312,21 @@ export type CodeRowProps = {
  */
 export { CodeList } from "@/components/UnifiedSidebar";
 
-/** A new tab in Code (the "new conversation" page, where the agent and folder are picked), in `cwd` when given. */
-export function newCodeTab(opts?: { cwd?: string }) {
+/**
+ * A new tab in Code (the "new conversation" page, where the agent and folder are picked), in `cwd` when given.
+ * `panel` (its key): whose conversation it will be, so its tab goes in that panel's own panes, brought on screen when
+ * another's are. A new conversation is started by the panel shown (hostStart), so without it a + in a panel's list
+ * drawn on another's screen made that one's: 内容's + on the Superagent's screen made a task (the person, 2026-12-27).
+ */
+export function newCodeTab(opts?: { cwd?: string; panel?: string }) {
+  // Panels without panes of their own (an older backend) all share Code's: nothing to switch to
+  if (opts?.panel && panelsApart()) showOwner(opts.panel);
   toggleOverview(false);
   addTab(opts?.cwd ? { cwd: opts.cwd } : undefined);
+  askedBlank = activeTab(get().layout).focus;
 }
+/** The new-conversation page last asked for here: bringing the panel up with it is no reason to put its home there (useCodeHome). */
+let askedBlank = "";
 
 /**
  * Show a conversation as a pane of the hosted Code: its pane when it has one, else a new tab in the workspace for its
@@ -660,7 +670,7 @@ export function useCodeHome(fn: () => string | null | Promise<string | null>) {
   useEffect(() => {
     if (!key || !shown) return;
     const blank = loneBlank(get().layout);
-    if (!blank) return;
+    if (!blank || blank === askedBlank) return;
     let off = false;
     Promise.resolve(f.current())
       .then((path) => {

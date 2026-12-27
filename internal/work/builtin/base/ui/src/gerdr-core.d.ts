@@ -793,8 +793,13 @@ declare module "@gerdr/core" {
   export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
   /** Several tags come out as several chips, each with its own menu (where a task stands; what in it waits on the person). */
   export function useCodePaneTag(fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null | undefined): void;
-  /** With CodeView: a new tab in Code (the "new conversation" page), in `cwd` when given. */
-  export function newCodeTab(opts?: { cwd?: string }): void;
+  /**
+   * With CodeView: a new tab in Code (the "new conversation" page), in `cwd` when given. From a list of yours that
+   * can be drawn on another panel's screen (a part, a split), give `panel` (your panel's key, "<project>/<name>"): the
+   * tab opens on your own screen and the conversation is yours; without it, it becomes the shown panel's. A Gerdr
+   * before 2026-12-27 ignores `panel`.
+   */
+  export function newCodeTab(opts?: { cwd?: string; panel?: string }): void;
   /**
    * With CodeView: show a conversation as a pane of Code (its pane, else a new tab in the workspace for its directory).
    * Call it from onShowSession too, so this panel's conversations brought up from a notification open as panes.
