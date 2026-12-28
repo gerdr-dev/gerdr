@@ -322,11 +322,13 @@ export function SettingsDialog({ open }: { open: boolean }) {
 
   const content = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center px-8 pt-5 pb-3">
+      {/* The title sits outside the scroller: both keep the scrollbar's gutter, or a page long enough to scroll
+          is centred in a narrower box and its left edge no longer lines up with the title's */}
+      <div className="flex shrink-0 items-center overflow-hidden px-8 pt-5 pb-3 [scrollbar-gutter:stable]">
         <div className="mx-auto w-full max-w-3xl text-[15px] font-medium">{itemOf(page).label()}</div>
       </div>
       {/* SIZING: one size for the whole panel */}
-      <div ref={body} className={cn("min-h-0 flex-1 overflow-auto", SIZING, "px-8 pb-8")}>
+      <div ref={body} className={cn("min-h-0 flex-1 overflow-auto [scrollbar-gutter:stable]", SIZING, "px-8 pb-8")}>
         {/* key: a page's own state (scroll inside lists, half-filled forms) starts fresh on each visit, as the tabs did */}
         <div key={page} data-settings-page={page} className="mx-auto max-w-3xl">
           {renderPage(page)}
