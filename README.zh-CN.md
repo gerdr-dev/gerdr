@@ -20,7 +20,7 @@
 
 ---
 
-<p align="center"><img src="docs/images/demo.gif" alt="Gerdr 里三个 Claude Code / Codex 会话并排干活" width="100%" /></p>
+<p align="center"><a href="https://gerdr.dev/zh#team"><img src="docs/images/intro.webp" alt="Claude Code、Codex、Antigravity 住进同一个 Gerdr 窗口，共用记忆、Skill 和 MCP，自己商量着干" width="100%" /></a></p>
 
 **一个窗口，同时管一群 coding agent。**
 
@@ -42,7 +42,7 @@ worker 自己发消息、自己等；几个小时后做完了才叫你：看一�
 - **记忆**：按仓库记规矩（走不走 MR、发布找谁批），按人记眼下谁在等什么，外面来的消息靠它交给对的任务。
 - **Let it go**：按时间设几套规矩，决定哪些事可以不问你（比如下班后外面来的活先进待办）。
 
-<p align="center"><img src="docs/images/superagent.gif" alt="Superagent：Slack 上来活，秘书接进待办，派出去，几个小时后点发送" width="100%" /></p>
+<p align="center"><a href="https://gerdr.dev/zh/superagent"><img src="docs/images/superagent.webp" alt="Superagent：群里、私聊来的话自动处理成一件待办，它去找人、等人、催人，最后你点发送" width="100%" /></a></p>
 
 不用自己装：第一次打开 Gerdr 时它会自动装好，在左边窄条上。收 Slack / 飞书的消息，再到设置 → 扩展 → 商店装对应的插件（机器人版，或用你本人账号的「私聊」版）。
 

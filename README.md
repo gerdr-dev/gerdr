@@ -20,7 +20,7 @@
 
 ---
 
-<p align="center"><img src="docs/images/demo.gif" alt="Three Claude Code / Codex sessions working side by side in Gerdr" width="100%" /></p>
+<p align="center"><a href="https://gerdr.dev/#team"><img src="docs/images/intro-en.webp" alt="Claude Code, Codex and Antigravity move into one Gerdr window, share memory, skills and MCP, and help each other out" width="100%" /></a></p>
 
 **One window for all your coding agents.**
 
@@ -49,7 +49,7 @@ done, it calls you: read its report, click send, and the reply goes back to whoe
   messages land on the right task.
 - **let it go** — sets of rules by the clock for what may be decided without asking you.
 
-<p align="center"><img src="docs/images/superagent-en.gif" alt="Superagent: work arrives on Slack, goes to to do, gets dispatched, and hours later you click send" width="100%" /></p>
+<p align="center"><a href="https://gerdr.dev/superagent"><img src="docs/images/superagent-en.webp" alt="Superagent: an ask in a channel and one in a DM become one to-do; it asks people, waits, follows up, and you click send" width="100%" /></a></p>
 
 It comes with Gerdr: the first start installs it, a button on the strip at the left. For Slack / Feishu (Lark) messages, add the matching add-on from Settings → Add-ons → Store (a bot, or a "DMs" one that uses your own account).
 
