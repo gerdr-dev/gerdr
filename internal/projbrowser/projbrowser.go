@@ -27,7 +27,13 @@ import (
 // re-signed copy while the App runs: chromeext/app.go), and each hand-over broke the binding: Google asked to sign in
 // again, with two-step verification, every time (seen 2026-11-18). Off in both, so the sign-in is plain cookies, which
 // both read. The App (desktop/main.js) passes the same switch.
-const noBoundSessions = "--disable-features=EnableBoundSessionCredentials,DeviceBoundSessions"
+const noBoundSessions = "EnableBoundSessionCredentials,DeviceBoundSessions"
+
+// noSignClone: on macOS every Chrome start makes a clone of the app in the temp folder (hard-linked main executable) and
+// deletes it on exit. A killed Chrome leaves it behind (hundreds piled up), and Chromes started in quick succession
+// seem to get taken for the clone's executable while it is being deleted: dyld aborts with "Library missing"
+// (crash report of 2026-12-18). It only helps a Chrome that stays open across its own update.
+const noSignClone = "MacAppCodeSignClone"
 
 // idleClose: a browser with no page open for this long exits (its profile stays).
 const idleClose = 10 * time.Minute
@@ -330,7 +336,8 @@ func (m *Manager) start(project string, loc location) (*instance, error) {
 		// second page) counted as hidden, stopped painting, and its pane froze (Page.screencastVisibilityChanged
 		// false, no more frames). Every page here is on show in some pane, so none is ever in the background.
 		"--disable-backgrounding-occluded-windows",
-		noBoundSessions,
+		// one switch for all: Chrome only reads the last --disable-features
+		"--disable-features="+noBoundSessions+","+noSignClone,
 		"--disable-renderer-backgrounding",
 		"--disable-background-timer-throttling",
 		"--accept-lang="+acceptLang(),
