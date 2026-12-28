@@ -2,6 +2,9 @@ package chatlog
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -63,5 +66,68 @@ func TestRetryable(t *testing.T) {
 		if got := Retryable(c.msg); got != c.want {
 			t.Errorf("%q: got %v", c.msg, got)
 		}
+	}
+}
+
+// ReplaceTail leaves the file exactly as WriteAll would, without touching the lines before the change, and falls back
+// to a full write when the file isn't what the caller thinks.
+func TestReplaceTail(t *testing.T) {
+	var evs []*Event
+	for i := range 200 {
+		// Lines long enough that the search crosses its read blocks
+		evs = append(evs, &Event{Seq: int64(i + 1), Kind: EvNotice, Text: strings.Repeat("é", 1000+i)})
+	}
+	without := func(i int) []*Event { return append(append([]*Event(nil), evs[:i]...), evs[i+1:]...) }
+	added := append(append([]*Event(nil), evs...), &Event{Seq: 900, Kind: EvNotice})
+	read := func(p string) string {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	for name, c := range map[string]struct {
+		written, events []*Event
+		spoil           string // appended to the file behind the caller's back
+		inPlace         bool
+	}{
+		"one near the end":  {evs, without(197), "", true},
+		"the last":          {evs, evs[:199], "", true},
+		"far back":          {evs, without(120), "", true},
+		"cut":               {evs, evs[:150], "", true},
+		"nothing written":   {evs, added, "", true},
+		"unflushed dropped": {evs[:199], evs[:199], "", true},
+		"one line kept":     {evs[:1], evs[:1], "", true},
+		"mostly new":        {evs, without(3), "", false},
+		"emptied":           {evs, nil, "", false},
+		"cut-off line":      {evs, without(197), `{"seq":`, false},
+		"extra line":        {evs, without(197), "{\"seq\":\n", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			l, want := &File{Path: filepath.Join(dir, "log")}, &File{Path: filepath.Join(dir, "want")}
+			if err := l.WriteAll(c.written); err != nil {
+				t.Fatal(err)
+			}
+			if c.spoil != "" {
+				if err := os.WriteFile(l.Path, []byte(read(l.Path)+c.spoil), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, _ := os.Stat(l.Path)
+			if err := l.ReplaceTail(c.written, c.events); err != nil {
+				t.Fatal(err)
+			}
+			if err := want.WriteAll(c.events); err != nil {
+				t.Fatal(err)
+			}
+			if read(l.Path) != read(want.Path) {
+				t.Fatal("not what a full write gives")
+			}
+			after, _ := os.Stat(l.Path)
+			if os.SameFile(before, after) != c.inPlace { // WriteAll renames a new file into place
+				t.Fatalf("in place = %v", !c.inPlace)
+			}
+		})
 	}
 }

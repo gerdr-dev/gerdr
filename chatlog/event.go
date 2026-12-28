@@ -2,6 +2,7 @@ package chatlog
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 )
@@ -252,6 +253,93 @@ func (l *File) WriteAll(events []*Event) error {
 	}
 	f.Close()
 	return os.Rename(tmp, l.Path)
+}
+
+// ReplaceTail makes the file hold events, given that it holds written now: only what comes after the entries the two
+// share at the start (the same pointers) is written, in place. A withdraw takes out one line near the end, and
+// WriteAll for that took 0.4s on a 70MB log, up to 9s on a loaded machine, while the person watched the button (user
+// report). Falls back to WriteAll when the file isn't as expected (a cut-off or unreadable line, a failed append) or
+// little of it stays. Like WriteAll, it leaves Flushed alone.
+func (l *File) ReplaceTail(written, events []*Event) error {
+	keep := 0
+	for keep < len(written) && keep < len(events) && written[keep] == events[keep] {
+		keep++
+	}
+	if keep > len(written)/2 {
+		if at, ok := l.tailOffset(written[keep-1], len(written)-keep); ok && l.writeTail(at, events[keep:]) == nil {
+			return nil
+		}
+	}
+	return l.WriteAll(events)
+}
+
+// tailOffset finds where the last n lines of the file start, reading back from its end. ok only when the line before
+// them is the event last, i.e. the file's lines are the events the caller thinks they are.
+func (l *File) tailOffset(last *Event, n int) (at int64, ok bool) {
+	f, err := os.Open(l.Path)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return 0, false
+	}
+	const block = 64 << 10
+	at = -1
+	// Newlines met going back: the 1st ends the file, the n+1st ends last, the one after that is right before it.
+	seen := 0
+	for end := st.Size(); end > 0; {
+		start := max(end-block, 0)
+		b := make([]byte, end-start)
+		if _, err := f.ReadAt(b, start); err != nil {
+			return 0, false
+		}
+		if end == st.Size() && b[len(b)-1] != '\n' {
+			return 0, false
+		}
+		for i := len(b) - 1; i >= 0; i-- {
+			if b[i] != '\n' {
+				continue
+			}
+			seen++
+			if seen == n+1 {
+				at = start + int64(i) + 1
+			} else if seen == n+2 {
+				return at, lineIs(f, start+int64(i)+1, at, last)
+			}
+		}
+		end = start
+	}
+	return at, at > 0 && lineIs(f, 0, at, last) // last is the file's first line
+}
+
+func lineIs(f *os.File, from, to int64, want *Event) bool {
+	b := make([]byte, to-from)
+	if _, err := f.ReadAt(b, from); err != nil {
+		return false
+	}
+	var e Event
+	return json.Unmarshal(b, &e) == nil && e.Seq != 0 && e.Seq == want.Seq && e.Kind == want.Kind
+}
+
+// writeTail replaces everything from byte at on with events.
+func (l *File) writeTail(at int64, events []*Event) error {
+	var buf bytes.Buffer
+	for _, e := range events {
+		b, _ := json.Marshal(e)
+		buf.Write(b)
+		buf.WriteByte('\n')
+	}
+	f, err := os.OpenFile(l.Path, os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.WriteAt(buf.Bytes(), at); err != nil {
+		return err
+	}
+	return f.Truncate(at + int64(buf.Len()))
 }
 
 // IsChunk reports a streaming text chunk that a following one may still be merged into (Add): a writer that

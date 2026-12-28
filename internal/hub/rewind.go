@@ -279,8 +279,8 @@ func (s *Session) truncateFrom(msgID string) {
 
 // dropUserEvents：把收回的那几条用户消息从日志里删掉（内容收进 out）, then tells the UIs with one EvWithdrawn per
 // message. It used to push the whole log again (reset): on a long session that rebuilt the whole conversation in
-// every open view and dropped the older pages scrolled in, which is what made a withdraw feel slow (user report; the
-// rewrite itself is ~70ms on a 14MB log). The marker is logged, so a client catching up by seq gets it too, and a
+// every open view and dropped the older pages scrolled in, which is what made a withdraw feel slow (user report).
+// Only the end of the log file is rewritten (chatlog.File.ReplaceTail). The marker is logged, so a client catching up by seq gets it too, and a
 // replay where the message is already gone ignores it.
 func (s *Session) dropUserEvents(ids map[string]bool, out *EscapeResult) {
 	var gone []string

@@ -687,6 +687,7 @@ func (s *Session) rewriteLog(edit func()) []*Event {
 	defer s.wmu.Unlock()
 	s.mu.Lock()
 	s.loadLocked()
+	written := s.events[:s.lf.Flushed]
 	if edit != nil {
 		edit()
 		s.replyValid = false
@@ -695,7 +696,7 @@ func (s *Session) rewriteLog(edit func()) []*Event {
 	s.lf.Flushed = len(all)
 	s.writing++
 	s.mu.Unlock()
-	err := s.lf.WriteAll(all)
+	err := s.lf.ReplaceTail(written, all)
 	s.mu.Lock()
 	s.writing--
 	s.mu.Unlock()
