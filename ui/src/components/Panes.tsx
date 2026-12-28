@@ -54,6 +54,7 @@ import {
 import { cardOf } from "@/components/chat/ToolCard";
 import type { GPart } from "@gerdr/chat";
 import type { CodePaneTag } from "@/lib/codeMenu";
+import { ConfirmMenuItem } from "@/components/ConfirmMenuItem";
 import { setPaneChat } from "@/lib/hostView";
 import { hostedClosable } from "@/lib/actions/hosted";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -2029,17 +2030,13 @@ function PanelMenuItems({
             {open === it.id && (
               <div className="ml-3 border-l pl-1">
                 {it.children.map((c) => (
-                  <DropdownMenuItem key={c.id} disabled={c.disabled} onClick={c.onSelect}>
-                    {c.icon} {c.label}
-                  </DropdownMenuItem>
+                  <ConfirmMenuItem key={c.id} as={DropdownMenuItem} item={c} />
                 ))}
               </div>
             )}
           </Fragment>
         ) : (
-          <DropdownMenuItem key={it.id} disabled={it.disabled} onClick={it.onSelect}>
-            {it.icon} {it.label}
-          </DropdownMenuItem>
+          <ConfirmMenuItem key={it.id} as={DropdownMenuItem} item={it} />
         ),
       )}
     </>
@@ -2100,9 +2097,7 @@ function OnePaneTag({ tag }: { tag: CodePaneTag }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="max-w-[min(28rem,90vw)]">
         {tag.items.map((it) => (
-          <DropdownMenuItem key={it.id} disabled={it.disabled} onClick={it.onSelect}>
-            {it.icon} <span className="truncate">{it.label}</span>
-          </DropdownMenuItem>
+          <ConfirmMenuItem key={it.id} as={DropdownMenuItem} item={it} truncate />
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

@@ -701,6 +701,8 @@ declare module "@gerdr/core" {
     label: string;
     icon?: ReactNode;
     disabled?: boolean;
+    /** For what can't be undone: the first pick turns the item into this text, in red, with the menu still open; the second runs onSelect. */
+    confirm?: string;
     onSelect?: () => void;
     /** A second level, unfolded under the item when it's picked: for a list of choices that would make the menu long. */
     children?: CodeMenuItem[];

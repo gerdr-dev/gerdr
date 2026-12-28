@@ -43,6 +43,8 @@ export type CodeMenuItem = {
   label: string;
   icon?: ReactNode;
   disabled?: boolean;
+  /** Asks first: the first pick turns the item into this text, in red, with the menu still open; the second runs onSelect. */
+  confirm?: string;
   onSelect?: () => void;
   /**
    * A second level: picking the item unfolds these under it, in place (as the pane menu's own 更多 does: on a phone a

@@ -120,6 +120,7 @@ import {
 } from "@/lib/store";
 import { activeIds as activeIdsOf, panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
+import { ConfirmMenuItem } from "@/components/ConfirmMenuItem";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
 import { whenCaughtUp } from "@/lib/catchup";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
@@ -1545,17 +1546,13 @@ function RowPanelItems({ pane, session, menu }: { pane: string; session?: string
         {open === it.id && (
           <div className="ml-3 border-l pl-1">
             {it.children.map((c) => (
-              <ContextMenuItem key={c.id} disabled={c.disabled} onClick={c.onSelect}>
-                {c.icon} {c.label}
-              </ContextMenuItem>
+              <ConfirmMenuItem key={c.id} as={ContextMenuItem} item={c} />
             ))}
           </div>
         )}
       </Fragment>
     ) : (
-      <ContextMenuItem key={it.id} disabled={it.disabled} onClick={it.onSelect}>
-        {it.icon} {it.label}
-      </ContextMenuItem>
+      <ConfirmMenuItem key={it.id} as={ContextMenuItem} item={it} />
     ),
   );
 }
