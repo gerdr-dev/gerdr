@@ -54,7 +54,9 @@ test-e2e:
 # desktop/dist/<arch>/Gerdr.app (+ dmg); dmg = both arches; win = the Windows installer (desktop/dist/win). The App is
 # Electron again since 2026-11-18 (docs/dev/WHY-ELECTRON-COMEBACK.md); the Lightron shells are gone.
 HOST_ARCH := $(shell uname -m | sed 's/x86_64/amd64/')
-MAC_APP := NAME=Gerdr ID=io.github.zbysir.gerdr VERSION=$(VERSION) desktop/package.sh
+# Signed like a release when this Mac has that certificate (desktop/sign-id.sh --release-first says why; its timestamp
+# needs the network). Offline: GERDR_SIGN_ID="Gerdr Local Signing" make install
+MAC_APP = GERDR_SIGN_ID="$${GERDR_SIGN_ID:-$$(./desktop/sign-id.sh --release-first)}" NAME=Gerdr ID=io.github.zbysir.gerdr VERSION=$(VERSION) desktop/package.sh
 app:
 	ARCH=$(HOST_ARCH) $(MAC_APP)
 

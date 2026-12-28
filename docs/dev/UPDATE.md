@@ -38,8 +38,9 @@ before the feed hashes it. For backend-only updates it submits the signed execut
 Raw executables cannot be stapled. A failed submission blocks publication.
 
 For local release checks, export `GERDR_SIGN_ID` with the complete Developer ID Application identity name and use
-a `notarytool` keychain profile named `gerdr-notary` (override with `GERDR_NOTARY_PROFILE`). Local builds with
-no override keep using the development identity. Changing signing identities can require a one-time renewal
+a `notarytool` keychain profile named `gerdr-notary` (override with `GERDR_NOTARY_PROFILE`). `make app / dmg /
+install` without an override use the releases' Developer ID when the keychain has it (`desktop/sign-id.sh
+--release-first`; its timestamp needs the network), else the development identity. Changing signing identities can require a one-time renewal
 of screen recording and accessibility permissions.
 
 ## Two sizes

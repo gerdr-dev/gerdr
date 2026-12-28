@@ -385,6 +385,7 @@ The goal is "the result of a tap shows within ~300 ms", so the picture is stream
 - Ad-hoc signed, both records hold a cdhash requirement, voided by every rebuild while System Settings still shows
   them on (toggling a stale entry rebinds nothing: remove it with − and add again). So local builds sign with a
   fixed self-signed identity (`make signing-id` once, `desktop/sign-id.sh`). Without an identity they use ad-hoc signing.
+  A Mac holding the releases' Developer ID signs local builds with that instead (`sign-id.sh --release-first`).
   Releases use a Developer ID Application certificate for the App and the backend (`io.github.zbysir.gerdr.backend`).
   On the first switch from the local identity, macOS may require users to grant access again. Future updates should
   preserve the designated requirements. See [UPDATE.md](UPDATE.md#macos-release-signing).

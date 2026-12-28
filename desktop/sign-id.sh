@@ -10,6 +10,12 @@
 # TCC only compares the leaf); it is not a Developer ID, so Gatekeeper treats the App as before.
 #   ./desktop/sign-id.sh          the identity name if it exists
 #   ./desktop/sign-id.sh --create create it first when missing (make signing-id)
+#   ./desktop/sign-id.sh --release-first  the releases' Developer ID when this keychain has it, else as without it
+#
+# --release-first is what `make app / dmg / install` use. An updater puts a release's backend beside a local App, and
+# macOS names a background service after its App only when both are signed by the same team; self-signed, the "App
+# Background Activity" notification fell back to the certificate holder's name (docs/dev/SERVICE.md). Not the default:
+# pack.js signs with a Developer ID only when GERDR_SIGN_ID is in the environment, so whoever asks has to export it.
 #
 # GERDR_SIGN_ID overrides the name; GERDR_SIGN_ID=- forces ad-hoc. Screen Recording is checked against the App that
 # contains the backend (io.github.zbysir.gerdr), Accessibility against the backend binary's path: both stay granted
@@ -18,6 +24,13 @@ set -euo pipefail
 ID="${GERDR_SIGN_ID:-Gerdr Local Signing}"
 [ "$(uname)" = Darwin ] || exit 0
 [ "$ID" = - ] && exit 0
+RELEASE_TEAM=865TRXXU84
+if [ "${1:-}" = --release-first ] && [ -z "${GERDR_SIGN_ID:-}" ]; then
+  # -v: only valid ones, an expired certificate can't sign
+  dev=$(security find-identity -v -p codesigning 2>/dev/null |
+    awk -F'"' -v t="($RELEASE_TEAM)" '/"Developer ID Application: / && index($2, t) {print $2; exit}')
+  [ -z "$dev" ] || { echo "$dev"; exit 0; }
+fi
 has() { security find-identity -p codesigning 2>/dev/null | grep -qF "\"$ID\""; }
 if ! has && [ "${1:-}" = --create ]; then
   d=$(mktemp -d)

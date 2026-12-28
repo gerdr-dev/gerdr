@@ -47,6 +47,12 @@ The UI asks `/api/busy`-style counts at the click and only confirms when somethi
 name, so the "App Background Activity" notification said the software came from a person nobody had heard of. A plist
 from before that key is rewritten the next time an update restarts the service (`service.Current`, appAttach).
 
+It only works when the App and the binary the plist runs are signed by the same team. A self-signed local App with a
+downloaded release's backend showed the person's name again (2026-12-28), so local builds use the releases' Developer
+ID where the keychain has it (`desktop/sign-id.sh --release-first`). A fresh install runs the dmg's own backend first,
+and releases carry an old dmg along until something in desktop/ changes (docs/dev/UPDATE.md): the 0.2.98 one, from
+before the key, was still what the site offered at 0.2.109.
+
 ## 坑
 
 - 改了 plist 只 `kickstart` 不生效（launchd 不重读）：要 bootout + bootstrap，`service.Install` 就是这么做的。
