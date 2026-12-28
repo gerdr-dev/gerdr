@@ -4,7 +4,8 @@
 // per window: it's "where I just was", not layout, and another device moving its own focus doesn't touch
 // it (that's its view, not ours). Places span panels: Code's panes and a panel's own (HOSTED-CODE.md) are separate
 // layouts, so each place says whose layout its pane is in, and a jump brings that layout back on screen.
-import { activeTab, allLeaves, currentSpace, setPane, spaceList, type Layout } from "../layout";
+import { activeTab, allLeaves, currentSpace, setPane, spaceList, type Layout, type PaneLeaf } from "../layout";
+import { AT_ROOT, folderAt, folderId, setFolderAt, useFolderAt, type FolderAt } from "../folderAt";
 import { settledView } from "../hostView";
 import { isNative } from "../native";
 import { codeLayout, codeShown, get, layoutBeforeCleanup, layoutOf, overviewShown, panelOn, setLayoutOf, setWorkPanel, useStore } from "../store";
@@ -29,7 +30,20 @@ import { switchSpace } from "./spaces";
  * one pane counts as a place too: from the 收藏夹 list to one favourite in the same pane, back went past the list to the
  * pane before (the person, 2026-12-14). Its query and hash aren't a step (pageOf), only kept to come back to.
  */
-type Place = { owner: string; pane: string; tab: string; space: string; panel: string; panes: boolean; page: string };
+/**
+ * folder: for a task folder's pane, the folder and what is selected in it (lib/folderAt.ts). Each file, folder or record
+ * picked is a step (the person, 2026-12-28); unfolding a folder in the tree isn't.
+ */
+type Place = {
+  owner: string;
+  pane: string;
+  tab: string;
+  space: string;
+  panel: string;
+  panes: boolean;
+  page: string;
+  folder?: { file: NonNullable<PaneLeaf["file"]>; at: FolderAt };
+};
 /**
  * In a place's page, before the conversation a panel's list shows in that pane in place of itself (PanelView.session,
  * core CodeView in another panel's split): opening one there and going back to the list are steps, as moving between
@@ -53,7 +67,9 @@ type Shown = Parameters<typeof codeShown>[0] & { layoutOwner: string };
 const here = (s: NonNullable<Shown>): Place => {
   const space = currentSpace(s.layout);
   const t = activeTab(s.layout);
-  const view = allLeaves(s.layout).find((x) => x.pane.id === t.focus)?.pane.panel;
+  const pane = allLeaves(s.layout).find((x) => x.pane.id === t.focus)?.pane;
+  const view = pane?.panel;
+  const file = pane?.file?.folder ? pane.file : undefined;
   return {
     owner: s.layoutOwner,
     pane: t.focus,
@@ -62,6 +78,7 @@ const here = (s: NonNullable<Shown>): Place => {
     panel: panelOn(s, space),
     panes: codeShown(s),
     page: view ? (view.path ?? "/") + (view.session ? `${CHAT}${view.session}` : "") : "",
+    ...(file ? { folder: { file, at: folderAt(t.focus, folderId(file)) ?? AT_ROOT } } : {}),
   };
 };
 // In a Work page that covers the panes, the pane under it isn't seen, so moving it isn't going anywhere; only the
@@ -70,8 +87,26 @@ const pageOf = (path: string) => {
   const [p, chat] = path.split(CHAT);
   return p.replace(/[?#].*$/, "") + (chat ? CHAT + chat : "");
 };
-const key = (p: Place) => (p.panes ? `a:${p.owner}:${p.panel}:${p.pane}:${pageOf(p.page)}` : `w:${p.space}:${p.panel}`);
+// Not through pageOf: a file's name may have a ? or # of its own
+const inFolder = (p: Place) => (p.folder ? JSON.stringify([folderId(p.folder.file), p.folder.at.sel, p.folder.at.rec]) : "");
+const key = (p: Place) => (p.panes ? `a:${p.owner}:${p.panel}:${p.pane}:${pageOf(p.page)}${inFolder(p)}` : `w:${p.space}:${p.panel}`);
 let cur = here(get());
+
+/** At `next` now: the place left becomes a step back, unless a jump (or a replacement) is what moved us. */
+function arrive(next: Place) {
+  if (!jumping) {
+    if (!back.length || key(back[back.length - 1]) !== key(cur)) back.push(cur);
+    if (back.length > MAX) back.shift();
+    forward.length = 0;
+  }
+  cur = next;
+}
+
+useFolderAt.subscribe(() => {
+  if (!settledView(get())) return;
+  const next = here(get());
+  if (key(next) !== key(cur)) arrive(next);
+});
 
 useStore.subscribe((s, p) => {
   if (s.layout === p.layout && s.workPanels === p.workPanels && s.codeHosts === p.codeHosts) return;
@@ -83,12 +118,7 @@ useStore.subscribe((s, p) => {
   // A panel switch puts another layout on screen. The old tab is still in its own layout.
   const closed = !jumping && s.layoutOwner === p.layoutOwner && s.layout !== p.layout && cur.panes ? closedPlace(s.layout, cur) : undefined;
   fallbackPane = jumping === "close" || closed ? next.pane : undefined;
-  if (!jumping) {
-    if (!back.length || key(back[back.length - 1]) !== key(cur)) back.push(cur);
-    if (back.length > MAX) back.shift();
-    forward.length = 0;
-  }
-  cur = next;
+  arrive(next);
   if (closed === "tab") {
     const owner = s.layoutOwner;
     const landed = key(next);
@@ -144,6 +174,15 @@ function there(p: Place): boolean {
  */
 function go(p: Place) {
   if (p.panes) focusPaneOf(p.owner, p.pane);
+  if (p.panes && p.folder) {
+    const { file, at } = p.folder;
+    setFolderAt(p.pane, folderId(file), at);
+    // Another folder may have been opened in the pane since (openFolderPane reuses it)
+    setLayoutOf(p.owner, (l) => {
+      const now = allLeaves(l).find((x) => x.pane.id === p.pane)?.pane.file;
+      return !now?.folder || folderId(now) === folderId(file) ? l : setPane(l, p.pane, { file });
+    });
+  }
   // Its page's router follows the pane's path (WorkView MountRoot), as for the pane's own back button (panelHome)
   if (p.panes && p.page)
     setLayoutOf(p.owner, (l) => {
@@ -198,12 +237,16 @@ export const navBack = () => step(back, forward);
  * parent page → a child page it links to): the phone's back key / edge swipe go there before anything else of theirs,
  * as an app's back does (the person, 2026-12-14: 从父级页面点到子级页面，按返回应该回到父级页面，现在始终弹出左侧菜单).
  * Only that: a step to another pane or conversation stays the drawer's job, so back never jumps somewhere unseen.
+ * A task folder's pane likewise: from an open file to the list it was picked in.
+ * to: only when that place is this one in the folder (its own ← button, which otherwise goes there as a new step).
  * Returns whether it stepped.
  */
-export function navBackInPane(): boolean {
+export function navBackInPane(to?: FolderAt): boolean {
   if (overviewShown()) return false;
   const p = back[back.length - 1];
-  if (!p || !p.panes || !cur.panes || p.owner !== cur.owner || p.pane !== cur.pane || !p.page || pageOf(p.page) === pageOf(cur.page) || !there(p)) return false;
+  if (!p || !p.panes || !cur.panes || p.owner !== cur.owner || p.pane !== cur.pane || !there(p)) return false;
+  if (p.folder ? !cur.folder || inFolder(p) === inFolder(cur) : !p.page || pageOf(p.page) === pageOf(cur.page)) return false;
+  if (to && (!p.folder || folderId(p.folder.file) !== folderId(cur.folder!.file) || p.folder.at.sel !== to.sel || p.folder.at.rec !== to.rec)) return false;
   step(back, forward);
   return true;
 }

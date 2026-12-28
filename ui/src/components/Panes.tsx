@@ -89,6 +89,7 @@ import {
   useBrowserTabs,
   useBrowserNews,
 } from "@/lib/actions";
+import { folderId } from "@/lib/folderAt";
 import { rightFolded, toggleRightColumn } from "@/lib/compose";
 import {
   allLeaves,
@@ -1496,7 +1497,7 @@ function FolderPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; 
         <PaneGap />
       </PaneBar>
       <PaneBody>
-        <Folder by={f.session ? { session: f.session } : { dir: f.path }} host={f.host} />
+        <Folder by={f.session ? { session: f.session } : { dir: f.path }} host={f.host} pane={{ id: pane.id, of: folderId(f) }} />
       </PaneBody>
     </PaneFrame>
   );

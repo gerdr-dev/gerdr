@@ -115,6 +115,9 @@ artifacts folder unless there is such output.
   (localStorage `gerdr.folder.seen:<host>:<dir>`) so another computer's clock doesn't matter. The path is a
   breadcrumb from the task folder down (the levels above it are the same for every task and crowded the bar), the
   middle folded into "…" past two levels, the full path in its tooltip and a copy button shown on hover.
+- **Back / forward** (2026-12-28): in a pane, each file, folder or record picked is a step (`lib/folderAt.ts`,
+  `actions/nav.ts`), before back leaves the pane; so is the phone's back key. Unfolding a folder isn't, nor is what the
+  person didn't pick (the first file opened for them, a rename); a step to something deleted lands on the nearest folder left.
 - **Dragging a file out**: in the desktop App the drag goes to the OS (`gerdr:start-drag` in shell/main.js,
   `webContents.startDrag`), so it lands in Finder / other apps as a file and in a composer as an attachment with its
   path. A page's own drag can only carry text, so elsewhere it carries the path (a composer takes it as typed) and a

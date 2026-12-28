@@ -26,6 +26,7 @@ import {
   type ErrorInfo,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -37,12 +38,15 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, ApiError, fileRawURL, type ArtifactsInfo, type FileStat, type FsEntry } from "@/lib/api";
+import { navBackInPane, replacing } from "@/lib/actions/nav";
+import { AT_ROOT, folderAt, setFolderAt, useFolderAt, type FolderAt } from "@/lib/folderAt";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { canNativeDragOut, isNative, nativeFilePath, nativeOpenPath, nativeStartDrag } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { FileContent } from "../FileViewer";
 import { openLightbox } from "@gerdr/chat";
+import { forgetScroll, KeptScroll } from "./KeptScroll";
 import { RecordDetail, Records } from "./Records";
 import { useScreenFile } from "@/core/screen";
 import { when } from "@/lib/when";
@@ -55,6 +59,12 @@ const POLL_MS = 3000;
 const join = (a: string, b: string) => (a.endsWith("/") ? a + b : `${a}/${b}`);
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
+/** The folders between `root` and `p`, the outermost first; neither of them included. */
+const above = (root: string, p: string) => {
+  const out: string[] = [];
+  for (let d = parentOf(p); d.length > root.length; d = parentOf(d)) out.unshift(d);
+  return out;
+};
 const isMd = (name: string) => /\.(md|markdown)$/i.test(name);
 /** The scratch folder a task folder keeps (drafts/): listed last and dimmed, it is the agent's, not the result. */
 const isDrafts = (e: FsEntry) => e.dir && /^(草稿|drafts?)$/i.test(e.name);
@@ -106,19 +116,41 @@ function EntryIcon({ e, open, className }: { e: FsEntry; open?: boolean; classNa
 /**
  * An artifacts folder (docs/dev/ARTIFACTS.md): its records on top, then its files as a tree with the selected file
  * (or folder) beside it. Markdown files are edited in place, everything else previewed like FileViewer. by: a session
- * (its folder: may not exist yet) or a folder by path. host: the folder is on another computer.
+ * (its folder: may not exist yet) or a folder by path. host: the folder is on another computer. pane: the pane it fills
+ * and which folder that is (lib/folderAt.ts), so what is picked here is a step for back / forward; without one (a
+ * panel's page) it is kept here only.
  */
-export function Folder({ by, host }: { by: { session: string } | { dir: string }; host?: string }) {
+export function Folder({ by, host, pane }: { by: { session: string } | { dir: string }; host?: string; pane?: { id: string; of: string } }) {
   const [info, setInfo] = useState<ArtifactsInfo | null>(null);
   const [err, setErr] = useState("");
   const [lists, setLists] = useState<Record<string, FsEntry[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [sel, setSel] = useState<string | null>(null); // a file's or folder's path; null = the root
+  const [own, setOwn] = useState<FolderAt | undefined>();
+  const kept = useFolderAt((s) => (pane && s[pane.id]?.of === pane.of ? s[pane.id].at : undefined));
+  const at = pane ? kept : own;
+  // sel: a file's or folder's path; null = the root. rec: a record picked in the list, shown on the right in full, in
+  // place of the selected file (a record is one line on the left, too short to read)
+  const { sel, rec: recSel } = at ?? AT_ROOT;
+  const atRef = useRef(at);
+  atRef.current = at;
+  const byKey = JSON.stringify(by);
+  const uid = useId();
+  const scrollId = (x: FolderAt) => JSON.stringify([pane ? pane.id : uid, pane?.of ?? byKey, x.sel, x.rec]);
+  // replace: not somewhere the person went (the first file opened for them, a renamed or deleted one), so not a step
+  // return: going back to it, so scrolled where it was; anything else opens at its top
+  const show = (to: Partial<FolderAt>, how?: "replace" | "return") => {
+    const was = (pane ? folderAt(pane.id, pane.of) : atRef.current) ?? AT_ROOT;
+    const next = { ...was, ...to };
+    if (how !== "return" && scrollId(next) !== scrollId(was)) forgetScroll(scrollId(next));
+    atRef.current = next;
+    if (!pane) setOwn(next);
+    else if (how === "replace") replacing(() => setFolderAt(pane.id, pane.of, next));
+    else setFolderAt(pane.id, pane.of, next);
+  };
+  const showRef = useRef(show);
+  showRef.current = show;
   const [width, setWidth] = useState(1000);
   const [creating, setCreating] = useState<"file" | "folder" | null>(null);
-  // A record picked in the list: shown on the right in full, in place of the selected file (a record is one line on the
-  // left, too short to read)
-  const [recSel, setRecSel] = useState<string | null>(null);
   const recShown = recSel ? info?.items.find((it) => it.id === recSel) : undefined;
   const recCrumb = recShown ? recShown.label || (recShown.url ?? recShown.path ?? recShown.text ?? "").split("\n")[0] : undefined;
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -126,7 +158,6 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const upload = useRef<HTMLInputElement>(null);
-  const byKey = JSON.stringify(by);
 
   const root = info?.exists ? info.dir : null;
   const selPath = sel ?? root;
@@ -140,9 +171,10 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const openFile = sel && selEntry && !selEntry.dir ? sel : null;
   useScreenFile(recShown ? null : openFile);
 
-  // What to keep listed: the root, every open folder and the selected one
+  // What to keep listed: the root, every open folder, the selected one and those above it (back can land in a folder
+  // folded since)
   const want = useRef<string[]>([]);
-  want.current = root ? [root, ...expanded, ...(sel && selIsDir ? [sel] : [])] : [];
+  want.current = root ? [root, ...expanded, ...(sel ? above(root, sel) : []), ...(sel && selIsDir ? [sel] : [])] : [];
 
   // New since the person last looked (a dot on the row): files changed after the newest one listed when they last
   // opened this folder, or after they opened the file itself here. In the folder's own mtimes, not this clock, as the
@@ -162,8 +194,14 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
     // Open on what the agent wrote last, not on a copy of the tree: that file is what the person came to see. Not on
     // a narrow box, where an open file takes the whole height and the list would be one tap away.
     const newest = arrange(rootList).find((e) => !e.dir);
-    if (newest && sel === null && (box.current?.clientWidth ?? 0) >= 640) setSel(join(root, newest.name));
-  }, [root, rootList, host, sel]);
+    if (newest && !atRef.current && (box.current?.clientWidth ?? 0) >= 640) showRef.current({ sel: join(root, newest.name) }, "replace");
+  }, [root, rootList, host]);
+  // Wherever the selection came from (a click, a record, back / forward), its row is in sight
+  useEffect(() => {
+    if (!root || !sel) return;
+    const up = above(root, sel);
+    setExpanded((s) => (up.every((d) => s.has(d)) ? s : new Set([...s, ...up])));
+  }, [root, sel]);
   useEffect(() => {
     if (openFile && selEntry) setOpenedAt((m) => (m[openFile] === selEntry.mtime ? m : { ...m, [openFile]: selEntry.mtime }));
   }, [openFile, selEntry]);
@@ -178,6 +216,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const fresh = (p: string, e: FsEntry) => !e.dir && p !== sel && !inDrafts(p) && e.mtime > Math.max(seen, openedAt[p] ?? 0);
 
   const reload = useCallback(async () => {
+    const was = atRef.current;
     try {
       const i = await api.artifacts(JSON.parse(byKey), host);
       setInfo((old) => (JSON.stringify(old) === JSON.stringify(i) ? old : i));
@@ -204,6 +243,20 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
         }
         return changed ? next : old;
       });
+      // What is shown is gone (deleted here or by an agent; back can land on it too): the nearest folder still there.
+      // Only by lists that did load, and only if nothing else was picked meanwhile
+      if (!was || atRef.current !== was) return;
+      const rec = was.rec && i.items.some((it) => it.id === was.rec) ? was.rec : null;
+      let sel = was.sel;
+      if (sel) {
+        const path = [...above(i.dir, sel), sel];
+        const gone = path.findIndex((p) => {
+          const es = got.find(([d]) => d === parentOf(p))?.[1];
+          return es && !es.some((e) => e.name === baseName(p));
+        });
+        if (gone >= 0) sel = gone ? path[gone - 1] : null;
+      }
+      if (rec !== was.rec || sel !== was.sel) showRef.current({ sel, rec }, "replace");
     } catch (e) {
       setErr((e as Error).message);
     }
@@ -212,7 +265,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   useEffect(() => {
     setInfo(null);
     setLists({});
-    setSel(null);
+    setOwn(undefined);
     setExpanded(new Set());
     setSeen(Infinity);
     setOpenedAt({});
@@ -242,19 +295,12 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       return n;
     });
   const pick = (p: string, dir: boolean) => {
-    setRecSel(null);
-    setSel(p);
+    show({ sel: p, rec: null });
     if (dir) setExpanded((s) => new Set(s).add(p));
   };
   const openRel = (rel: string) => {
     if (!root) return;
-    const p = join(root, rel);
-    let d = parentOf(p);
-    const open = new Set(expanded);
-    while (d.length > root.length) (open.add(d), (d = parentOf(d)));
-    setExpanded(open);
-    setRecSel(null);
-    setSel(p);
+    show({ sel: join(root, rel), rec: null });
   };
 
   const ensure = async () => {
@@ -319,7 +365,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
       if (kind === "folder") await api.fsMkdir(p, host);
       else await api.fsPut(p, "", "none", host);
       setExpanded((s) => new Set(s).add(targetDir));
-      setSel(p);
+      show({ sel: p, rec: null });
       await reload();
     } catch (e) {
       toast.error(e instanceof ApiError && e.status === 412 ? t("folder.exists", { name: name.trim() }) : (e as Error).message);
@@ -331,7 +377,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
     const to = join(parentOf(p), name.trim());
     try {
       await api.fsMove(p, to, host);
-      if (sel === p) setSel(to);
+      if (sel && (sel === p || sel.startsWith(p + "/"))) show({ sel: to + sel.slice(p.length) }, "replace");
       await reload();
     } catch (e) {
       toast.error((e as Error).message);
@@ -340,7 +386,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const trash = async (p: string) => {
     try {
       await api.fsTrash(p, host);
-      if (sel && (sel === p || sel.startsWith(p + "/"))) setSel(null);
+      if (sel && (sel === p || sel.startsWith(p + "/"))) show({ sel: null }, "replace");
       toast(t("folder.deleted"));
       await reload();
     } catch (e) {
@@ -365,7 +411,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
-      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} record={recCrumb} onPick={(p) => (setRecSel(null), setSel(p))} />}
+      {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} record={recCrumb} onPick={(p) => show({ sel: p, rec: null })} />}
       {root && (
         // One "+" for what adds to the folder (a record is added from the records' own "+"; refresh is the 3 s poll;
         // list / grid went: the tree is the list). Not modal: a modal menu keeps the focus while it closes, and the
@@ -435,10 +481,15 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   // sits in the file's own bar (Markdown) or a slim row above it, so a phone isn't left half a screen of chrome.
   const recItem = recShown;
   const fileOpenNarrow = narrow && !!root && ((!!sel && !selIsDir) || !!recItem);
+  // Back to where it was opened from is a step back, not a new one: on a phone the back key would open the file again
+  const goBack = () => {
+    const to = recItem ? { sel, rec: null } : { sel: sel && parentOf(sel) !== root ? parentOf(sel) : null, rec: null };
+    if (!pane || !navBackInPane(to)) show(to, "return");
+  };
   const back = (recItem || sel) && (
     <button
       type="button"
-      onClick={() => (recItem ? setRecSel(null) : sel && setSel(parentOf(sel) === root ? null : parentOf(sel)))}
+      onClick={goBack}
       className="flex min-w-0 items-center gap-1 text-[12px] text-muted-foreground hover:text-foreground"
       title={t("folder.back")}
     >
@@ -449,7 +500,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
   const mdLead = fileOpenNarrow && !recItem && selEntry && isMd(selEntry.name);
 
   const records = info && !fileOpenNarrow && (
-    <Records selected={recItem?.id} onSelect={setRecSel} items={info.items} by={by} host={host} onChanged={() => void reload()} />
+    <Records selected={recItem?.id} onSelect={(id) => show({ rec: id })} items={info.items} by={by} host={host} onChanged={() => void reload()} />
   );
 
   let right: ReactNode = null;
@@ -468,7 +519,7 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
         onRemove={() =>
           api
             .removeArtifacts(by, [recItem.id], host)
-            .then(() => (setRecSel(null), reload()))
+            .then(() => (show({ rec: null }, "replace"), reload()))
             .catch((e) => toast.error(e.message))
         }
       />
@@ -512,14 +563,16 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
             {recItem || (sel && !selIsDir) ? (
               <>
                 {!mdLead && <div className="flex shrink-0 border-b px-4 py-1.5">{back}</div>}
-                <div className="min-h-0 flex-1 overflow-auto">{right}</div>
+                <KeptScroll key={scrollId({ sel, rec: recSel })} at={scrollId({ sel, rec: recSel })} className="min-h-0 flex-1 overflow-auto">
+                  {right}
+                </KeptScroll>
               </>
             ) : (
               // Narrow: records and tree scroll together as one page, so a long record list scrolls away.
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <KeptScroll at={`list:${scrollId(AT_ROOT)}`} className="min-h-0 flex-1 overflow-y-auto">
                 {records}
                 {tree}
-              </div>
+              </KeptScroll>
             )}
           </div>
         ) : (
@@ -530,7 +583,9 @@ export function Folder({ by, host }: { by: { session: string } | { dir: string }
               {records}
               {tree}
             </div>
-            <div className="min-h-0 overflow-auto">{right}</div>
+            <KeptScroll key={scrollId({ sel, rec: recSel })} at={scrollId({ sel, rec: recSel })} className="min-h-0 overflow-auto">
+              {right}
+            </KeptScroll>
           </div>
         ))}
       {dropping && (

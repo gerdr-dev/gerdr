@@ -61,7 +61,8 @@ or a way of opening a conversation.
 8. **Moving inside a pane is a place: back / forward and scroll come with it.** Anything that changes what one pane
    shows without opening another (a panel page going to a child page, a list showing a conversation in its place)
    must be (a) recorded where the history reads it — the pane's `PanelView` (`path`, `session`), which
-   `actions/nav.ts` turns into a place's `page`, so ⌘[ / ⌘] / the mouse's side buttons / ⌘E / the phone's back step
+   `actions/nav.ts` turns into a place's `page` (a task folder's pane: the selection in `lib/folderAt.ts`, kept out of
+   the layout as that is shared between devices, and its scroll by `folder/KeptScroll.tsx`), so ⌘[ / ⌘] / the mouse's side buttons / ⌘E / the phone's back step
    through it — and (b) come back scrolled where it was: a panel page's own routes get that from the generated
    entry's ScrollKeep (`internal/uisite/routes.go`, per path); a view that swaps content in place keeps the old
    content mounted and hidden (`invisible`, not unmounted or `display:none`, which loses scrollTop), as CodeView keeps
