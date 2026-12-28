@@ -83,7 +83,7 @@ It comes with Gerdr: the first start installs it, a button on the strip at the l
 - **TypeScript add-ons** — rename tabs, title panes, add commands and keys; install more from a store.
 - **skills and MCP** — the agent's own, Gerdr's, or both.
 
-<p align="center"><img src="docs/images/panel-en.gif" alt="A panel's assistant writing a new page" width="100%" /></p>
+<p align="center"><img src="docs/images/panel-en.webp" alt="A panel's assistant writing a new page" width="100%" /></p>
 
 **anywhere**
 

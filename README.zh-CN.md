@@ -74,7 +74,7 @@ worker 自己发消息、自己等；几个小时后做完了才叫你：看一�
 - **TS 扩展**：改 tab 名、pane 标题，加命令和快捷键；商店里一键装。
 - **skill / MCP**：用 agent 自己的、Gerdr 的，或两者都用。
 
-<p align="center"><img src="docs/images/panel.gif" alt="让面板助手写一个新页面" width="100%" /></p>
+<p align="center"><img src="docs/images/panel.webp" alt="让面板助手写一个新页面" width="100%" /></p>
 
 **在哪用**
 
