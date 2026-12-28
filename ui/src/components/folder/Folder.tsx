@@ -11,6 +11,7 @@ import {
   FolderPlus,
   FilePlus,
   Image as ImageIcon,
+  Link2,
   MoreHorizontal,
   Music,
   Pencil,
@@ -38,6 +39,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, ApiError, fileRawURL, type ArtifactsInfo, type FileStat, type FsEntry } from "@/lib/api";
+import { copyText } from "@/lib/clipboard";
 import { navBackInPane, replacing } from "@/lib/actions/nav";
 import { AT_ROOT, folderAt, setFolderAt, useFolderAt, type FolderAt } from "@/lib/folderAt";
 import { t } from "@/lib/i18n";
@@ -58,6 +60,19 @@ const POLL_MS = 3000;
 
 const join = (a: string, b: string) => (a.endsWith("/") ? a + b : `${a}/${b}`);
 const parentOf = (p: string) => p.slice(0, p.lastIndexOf("/")) || "/";
+/**
+ * The link "Copy link" gives: a file:// one, which opens in a browser or another app on this computer and which a Gerdr
+ * chat draws as the file. Not /api/fs/raw (needs this page's cookie) nor /api/fs/link's (open to whoever has it, and
+ * dead after minutes: server/filelink.go). Parentheses are escaped too, they would end a Markdown link early.
+ */
+const fileLink = (p: string) =>
+  "file://" +
+  p
+    .replace(/\\/g, "/")
+    .replace(/^(?=[A-Za-z]:)/, "/")
+    .split("/")
+    .map((s) => (/^[A-Za-z]:$/.test(s) ? s : encodeURIComponent(s).replace(/\(/g, "%28").replace(/\)/g, "%29")))
+    .join("/");
 const baseName = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 /** The folders between `root` and `p`, the outermost first; neither of them included. */
 const above = (root: string, p: string) => {
@@ -400,11 +415,18 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
       .then(reload)
       .catch((e) => toast.error(e.message));
 
+  const copyLink = (p: string) =>
+    copyText(fileLink(p)).then(
+      () => toast(t("folder.linkCopied")),
+      () => toast.error(t("common.copyFailed")),
+    );
+
   const actions = (p: string, e: FsEntry) => (
     <EntryMenu
       onRename={() => setRenaming(p)}
       onTrash={() => trash(p)}
       onPin={e.dir ? undefined : () => pin(p)}
+      onCopyLink={host ? undefined : () => copyLink(p)}
       onReveal={isNative() && !host ? () => nativeOpenPath(p, undefined, true) : undefined}
     />
   );
@@ -680,7 +702,19 @@ function Tool({ title, onClick, children }: { title: string; onClick: () => void
   );
 }
 
-function EntryMenu({ onRename, onTrash, onPin, onReveal }: { onRename: () => void; onTrash: () => void; onPin?: () => void; onReveal?: () => void }) {
+function EntryMenu({
+  onRename,
+  onTrash,
+  onPin,
+  onCopyLink,
+  onReveal,
+}: {
+  onRename: () => void;
+  onTrash: () => void;
+  onPin?: () => void;
+  onCopyLink?: () => void;
+  onReveal?: () => void;
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -701,6 +735,11 @@ function EntryMenu({ onRename, onTrash, onPin, onReveal }: { onRename: () => voi
         <DropdownMenuItem onClick={onRename}>
           <Pencil /> {t("folder.rename")}
         </DropdownMenuItem>
+        {onCopyLink && (
+          <DropdownMenuItem onClick={onCopyLink}>
+            <Link2 /> {t("folder.copy.link")}
+          </DropdownMenuItem>
+        )}
         {onReveal && (
           <DropdownMenuItem onClick={onReveal}>
             <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
