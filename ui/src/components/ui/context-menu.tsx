@@ -9,22 +9,32 @@ import { ContextMenu as ContextMenuPrimitive } from "radix-ui"
 // around the same element (every rail button) writes its own data-state over it, so a mark styled on that never showed.
 const MenuOpen = React.createContext(false)
 
+// Where the menu was opened, until something is pressed inside it. Radix picks an item on any pointerup over it, so
+// that press and hold, drag, release works as in a native menu; but the menu slides in from under the cursor (and near
+// the window's edge is shifted over it), so the release of the very right click that opened it picked whatever item was
+// there: right-clicking a row twice opened Rename. Only a release after a real drag, or after a press inside, picks.
+const OpenedAt = React.createContext<React.RefObject<{ x: number; y: number } | null>>({ current: null })
+const DRAG_PX = 6
+
 function ContextMenu({
   onOpenChange,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Root>) {
   const [open, setOpen] = React.useState(false)
+  const openedAt = React.useRef<{ x: number; y: number } | null>(null)
   return (
-    <MenuOpen.Provider value={open}>
-      <ContextMenuPrimitive.Root
-        data-slot="context-menu"
-        onOpenChange={(o) => {
-          setOpen(o)
-          onOpenChange?.(o)
-        }}
-        {...props}
-      />
-    </MenuOpen.Provider>
+    <OpenedAt.Provider value={openedAt}>
+      <MenuOpen.Provider value={open}>
+        <ContextMenuPrimitive.Root
+          data-slot="context-menu"
+          onOpenChange={(o) => {
+            setOpen(o)
+            onOpenChange?.(o)
+          }}
+          {...props}
+        />
+      </MenuOpen.Provider>
+    </OpenedAt.Provider>
   )
 }
 
@@ -33,14 +43,20 @@ function ContextMenu({
 // gives up both (also PhoneBar / DrawerButton, which handle contextmenu themselves).
 function ContextMenuTrigger({
   className,
+  onContextMenu,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Trigger>) {
   const open = React.useContext(MenuOpen)
+  const openedAt = React.useContext(OpenedAt)
   return (
     <ContextMenuPrimitive.Trigger
       data-slot="context-menu-trigger"
       data-menu-open={open || undefined}
       className={cn("select-none [-webkit-touch-callout:none]", className)}
+      onContextMenu={(e) => {
+        openedAt.current = { x: e.clientX, y: e.clientY }
+        onContextMenu?.(e)
+      }}
       {...props}
     />
   )
@@ -121,12 +137,24 @@ function ContextMenuSubContent({
 
 function ContextMenuContent({
   className,
+  onPointerDownCapture,
+  onPointerUpCapture,
   ...props
 }: React.ComponentProps<typeof ContextMenuPrimitive.Content>) {
+  const openedAt = React.useContext(OpenedAt)
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
         data-slot="context-menu-content"
+        onPointerDownCapture={(e) => {
+          openedAt.current = null
+          onPointerDownCapture?.(e)
+        }}
+        onPointerUpCapture={(e) => {
+          const at = openedAt.current
+          if (at && Math.hypot(e.clientX - at.x, e.clientY - at.y) < DRAG_PX) e.stopPropagation()
+          onPointerUpCapture?.(e)
+        }}
         className={cn(
           "z-50 max-h-(--radix-context-menu-content-available-height) min-w-[8rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-md data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95",
           className
