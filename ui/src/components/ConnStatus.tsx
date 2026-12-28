@@ -79,19 +79,23 @@ export function ConnStatus() {
 /**
  * The connection status as a toast, on every screen: a phone's top bar has no room for ConnStatus (it got squeezed out by
  * the tab name) and Work mode covers it entirely; wider screens lost the bottom row it sat in to the rail (Rail.tsx).
- * Same timing as ConnStatus (blips under [GRACE_MS] show nothing); the toast stays until the connection is back.
+ * Blips under [GRACE_MS] show nothing; the toast stays until the page shows the latest again. It also says so while the
+ * connection is open but what comes through it is late (store.behind).
  */
 export function ConnToast() {
   const connected = useStore((s) => s.connected);
   const conn = useStore((s) => s.conn);
   const [shown, setShown] = useState(false);
   const [, tick] = useState(0);
+  // Counted from when the page stopped being up to date, not from the last disconnect: a network that keeps dropping
+  // and coming back without the news getting through started the wait over each time, and nothing was ever said
+  const behind = useStore((s) => s.behind);
   useEffect(() => {
     setShown(false);
-    if (connected) return;
-    const t = setTimeout(() => setShown(true), GRACE_MS);
+    if (!behind) return;
+    const t = setTimeout(() => setShown(true), Math.max(0, behind + GRACE_MS - Date.now()));
     return () => clearTimeout(t);
-  }, [connected]);
+  }, [behind]);
   useEffect(() => {
     if (connected || conn.state !== "waiting") return;
     const t = setInterval(() => tick((x) => x + 1), 250);
@@ -102,20 +106,22 @@ export function ConnToast() {
   // An announced restart (an update going in): said at once and as such, not as a lost connection with a countdown
   const restarting = useStore(restartingNow);
   // Same as ConnStatus: nothing during the first attempt after opening (the page is showing it's loading)
-  const on = !connected && (!!restarting || (shown && (ever || retrying)));
-  const left = restarting ? 0 : conn.state === "waiting" ? Math.ceil((conn.at - Date.now()) / 1000) : 0;
+  const on = connected ? shown : !!restarting || (shown && (ever || retrying));
+  const left = connected || restarting ? 0 : conn.state === "waiting" ? Math.ceil((conn.at - Date.now()) / 1000) : 0;
   // A wait under a second would flash a "1 s" countdown between attempts: show it as still connecting
-  const text = restarting
-    ? restarting.reason === "update"
-      ? t("connStatus.restartingUpdate")
-      : t("connStatus.restarting")
-    : ever
-      ? left > 1
-        ? t("connStatus.toastLost", { n: left })
-        : t("connStatus.toastReconnecting")
-      : left > 1
-        ? t("connStatus.toastUnreachable", { n: left })
-        : t("connStatus.toastConnecting");
+  const text = connected
+    ? t("connStatus.toastBehind")
+    : restarting
+      ? restarting.reason === "update"
+        ? t("connStatus.restartingUpdate")
+        : t("connStatus.restarting")
+      : ever
+        ? left > 1
+          ? t("connStatus.toastLost", { n: left })
+          : t("connStatus.toastReconnecting")
+        : left > 1
+          ? t("connStatus.toastUnreachable", { n: left })
+          : t("connStatus.toastConnecting");
   useEffect(() => {
     if (!on) return;
     toast.loading(text, {

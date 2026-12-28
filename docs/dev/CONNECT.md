@@ -100,6 +100,11 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
 - Long messages on /ws go to the page in 128 KB pieces (`wsPart` in server/ws.go). A browser says nothing of a message
   until it is whole, so a conversation's log of several MB on a slow line looked like a dead connection to the page's
   heartbeat: it was dropped after about 30 s and started over, for ever.
+- The page says so when it may not be showing the latest, not only when `/ws` is closed (`judge` in ui/src/lib/sync.ts,
+  `store.behind`, the toast in ConnStatus.tsx): disconnected, a pong not back, or a watched chat's first log frame not
+  in yet on this connection, for 5 s without a break. Before, an open connection with nothing coming through it was
+  silent for some 30 s, catching up after a reconnect was silent for as long as it took, and every short reconnect
+  started the 5 s over. `tools/scrolltest/badnet.mjs` plays these bad lines on a debug instance.
 - mDNS candidates are off: they hide host addresses behind `.local` names only resolvable on the same LAN.
 - Hand devices public STUN servers besides the connector's (Cloudflare, Google): one network (the home Mac, 2026-12-07)
   got no answer from the connector's UDP at all, so it never learnt its public address and two hole-punchable NATs

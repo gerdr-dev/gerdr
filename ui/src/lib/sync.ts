@@ -194,6 +194,31 @@ let lastHeard = 0;
 // When the oldest ping still unanswered went out (0 = none), and when the heartbeat last ran: see startHeartbeat
 let pingAt = 0;
 let lastTick = 0;
+// When the oldest ping whose pong isn't back went out (0 = none). Not pingAt, which anything heard answers: that one
+// asks whether the connection is alive. A pong queues behind what was sent before it, so a late one means that what is
+// on screen is as late.
+let pongDue = 0;
+// Watched sessions whose first "events" frame hasn't come on this connection: after a reconnect, what was missed is
+// still on its way. Not catchingUp: that goes by the session list, which after a reconnect is itself the old one.
+const awaited = new Set<string>();
+
+/**
+ * Whether the page shows the latest, as one rule for every way it may not (store.behind; ConnToast says so once it
+ * lasts). A phone on a bad network showed an old chat with no word of it: only a closed connection counted,
+ * a dead one takes some 25 s to be found out, and each short reconnect started the wait before the notice over.
+ */
+function judge() {
+  const { connected, behind } = get();
+  if (connected && !pongDue && !awaited.size) {
+    if (behind) set({ behind: 0 });
+  } else if (!behind) set({ behind: pongDue || Date.now() });
+}
+
+function ping(sock: WebSocket) {
+  sock.send(JSON.stringify({ t: "ping" }));
+  pongDue ||= Date.now();
+  judge();
+}
 let heartbeat: ReturnType<typeof setInterval> | null = null;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -230,6 +255,7 @@ function connect(replace = false) {
     retry = 0;
     lastHeard = Date.now();
     pingAt = 0;
+    pongDue = 0;
     const reconnect = get().everConnected;
     const restarted = get().restarting;
     set({ connected: true, everConnected: true, restarting: null });
@@ -243,6 +269,7 @@ function connect(replace = false) {
     draftsUnconfirmed.clear();
     draftsInFlight.clear();
     syncWatch();
+    judge();
     flushDrafts();
     // 断开期间错过的会话变化：重新拉一遍（订阅的日志服务端会补上）。首次打开刚在 start() 拉过，不重复拉。
     // Back from an update: "updated to <version>", in every window and device (the App's windows also hear it from
@@ -292,6 +319,7 @@ function connect(replace = false) {
     }
     if (ws !== sock) return;
     set({ connected: false, catchingUp: {} });
+    judge();
     ws = null;
     scheduleReconnect();
   };
@@ -356,6 +384,7 @@ function dropStale() {
   if (!sock) return;
   ws = null;
   set({ connected: false, catchingUp: {} });
+  judge();
   try {
     sock.close();
   } catch {}
@@ -371,6 +400,10 @@ function dropStale() {
  */
 function refresh() {
   if (stopped || !ws || pending || dialing) return;
+  // Ask the old one too: if it is dead and the new one is slow to open, the page says it may be behind (judge)
+  try {
+    if (ws.readyState === WebSocket.OPEN) ping(ws);
+  } catch {}
   connect(true);
   const sock = pending as WebSocket | null; // set by connect(true)
   // Never opened (a handshake hanging on a dead route): give up on it, the old one is judged by the heartbeat
@@ -395,9 +428,10 @@ function startHeartbeat() {
     lastTick = now;
     if (!ws || ws.readyState !== WebSocket.OPEN) return;
     if (late || lastHeard >= pingAt) pingAt = 0;
+    if (late) pongDue = 0;
     if (pingAt && document.visibilityState === "visible" && now - pingAt > 15000) return dropStale();
     try {
-      ws.send(JSON.stringify({ t: "ping" }));
+      ping(ws);
       pingAt ||= now;
     } catch {
       dropStale();
@@ -417,6 +451,11 @@ function wake(e: Event) {
   }
   const away = hiddenAt ? Date.now() - hiddenAt : 0;
   hiddenAt = 0;
+  // Time in the background doesn't count: coming back, the connection gets its few seconds before anything is said
+  if (away && get().behind) {
+    if (pongDue) pongDue = Date.now();
+    set({ behind: Date.now() });
+  }
   // No connection: try now, also when a backoff wait is pending (it grew while the page sat in the background)
   if (!ws) return reconnectNow();
   // Back after a while in the background, or on another network: don't trust the connection, replace it (refresh).
@@ -437,7 +476,7 @@ function probe(): Promise<boolean> {
   if (!sock || sock.readyState !== WebSocket.OPEN) return Promise.resolve(false);
   const asked = Date.now();
   try {
-    sock.send(JSON.stringify({ t: "ping" }));
+    ping(sock);
   } catch {
     dropStale();
     return Promise.resolve(false);
@@ -520,10 +559,12 @@ function handle(m: any) {
     }
     case "session_removed":
       removeSession(m.id);
+      if (awaited.delete(m.id)) judge();
       break;
     case "events":
       if (get().catchingUp[m.id]) set((s) => ({ catchingUp: omit(s.catchingUp, m.id) }));
       applyEvents(m.id, (m.events ?? []) as HubEvent[], !!m.reset, !!m.older);
+      if (awaited.delete(m.id)) judge();
       break;
     case "draft":
       gotDraft(m.id, m.data ?? {});
@@ -560,6 +601,8 @@ function handle(m: any) {
       if (m.data?.checks) set({ doctor: m.data });
       break;
     case "pong":
+      pongDue = 0;
+      judge();
       break;
     // The desktop App's update status relayed by its page (server/appupdate.go): the App's own pages have it first-hand
     case "app_update":
@@ -682,6 +725,10 @@ export function syncWatch() {
   }
   set({ catchingUp: catching });
   ws.send(JSON.stringify({ t: "watch", ids, since }));
+  for (const id of awaited) if (!ids.includes(id)) awaited.delete(id);
+  // Not another computer's ("<host>:<id>": it may be off) nor one the list doesn't know: those may never be answered
+  for (const id of ids) if (!before.has(id) && sessions[id] && !id.includes(":")) awaited.add(id);
+  judge();
 }
 
 function omit<T>(r: Record<string, T>, k: string): Record<string, T> {

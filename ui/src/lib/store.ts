@@ -73,6 +73,11 @@ export type State = {
    */
   conn: { state: "connecting" } | { state: "waiting"; at: number };
   /**
+   * Since when (ms) the page can't say it shows the latest, 0 = it can (sync.ts judge). Also set while `connected`: on
+   * a bad network the connection stays open and nothing, or old news, comes through it.
+   */
+  behind: number;
+  /**
    * The WebSocket has opened at least once since the page loaded. Before that the status says "connecting", not
    * "reconnecting", and the very first attempt shows nothing (the page is already showing its own loading state).
    */
@@ -313,6 +318,7 @@ export const useStore = create<State>(() => ({
   authError: false,
   connected: false,
   conn: { state: "connecting" },
+  behind: 0,
   everConnected: false,
   connRetrying: false,
   restarting: null,
