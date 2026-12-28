@@ -135,6 +135,20 @@ export async function androidCopyImage(blob: Blob) {
   });
 }
 
+/**
+ * Send the App's own log (Log.kt) to the computer, which keeps it as a file for an agent to read; resolves with its
+ * path. For when a connection failed and there's no cable at hand: the log says how each attempt went on the phone.
+ */
+export async function androidSendLog(): Promise<string> {
+  const m = await new Promise<AndroidMsg>((ok, no) => {
+    const timer = setTimeout(() => (off(), no(new Error(t("android.noAnswer")))), 15000);
+    const off = onAndroid("log", (m) => (clearTimeout(timer), off(), ok(m)), false);
+    postAndroid({ t: "log" });
+  });
+  if (typeof m.data !== "string") throw new Error(String(m.error ?? ""));
+  return (await api.sendAppLog({ data: m.data, version: String(m.version ?? "") })).path;
+}
+
 type Call = { title: string; onHangUp?: () => void };
 const calls = new Set<Call>();
 let callSent = false;

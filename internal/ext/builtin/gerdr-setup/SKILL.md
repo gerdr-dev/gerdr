@@ -454,6 +454,10 @@ These aren't auto-approved, and a pairing code (`gerdr remote pair`) lets a new 
 `gerdr remote devices` lists the paired devices; `gerdr remote note <device-id> <note>` gives one the user's own name
 ("my Pixel", shown in Settings too; no note clears it).
 
+When the Android App couldn't connect or hung, its own log says why: the user taps Settings → General → "Send log" in
+the App (上报日志; once it is connected again, any way), and it lands here as `~/.gerdr/logs/phone/<time>-<device>.log`.
+Times in it are the phone's; this computer's side of the same moment is `~/.gerdr/logs/gerdr.log` (`connect:` lines).
+
 The Android App notifies the user when an agent waits for them, finishes or fails, with the App closed too; the iPhone
 App can't yet. The switch is in the App itself (its Settings → Notifications) and needs the phone's permission, so leave
 it to the user. "Session finished" in Settings → Notifications turns off the finished ones.

@@ -18,6 +18,7 @@ import (
 //	POST /api/remote/cli/*               passkey 的退路：在浏览器里批准（device flow，auth/cliapprove.go）
 //	POST /api/remote/appkey/*            re-verify with the phone's Face ID instead of the browser (appkey.go)
 //	GET  /api/app/notices | agents       后台通知的长轮询（appwatch.go）
+//	POST /api/app/log                    the Android App's own log, kept as a file here (applog.go)
 //	/api/app/push                        the iPhone App's notifications, through Apple (apppush.go)
 
 func (s *Server) appRoutes(mux *http.ServeMux) {
@@ -48,6 +49,7 @@ func (s *Server) appRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/remote/appkey/{op}", s.apiAppKey)
 	mux.HandleFunc("GET /api/app/notices", s.appNotices)
 	mux.HandleFunc("GET /api/app/agents", s.appAgents)
+	mux.HandleFunc("POST /api/app/log", s.appLog)
 	s.appPushRoutes(mux)
 }
 

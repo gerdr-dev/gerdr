@@ -96,7 +96,9 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
                         // keepConnected: Labs "stay connected in the background" (MainActivity.setKeepConnected)
                         .put("keepConnected", true)
                         // call: a live voice call keeps going in the background / locked (CallService, MainActivity.setCall)
-                        .put("call", true),
+                        .put("call", true)
+                        // log: the App's own log, for the page to send to the computer (Log.packed)
+                        .put("log", true),
                 )
                 keyboard(act.hardKeyboard()) // whether menus show their shortcut keys (ui lib/hwKeyboard.ts)
                 route() // 顶栏那个「直连 / 中继」标签的初值
@@ -122,6 +124,11 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
                 "check" -> AppUpdate.check(act)
                 "install" -> AppUpdate.install(act)
                 else -> send(AppUpdate.state(act))
+            }
+            "log" -> Log.packed { data, err ->
+                val r = JSONObject().put("t", "log").put("version", BuildInfo.version(act))
+                if (data != null) r.put("data", data) else r.put("error", err)
+                main.post { send(r) }
             }
             // Labs: keep the page running and connected in the background (MainActivity.setKeepConnected)
             "keepConnected" -> act.setKeepConnected(m.optBoolean("on"))

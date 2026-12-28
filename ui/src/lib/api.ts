@@ -869,6 +869,8 @@ export const api = {
   /** This phone's background notifications, iPhone App only (server/apppush.go); lib/android.ts registers it */
   pushOn: (p: PushRegistration) => req("POST", "/api/app/push", p),
   pushOff: () => req("DELETE", "/api/app/push"),
+  /** The phone App's log (android.ts androidSendLog): `data` is gzip in base64 */
+  sendAppLog: (o: { data: string; version: string }) => req<{ path: string }>("POST", "/api/app/log", o),
   pushTest: () => req("POST", "/api/app/push/test"),
   /** 出配对码：只有本机口能调（远程那一侧服务端直接 403） */
   /** ttlMinutes: the device it pairs is only lent for that long; replace: a code minted before, voided */

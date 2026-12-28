@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import { androidCan, isAndroid, isIOSApp, onAndroid, openInBrowser, postAndroid, useLanRoute, type AndroidUpdate } from "@/lib/android";
+import { androidCan, androidSendLog, isAndroid, isIOSApp, onAndroid, openInBrowser, postAndroid, useLanRoute, type AndroidUpdate } from "@/lib/android";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { locale, t } from "@/lib/i18n";
@@ -46,6 +46,7 @@ export function AndroidSettings() {
       </div>
 
       {up && <UpdateRow u={up} />}
+      {androidCan("log") && <LogRow />}
 
       {vol !== null && (
         <div className="flex items-center justify-between gap-4">
@@ -105,6 +106,35 @@ function UpdateRow({ u }: { u: AndroidUpdate }) {
           {t("systemUpdate.check")}
         </Button>
       )}
+    </div>
+  );
+}
+
+/** Send the App's log to the computer: after a connection that failed, once the App is back in some other way. */
+function LogRow() {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<{ ok: boolean; text: string } | null>(null);
+  const send = async () => {
+    setBusy(true);
+    setRes(null);
+    try {
+      setRes({ ok: true, text: t("androidSettings.logSent", { path: await androidSendLog() }) });
+    } catch (e) {
+      setRes({ ok: false, text: t("androidSettings.logFailed", { error: (e as Error).message }) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="min-w-0">
+        <div className="text-[13px]">{t("androidSettings.log")}</div>
+        <div className={cn("text-[12px] break-all", res && !res.ok ? "text-bad" : "text-muted-foreground")}>{res?.text ?? t("androidSettings.logHint")}</div>
+      </div>
+      <Button size="sm" variant="outline" disabled={busy} onClick={send}>
+        {busy && <Loader2 className="size-3.5 animate-spin" />}
+        {t("androidSettings.logSend")}
+      </Button>
     </div>
   );
 }

@@ -2,12 +2,15 @@ package io.github.zbysir.gerdr
 
 import android.content.Context
 import android.os.Process
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
+import java.util.zip.GZIPOutputStream
 
 /**
  * The App's log: logcat as ever, and a file of its own. Named as android.util.Log, which it stands in for in this
@@ -16,7 +19,7 @@ import java.util.concurrent.Executors
  * Why a file: logcat is shared by the whole phone, and MIUI's system services fill it. Ten minutes after a page that
  * wouldn't load, every line the App had written about it was gone. Two files of 2 MB hold weeks of this.
  *
- * Read it with `adb pull /sdcard/Android/data/io.github.zbysir.gerdr/files/logs` (no root, release builds too; other
+ * The page can send it to the computer (Settings → General, "Send log": [packed]). Or `adb pull /sdcard/Android/data/io.github.zbysir.gerdr/files/logs` (no root, release builds too; other
  * Apps can't). It holds host names, addresses and device ids, no page content, cookies or pairing codes: keep it so.
  */
 object Log {
@@ -45,6 +48,22 @@ object Log {
     fun w(tag: String, msg: String, e: Throwable? = null) {
         android.util.Log.w(tag, msg, e)
         file('W', tag, if (e == null) msg else "$msg: $e")
+    }
+
+    /**
+     * Both files, older first, gzipped and in base64, for the page to send to the computer (Bridge `log`). On the
+     * worker, so what was logged just before is in it. [done] is called there too: null and why when it can't be read.
+     */
+    fun packed(done: (String?, String?) -> Unit) = worker.execute {
+        val r = runCatching {
+            val d = dir ?: error("no storage")
+            val buf = ByteArrayOutputStream()
+            GZIPOutputStream(buf).use { z ->
+                for (n in arrayOf("app.1.log", "app.log")) File(d, n).takeIf { it.exists() }?.inputStream()?.use { it.copyTo(z) }
+            }
+            Base64.encodeToString(buf.toByteArray(), Base64.NO_WRAP)
+        }
+        done(r.getOrNull(), r.exceptionOrNull()?.let { it.message ?: it.toString() })
     }
 
     private fun file(level: Char, tag: String, msg: String) {

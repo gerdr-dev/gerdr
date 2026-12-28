@@ -410,12 +410,17 @@ alone); keep the two shells in step when a message changes.
 | `newWindow` | 页 → 壳 | "Open in new window" on a project (SpaceSwitcher): `space` = project id. Shown only when the hello reply says `windows: true` (`canNewWindow` in native.ts) |
 | `space` | 页 → 壳 | The project this window shows (`id`, `name`): the window's name in the recents list. Sent on every switch, also before hello |
 | `open` / `setup` / `fullscreen` | 页 → 壳 | 外部链接交给系统浏览器 / 回到填地址那屏 / 藏系统栏 |
+| `log` | 页 → 壳 → 页 | The App's log, to send to the computer ("The App's log" below): answered with `data` (gzip, base64) or `error`, and `version`. Offered when the hello reply says `log: true` |
 | `ws` | 页 ↔ 壳 | An add-on's `g.socket` made by the phone (`NativeNet.kt`, OkHttp; `ui/src/lib/appnet.ts`). Page → shell: `op` open (`id`, `url`, `headers`, `protocols`) / send (`id`, `text` or base64 `b64`) / close (`id`, `code`, `reason`). Shell → page: `id` + `ev` open (`protocol`) / message (`text` or `b64`) / error (`msg`, `unreachable`) / close (`code`, `reason`). `unreachable`: no answer to the handshake, so the page opens the same socket through the backend instead. Offered when the hello reply says `net: true` |
 | `http` | 页 → 壳 → 页 | An add-on's `g.fetch` made by the phone: the backend's `/api/addons/{id}/fetch` request and answer shapes plus `id`, or `error` + `unreachable` (nothing of the request went out: the page retries through the backend). Same limits as the backend: 30s, 10 MB, http(s) only |
 
 ## The App's log
 
-`adb pull /sdcard/Android/data/io.github.zbysir.gerdr/files/logs` (release builds too, no root): `app.log` and, once it
+Without a cable: Settings → General → "Send log" (bridge `log`, `POST /api/app/log`, `internal/server/applog.go`). The
+computer keeps it as `~/.gerdr/logs/phone/<time>-<device>.log`, the newest 20. It needs the App connected some other
+way than the one that failed, or again: the file goes back weeks, so sending it later loses nothing.
+
+With one: `adb pull /sdcard/Android/data/io.github.zbysir.gerdr/files/logs` (release builds too, no root): `app.log` and, once it
 is over 2 MB, the one before as `app.1.log`. `Log.kt` writes it beside logcat, Go's log included: logcat is shared by
 the whole phone and on MIUI had lost every line of the App's within ten minutes. The App going to and from the front,
 page loads, each connection's route, and in UiCache every file the page waited more than 3 s for.
