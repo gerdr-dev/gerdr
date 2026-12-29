@@ -5,13 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // A Work is a whole app (pages, local functions, skills, schedules), so a project can have more than its own: panels
@@ -68,17 +69,14 @@ func (r *Runner) FetchUpdates(ctx context.Context, key string) error {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
 		return nil
 	}
-	if remote, _ := git(dir, "remote", "get-url", "origin"); remote == "" {
+	remote, _ := git(dir, "remote", "get-url", "origin")
+	if remote == "" {
 		return nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "fetch", "--quiet", "origin")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0") // a private repo fails instead of waiting for a password nobody sees
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git fetch: %s", strings.TrimSpace(string(out)))
-	}
-	return nil
+	_, err = sysenv.RunGitNet(sysenv.GitQuiet(sysenv.GitNet(ctx, dir, "fetch", "--quiet", "origin")), remote)
+	return err
 }
 
 // webURL: a git remote as the page of its repository, for the hosts people publish on (https, git@host:path,
@@ -142,10 +140,8 @@ func (r *Runner) Install(ctx context.Context, project, url, name string) (string
 		name = nameFromURL(u)
 	}
 	return r.addPanel(project, name, func(dir string) error {
-		cmd := exec.CommandContext(ctx, "git", "clone", "--", u, dir)
-		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0") // a private repo fails instead of waiting for a password nobody sees
-		if out, err := cmd.CombinedOutput(); err != nil {
-			return fmt.Errorf("git clone %s: %s", u, strings.TrimSpace(string(out)))
+		if _, err := sysenv.RunGitNet(sysenv.GitNet(ctx, "", "clone", "-c", sysenv.GitKeepEOL, "--", u, dir), u); err != nil {
+			return err
 		}
 		if _, err := os.Stat(filepath.Join(dir, "ui", "package.json")); err != nil {
 			return fmt.Errorf("%s isn't a Gerdr panel: it has no ui/package.json", u)
@@ -354,12 +350,11 @@ func (r *Runner) Update(ctx context.Context, project string) (string, int, error
 		before, _ = git(dir, "rev-parse", "HEAD")
 	}
 	liftUIPrefs(dir) // a rename older Gerdr wrote into ui/ui.json would be stashed, and lost on a conflict
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "-c", "user.name=Gerdr", "-c", "user.email=gerdr@localhost", "pull", "--rebase", "--autostash")
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	out, err := cmd.CombinedOutput()
+	remote, _ := git(dir, "remote", "get-url", "origin")
+	out, err := sysenv.RunGitNet(sysenv.GitNet(ctx, dir, "-c", "user.name=Gerdr", "-c", "user.email=gerdr@localhost", "pull", "--rebase", "--autostash"), remote)
 	if err != nil {
-		_ = exec.Command("git", "-C", dir, "rebase", "--abort").Run()
-		return "", 0, fmt.Errorf("git pull: %s", strings.TrimSpace(string(out)))
+		_ = sysenv.Git(nil, dir, "rebase", "--abort").Run()
+		return "", 0, err
 	}
 	n := 0
 	if before != "" {
@@ -373,10 +368,10 @@ func (r *Runner) Update(ctx context.Context, project string) (string, int, error
 	if _, err := r.Ensure(project); err != nil {
 		return "", 0, err
 	}
-	return strings.TrimSpace(string(out)), n, nil
+	return out, n, nil
 }
 
 func git(dir string, args ...string) (string, error) {
-	out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).Output()
+	out, err := sysenv.Git(nil, dir, args...).Output()
 	return strings.TrimSpace(string(out)), err
 }

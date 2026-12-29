@@ -26,7 +26,6 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -36,6 +35,7 @@ import (
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // ErrConflict: installing would overwrite an add-on that didn't come from this store, or one changed locally.
@@ -370,19 +370,14 @@ func FetchGitHub(ctx context.Context, source, dst string) (string, error) {
 // prompt for a password would wait forever with nobody to answer it, so it fails instead.
 func gitFetch(ctx context.Context, source, dst string) error {
 	url, ref, _ := strings.Cut(source, "#")
-	args := []string{"clone", "--depth", "1", "--quiet"}
+	args := []string{"clone", "--depth", "1", "--quiet", "-c", sysenv.GitKeepEOL}
 	if ref != "" {
 		args = append(args, "--branch", ref)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append(args, "--", url, dst)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND=ssh -o BatchMode=yes")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return fmt.Errorf("git isn't installed: a store outside GitHub is cloned with git")
-		}
-		return fmt.Errorf("git clone %s: %s", url, strings.TrimSpace(string(out)))
+	if _, err := sysenv.RunGitNet(sysenv.GitNet(ctx, "", append(args, "--", url, dst)...), url); err != nil {
+		return err
 	}
 	return os.RemoveAll(filepath.Join(dst, ".git"))
 }

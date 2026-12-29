@@ -6,12 +6,13 @@ import (
 	"errors"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // A panel's name and its button on the rail ("title", "icon", "color") come from two files:
@@ -307,7 +308,7 @@ func liftUIPrefs(dir string) {
 	if err != nil {
 		return
 	}
-	head, err := exec.Command("git", "-C", dir, "show", "HEAD:ui/"+uiFile).Output()
+	head, err := sysenv.Git(nil, dir, "show", "HEAD:ui/"+uiFile).Output()
 	if err != nil || bytes.Equal(cur, head) {
 		return
 	}

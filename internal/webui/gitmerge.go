@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // 界面目录用 git 管：
@@ -31,16 +31,14 @@ const upstream = "upstream"
 var verTrailerRE = regexp.MustCompile(`(?m)^界面版本: (\S+)$`)
 
 func hasGit() bool {
-	_, err := exec.LookPath("git")
-	return err == nil
+	return sysenv.GitReady()
 }
 
 func git(dir string, env []string, args ...string) (string, error) {
 	// 提交身份写死成 gerdr：用户机器上可能没配 user.name，commit 会直接失败。
 	full := append([]string{"-c", "user.name=gerdr", "-c", "user.email=gerdr@localhost", "-c", "core.quotepath=off", "-c", "commit.gpgsign=false"}, args...)
-	cmd := exec.Command("git", full...)
-	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), env...)
+	cmd := sysenv.Git(nil, dir, full...)
+	cmd.Env = append(cmd.Env, env...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
 	if err := cmd.Run(); err != nil {
@@ -163,6 +161,10 @@ func initRepo(dst string, files map[string][]byte, ver, label string) (*Result, 
 		}
 	}
 	if _, err := git(dst, nil, "init", "-q", "-b", "main"); err != nil {
+		return nil, err
+	}
+	// The files' hashes tell which of them the user changed, so git must not rewrite their line ends (sysenv.GitKeepEOL)
+	if _, err := git(dst, nil, "config", "core.autocrlf", "false"); err != nil {
 		return nil, err
 	}
 	_ = os.WriteFile(filepath.Join(dst, ".gitignore"), []byte(gitignore), 0o644)

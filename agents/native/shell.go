@@ -10,6 +10,8 @@ import (
 	"runtime"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // The bash tool's shell. Unix: $SHELL, else /bin/sh. Windows has neither: use Git for Windows' bash (found the way
@@ -146,35 +148,11 @@ func shellName() string {
 	return name + " (this computer has no bash: write PowerShell, not bash; Git for Windows would add bash)"
 }
 
-// gitBash is Git for Windows' bash.exe: next to the git on PATH, else in the default install places. Not
-// System32\bash.exe (that is WSL, a different machine with different paths).
+// gitBash is Git for Windows' bash.exe, else some other bash. Not System32\bash.exe (that is WSL, a different machine
+// with different paths).
 func gitBash() string {
-	// the variable Claude Code reads for a bash somewhere else
-	if b := os.Getenv("CLAUDE_CODE_GIT_BASH_PATH"); b != "" && isFile(b) {
+	if b := sysenv.GitBash(); b != "" {
 		return b
-	}
-	if g, err := exec.LookPath("git"); err == nil {
-		// <root>\cmd\git.exe or <root>\mingw64\bin\git.exe
-		d := filepath.Dir(g)
-		for range 3 {
-			if b := filepath.Join(d, "bin", "bash.exe"); isFile(b) {
-				return b
-			}
-			d = filepath.Dir(d)
-		}
-	}
-	for _, root := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramW6432"), os.Getenv("ProgramFiles(x86)"), filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")} {
-		if root == "" || root == "Programs" {
-			continue
-		}
-		if b := filepath.Join(root, "Git", "bin", "bash.exe"); isFile(b) {
-			return b
-		}
-	}
-	if h := os.Getenv("USERPROFILE"); h != "" { // scoop install git
-		if b := filepath.Join(h, "scoop", "apps", "git", "current", "bin", "bash.exe"); isFile(b) {
-			return b
-		}
 	}
 	// some other bash on PATH (MSYS2, Cygwin), but not WSL's launcher in System32
 	if b, err := exec.LookPath("bash.exe"); err == nil && !isWSLBash(b) {

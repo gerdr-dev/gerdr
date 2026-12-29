@@ -3,12 +3,12 @@ package server
 import (
 	"io/fs"
 	"net/http"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/internal/hub"
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // 输入框里的 @ 文件引用（照 Claude Code）：会话目录下的文件模糊搜索。
@@ -17,9 +17,11 @@ import (
 var skipDirs = map[string]bool{"node_modules": true, ".git": true, "dist": true, "build": true, ".next": true, "target": true, "vendor": true, ".venv": true, "__pycache__": true}
 
 func listFiles(dir string) []string {
-	cmd := exec.Command("git", "-C", dir, "ls-files", "-co", "--exclude-standard")
-	if out, err := cmd.Output(); err == nil {
-		return strings.Split(strings.TrimSpace(string(out)), "\n")
+	if sysenv.GitReady() {
+		// quotepath off: names that aren't ASCII came as "\\346\\226\\207…", in quotes
+		if out, err := sysenv.Git(nil, dir, "-c", "core.quotepath=off", "ls-files", "-co", "--exclude-standard").Output(); err == nil {
+			return strings.Split(strings.TrimSpace(string(out)), "\n")
+		}
 	}
 	var files []string
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {

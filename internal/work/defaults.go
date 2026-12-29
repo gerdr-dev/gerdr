@@ -7,14 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/addons"
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // Default panels: official panels every Gerdr gets in its default project without being asked (the person, 2026-12-23:
@@ -139,7 +138,7 @@ func (r *Runner) InstallDefault(ctx context.Context, d DefaultPanel, version str
 	url := "https://github.com/" + d.Repo
 	key, err := r.addPanel(DefaultProject, d.Name, func(dir string) error {
 		gitErr := errors.New("git isn't installed")
-		if gitReady() {
+		if sysenv.GitReady() {
 			gitErr = cloneDefault(ctx, url, dir)
 		}
 		if gitErr != nil {
@@ -171,26 +170,11 @@ func (r *Runner) InstallDefault(ctx context.Context, d DefaultPanel, version str
 func cloneDefault(ctx context.Context, url, dir string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "clone", "--quiet", "--single-branch", "--", url, dir)
+	cmd := sysenv.GitNet(ctx, "", "clone", "--quiet", "--single-branch", "-c", sysenv.GitKeepEOL, "--", url, dir)
 	// A connection that stalls gives up after 20s, so the tarball gets its turn instead of the spinner turning for ever
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_HTTP_LOW_SPEED_LIMIT=1000", "GIT_HTTP_LOW_SPEED_TIME=20")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("git clone: %v: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
-}
-
-// gitReady: git runs here. macOS has a /usr/bin/git without the developer tools too: running it only opens a system
-// dialog offering to install them, which nobody asked for, so whether they are there is asked first.
-func gitReady() bool {
-	p, err := exec.LookPath("git")
-	if err != nil {
-		return false
-	}
-	if runtime.GOOS == "darwin" && p == "/usr/bin/git" {
-		return exec.Command("/usr/bin/xcode-select", "-p").Run() == nil
-	}
-	return true
+	cmd.Env = append(cmd.Env, "GIT_HTTP_LOW_SPEED_LIMIT=1000", "GIT_HTTP_LOW_SPEED_TIME=20")
+	_, err := sysenv.RunGitNet(cmd, url)
+	return err
 }
 
 // archiveFile, in a panel installed from a tarball: where it came from.
@@ -215,7 +199,7 @@ func (r *Runner) adoptArchives(ctx context.Context) {
 			continue
 		}
 		var a archiveOf
-		if json.Unmarshal(b, &a) != nil || a.URL == "" || a.Commit == "" || !gitReady() {
+		if json.Unmarshal(b, &a) != nil || a.URL == "" || a.Commit == "" || !sysenv.GitReady() {
 			continue
 		}
 		if err := adopt(ctx, dir, a); err != nil {
@@ -234,15 +218,14 @@ func adopt(ctx context.Context, dir string, a archiveOf) error {
 	defer cancel()
 	for _, args := range [][]string{
 		{"init", "--quiet"},
+		{"config", "core.autocrlf", "false"}, // sysenv.GitKeepEOL
 		{"symbolic-ref", "HEAD", "refs/heads/main"},
 		{"remote", "add", "origin", a.URL},
 		{"fetch", "--quiet", "origin"},
 		{"reset", "--quiet", "--mixed", a.Commit},
 		{"branch", "--quiet", "--set-upstream-to=origin/main", "main"},
 	} {
-		cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-		cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := sysenv.GitNet(ctx, dir, args...).CombinedOutput(); err != nil {
 			return fmt.Errorf("git %s: %s", args[0], strings.TrimSpace(string(out)))
 		}
 	}

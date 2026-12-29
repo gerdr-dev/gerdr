@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
 // A default panel is offered once per computer: not again after it was removed, and not where it is already, a
@@ -46,7 +48,7 @@ func TestPendingDefaults(t *testing.T) {
 // A panel installed from a tarball becomes a clone at the commit it was made from: the person's edit stays an edit,
 // and an update brings what is new.
 func TestAdoptArchive(t *testing.T) {
-	if !gitReady() {
+	if !sysenv.GitReady() {
 		t.Skip("no git")
 	}
 	run := func(dir string, args ...string) {

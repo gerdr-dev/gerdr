@@ -98,13 +98,29 @@ func applyLocked(login string) {
 	if isBarePath(pathBase) {
 		merged = mergePath(login, pathBase)
 	}
-	os.Setenv("PATH", mergePath(merged, strings.Join(FallbackDirs(), ":")))
+	os.Setenv("PATH", mergePath(merged, strings.Join(FallbackDirs(), string(os.PathListSeparator))))
 }
 
 // FallbackDirs: where claude / codex / brew usually live, added even when the login shell can't be read.
+// On Windows also npm's and Git's folders, there or not: an installer's change to PATH reaches only programs started
+// after it, so without them git or codex installed while Gerdr runs stayed missing until a restart.
 func FallbackDirs() []string {
 	home, _ := os.UserHomeDir()
+	if runtime.GOOS == "windows" {
+		return winFallbackDirs(home, os.Getenv)
+	}
 	return []string{filepath.Join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"}
+}
+
+func winFallbackDirs(home string, env func(string) string) []string {
+	dirs := []string{filepath.Join(home, ".local", "bin")}
+	if d := env("APPDATA"); d != "" {
+		dirs = append(dirs, filepath.Join(d, "npm"))
+	}
+	for _, root := range winGitRoots(env) {
+		dirs = append(dirs, filepath.Join(root, "cmd"))
+	}
+	return dirs
 }
 
 const pathRetry = 30 * time.Second
@@ -144,7 +160,12 @@ func scheduleRetryLocked() {
 }
 
 // LoginShellPath runs the user's login shell (-l -i, so .zprofile and .zshrc both apply) and returns its PATH.
+// Windows has no such thing: a program started from the desktop has the full PATH already, so that is the answer
+// ($SHELL there, set by Git Bash, isn't a path Windows can run).
 func LoginShellPath() (string, error) {
+	if runtime.GOOS == "windows" {
+		return os.Getenv("PATH"), nil
+	}
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/zsh"
@@ -176,7 +197,7 @@ func LoginShellPath() (string, error) {
 
 // isBarePath: only the system dirs, i.e. what launchd gives an App / service.
 func isBarePath(p string) bool {
-	for _, d := range strings.Split(p, ":") {
+	for _, d := range filepath.SplitList(p) {
 		switch d {
 		case "", "/usr/bin", "/bin", "/usr/sbin", "/sbin":
 		default:
@@ -187,16 +208,25 @@ func isBarePath(p string) bool {
 }
 
 func mergePath(a, b string) string {
+	return mergeLists(filepath.SplitList(a), filepath.SplitList(b), runtime.GOOS == "windows", string(os.PathListSeparator))
+}
+
+// mergeLists: fold = the same folder in another case, or with a slash at its end, is one (Windows).
+func mergeLists(a, b []string, fold bool, sep string) string {
 	seen := map[string]bool{}
 	var out []string
-	for _, p := range append(strings.Split(a, ":"), strings.Split(b, ":")...) {
-		if p == "" || seen[p] {
+	for _, p := range append(append([]string{}, a...), b...) {
+		k := p
+		if fold {
+			k = strings.ToLower(strings.TrimRight(p, `\/`))
+		}
+		if p == "" || seen[k] {
 			continue
 		}
-		seen[p] = true
+		seen[k] = true
 		out = append(out, p)
 	}
-	return strings.Join(out, ":")
+	return strings.Join(out, sep)
 }
 
 // ChildEnv 是给 agent 子进程的环境：本进程的环境去掉会让它们认错身份的那几个。
@@ -222,18 +252,24 @@ var claudeChildMarkers = map[string]bool{
 func ChildEnv(extra ...string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
-		k, _, _ := strings.Cut(kv, "=")
+		k, v, _ := strings.Cut(kv, "=")
 		switch {
 		case k == "CLAUDECODE", k == "CLAUDE_CODE_ENTRYPOINT", k == "CLAUDE_CODE_SSE_PORT", claudeChildMarkers[k],
 			strings.HasPrefix(k, "HERDR_"), strings.HasPrefix(k, "GERDR_"), secretEnv(k):
 			continue
-		case k == "PATH" && gerdrBinDir != "":
+		// Windows calls it Path
+		case (k == "PATH" || runtime.GOOS == "windows" && strings.EqualFold(k, "PATH")) && gerdrBinDir != "":
 			// agent 跑的命令里能直接敲 gerdr（多个会话之间互相调用，内置的 gerdr skill 靠它）
-			kv = "PATH=" + gerdrBinDir + string(os.PathListSeparator) + strings.TrimPrefix(kv, "PATH=")
+			kv = k + "=" + gerdrBinDir + string(os.PathListSeparator) + v
 		}
 		env = append(env, kv)
 	}
 	env = append(env, gerdrEnv...)
+	// Claude Code on Windows won't start without a bash; it only looks beside the git on PATH, which can be one that has
+	// none, or in an install made after Gerdr started
+	if b := GitBash(); b != "" && os.Getenv("CLAUDE_CODE_GIT_BASH_PATH") == "" {
+		env = append(env, "CLAUDE_CODE_GIT_BASH_PATH="+b)
+	}
 	return append(env, extra...)
 }
 
@@ -345,9 +381,9 @@ func FindBin(name string) (string, error) {
 		home, _ := os.UserHomeDir()
 		name = filepath.Join(home, name[2:])
 	}
-	if strings.Contains(name, "/") {
-		if isExec(name) {
-			return name, nil
+	if strings.ContainsRune(name, '/') || filepath.Base(name) != name {
+		if p := ExecAt(name); p != "" {
+			return p, nil
 		}
 		return "", &NotFoundError{Name: name, Hint: i18n.S("这个路径不存在或不能执行", "the path doesn't exist or isn't executable")}
 	}
@@ -405,8 +441,8 @@ func Installs(name string, dirs []string) []string {
 		if d == "" {
 			continue
 		}
-		p := filepath.Join(d, name)
-		if !isExec(p) {
+		p := ExecAt(filepath.Join(d, name))
+		if p == "" {
 			continue
 		}
 		if name == "codex" {
@@ -453,9 +489,24 @@ func nativeCodex(shim string) string {
 	return ""
 }
 
-func isExec(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir() && st.Mode()&0o111 != 0
+func isExec(p string) bool { return ExecAt(p) != "" }
+
+// ExecAt is the program at p, "" when there is none. On Windows, where files have no executable bit (checking it said
+// that nothing is ever installed), p can leave out its extension, and the answer has it: claude → claude.exe.
+func ExecAt(p string) string {
+	if runtime.GOOS == "windows" {
+		if !filepath.IsAbs(p) {
+			p, _ = filepath.Abs(p)
+		}
+		if q, err := exec.LookPath(p); err == nil {
+			return q
+		}
+		return ""
+	}
+	if st, err := os.Stat(p); err != nil || st.IsDir() || st.Mode()&0o111 == 0 {
+		return ""
+	}
+	return p
 }
 
 func isScript(p string) bool {
