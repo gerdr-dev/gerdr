@@ -80,7 +80,7 @@ margins, if it has one) and `bin-<platform>/` (they become `edition/bin`). `icon
 - **It leaves Gerdr's frozen files as they are.** `desktop/package.sh`, `pack.js` and `installer.nsi` are in Gerdr's
   shell id (tools/shell-id.sh); a parameter added there for an edition costs every Gerdr user a whole download. So the
   script calls `pack.js` and fills in the maker's name afterwards, then seals the App again.
-- The Windows installer asks for the App to be closed before it removes anything (`tools/edition/running.nsh`, put into
+- The Windows installer closes a running App before it removes anything, and the uninstaller too (`tools/edition/running.nsh`, put into
   the copy of `installer.nsi`). Gerdr's own installer still doesn't: docs/dev/todo/installer-running-app.md.
 - `desktop/main.js` needs no edition either: it takes the App's name from the bundle, and the page's port from the
   backend once that is up (7870 in it only feeds switches nobody uses any more). Its two error boxes still say Gerdr.

@@ -5,9 +5,9 @@ file for writing: …\\<name>.exe", after `desktop/installer.nsi` had already re
 `locales`. The App on disk is then half of the old version, until an install goes through. Only installing by hand is
 affected: the App's own update (`installApp`) waits for the App to exit before it runs the installer.
 
-Editions have the fix: `tools/edition/running.nsh` checks first whether the App's programs can be written, and asks for
-the App to be closed. Gerdr's own package needs the same two lines `tools/edition/pack.sh` adds (the `!include`, and
-`Call WaitUntilClosed` at the start of the section), then without the `sed` for them there.
+Editions have the fix: `tools/edition/running.nsh` closes the App first, in the installer and the uninstaller. Gerdr's own
+package needs the lines `tools/edition/pack.sh` adds (the `!include`, `Call CloseApp`, `Call un.CloseApp`), then without
+the `sed` for them there.
 
 Put off because `installer.nsi` is part of the shell id (tools/shell-id.sh): changing it makes the next release a whole
 download for everyone. Do it together with the next change that costs that anyway.

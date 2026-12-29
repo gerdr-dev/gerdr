@@ -109,13 +109,15 @@ win() { # x64: Windows on Arm runs it emulated
   put_edition win32-x64 "$app/resources"
   # The two places pack.js and installer.nsi name Gerdr as the maker
   node tools/edition/winmeta.js "$app/$NAME.exe" "$PUBLISHER"
-  # and before it touches a file it waits until the App is closed (running.nsh)
-  sed -e "s/\"Publisher\" \"Gerdr\"/\"Publisher\" \"$PUBLISHER\"/" -e "s|^Page instfiles|&\\
-!include \"$PWD/tools/edition/running.nsh\"|" -e "s|^  SetOutPath \"\$INSTDIR\"|  Call WaitUntilClosed\\
+  # and it closes a running App before it touches a file (running.nsh), installing and uninstalling
+  sed -e "s/\"Publisher\" \"Gerdr\"/\"Publisher\" \"$PUBLISHER\"/" \
+    -e "s|^Page instfiles|&\\
+!include \"$PWD/tools/edition/running.nsh\"|" \
+    -e "s|^  SetOutPath \"\$INSTDIR\"|  Call CloseApp\\
 &|" \
-    desktop/installer.nsi >"$TMP/installer.nsi"
-  [ "$(grep -cE '^!include .*running.nsh|^  Call WaitUntilClosed' "$TMP/installer.nsi")" = 2 ] || { echo "installer.nsi changed: nowhere to wait for the App to close" >&2; exit 1; }
-  grep -qF "\"Publisher\" \"$PUBLISHER\"" "$TMP/installer.nsi" || { echo "installer.nsi changed: no Publisher line to fill in" >&2; exit 1; }
+    -e "s|^  RMDir /r \"\$INSTDIR\"|  Call un.CloseApp\\
+&|" desktop/installer.nsi >"$TMP/installer.nsi"
+  [ "$(grep -cE '"Publisher" "'"$PUBLISHER"'"|^!include .*running.nsh|^  Call (un\.)?CloseApp$' "$TMP/installer.nsi")" = 4 ] || { echo "installer.nsi changed: the edition's lines have no place in it" >&2; exit 1; }
   rm -f "$setup"
   [ "$(uname)" = Darwin ] || loc=C.UTF-8
   LC_ALL=$loc LANG=$loc makensis -V2 "-DSRC=$app" "-DOUT=$setup" "-DICON=$res/setup.ico" "-DVERSION=$VERSION" \

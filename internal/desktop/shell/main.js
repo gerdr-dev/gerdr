@@ -190,6 +190,9 @@ function openWindow(url) {
     if (main === w) main = allWins()[0] ?? null;
     for (const v of views.values()) if (v.host === w) parkView(v);
     send({ ev: "window", win: id, open: false });
+    // The last window of the UI, not of the process (window-all-closed): a page an agent opened in the Browser pane
+    // lives on in a hidden window, and kept the App running on Windows with nothing on screen to close (2026-12-29)
+    if (!isMac && !browserOnly && !allWins().length) app.quit();
   });
   const wc = w.webContents;
   wc.setWindowOpenHandler(({ url }) => {
