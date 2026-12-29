@@ -28,6 +28,9 @@ exports.start = (c) => {
   ({ app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog, nativeImage } = c.electron);
   isMac = process.platform === "darwin";
   ({ browserOnly, dev, appName, port, pkg } = c);
+  // On Windows the loader names the App after its program, "Gerdr.exe" (it is frozen, and its data lives under that
+  // name): what people see, the window's title and the Start menu, is without it
+  appName = appName.replace(/\.exe$/i, "");
   c.onCore(handle);
   setUp();
   boot();
@@ -37,6 +40,7 @@ exports.start = (c) => {
 
 const wins = new Map(); // id → BrowserWindow
 let main = null; // the first: its bounds are what window.json keeps
+let opened = false; // a window of the UI has been opened (main is null again once the last one closed)
 let entry = ""; // where a new window opens (http://gerdr.localhost:7870/…, a login link while the backend's cookie isn't there yet)
 
 const statePath = () => path.join(app.getPath("userData"), "window.json");
@@ -170,6 +174,7 @@ function openWindow(url) {
   const id = winId(w);
   wins.set(id, w);
   if (first) main = w;
+  opened = true;
   if (st.maximized) w.maximize();
   w.once("ready-to-show", () => w.show());
   for (const ev of ["resize", "move", "close"]) w.on(ev, () => w === main && saveState());
@@ -611,6 +616,8 @@ function windowsShortcut() {
   const lnk = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", appName + ".lnk");
   const ok = shell.writeShortcutLink(lnk, fs.existsSync(lnk) ? "update" : "create", { target: process.execPath, appUserModelId: pkg.id });
   if (!ok) log("start menu shortcut: not written");
+  // The second one this wrote beside the installer's before that ("Gerdr.exe")
+  fs.rmSync(lnk.replace(/\.lnk$/, ".exe.lnk"), { force: true });
 }
 
 function boot() {
@@ -742,7 +749,9 @@ function setUp() {
   });
 
   app.on("window-all-closed", () => {
-    if (!isMac && !browserOnly) app.quit();
+    // Not before the first window of the UI: carryStorage's hidden one is the only one there is until then, and
+    // closing it ended the App on Windows seconds after its very first start (found 2026-12-29)
+    if (!isMac && !browserOnly && opened) app.quit();
   });
 
   // Quitting: the core stops the backend (SIGTERM, 3 s for its session logs) and exits; then we go (the loader exits

@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/desktop/el"
@@ -70,11 +71,13 @@ func Main(args []string) {
 			browserMode = true
 		}
 	})
-	appName = *name
+	// On Windows the loader's name for the App is its program's, "Gerdr.exe" (desktop/main.js, frozen); the log stays
+	// under that name, with the shell's other data, and what people see is without it
+	appName = strings.TrimSuffix(*name, ".exe")
 	log.SetFlags(log.Ltime | log.Lmicroseconds)
 	if packaged {
 		// Opened from Finder nothing reads stderr: a log file (the same one the Lightron shell wrote)
-		logName := appName
+		logName := *name
 		if browserMode {
 			logName += " browser"
 		}

@@ -36,7 +36,7 @@ var (
 
 // Current is the backend's language: GERDR_LANG if set (zh / en), else the one picked in the computer's own App
 // (Settings → Language, saved by SetPicked), else the system's (macOS: the first preferred
-// language; elsewhere LC_ALL / LC_MESSAGES / LANG). Chinese in any form is zh, everything else en.
+// language; Windows: its display language; elsewhere LC_ALL / LC_MESSAGES / LANG). Chinese in any form is zh, everything else en.
 //
 // Under `go test` it is zh unless GERDR_LANG says otherwise, so tests that check texts don't depend on the machine's
 // language.
@@ -79,6 +79,10 @@ func detect() Locale {
 				return parse(f)
 			}
 		}
+	}
+	// Windows sets none of the variables below, so a Chinese one got English
+	if l := windowsLanguage(); l != "" {
+		return parse(l)
 	}
 	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); v != "" && v != "C" && v != "POSIX" {
