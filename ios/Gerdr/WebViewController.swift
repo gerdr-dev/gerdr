@@ -30,6 +30,8 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     }
     /// The conversation of a tapped notification, until the page can take it (focus)
     private var pendingFocus: String?
+    /// The page asks where shared files go (hello `share`); one from before that can't take them
+    private var takesShare = false
     /// The WebView's user agent, for the device flow's requests (the server names the device from it)
     private var ua = ""
     private var light = true
@@ -233,6 +235,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         switch t {
         case "hello":
             helloed = true
+            takesShare = m["share"] as? Bool ?? false
             hideLoading()
             web.evaluateJavaScript("navigator.userAgent") { [weak self] v, _ in self?.ua = v as? String ?? "" }
             // webauthn false: the pairing page hands its passkey button to us (startLogin). copyImage: the
@@ -246,10 +249,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
                   // notify: background notifications (Push)
                   "net": true, "notify": Push.available])
             route?.announce() // a new document: its label starts from the current state
+            share()
         case "theme":
             applyTheme(m["bg"] as? String ?? "", light: m["light"] as? Bool ?? true)
+            let had = signedIn
             signedIn = true
             if let id = pendingFocus { focus(id) }
+            if !had { share() }
+        // Shared files: the page wants the next piece of one, or is done with them (attached, or not wanted)
+        case "share":
+            if let id = m["read"] as? String {
+                SharedFiles.shared.read(id, at: m["at"] as? Int ?? 0) { [weak self] r in self?.post(r) }
+            } else {
+                SharedFiles.shared.done(m["done"] as? [String] ?? [])
+            }
         case "notify":
             switch m["op"] as? String {
             case "start": tellPush(ask: true) // the page is up: the computer gets what it needs to send some
@@ -315,6 +328,23 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         let ready = signedIn && helloed
         pendingFocus = ready ? nil : session
         if ready { post(["t": "focus", "session": session]) }
+    }
+
+    /// Files other apps shared (SharedFiles), all that still wait. Like focus, only once Gerdr's own page is up; hello
+    /// and theme call it again.
+    func share() {
+        guard signedIn, helloed, let m = SharedFiles.shared.message(server: pinned?.name ?? server.host ?? home) else { return }
+        if takesShare { return post(m) }
+        let a = UIAlertController(title: L("收不了这个文件", "Can't take this file"),
+                                  message: L("电脑上的 Gerdr 版本太旧，更新后再分享一次", "Gerdr on your computer is too old for this; update it and share the file again"), preferredStyle: .alert)
+        a.addAction(UIAlertAction(title: L("好", "OK"), style: .default))
+        SharedFiles.shared.done((m["items"] as? [[String: Any]] ?? []).compactMap { $0["id"] as? String })
+        present(a, animated: true)
+    }
+
+    /// A share brings the App to a page that failed to load: try again, or it would wait for nothing.
+    func reloadIfFailed() {
+        if errorView != nil { retry() }
     }
 
     private func tellPush(ask: Bool) {
@@ -582,6 +612,11 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         UIView.animate(withDuration: 0.2, animations: { l.alpha = 0 }, completion: { _ in l.removeFromSuperview() })
     }
 
+    private func retry() {
+        showLoading()
+        web.load(URLRequest(url: web.url.flatMap { Server.origin($0) == origin ? $0 : nil } ?? start))
+    }
+
     private func showError(_ title: String, _ detail: String?) {
         loading?.removeFromSuperview()
         loading = nil
@@ -590,11 +625,7 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         cover.backgroundColor = Look.bg
         cover.frame = view.bounds
         cover.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        let retry = Look.button(L("重试", "Retry"), primary: true) { [weak self] in
-            guard let self else { return }
-            self.showLoading()
-            self.web.load(URLRequest(url: self.web.url.flatMap { Server.origin($0) == self.origin ? $0 : nil } ?? self.start))
-        }
+        let retry = Look.button(L("重试", "Retry"), primary: true) { [weak self] in self?.retry() }
         let other = Look.button(L("换服务器", "Switch server")) { [weak self] in self?.root?.showSetup() }
         let card = Look.card([
             Look.label(title, size: 17, weight: .semibold),

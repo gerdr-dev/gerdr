@@ -117,7 +117,7 @@ means Android only (keys, update); `isApp()` is either App, `isIOSApp()` iOS.
   and only while the web view is on the server's origin (reset on every commit).
 - Messages iOS answers: `hello` (reply: `platform: "ios"`, `webauthn: false`, `scan: false`, `copyImage: true`,
   `lan` = it routes over the LAN, `net: true`, `notify` = this build can have notifications), `theme`, `open`, `setup`,
-  `login`, `appkey`, `enroll`, `copyImage`, `lan`, `notify` / `seen` ("Notifications"),
+  `login`, `appkey`, `enroll`, `copyImage`, `lan`, `share`, `notify` / `seen` ("Notifications"),
   `ws` / `http` (add-ons' connections made by the phone: NativeNet.swift on URLSession, same messages as Android's
   NativeNet.kt, docs/dev/ADDONS.md); it sends `route` and `focus`. Everything else is ignored, as Android ignores what
   it doesn't know.
@@ -408,6 +408,13 @@ ever due).
 - **Downloads**: files sit behind the device cookie only this WebView has, so they download here (`WKDownload`, on
   `?download=1` / `Content-Disposition: attachment` or what WebKit can't show) and the file goes to the share sheet
   (Save to Files, AirDrop…). Opening in Safari would be a 401.
+- **Files from other apps** (`SharedFiles.swift`): the App says it opens any file (`CFBundleDocumentTypes`, rank
+  Alternate), which alone puts Gerdr in the share sheet and under "Open with"; no share extension, so no text or links,
+  which only an extension gets. iOS hands over a copy in Documents/Inbox and never clears it: it is moved to a folder
+  of ours, deleted once the page is done with it (and at the next start). The page's side is Android's
+  (docs/dev/ANDROID.md "Files from other apps") except for the bytes: they cross the bridge 1 MB at a time, as the page
+  asks (`{t: "share", read, at}` → `shareData`). A `WKURLSchemeHandler` was tried first: WebKit fails a fetch of a
+  custom scheme from an https page, and the page's `connect-src 'self'` refuses it too.
 - **File picking**: WKWebView's own picker for `<input type=file>`; Info.plist has the camera / microphone usage
   strings, without which iOS kills the App when "Take Photo" is tapped.
 - **alert / confirm / prompt**: implemented with UIAlertController; WKWebView's default is to show nothing and

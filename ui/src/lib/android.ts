@@ -267,7 +267,8 @@ export function initAndroid() {
     // iOS: hello, the colour around the safe area, notifications and a tap on one. No back / volume keys, and WebKit
     // doesn't stretch the page like Android's WebView (gateStretch)
     document.documentElement.classList.add("ios-app");
-    postAndroid({ t: "hello" });
+    const shareOff = onAndroid("share", (m) => offerShare(m as unknown as Shared), false);
+    postAndroid({ t: "hello", share: true });
     syncAndroidTheme();
     // LAN candidates as on Android (the shell ignores them where it can't route: before iOS 17, a debug address)
     sendLan();
@@ -279,6 +280,7 @@ export function initAndroid() {
       document.removeEventListener("visibilitychange", onVis);
       edgeOff();
       pushOff();
+      shareOff();
       focusOff();
     };
     return;

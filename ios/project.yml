@@ -47,6 +47,13 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: gerdr
             CFBundleURLSchemes: [gerdr]
+        # Any file from another app's share sheet, "Open in Gerdr" (SharedFiles.swift). Alternate: never the default app
+        # for a kind. Not in place: iOS gives the App a copy, which is all an upload needs
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: File
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.data]
+        LSSupportsOpeningDocumentsInPlace: false
         UILaunchScreen:
           UIColorName: Background
         UIApplicationSceneManifest:

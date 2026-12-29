@@ -1,5 +1,5 @@
 // Files (or a link, a passage) another app gave the phone App: "Share → Gerdr", "Open with Gerdr". The shell says what
-// came (SharedFiles.kt, message `share`) and keeps it until told it is done; this asks which conversation it is for
+// came (SharedFiles.kt / .swift, message `share`) and keeps it until told it is done; this asks which conversation it is for
 // (components/ShareSheet.tsx) and puts it in that one's composer, as if picked there. Never sent by itself: another
 // app started this, and what to do with the file is the person's to write.
 import { useEffect } from "react";
@@ -8,13 +8,14 @@ import type { ComposerContext } from "@gerdr/chat";
 import { addTab, focusSession } from "./actions";
 import { focusedLeaf } from "./actions/shared";
 import { toggleOverview } from "./overview";
-import { postAndroid } from "./android";
+import { onAndroid, postAndroid } from "./android";
 import { insertComposerText } from "./composerText";
 import { t } from "./i18n";
 import { get, set } from "./store";
 
 export type SharedFile = { id: string; name: string; size: number; mime: string };
-export type Shared = { items: SharedFile[]; text: string; server: string };
+/** pieces: the shell hands the bytes over the bridge a piece at a time (iOS); unset = they are at `/_shared/<id>` (Android). */
+export type Shared = { items: SharedFile[]; text: string; server: string; pieces?: boolean };
 /** Where it goes: a conversation, a new one, or a composer on screen that has no conversation yet (its pane id). */
 export type ShareTo = { session: string } | { pane: string } | "new";
 
@@ -65,11 +66,37 @@ async function boxFor(match: (pane: string, b: Box) => boolean): Promise<[string
   }
 }
 
-async function read(f: SharedFile): Promise<File> {
+/** The next piece of a file from the iOS shell; undefined = it can't read it (or says nothing for 20 s). */
+function piece(id: string, at: number): Promise<string | undefined> {
+  return new Promise((done) => {
+    const end = (data?: string) => (clearTimeout(timer), off(), done(data));
+    const timer = setTimeout(end, 20000);
+    const off = onAndroid("shareData", (m) => m.id === id && m.at === at && end(m.data as string | undefined), false);
+    postAndroid({ t: "share", read: id, at });
+  });
+}
+
+async function readPieces(id: string): Promise<Blob | null> {
+  const parts: Blob[] = []; // each its own Blob, so the bytes leave this page's memory as they come
+  for (let at = 0; ;) {
+    const data = await piece(id, at);
+    if (data === undefined) return null;
+    if (!data) return new Blob(parts);
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    parts.push(new Blob([bytes]));
+    at += bytes.length;
+  }
+}
+
+async function read(f: SharedFile, pieces?: boolean): Promise<File> {
   if (f.size > MAX) throw new Error(t("share.tooBig", { name: f.name }));
-  const r = await fetch(`/_shared/${f.id}`).catch(() => null);
-  if (!r?.ok) throw new Error(t("share.failed", { name: f.name, error: t("share.gone") }));
-  return new File([await r.blob()], f.name, { type: f.mime });
+  const load = async () => {
+    const r = await fetch(`/_shared/${f.id}`);
+    return r.ok ? r.blob() : null;
+  };
+  const blob = await (pieces ? readPieces(f.id) : load()).catch(() => null);
+  if (!blob) throw new Error(t("share.failed", { name: f.name, error: t("share.gone") }));
+  return new File([blob], f.name, { type: f.mime });
 }
 
 export async function putShare(share: Shared, to: ShareTo) {
@@ -90,7 +117,7 @@ export async function putShare(share: Shared, to: ShareTo) {
     // Copying a big one takes seconds, before the composer has anything to show
     const note = f.size < 0 || f.size > 8 << 20 ? toast.loading(t("share.reading", { name: f.name })) : undefined;
     try {
-      const file = await read(f);
+      const file = await read(f, share.pieces);
       // The composer may have been mounted anew meanwhile
       (boxes.get(hit[0]) ?? hit[1]).add([file]);
     } catch (e) {

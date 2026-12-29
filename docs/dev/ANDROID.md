@@ -284,7 +284,7 @@ itself: any app can fire the intent.
 - A page from before this doesn't say `share` in its hello; the shell then shows a toast to update the computer.
 
 Tested on the emulator from the system Files app: an epub with the App closed, two zips at once (one 300 MB, same
-sha1 on the computer), a shared link, closing the sheet. iOS doesn't have it yet.
+sha1 on the computer), a shared link, closing the sheet. iOS: `SharedFiles.swift`, docs/dev/IOS.md "Other shell duties".
 
 ## Microphone
 

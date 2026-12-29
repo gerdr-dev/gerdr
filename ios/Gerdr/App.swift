@@ -35,7 +35,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window = w
         Push.shared.onTap = { [weak root] server, session in root?.openNotice(server: server, session: session) }
         // Launched by a pairing link (the Camera app's QR scanner hands `gerdr://…` to the App)
-        if let u = options.urlContexts.first?.url { root.openLink(u) }
+        root.open(options.urlContexts.map(\.url))
         #if DEBUG
         // `simctl launch <udid> <bundle id> -pairLink 'gerdr://…'`: the same as opening the link, without the
         // system's "Open in Gerdr?" prompt `simctl openurl` brings up, which nothing on the command line can tap
@@ -44,7 +44,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     }
 
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
-        if let u = contexts.first?.url { (window?.rootViewController as? RootViewController)?.openLink(u) }
+        (window?.rootViewController as? RootViewController)?.open(contexts.map(\.url))
     }
 }
 
@@ -92,6 +92,22 @@ final class RootViewController: UIViewController {
         var top: UIViewController = self
         while let next = top.presentedViewController { top = next }
         top.present(a, animated: true)
+    }
+
+    /// What iOS opens the App with: a pairing link, or files another app shared (SharedFiles).
+    func open(_ urls: [URL]) {
+        let files = urls.filter(\.isFileURL)
+        if files.isEmpty { return urls.first.map { openLink($0) } ?? () }
+        guard SharedFiles.shared.add(files) else {
+            let a = UIAlertController(title: L("读不到这个文件", "Can't read this file"), message: nil, preferredStyle: .alert)
+            a.addAction(UIAlertAction(title: L("好", "OK"), style: .default))
+            return (current?.presentedViewController ?? self).present(a, animated: true)
+        }
+        // With no server yet, or one still loading, they wait until its page is up
+        guard let page = current as? WebViewController else { return }
+        page.presentedViewController?.dismiss(animated: false)
+        page.reloadIfFailed()
+        page.share()
     }
 
     /// A tapped notification: the page of the computer it came from, on that conversation.
