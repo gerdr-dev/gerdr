@@ -10,6 +10,9 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
+	"github.com/gerdr-dev/gerdr/internal/service"
 )
 
 // What is macOS's in the core: signals, the background service (launchd), swapping the .app bundle, the log's place.
@@ -37,7 +40,7 @@ func (b *backend) stop() {
 func installedBackend() string {
 	home, _ := os.UserHomeDir()
 	if out, err := exec.Command("plutil", "-extract", "ProgramArguments.0", "raw", "-o", "-",
-		filepath.Join(home, "Library/LaunchAgents/io.github.zbysir.gerdr.plist")).Output(); err == nil {
+		filepath.Join(home, "Library/LaunchAgents", service.Label()+".plist")).Output(); err == nil {
 		if p := strings.TrimSpace(string(out)); p != "" {
 			if _, err := os.Stat(p); err == nil {
 				return p
@@ -50,7 +53,7 @@ func installedBackend() string {
 // serviceInstalled: the background service is on (its plist, like installedBackend and service.Manager.Installed).
 func serviceInstalled() bool {
 	home, _ := os.UserHomeDir()
-	_, err := os.Stat(filepath.Join(home, "Library/LaunchAgents/io.github.zbysir.gerdr.plist"))
+	_, err := os.Stat(filepath.Join(home, "Library/LaunchAgents", service.Label()+".plist"))
 	return err == nil
 }
 
@@ -77,7 +80,7 @@ func (s *shell) installApp(file string) bool {
 		_ = exec.Command("open", file).Start()
 		return false
 	}
-	staged := filepath.Join(filepath.Dir(bundle), ".Gerdr-update.app")
+	staged := filepath.Join(filepath.Dir(bundle), "."+edition.ID()+"-update.app")
 	mnt := filepath.Join(filepath.Dir(file), "mnt")
 	_ = os.RemoveAll(staged)
 	_ = os.MkdirAll(mnt, 0o755)

@@ -2,9 +2,11 @@ package addons
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -23,6 +25,7 @@ var defaultsStore = DefaultStore
 
 // InstallDefaults installs the DefaultAddons this computer hasn't been offered yet. Meant to run in its own goroutine.
 func (m *Manager) InstallDefaults(ctx context.Context) {
+	m.updateBundled()
 	st := m.readState()
 	if !slices.Contains(st.stores(), defaultsStore) {
 		return // the person removed the default store: they chose their own add-ons
@@ -58,6 +61,50 @@ func (m *Manager) InstallDefaults(ctx context.Context) {
 		m.markOffered(id)
 		m.logInfo("default add-ons: installed", "id", id)
 	}
+}
+
+// updateBundled: add-ons that came with the App (an edition's own folder) go to the copy in it when a new App brings
+// one: it was tested with this one, and nobody thinks of updating a part of the App in Settings. One that was changed
+// here is left alone, as every update leaves it.
+func (m *Manager) updateBundled() {
+	for _, store := range m.readState().stores() {
+		if !strings.HasPrefix(store, "./") {
+			continue
+		}
+		for _, a := range scanStore(m.storeRoot(store)) {
+			rec, ok := m.readState().Installed[a.ID]
+			if !ok || rec.Store != store || rec.Hash == a.Hash || CompareVersions(a.Version, rec.Version) < 0 {
+				continue
+			}
+			if err := m.InstallFromStore(store, a.ID, false); err != nil {
+				m.logWarn("bundled add-on: update", "id", a.ID, "err", err)
+				continue
+			}
+			m.logInfo("bundled add-on: updated", "id", a.ID, "version", a.Version)
+		}
+	}
+}
+
+// FindStore: the first store that has the add-on, one never downloaded looked into now.
+func (m *Manager) FindStore(ctx context.Context, id string) (string, error) {
+	var last error
+	for _, s := range m.readState().stores() {
+		if !isLocal(s) && m.readMeta(s).FetchedAt == 0 {
+			if err := m.RefreshStore(ctx, s); err != nil {
+				last = err
+				continue
+			}
+		}
+		if _, err := m.storeAddon(s, id); err != nil {
+			last = err
+			continue
+		}
+		return s, nil
+	}
+	if last == nil {
+		last = fmt.Errorf("no add-on store")
+	}
+	return "", last
 }
 
 func (m *Manager) markOffered(id string) {

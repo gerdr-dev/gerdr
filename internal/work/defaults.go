@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/addons"
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/sysenv"
 )
 
@@ -28,6 +29,22 @@ type DefaultPanel struct {
 	Title string
 	Repo  string // "owner/repo" on GitHub
 	Was   []string
+	// Addon: an add-on's panel instead of a repository's (an edition's): "<add-on>/<panel>"
+	Addon string
+}
+
+// defaults: an edition's own (edition.json defaultPanels) in place of Gerdr's.
+func defaults() []DefaultPanel {
+	e := edition.Current()
+	if e == nil {
+		return DefaultPanels
+	}
+	out := []DefaultPanel{}
+	for _, a := range e.DefaultPanels {
+		_, panel, _ := strings.Cut(a, "/")
+		out = append(out, DefaultPanel{Name: panel, Title: e.Name, Addon: a})
+	}
+	return out
 }
 
 // DefaultPanels: a variable so tests can change it. Was: earlier names of the repository, still what older installs
@@ -68,7 +85,7 @@ func (r *Runner) PendingDefaults() []DefaultPanel {
 		}
 	}
 	var out []DefaultPanel
-	for _, d := range DefaultPanels {
+	for _, d := range defaults() {
 		if slices.Contains(r.offered(), d.Name) {
 			continue
 		}
@@ -112,6 +129,12 @@ func (r *Runner) hasPanel(d DefaultPanel) bool {
 	ents, _ := os.ReadDir(trash)
 	for _, e := range ents {
 		dirs = append(dirs, filepath.Join(trash, e.Name()))
+	}
+	if d.Addon != "" {
+		return slices.ContainsFunc(dirs, func(dir string) bool {
+			b := addons.Binding(dir)
+			return b.Addon+"/"+b.ID == d.Addon
+		})
 	}
 	_, repo, _ := strings.Cut(d.Repo, "/")
 	names := append([]string{repo}, d.Was...)
@@ -160,11 +183,29 @@ func (r *Runner) InstallDefault(ctx context.Context, d DefaultPanel, version str
 	if err != nil {
 		return "", err
 	}
+	return key, r.settle(key, d)
+}
+
+func (r *Runner) settle(key string, d DefaultPanel) error {
 	// First on the rail, before Code (the person, 2026-12-23); from then on it moves like any other
 	if err := r.MovePanel(key, 0); err != nil && r.Log != nil {
 		r.Log.Warn("panel: putting the default panel first", "key", key, "err", err)
 	}
-	return key, r.MarkOffered(d.Name)
+	return r.MarkOffered(d.Name)
+}
+
+// InstallDefaultAddon installs a default panel that is an add-on's, with the add-on, from the first store that has it.
+func (r *Runner) InstallDefaultAddon(ctx context.Context, m *addons.Manager, d DefaultPanel) (string, error) {
+	id, panel, _ := strings.Cut(d.Addon, "/")
+	store, err := m.FindStore(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	keys, err := r.InstallAddon(m, DefaultProject, id, store, "", []string{panel})
+	if err != nil {
+		return "", err
+	}
+	return keys[0], r.settle(keys[0], d)
 }
 
 func cloneDefault(ctx context.Context, url, dir string) error {

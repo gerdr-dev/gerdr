@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/edition";
 import { toast } from "sonner";
 import { nativeNotify } from "./native";
 import { locateSession, spaceOf } from "./layout";
@@ -28,7 +29,7 @@ export function systemNotify(title: string, body: string, sessionId?: string, it
 }
 
 export function notify(text: string, opts?: { level?: "info" | "error"; system?: boolean; sessionId?: string; sticky?: boolean; id?: string }) {
-  if (opts?.system) return systemNotify("Gerdr", text, opts.sessionId);
+  if (opts?.system) return systemNotify(APP_NAME, text, opts.sessionId);
   // sticky: stays until closed, for something to act on that a few seconds would hide; id: shown again, it replaces
   // the one on screen instead of stacking a copy
   const o = { id: opts?.id, ...(opts?.sticky ? { duration: Infinity, closeButton: true } : {}) };

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -235,6 +236,8 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 		// Which React this page runs on (prod.go): "production" (the default), "development" (per-device opt-in), or,
 		// when development was asked for, "preparing" (its packages are still being bundled) / "unavailable"
 		"react": react,
+		// A product built on Gerdr, null for Gerdr: its name, and what its simple interface shows (ui/src/lib/edition.ts)
+		"edition": pageEdition(),
 	})) + ";</script>\n")
 	s.WriteString(`<script type="module" src="` + r.base + `/_ui/m/@runtime.js?v=` + runtimeVersion + `"></script>` + "\n")
 	if r.base != "" {
@@ -273,6 +276,15 @@ func (r *Renderer) servePreparing(w http.ResponseWriter, b *build, n string, loc
 	w.Header().Set("content-type", "text/html; charset=utf-8")
 	w.Header().Set("cache-control", "no-store")
 	w.Write([]byte(s.String()))
+}
+
+func pageEdition() any {
+	e := edition.Current()
+	if e == nil {
+		return nil
+	}
+	return map[string]any{"id": e.ID, "name": e.Name, "publisher": e.Publisher, "about": e.About, "dataDir": e.DataDir, "filesDir": e.FilesDir,
+		"port": e.Port, "lanPort": e.LANPort, "defaultAgent": e.DefaultAgent, "simple": e.Simple}
 }
 
 func mustJSON(v any) []byte {

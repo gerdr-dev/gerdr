@@ -28,7 +28,7 @@ func TestPlistIsValid(t *testing.T) {
 		t.Errorf("转义把值搞坏了：%q", out)
 	}
 	out, _ = exec.Command("plutil", "-extract", "AssociatedBundleIdentifiers", "raw", "-o", "-", p).Output()
-	if strings.TrimSpace(string(out)) != appBundleID {
+	if strings.TrimSpace(string(out)) != appBundleID() {
 		t.Errorf("macOS would show the signing certificate's name, not Gerdr: %q", out)
 	}
 	out, _ = exec.Command("plutil", "-extract", "ProgramArguments.1", "raw", "-o", "-", p).Output()

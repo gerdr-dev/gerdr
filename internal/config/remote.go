@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -97,10 +98,10 @@ func ConnectServer() string {
 }
 
 // DefaultPeerPort: next to the LAN port (7878); 7879 and up are often taken by debug instances.
-const DefaultPeerPort = 7877
+func DefaultPeerPort() int { return edition.PeerPort() }
 
 // DefaultLanPort：7870 是本机口、7871 是 make dev 的调试实例。
-const DefaultLanPort = 7878
+func DefaultLanPort() int { return edition.LANPort() }
 
 // AndroidPackage / OfficialAndroidCert：官方安卓 App（android/）的包名和 release 签名证书指纹。
 // **换签名钥匙要同步改这里**，不然新包在 App 里刷不了 passkey（只能退回浏览器批准那条）。
@@ -215,10 +216,10 @@ func LoadRemote(dir string) (Remote, error) {
 	if m := num("GERDR_PAIR_TTL_MINUTES", f.PairMinutes, 0); m > 0 {
 		r.PairTTL = time.Duration(m) * time.Minute
 	}
-	if p := num("GERDR_LAN_PORT", f.LanPort, DefaultLanPort); p > 0 && p < 65536 {
+	if p := num("GERDR_LAN_PORT", f.LanPort, DefaultLanPort()); p > 0 && p < 65536 {
 		r.LanPort = p
 	}
-	if p := num("GERDR_PEER_PORT", f.PeerPort, DefaultPeerPort); p > 0 && p < 65536 {
+	if p := num("GERDR_PEER_PORT", f.PeerPort, DefaultPeerPort()); p > 0 && p < 65536 {
 		r.PeerPort = p
 	}
 	for _, a := range strings.Split(os.Getenv("GERDR_PEER_ADDRS"), ",") {

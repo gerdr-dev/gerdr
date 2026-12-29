@@ -1,3 +1,4 @@
+import { useSimple } from "@/lib/simple";
 import { dismissPanelUpdates, usePanelUpdates } from "@/lib/panels";
 import { Command, Settings } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -161,6 +162,7 @@ export function Rail() {
   usePanelUpdates();
   const connected = useStore((s) => s.connected);
   const lanRoute = useLanRoute();
+  const simple = useSimple();
   return (
     // The whole rail scrolls when the window is too short for it (a phone on its side is ~400px tall, ~150px with the
     // soft keyboard up). Only the projects scrolling squeezed them to nothing there, under the fixed rest. min-h-full
@@ -203,12 +205,13 @@ export function Rail() {
           <InboxButton rail />
           {/* The command palette (⌘K), not a shortcut list: the list is one of its commands, and the palette also reaches
               add-on commands and works on a touch screen with no keyboard */}
-          {tip(
-            t("nav.commandPalette"),
-            <button aria-label={t("nav.commandPalette")} className={railBtn} onClick={() => set({ dialog: { kind: "palette" } })}>
-              <Command className="size-4" />
-            </button>,
-          )}
+          {!simple &&
+            tip(
+              t("nav.commandPalette"),
+              <button aria-label={t("nav.commandPalette")} className={railBtn} onClick={() => set({ dialog: { kind: "palette" } })}>
+                <Command className="size-4" />
+              </button>,
+            )}
           {tip(
             doctorBad
               ? t("rail.settingsDoctorBad")

@@ -147,6 +147,13 @@ export function railItems(panels: Panel[], codeAt: number, code: Panel): Panel[]
   return out;
 }
 
+/** The ones of them on the rail: all, or the few of an edition's simple interface (lib/simple.ts). */
+export function shownItems(items: Panel[], simple?: { rail: string[] | null }): Panel[] {
+  const shown = simple?.rail?.length ? items.filter((p) => simple.rail!.includes(p.key)) : items;
+  // None of them is there (removed, not installed yet): an empty rail would leave no way anywhere
+  return shown.length ? shown : items;
+}
+
 /**
  * Put a panel (or Code: codeKey) at place `to` (0-based) among its project's rail group, Code counted: dragging its
  * button on the rail, or its menu's move up / down. Shown at once (every usePanels of the project reads the cache

@@ -29,6 +29,7 @@ import (
 
 	"golang.org/x/mod/semver"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/sysenv"
 )
@@ -167,6 +168,14 @@ func (m *Manager) resolveCommand(ctx context.Context, name string, s CommandSpec
 	if path, err := exec.LookPath(name); err == nil && filepath.IsAbs(path) {
 		if v := s.probe(ctx, path); v != "" {
 			return ResolvedCommand{path, v, "system"}, nil
+		}
+	}
+	// The one an edition ships for its add-on, also behind another version on PATH: nothing to download then
+	if e := edition.Current(); e != nil {
+		if path := sysenv.ExecAt(filepath.Join(e.Dir, "bin", name)); path != "" {
+			if v := s.probe(ctx, path); v != "" {
+				return ResolvedCommand{path, v, "edition"}, nil
+			}
 		}
 	}
 	platform := runtime.GOOS + "-" + runtime.GOARCH

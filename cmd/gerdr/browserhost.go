@@ -10,6 +10,7 @@ import (
 
 	"github.com/gerdr-dev/gerdr/internal/chromeext"
 	"github.com/gerdr-dev/gerdr/internal/config"
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 // runBrowserHost: Chrome started this program for the Gerdr browser extension. Relay it to the running Gerdr,
@@ -52,6 +53,9 @@ func browserHostLog() (*slog.Logger, func()) {
 // the Gerdr in use; GERDR_BROWSER_HOST=1 makes a dev instance take it (through a launcher that sets its GERDR_DIR,
 // since Chrome starts the host with no environment of ours). `go run` binaries are skipped: they vanish.
 func registerBrowserHost(dir string, log *slog.Logger) {
+	if e := edition.Current(); e != nil && !e.BrowserExtension {
+		return
+	}
 	if os.Getenv("GERDR_DIR") != "" && os.Getenv("GERDR_BROWSER_HOST") != "1" {
 		return
 	}

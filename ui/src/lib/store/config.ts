@@ -1,3 +1,4 @@
+import { edition } from "@/lib/edition";
 import { thinkingMode, type ThinkingDisplay } from "@gerdr/chat";
 import { DEFAULT_KEYS, IS_MAC, type KeyAction } from "../keys";
 import type { ActiveConf } from "../overviewState";
@@ -68,6 +69,8 @@ export type Config = {
   /** Settings → Remote access: see this computer's screen and click / type on it from another device (components/RemoteScreen.tsx,
    *  internal/screen). Read by the backend at each request (server/screenapi.go). */
   remoteScreen?: boolean;
+  /** An edition's simple interface switched off (lib/simple.ts): every panel and page of settings. */
+  advanced?: boolean;
   /** 实验室：选中即复制（和 herdr 的 ui.copy_on_select 一样），lib/copysel.ts。 */
   copyOnSelect?: boolean;
   /** Labs: the new-conversation page as it was before the start page (components/StartPage.tsx): agent cards, a folder
@@ -181,7 +184,7 @@ export const DEFAULT_CONFIG: Config = {
   keys: {},
   theme: "system",
   fontSize: 14,
-  defaultAgent: "claude",
+  defaultAgent: edition?.defaultAgent || "claude",
   defaultModes: {},
   notifications: true,
   sendKey: "enter",

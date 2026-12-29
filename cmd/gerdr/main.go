@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/gerdr-dev/gerdr/internal/artifacts"
 	"log/slog"
 	"net"
 	"net/http"
@@ -21,6 +20,9 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/artifacts"
+	"github.com/gerdr-dev/gerdr/internal/edition"
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/spf13/cobra"
@@ -60,6 +62,11 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "shell-core" {
 		desktop.Main(os.Args[2:])
 		return
+	}
+	// Carrying on as Gerdr would open Gerdr's own data
+	if err := edition.Err(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
 	}
 	if chromeext.IsHostInvocation(os.Args) {
 		// Chrome started us as the browser extension's native host (browserhost.go)
@@ -728,8 +735,7 @@ func runACP(which string) error {
 		// 独立跑时模型配置从 $GERDR_DIR/config.json（默认 ~/.gerdr）的 llm 读，会话记录放在同一个目录下
 		dir := os.Getenv("GERDR_DIR")
 		if dir == "" {
-			home, _ := os.UserHomeDir()
-			dir = filepath.Join(home, ".gerdr")
+			dir = edition.DataDir()
 		}
 		a = native.New(log, agentwire.NativeOptions(filepath.Join(dir, "native"), nil, func() native.Config {
 			var c struct {

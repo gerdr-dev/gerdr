@@ -1,3 +1,4 @@
+import { APP_NAME, edition } from "@/lib/edition";
 import { Info, Loader2, SquareTerminal, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -57,7 +58,7 @@ export function UpdateSetting() {
         since: since(installedAt),
       })
     : "";
-  const shown = (u && u.app !== running ? `Gerdr ${running} · App ${u.app}` : `Gerdr ${running}`) + when;
+  const shown = (u && u.app !== running ? `${APP_NAME} ${running} · App ${u.app}` : `${APP_NAME} ${running}`) + when;
   const { text, tone } = u ? describe(u, service) : { text: "", tone: "" };
   const p = u?.pending;
   const layout = useStore((s) => s.layout);
@@ -122,6 +123,7 @@ export function UpdateSetting() {
         <div className="min-w-0">
           <div className="text-[13px]">{t("updateSetting.version")}</div>
           <div className="text-[12px] text-muted-foreground">{shown}</div>
+          {edition && <EditionAbout version={version} />}
           {text && (
             <div className={cn("text-[12px]", tone || "text-muted-foreground")}>
               {text}
@@ -156,6 +158,21 @@ export function UpdateSetting() {
         </div>
       )}
     </>
+  );
+}
+
+/** What it is, who makes it, and what it is built on: said here, as everywhere else it goes by its own name. */
+function EditionAbout({ version }: { version: string }) {
+  const about = edition?.about?.[locale()] ?? edition?.about?.en;
+  return (
+    <div className="text-[12px] text-muted-foreground">
+      {[about, edition?.publisher].filter(Boolean).join(" · ")}
+      <div>
+        <a href="https://gerdr.dev" target="_blank" rel="noreferrer" className="hover:text-foreground hover:underline">
+          {t("edition.builtOn", { engine: `Gerdr ${version}` })}
+        </a>
+      </div>
+    </div>
   );
 }
 

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -106,10 +107,15 @@ func applyLocked(login string) {
 // after it, so without them git or codex installed while Gerdr runs stayed missing until a restart.
 func FallbackDirs() []string {
 	home, _ := os.UserHomeDir()
+	dirs := []string{filepath.Join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"}
 	if runtime.GOOS == "windows" {
-		return winFallbackDirs(home, os.Getenv)
+		dirs = winFallbackDirs(home, os.Getenv)
 	}
-	return []string{filepath.Join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"}
+	// Programs an edition ships (a command its add-on needs): last, the person's own copy wins
+	if e := edition.Current(); e != nil {
+		dirs = append(dirs, filepath.Join(e.Dir, "bin"))
+	}
+	return dirs
 }
 
 func winFallbackDirs(home string, env func(string) string) []string {
@@ -306,6 +312,9 @@ var (
 // GERDR_* 其余的（令牌、端口……）一律不往下传。
 func SetGerdrContext(dir string) {
 	gerdrEnv = []string{"GERDR_ENV=1", "GERDR_DIR=" + dir}
+	if e := edition.Current(); e != nil {
+		gerdrEnv = append(gerdrEnv, edition.Env+"="+e.Dir)
+	}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real

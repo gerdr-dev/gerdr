@@ -21,14 +21,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
-// Label 是 launchd 的 Label，也是 plist 的文件名。
-const Label = "io.github.zbysir.gerdr"
+// Label is launchd's name for the service, and its plist's file name; an edition has its own, beside Gerdr's.
+func Label() string { return edition.ID() }
 
 // appBundleID is the App's CFBundleIdentifier (desktop/pack.js).
-const appBundleID = "io.github.zbysir.gerdr"
+func appBundleID() string { return edition.ID() }
 
 // Manager 管这台机器上的那个服务。Self：本进程就是那个服务（--service 起的）。
 type Manager struct {
@@ -57,14 +58,14 @@ func (m *Manager) Why() string {
 		return fmt.Sprintf(i18n.S("这个 Gerdr 是临时编出来的（%s），装不了后台服务：用 App 里的那个", "This Gerdr is a temporary build (%s) and can't be installed as a background service; use the one in the app"), m.Exec)
 	}
 	// 调试实例（make dev）用的是别的数据目录：装上去会和日常用的那份抢同一个 Label
-	if def := filepath.Join(m.home, ".gerdr"); filepath.Clean(m.Dir) != def {
+	if filepath.Clean(m.Dir) != filepath.Clean(edition.DataDir()) {
 		return i18n.S("调试实例（数据目录不是 ~/.gerdr）不装后台服务", "Debug instances (data dir isn't ~/.gerdr) don't get a background service")
 	}
 	return ""
 }
 
 func (m *Manager) PlistPath() string {
-	return filepath.Join(m.home, "Library", "LaunchAgents", Label+".plist")
+	return filepath.Join(m.home, "Library", "LaunchAgents", Label()+".plist")
 }
 
 // LogPath：服务的 stdout / stderr。launchd 起的进程没有终端，出了错只在这里看得到。
@@ -154,7 +155,9 @@ func (m *Manager) SetOptedOut(off bool) error {
 // (AssociatedBundleIdentifiers). One written before that key needs Install once; a kickstart doesn't re-read it.
 func (m *Manager) Current() bool {
 	b, err := os.ReadFile(m.PlistPath())
-	return err == nil && strings.Contains(string(b), "<key>AssociatedBundleIdentifiers</key>")
+	// The edition's folder is in the App: moved with it, the service would look for it where it was
+	ed := os.Getenv(edition.Env)
+	return err == nil && strings.Contains(string(b), "<key>AssociatedBundleIdentifiers</key>") && (ed == "" || strings.Contains(string(b), "<string>"+xmlEsc(ed)+"</string>"))
 }
 
 // InstalledExec is the binary the installed plist runs ("" = not installed / unreadable). The App can run a backend
@@ -183,7 +186,7 @@ func (m *Manager) Restart() error { return run("launchctl", "kickstart", "-k", m
 
 // PID：launchd 那边这个服务的进程；0 = 没加载或没在跑（起来就崩、正在退避）。
 func (m *Manager) PID() int {
-	out, err := exec.Command("launchctl", "list", Label).Output()
+	out, err := exec.Command("launchctl", "list", Label()).Output()
 	if err != nil {
 		return 0
 	}
@@ -199,14 +202,14 @@ func (m *Manager) PID() int {
 	return 0
 }
 
-func (m *Manager) target() string { return "gui/" + m.uid + "/" + Label }
+func (m *Manager) target() string { return "gui/" + m.uid + "/" + Label() }
 
 // EnvSnapshot：抄进 plist 的环境变量 —— 只抄服务本身的配置（端口、数据目录、界面目录……），
 // 不抄 GERDR_TOKEN 和 DNS 凭据：plist 谁都能 `launchctl print` 出来，令牌在 ~/.gerdr/token、
 // DNS 凭据在 remote.json，服务起来自己会读。PATH 也不抄：sysenv.AdoptLoginPath 开机问登录 shell。
 func EnvSnapshot() map[string]string {
 	env := map[string]string{}
-	for _, k := range []string{"GERDR_DIR", "GERDR_HOST", "GERDR_PORT", "GERDR_UI", "GERDR_ESM_CDN",
+	for _, k := range []string{edition.Env, "GERDR_DIR", "GERDR_HOST", "GERDR_PORT", "GERDR_UI", "GERDR_ESM_CDN",
 		"GERDR_CLAUDE_IDLE_MINUTES", "GERDR_DEBUG", "SHELL", "LANG"} {
 		if v := os.Getenv(k); v != "" {
 			env[k] = v
@@ -238,9 +241,9 @@ func (m *Manager) plist() string {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>` + Label + `</string>
+  <string>` + xmlEsc(Label()) + `</string>
   <key>AssociatedBundleIdentifiers</key>
-  <string>` + appBundleID + `</string>
+  <string>` + xmlEsc(appBundleID()) + `</string>
   <key>ProgramArguments</key>
   <array>
     <string>` + xmlEsc(m.Exec) + `</string>

@@ -1,3 +1,5 @@
+import { edition } from "@/lib/edition";
+import { useSimple } from "@/lib/simple";
 import { PanelSettings } from "./PanelSettings";
 import {
   Activity,
@@ -116,7 +118,10 @@ const NAV: { group?: MessageKey; items: { id: Page; icon: LucideIcon; label: () 
 ];
 const ITEMS = NAV.flatMap((g) => g.items);
 // The pages in the sidebar's order: on a phone the tab row's order, and a sideways swipe goes to the next / previous one
-const PAGES = ITEMS.map((i) => i.id);
+const ALL = ITEMS.map((i) => i.id);
+// The ones shown, in an edition's simple interface (lib/simple.ts); every page still opens from where something sends
+// people to it
+const Pages = createContext(ALL);
 const itemOf = (p: Page) => ITEMS.find((i) => i.id === p)!;
 
 // Where an opener's tab lands (store dialog.tab: the rail, the inbox's 设置, a panel's openSettings, ?settings=remote).
@@ -158,7 +163,7 @@ const INDEX: [Page, MessageKey, MessageKey?][] = [
 
 type Hit = { page: Page; label?: string };
 
-function search(q: string): Hit[] {
+function search(q: string, shown: Page[]): Hit[] {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   const has = (...texts: string[]) => {
@@ -169,7 +174,7 @@ function search(q: string): Hit[] {
   // An iPhone App without notifications doesn't have the row
   const here = (l: MessageKey) => l !== "androidSettings.notify" || !isIOSApp() || androidCan("notify");
   const rows: Hit[] = INDEX.filter(([, l, h]) => here(l) && has(t(l), h ? t(h) : "")).map(([page, l]) => ({ page, label: t(l) }));
-  return [...pages, ...rows];
+  return [...pages, ...rows].filter((h) => shown.includes(h.page));
 }
 
 // Settings (prefix+s / ⌘,). A large dialog: groups of pages down the left with a search over them, the page on the
@@ -192,7 +197,10 @@ export function SettingsDialog({ open }: { open: boolean }) {
   // Phone only: the search is showing instead of the tabs and pages
   const [searching, setSearching] = useState(false);
   const [query, setQuery] = useState("");
-  const hits = useMemo(() => search(query), [query]);
+  const simple = useSimple();
+  // The one open is among them however it was opened
+  const pages = useMemo(() => (simple?.settings?.length ? ALL.filter((p) => simple.settings!.includes(p) || p === page) : ALL), [simple, page]);
+  const hits = useMemo(() => search(query, pages), [query, pages]);
   const body = useRef<HTMLDivElement>(null);
   // A row to scroll to and flash once its page has drawn (a search hit, or an opener's section)
   const [target, setTarget] = useState<string | null>(null);
@@ -309,14 +317,16 @@ export function SettingsDialog({ open }: { open: boolean }) {
       <div className={"min-h-0 flex-1 overflow-auto px-2 pb-3"}>
         {query
           ? results
-          : NAV.map((g, i) => (
-              <div key={i} className={cn(i > 0 && "mt-3")}>
-                {g.group && <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground">{t(g.group)}</div>}
-                <div className="space-y-0.5">{g.items.map((it) => navButton(it.id))}</div>
-              </div>
-            ))}
+          : NAV.map((g) => ({ ...g, items: g.items.filter((it) => pages.includes(it.id)) }))
+              .filter((g) => g.items.length)
+              .map((g, i) => (
+                <div key={i} className={cn(i > 0 && "mt-3")}>
+                  {g.group && <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground">{t(g.group)}</div>}
+                  <div className="space-y-0.5">{g.items.map((it) => navButton(it.id))}</div>
+                </div>
+              ))}
       </div>
-      <HelpLink className="mx-2 mb-3" />
+      {!edition && <HelpLink className="mx-2 mb-3" />}
     </div>
   );
 
@@ -346,7 +356,7 @@ export function SettingsDialog({ open }: { open: boolean }) {
         return (
           <div className="space-y-6 pt-1">
             {/* -mx: the link keeps its padding (hover / tap area) but its icon and text line up with the rows below */}
-            {phone && <HelpLink className="-mx-2.5" />}
+            {phone && !edition && <HelpLink className="-mx-2.5" />}
             {/* Grouped by what a setting is about. Where it's stored (gerdr's config.json, shared by every device, or this
               device only: localStorage / the Android shell) is a tag on the few device-only rows: grouping by storage put
               font size a screen away from the theme (and without saying it, people can't guess whether a change on the
@@ -467,18 +477,25 @@ export function SettingsDialog({ open }: { open: boolean }) {
                 <AndroidSettings />
               </Section>
             )}
-            <Section title={t("settings.import")}>
-              <Row label={t("settings.import.herdr")} hint={t("settings.import.herdr.hint")}>
-                <Button size="sm" variant="outline" onClick={() => set({ dialog: { kind: "importHerdr" } })}>
-                  {t("settings.import.button")}
-                </Button>
+            {edition?.simple && (
+              <Row label={t("settings.advanced")} hint={t("settings.advanced.hint")}>
+                <Switch checked={!!cfg.advanced} onCheckedChange={(v) => setConfig({ advanced: v })} />
               </Row>
-              <Row label={t("settings.import.claudeDesktop")} hint={t("settings.import.claudeDesktop.hint")}>
-                <Button size="sm" variant="outline" onClick={() => set({ dialog: { kind: "importClaudeDesktop" } })}>
-                  {t("settings.import.button")}
-                </Button>
-              </Row>
-            </Section>
+            )}
+            {!simple && (
+              <Section title={t("settings.import")}>
+                <Row label={t("settings.import.herdr")} hint={t("settings.import.herdr.hint")}>
+                  <Button size="sm" variant="outline" onClick={() => set({ dialog: { kind: "importHerdr" } })}>
+                    {t("settings.import.button")}
+                  </Button>
+                </Row>
+                <Row label={t("settings.import.claudeDesktop")} hint={t("settings.import.claudeDesktop.hint")}>
+                  <Button size="sm" variant="outline" onClick={() => set({ dialog: { kind: "importClaudeDesktop" } })}>
+                    {t("settings.import.button")}
+                  </Button>
+                </Row>
+              </Section>
+            )}
           </div>
         );
       case "notify":
@@ -649,16 +666,18 @@ export function SettingsDialog({ open }: { open: boolean }) {
         onOpenAutoFocus={(e) => phone && e.preventDefault()}
       >
         {phone ? (
-          <PhoneSettings
-            page={page}
-            go={go}
-            searching={searching}
-            setSearching={setSearching}
-            searchBox={searchBox}
-            results={results}
-            badge={badge}
-            render={renderPage}
-          />
+          <Pages.Provider value={pages}>
+            <PhoneSettings
+              page={page}
+              go={go}
+              searching={searching}
+              setSearching={setSearching}
+              searchBox={searchBox}
+              results={results}
+              badge={badge}
+              render={renderPage}
+            />
+          </Pages.Provider>
         ) : (
           <>
             {nav}
@@ -724,6 +743,7 @@ function PhoneSettings({
   badge: (p: Page) => React.ReactNode;
   render: (p: Page) => React.ReactNode;
 }) {
+  const pages = useContext(Pages);
   // Keep the current tab in view as swipes walk through them. The strip itself is scrolled (scrollIntoView would also
   // move the dialog)
   const tabStrip = useRef<HTMLDivElement>(null);
@@ -752,7 +772,7 @@ function PhoneSettings({
       box.style.display = "";
       return;
     }
-    const cur = PAGES.indexOf(page);
+    const cur = pages.indexOf(page);
     if (!tabs[cur]) return;
     const mv = m ?? (moving.current = { s0: strip.scrollLeft, styled: new Set() });
     // Where the track is, in tabs (quick swipes run ahead of the page shown): between tab `ai` and the next by `k`
@@ -846,7 +866,7 @@ function PhoneSettings({
             >
               {/* The selection while a page is dragged (tabProgress); first, so the tabs draw over it */}
               <div ref={tabBox} aria-hidden className="pointer-events-none absolute hidden rounded-md bg-background shadow-sm dark:bg-input/30" />
-              {ITEMS.map((it) => (
+              {ITEMS.filter((it) => pages.includes(it.id)).map((it) => (
                 <TabsTrigger key={it.id} value={it.id} className="gap-1">
                   {it.label()}
                   {badge(it.id)}
@@ -856,7 +876,7 @@ function PhoneSettings({
           </div>
           <SwipePages cur={page} go={(p) => go(p)} progress={tabProgress}>
             <PageCtx.Provider value={page}>
-              {ITEMS.map((it) => (
+              {ITEMS.filter((it) => pages.includes(it.id)).map((it) => (
                 <PhonePage key={it.id} value={it.id}>
                   {render(it.id)}
                 </PhonePage>
@@ -886,13 +906,14 @@ function SwipePages({
 }) {
   const body = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const at = PAGES.indexOf(cur);
+  const pages = useContext(Pages);
+  const at = pages.indexOf(cur);
   useSwipePager(
     body,
     track,
     cur,
     Math.max(0, at),
-    (step) => PAGES[at + step],
+    (step) => pages[at + step],
     (x, w) => progress(x, w || 1),
     (p) => go(p as Page),
   );
@@ -914,8 +935,9 @@ const PageCtx = createContext<Page>("general");
  */
 function PhonePage({ value, children }: { value: Page; children: React.ReactNode }) {
   const cur = useContext(PageCtx);
-  const i = PAGES.indexOf(value);
-  const at = i - PAGES.indexOf(cur);
+  const pages = useContext(Pages);
+  const i = pages.indexOf(value);
+  const at = i - pages.indexOf(cur);
   // Two either side, not one: quick swipes in a row run ahead of the page shown (it switches where they stop), and a
   // page two steps on was blank until then
   if (Math.abs(at) > 2) return null;

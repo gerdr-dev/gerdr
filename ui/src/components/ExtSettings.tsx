@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/edition";
 import { Download, Info, KeyRound, LogOut, MoreHorizontal, Pencil, Plus, Power, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -198,7 +199,7 @@ export function SkillSettings({ open }: { open: boolean }) {
   const rows = skillRows(v);
   const groups = [
     { id: "builtin", title: t("extSettings.group.builtin"), hint: t("extSettings.group.builtinHint") },
-    { id: "gerdr", title: "Gerdr", hint: t("extSettings.group.gerdrSkillHint") },
+    { id: "gerdr", title: APP_NAME, hint: t("extSettings.group.gerdrSkillHint") },
     { id: "claude", title: "Claude Code", hint: t("extSettings.group.claudeSkillHint") },
     { id: "codex", title: "Codex", hint: t("extSettings.group.codexSkillHint") },
   ]
@@ -493,7 +494,7 @@ export function MCPSettings({ open }: { open: boolean }) {
   const rows = mcpRows(v);
   // Grouped by the main place a server is configured in — gerdr's own list first — each server once
   const groups = [
-    { tag: "Gerdr", title: "Gerdr", hint: t("extSettings.group.gerdrMcpHint"), rows: rows.filter((r) => r.gerdr >= 0) },
+    { tag: APP_NAME, title: APP_NAME, hint: t("extSettings.group.gerdrMcpHint"), rows: rows.filter((r) => r.gerdr >= 0) },
     { tag: "Claude", title: "Claude Code", hint: t("extSettings.group.claudeMcpHint"), rows: rows.filter((r) => r.gerdr < 0 && r.claude) },
     { tag: "Codex", title: "Codex", hint: t("extSettings.group.codexMcpHint"), rows: rows.filter((r) => r.gerdr < 0 && !r.claude && r.codex) },
   ].filter((g) => g.rows.length);
@@ -562,7 +563,7 @@ export function MCPSettings({ open }: { open: boolean }) {
             const st = rowStatus(r, a, rc[r.key], off);
             const busy = rc[r.key]?.busy;
             // Tags: the other places that also configure it (the group already says the main one)
-            const from = ([mine && "Gerdr", r.claude && "Claude", r.codex && "Codex"].filter(Boolean) as string[]).filter((f) => f !== g.tag);
+            const from = ([mine && APP_NAME, r.claude && "Claude", r.codex && "Codex"].filter(Boolean) as string[]).filter((f) => f !== g.tag);
             return (
               <div key={r.key} className="flex items-center gap-2.5 px-3 py-2">
                 <span className={`size-2 shrink-0 rounded-full ${st.dot}`} />

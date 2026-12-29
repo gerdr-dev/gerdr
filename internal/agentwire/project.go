@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/gerdr-dev/gerdr/acpx"
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/ext"
 	"github.com/gerdr-dev/gerdr/internal/memlayer"
 	"github.com/gerdr-dev/gerdr/internal/repomem"
@@ -25,7 +26,7 @@ const projectIndexMax = 25 << 10
 func MemoryPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]any) string {
 	return func(_, cwd string, meta map[string]any) string {
 		if em == nil {
-			return ""
+			return edition.Prompt()
 		}
 		p, _ := acpx.GetMeta(meta, ProjectKey)
 		project, _ := p.(string)
@@ -33,7 +34,11 @@ func MemoryPrompt(em *ext.Manager) func(sessionID, cwd string, meta map[string]a
 		if err != nil {
 			pdir = ""
 		}
-		return memoryText(em.Root(), project, pdir, cwd)
+		text := memoryText(em.Root(), project, pdir, cwd)
+		if p := edition.Prompt(); p != "" { // first: the text after it says Gerdr
+			text = strings.TrimSpace(p + "\n\n" + text)
+		}
+		return text
 	}
 }
 

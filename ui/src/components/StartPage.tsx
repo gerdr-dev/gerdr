@@ -32,7 +32,7 @@ import { AgentIcon, StatusDot } from "./AgentIcon";
 import { AgentPluginPicker } from "./AgentPlugins";
 import { keyText } from "./KeyCaps";
 import { ago, ensureDir, expand, onlyPage, roleHint, setStarting, startingPanes, tilde, trimSlash, useStarting, within } from "./NewSession";
-import { AgentMenu, FolderMenu, HostMenu, InstallAgents, OptionPick, StartHead, StartSteps } from "./StartParts";
+import { AgentMenu, FolderMenu, HostMenu, InstallAgents, NoBash, OptionPick, StartHead, StartSteps } from "./StartParts";
 
 const NO_DEFS: AgentDef[] = [];
 
@@ -466,6 +466,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
             </div>
           </div>
         </div>
+        {!host && <NoBash />}
         {noAgent ? (
           <InstallAgents agents={agents} onInstall={install} />
         ) : (

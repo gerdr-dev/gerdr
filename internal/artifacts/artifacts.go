@@ -28,12 +28,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 // DefaultRoot is ~/Gerdr.
 func DefaultRoot() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "Gerdr")
+	return edition.FilesDir()
 }
 
 // Meta is the hidden directory inside the root and inside every folder.

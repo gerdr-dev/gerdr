@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -33,9 +34,9 @@ type Renderer struct {
 	base      string // URL prefix the whole site lives under ("" = the root). Other UIs aren't served apart any more: they're mounted (mounts.go)
 	rescueVer string // content hash of /rescue/app.js for immutable caching (server/rescueapi.go)
 	log       *slog.Logger
-	modules *moduleCache
-	events  hub
-	esm     *ESM // where third-party packages come from; nil = per-file import map only (vendor.go)
+	modules   *moduleCache
+	events    hub
+	esm       *ESM // where third-party packages come from; nil = per-file import map only (vendor.go)
 
 	mu        sync.Mutex
 	cur, prev *build // prev 留着：还在用上一版的页面也拿得到它的模块
@@ -245,6 +246,7 @@ func (r *Renderer) build(files []string, sig string) *build {
 	if cfg.Title != "" {
 		b.title = cfg.Title
 	}
+	b.title = edition.Rename(b.title)
 	b.favicon = cfg.Favicon
 	deps, err := readPackageJSON(r.dir)
 	if err != nil {

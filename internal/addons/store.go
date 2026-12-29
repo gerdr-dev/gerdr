@@ -34,6 +34,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 	"github.com/gerdr-dev/gerdr/sysenv"
 )
@@ -117,7 +118,8 @@ func NormalizeSource(s string) (string, error) {
 	return s, nil
 }
 
-func isLocal(source string) bool { return filepath.IsAbs(source) }
+// A local store: a folder of the person's by its path, or one of the edition's ("./addons", edition.Path).
+func isLocal(source string) bool { return filepath.IsAbs(source) || strings.HasPrefix(source, "./") }
 
 // isGit: a store on a git host other than GitHub, fetched with git clone.
 func isGit(source string) bool { return !isLocal(source) && !ghRE.MatchString(source) }
@@ -138,7 +140,7 @@ func (m *Manager) storeCache(source string) string {
 // storeRoot: where a store's files are on disk (the folder itself for a local store).
 func (m *Manager) storeRoot(source string) string {
 	if isLocal(source) {
-		return source
+		return edition.Path(source)
 	}
 	return filepath.Join(m.storeCache(source), "repo")
 }

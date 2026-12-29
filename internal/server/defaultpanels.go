@@ -139,7 +139,12 @@ func (s *Server) installDefault(ctx context.Context, d work.DefaultPanel) (key s
 			return "", ctx.Err()
 		case <-time.After(wait):
 		}
-		if key, err = s.Work.InstallDefault(ctx, d, version.Version); err == nil || errors.Is(err, work.ErrNeedsNewer) {
+		if d.Addon != "" {
+			key, err = s.Work.InstallDefaultAddon(ctx, s.Addons, d)
+		} else {
+			key, err = s.Work.InstallDefault(ctx, d, version.Version)
+		}
+		if err == nil || errors.Is(err, work.ErrNeedsNewer) {
 			return key, err
 		}
 	}

@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/edition";
 import { KeyRound } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
@@ -343,7 +344,7 @@ export default function App() {
   const many = useStore((s) => spaceList(codeLayout(s)).length > 1);
   const space = { id: spaceId, name: spaceName, many };
   useEffect(() => {
-    document.title = space.many ? `${tabName(tab)} · ${space.name} · Gerdr` : `${tabName(tab)} · Gerdr`;
+    document.title = space.many ? `${tabName(tab)} · ${space.name} · ${APP_NAME}` : `${tabName(tab)} · ${APP_NAME}`;
   }, [tab, space.name, space.many]);
   useEffect(() => {
     if (!ready) return; // the layout isn't loaded yet: don't overwrite the project this window was opened with

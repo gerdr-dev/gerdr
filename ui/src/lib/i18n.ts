@@ -1,5 +1,6 @@
 import type { Locale } from "@gerdr/chat";
 import { en, zh, type MessageKey } from "./messages";
+import { rename } from "./edition";
 import type { AddonSetting, AddonText } from "./types";
 
 // The interface's language. Each device keeps its own choice (localStorage, like the font size): a phone set to English
@@ -76,7 +77,7 @@ if (typeof window !== "undefined")
 
 /** The message for key in the interface's language, {name} placeholders filled from vars. */
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
-  let s = (current === "en" ? en : zh)[key] ?? zh[key] ?? key;
+  let s = rename((current === "en" ? en : zh)[key] ?? zh[key] ?? key);
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
 }

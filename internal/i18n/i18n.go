@@ -17,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 // Locale is "zh" or "en".
@@ -93,11 +95,10 @@ func detect() Locale {
 func pickedFile() string {
 	dir := os.Getenv("GERDR_DIR")
 	if dir == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
+		if _, err := os.UserHomeDir(); err != nil {
 			return ""
 		}
-		dir = home + "/.gerdr"
+		dir = edition.DataDir()
 	}
 	return dir + "/language"
 }
@@ -164,21 +165,17 @@ func ForRequest(r *http.Request) Locale {
 	return Current()
 }
 
-// S returns zh or en by l.
+// S returns zh or en by l. Texts name the app Gerdr; an edition's name goes in here (edition.Rename), so nobody has to
+// think of it where a text is written.
 func (l Locale) S(zh, en string) string {
 	if l == ZH {
-		return zh
+		return edition.Rename(zh)
 	}
-	return en
+	return edition.Rename(en)
 }
 
 // S returns zh or en by the backend's language.
-func S(zh, en string) string {
-	if Current() == ZH {
-		return zh
-	}
-	return en
-}
+func S(zh, en string) string { return Current().S(zh, en) }
 
 // IsZH reports whether the backend's language is Chinese (for the odd case a pair of S() calls doesn't fit, like
 // plurals or a table).

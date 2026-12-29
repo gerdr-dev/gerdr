@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/gerdr-dev/gerdr/internal/artifacts"
 	"mime"
 	"os"
 	"path/filepath"
@@ -14,6 +13,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/artifacts"
+	"github.com/gerdr-dev/gerdr/internal/edition"
 
 	"github.com/coder/acp-go-sdk"
 
@@ -590,6 +592,9 @@ func (s *Server) defaultAgent() string {
 		_ = json.Unmarshal(s.Config.Get(), &c)
 	}
 	if c.DefaultAgent == "" {
+		if e := edition.Current(); e != nil && e.DefaultAgent != "" {
+			return e.DefaultAgent
+		}
 		return "claude"
 	}
 	return c.DefaultAgent

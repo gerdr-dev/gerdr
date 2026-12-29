@@ -51,6 +51,7 @@ var configKeys = map[string]configKey{
 	"keepConnected":   {kind: "bool", desc: "Labs, Android App: stay connected while the App is in the background, so it is current when it comes back (more data and battery; the computer stays awake). Per device like virtualList"},
 	"keepAwakeRemote": {kind: "bool", desc: "Labs: keep the computer awake (lid closed too) while a remote device is connected"},
 	"remoteScreen":    {kind: "bool", desc: "Remote access: see this computer's screen and click / type on it from another device (macOS)"},
+	"advanced":        {kind: "bool", desc: "a product built on Gerdr that starts with a simple interface: show every panel on the rail and every page of Settings (Settings → General → Show advanced features). Nothing in Gerdr itself"},
 	"defaultAgent":    {kind: "string", desc: "agent id new sessions use (claude, codex, native, or an id from agents)"},
 	"defaultModes":    {kind: "object", desc: `per agent id: the mode new sessions start in, e.g. {"claude": "acceptEdits"}`},
 	"defaultConfig":   {kind: "object", desc: `per agent id: option id → value for new sessions, e.g. {"claude": {"model": "opus", "effort": "high"}}`},

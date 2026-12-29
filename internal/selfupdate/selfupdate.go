@@ -22,6 +22,7 @@ import (
 
 	"github.com/andybalholm/brotli"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -139,10 +140,13 @@ type Updater struct {
 // appVersion and shellID the shell's version and id; packaged whether this is an installed App (else nothing updates).
 func New(data, bundled, appVersion, shellID string, packaged bool) *Updater {
 	u := &Updater{data: data, bundled: bundled, app: appVersion, shell: shellID, phase: "idle", feed: defaultFeed, onChange: func() {}}
+	if e := edition.Current(); e != nil {
+		u.feed = e.UpdateFeed // none: it doesn't update; Gerdr's release would put Gerdr in its place
+	}
 	if f := os.Getenv("GERDR_UPDATE_FEED"); f != "" {
 		u.feed = f
 	}
-	u.enabled = packaged && ParseVer(appVersion) != nil && os.Getenv("GERDR_BIN") == "" && os.Getenv("GERDR_NO_UPDATE") == ""
+	u.enabled = packaged && u.feed != "" && ParseVer(appVersion) != nil && os.Getenv("GERDR_BIN") == "" && os.Getenv("GERDR_NO_UPDATE") == ""
 	return u
 }
 
@@ -414,7 +418,7 @@ func getJSON(url string, v any) error {
 }
 
 func (u *Updater) releaseURL(version, file string) string {
-	if os.Getenv("GERDR_UPDATE_FEED") != "" {
+	if u.feed != defaultFeed {
 		return u.feed[:strings.LastIndex(u.feed, "/")+1] + file
 	}
 	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", updateRepo, version, file)

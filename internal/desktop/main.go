@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/desktop/el"
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/selfupdate"
 )
 
@@ -43,6 +44,14 @@ func Main(args []string) {
 	resources = os.Getenv("GERDR_SHELL_RESOURCES")
 	if resources == "" {
 		resources = filepath.Dir(exePath)
+	}
+	// The bundle's edition, before anything asks for a name or a directory. In development the environment's stands.
+	if packaged {
+		if err := edition.Adopt(resources); err != nil {
+			fatal(err.Error())
+		}
+	} else if err := edition.Err(); err != nil {
+		fatal(err.Error())
 	}
 	gerdrBin := fs.String("gerdr", "", "run this gerdr backend (--app); default: the bundle's (or the installed one)")
 	dataDir := fs.String("data", filepath.Join(os.TempDir(), "gerdr-desktop"), "the shell's directory: downloaded backends, update prefs")

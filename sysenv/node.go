@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 // LookCommand finds a command an add-on or a panel names, on PATH like exec.LookPath. When there is no `node` on this
@@ -32,6 +34,9 @@ func appResources() []string {
 		}
 		dirs = append(dirs, filepath.Dir(exe))
 	}
+	if e := edition.Current(); e != nil {
+		return append(dirs, filepath.Dir(e.Dir)) // its App's, never a Gerdr installed beside it
+	}
 	home, _ := os.UserHomeDir()
 	switch runtime.GOOS {
 	case "darwin":
@@ -51,9 +56,9 @@ func findElectron(resources []string) string {
 			continue
 		}
 		root := filepath.Dir(res)
-		app, mark := filepath.Join(root, "Gerdr.exe"), filepath.Join(res, "app.asar")
+		app, mark := filepath.Join(root, edition.Name()+".exe"), filepath.Join(res, "app.asar")
 		if runtime.GOOS != "windows" {
-			app = filepath.Join(root, "MacOS", "Gerdr")
+			app = filepath.Join(root, "MacOS", edition.Name())
 			mark = filepath.Join(root, "Frameworks", "Electron Framework.framework")
 		}
 		if _, err := os.Stat(mark); err != nil {

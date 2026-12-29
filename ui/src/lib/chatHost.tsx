@@ -1,10 +1,11 @@
+import { edition, rename } from "./edition";
 import { useWaitGroups } from "./waits";
 import { AudioLines } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AgentIcon } from "@/components/AgentIcon";
 import { feedOf, isFeed, subscribeFeed, type FeedFile } from "./feedChat";
 import { ToolCard, cardOf } from "@/components/chat/ToolCard";
-import { ChatProvider, type ChatHost, type ChatSession, type ChatSettings, type ComposerContext, type DraftImage, type DraftStore } from "@gerdr/chat";
+import { ChatProvider, en, zh, type ChatHost, type ChatSession, type ChatSettings, type ComposerContext, type DraftImage, type DraftStore } from "@gerdr/chat";
 import { toast } from "sonner";
 import { api } from "./api";
 import { isStandIn } from "./begun";
@@ -45,6 +46,15 @@ import { quickStop } from "./quickStop";
 import { useMarkdownPlugins } from "./markdownPlugins";
 import { openPortLink } from "./portlink";
 import { MermaidBlock } from "@/components/chat/MermaidBlock";
+
+// The chat's texts that say Gerdr, in an edition's name (lib/edition.ts): its own t() doesn't know about those
+const ownName = edition
+  ? Object.fromEntries(
+      Object.entries(locale() === "en" ? en : zh)
+        .filter(([, v]) => v.includes("Gerdr"))
+        .map(([k, v]) => [k, rename(v)]),
+    )
+  : undefined;
 
 /**
  * gerdr's side of the chat package (@gerdr/chat, ui/packages/chat): where its data comes from (the store, fed over
@@ -524,7 +534,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
   );
   // The chat has its own zh / en texts (packages/chat/src/messages.ts): same language as the rest of the interface
   return (
-    <ChatProvider host={host} locale={locale()}>
+    <ChatProvider host={host} locale={locale()} messages={ownName}>
       {children}
     </ChatProvider>
   );

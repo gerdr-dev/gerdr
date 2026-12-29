@@ -3,7 +3,10 @@ package native
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 // Credentials on this computer are the user's, not the task's: an agent reads them only when the user says so, in every
@@ -25,6 +28,14 @@ var secretPlaces = []string{
 // secretNames: such files wherever they are (a panel's team sign-in keeps its token in user/data/team.json).
 var secretNames = map[string]bool{"secrets.json": true, "team.json": true, "credentials.json": true, ".env": true}
 
+// gerdrDirs: Gerdr's data directory under the home directory, and the edition's, the one in use, last.
+func gerdrDirs() []string {
+	if e := edition.Current(); e != nil {
+		return []string{".gerdr", e.DataDir}
+	}
+	return []string{".gerdr"}
+}
+
 func secretPath(p string) bool {
 	home, err := os.UserHomeDir()
 	if err != nil || home == "" {
@@ -42,6 +53,10 @@ func secretPath(p string) bool {
 		return false
 	}
 	rel = filepath.ToSlash(rel)
+	// An edition keeps the same files in a directory of its own; Gerdr's stay covered, it may be here too
+	if dir := gerdrDirs()[len(gerdrDirs())-1]; rel == dir || strings.HasPrefix(rel, dir+"/") {
+		rel = ".gerdr" + strings.TrimPrefix(rel, dir)
+	}
 	for _, s := range secretPlaces {
 		if rel == s || strings.HasPrefix(rel, s+"/") {
 			return true
@@ -63,7 +78,7 @@ func touchesSecret(t *tool, args map[string]any, cwd string) bool {
 		a := absPath(p, cwd)
 		home, _ := os.UserHomeDir()
 		// ~/.gerdr as a whole holds several of them; searching it is reading them
-		return secretPath(a) || (home != "" && a == filepath.Join(home, ".gerdr"))
+		return secretPath(a) || home != "" && slices.ContainsFunc(gerdrDirs(), func(d string) bool { return a == filepath.Join(home, d) })
 	case "bash":
 		return secretCommand(str(args, "command"), cwd)
 	}
@@ -95,8 +110,10 @@ func secretCommand(cmd, cwd string) bool {
 		if i := strings.IndexAny(w, "*?["); i >= 0 {
 			// ~/.gerdr/*/*.json: the directory it starts from is what it reads
 			w = w[:i]
-			if strings.HasSuffix(w, "/.gerdr/") || w == "~/.gerdr/" || strings.HasSuffix(w, "/.gerdr") {
-				return true
+			for _, d := range gerdrDirs() {
+				if strings.HasSuffix(w, "/"+d+"/") || strings.HasSuffix(w, "/"+d) {
+					return true
+				}
 			}
 		}
 		if !strings.ContainsAny(w, "/.") {

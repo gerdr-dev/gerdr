@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/edition";
 import { Check, Copy, GripVertical, Loader2, Pencil, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -99,7 +100,7 @@ function presetEnv(text: string, p: (typeof ACP_PRESETS)[number]) {
   return lines.join("\n");
 }
 
-const kindName = (k: Kind) => (k === "command" ? t("agentSettings.kind.command") : { claude: "Claude Code", codex: "Codex", native: "Gerdr" }[k]);
+const kindName = (k: Kind) => (k === "command" ? t("agentSettings.kind.command") : { claude: "Claude Code", codex: "Codex", native: APP_NAME }[k]);
 
 /** The built-in agents: their id is their engine. config.agents may hold an entry editing one (hub.ValidAgentDefs). */
 const BUILTIN = new Set(["claude", "codex", "native"]);
@@ -141,7 +142,7 @@ function engineName(kind: string, command: string | undefined, presets: PresetEn
 }
 /** Built-in or preset: taken off the list rather than deleted, and the id is reserved. */
 const isBuiltin = (id: string) => BUILTIN.has(id) || id in PRESET_CMD;
-const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr Agent", agy: "Antigravity" };
+const BUILTIN_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: `${APP_NAME} Agent`, agy: "Antigravity" };
 
 /** An agent an add-on brings, as config.json would have it: what editing one not edited before starts from. */
 const broughtDef = (a: AgentInfo): AgentDef => ({
@@ -778,7 +779,7 @@ function Editor({
                 <SelectContent>
                   <SelectItem value="claude">Claude Code</SelectItem>
                   <SelectItem value="codex">Codex</SelectItem>
-                  <SelectItem value="native">Gerdr</SelectItem>
+                  <SelectItem value="native">{APP_NAME}</SelectItem>
                   {presets
                     .filter((p) => p.installed || p === preset)
                     .map((p) => (
@@ -1092,13 +1093,13 @@ export function candidates(v: ExtView, kind: ExtKind) {
     else list.push(c);
   };
   for (const sk of v.builtin) if (sk.enabled) add(skills, { name: sk.name, from: t("agentSettings.fromBuiltin"), description: sk.description, global: true });
-  for (const sk of v.skills) if (sk.enabled) add(skills, { name: sk.name, from: "Gerdr", description: sk.description, global: s.skillSource !== "agent" });
+  for (const sk of v.skills) if (sk.enabled) add(skills, { name: sk.name, from: APP_NAME, description: sk.description, global: s.skillSource !== "agent" });
   // A project's list covers every engine: both engines' own are offered
   const engines = kind === "project" ? (["Claude Code", "Codex"] as const) : ([own] as const);
   for (const e of engines)
     for (const sk of e === "Codex" ? v.agent.codexSkills : v.agent.claudeSkills)
       add(skills, { name: sk.name, from: e, description: sk.description, global: s.skillSource !== "gerdr" });
-  for (const m of s.mcp) if (m.enabled) add(mcp, { name: m.name, from: "Gerdr", global: kind === "native" || s.mcpSource !== "agent" });
+  for (const m of s.mcp) if (m.enabled) add(mcp, { name: m.name, from: APP_NAME, global: kind === "native" || s.mcpSource !== "agent" });
   if (kind !== "native")
     for (const e of engines)
       for (const m of e === "Codex" ? v.agent.codexMCP : v.agent.claudeMCP) if (m.enabled) add(mcp, { name: m.name, from: e, global: s.mcpSource !== "gerdr" });

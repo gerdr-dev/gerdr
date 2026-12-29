@@ -1,10 +1,11 @@
+import { useSimple } from "@/lib/simple";
 import { Check, Menu } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { switchSpace } from "@/lib/actions";
 import { currentSpace, spaceList, type Space } from "@/lib/layout";
-import { railItems, usePanels } from "@/lib/panels";
+import { railItems, shownItems, usePanels } from "@/lib/panels";
 import { codeLayout, panelOn, set, setComposed, setWorkPanel, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
@@ -98,6 +99,7 @@ function AllViews({ done }: { done: () => void }) {
 /** One project's Code and panels; `named` heads them with its name (the ☰ bubble groups every project, a chip's has only its own). */
 export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void; named?: boolean }) {
   const { panels, codeAt, code, installing } = usePanels(sp.id);
+  const simple = useSimple();
   const here = useStore((s) => currentSpace(s.layout) === sp.id);
   const chosen = useStore((s) => panelOn(s, sp.id));
   // Only the project on screen marks what shows; another one's last view would be a guess
@@ -132,7 +134,7 @@ export function ProjectViews({ sp, done, named }: { sp: Space; done: () => void;
         <InstallingPanelRow key={p.key} p={p} className="h-8 rounded-sm px-2" />
       ))}
       {/* In the rail's order, Code at its place among the panels */}
-      {railItems(panels, codeAt, code).map((p) =>
+      {shownItems(railItems(panels, codeAt, code), simple).map((p) =>
         row(p.key, p.name, <PanelIcon icon={p.icon} color={p.color} title={p.title} className="size-3.5 shrink-0" />, p.title),
       )}
     </>

@@ -32,6 +32,9 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
 - Measured-and-postponed work (why, numbers, how to do it): docs/dev/todo/, one file each, listed in its README.md. Add one instead of losing the investigation.
 - The desktop window's title bar is ours (no system bar, the traffic lights over the rail, `nativeTitleBar` in
   ui/src/lib/native.ts; a Work panel opts in with `"titleBar": true`): docs/dev/TITLEBAR.md.
+- Editions (a product shipping Gerdr's App under its own name and with its own add-on: `edition.json` in the bundle,
+  `internal/edition`, the simple interface, `ui/src/lib/edition.ts`): docs/dev/EDITION.md. Anything machine-wide
+  (a port, a folder, a launchd label) must differ per edition; a text says "Gerdr" as usual and is renamed when shown.
 - Desktop App self-update (backend-only ~10MB vs whole App, applied only when idle; `internal/selfupdate`,
   `tools/shell-id.sh`, `desktop/feed.sh`): docs/dev/UPDATE.md. Changing the frozen App's files (desktop/main.js,
   preload.js, package.json, the packaging: tools/shell-id.sh lists them) forces a full download for everyone, so a new

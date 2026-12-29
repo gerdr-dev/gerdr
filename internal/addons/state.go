@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/events"
 )
 
@@ -46,6 +47,9 @@ func (s *state) disabled(id string) bool { return slices.Contains(s.Disabled, id
 
 func (s *state) stores() []string {
 	if s.Stores == nil {
+		if e := edition.Current(); e != nil {
+			return e.AddonStores
+		}
 		return []string{DefaultStore}
 	}
 	return *s.Stores

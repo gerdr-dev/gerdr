@@ -56,7 +56,7 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 		if b.Nearby != nil {
 			info, err = s.Peers.AddNearby(ctx, *b.Nearby, b.Code, b.Name)
 		} else if b.Address != "" {
-			info, err = s.Peers.AddByAddress(ctx, b.Address, b.Code, b.Name, config.DefaultPeerPort)
+			info, err = s.Peers.AddByAddress(ctx, b.Address, b.Code, b.Name, config.DefaultPeerPort())
 		} else {
 			info, err = s.Peers.Add(ctx, b.Invite, b.Code, b.Name)
 		}
@@ -73,9 +73,9 @@ func (s *Server) hostRoutes(mux *http.ServeMux) {
 			httpError(w, 501, "no hosts here")
 			return
 		}
-		ports := []int{config.DefaultPeerPort}
+		ports := []int{config.DefaultPeerPort()}
 		if s.Remote != nil {
-			if p := s.Remote.Config().PeerPort; p > 0 && p != config.DefaultPeerPort {
+			if p := s.Remote.Config().PeerPort; p > 0 && p != config.DefaultPeerPort() {
 				ports = append(ports, p)
 			}
 		}

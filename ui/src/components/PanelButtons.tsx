@@ -1,9 +1,10 @@
+import { useSimple } from "@/lib/simple";
 import { useEffect } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bot, Pencil, Plus, RefreshCw, SlidersHorizontal, Smile, Trash2 } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { currentSpace } from "@/lib/layout";
-import { isCode, movePanel, railItems, usePanels, type Panel } from "@/lib/panels";
+import { isCode, movePanel, railItems, shownItems, usePanels, type Panel } from "@/lib/panels";
 import { CODE, codeShown, panelOn, set, setComposed, setWorkPanel, toggleSidebar, useStore } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { PanelIcon } from "./PanelIcon";
@@ -39,16 +40,20 @@ export function PanelButtons({ className, size = "rail" }: { className: (on: boo
   // The chosen one is gone (removed here or elsewhere, the project's own Work too): Code. Renamed isn't gone: this list
   // and what is chosen learn the new name a moment apart
   const cur = !loaded || chosen === CODE || panels.some((p) => p.name === chosen || canonPanel(p.key) === canonPanel(`${space}/${chosen}`)) ? chosen : CODE;
+  const simple = useSimple();
+  const items = shownItems(railItems(panels, codeAt, code), simple);
+  // Left on one the rail doesn't have (Code, where a new computer starts): its first
+  const go = !simple || !loaded || items.some((p) => p.name === cur) ? cur : items[0].name;
   useEffect(() => {
-    if (cur !== chosen) setWorkPanel(space, cur);
-  }, [cur, chosen, space]);
+    if (go !== chosen) setWorkPanel(space, go);
+  }, [go, chosen, space]);
   return (
     <>
       {/* First, where it will be once installed (work/defaults.go) */}
       {installing?.map((p) => (
         <InstallingPanelButton key={p.key} p={p} className={className(false)} size={size} />
       ))}
-      {railItems(panels, codeAt, code).map((p, i, all) => (
+      {items.map((p, i, all) => (
         <PanelButton
           key={p.key}
           p={p}
@@ -63,7 +68,7 @@ export function PanelButtons({ className, size = "rail" }: { className: (on: boo
       <SpaceDropLine list={panelList(size)} axis={size === "rail" ? "y" : "x"} />
       {/* Add one: install it from a repository, or a blank one to build (WorkSourceDialog). Not on a phone's row: it
           crowds the switch there, and adding a panel is a rare thing done from Settings → Panels */}
-      {size === "rail" && (
+      {size === "rail" && !simple && (
         <Tooltip>
           <TooltipTrigger asChild>
             <button

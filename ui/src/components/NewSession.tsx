@@ -1,3 +1,4 @@
+import { APP_NAME } from "@/lib/edition";
 import { ArrowRight, ChevronUp, Folder, FolderGit2, Globe, History, Laptop, Loader2, Play, Search, Server, Settings2, SquareTerminal } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
@@ -301,7 +302,7 @@ export function DirPicker({
 }
 
 const NO_DEFS: AgentDef[] = [];
-const BASE_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: "Gerdr" };
+const BASE_NAME: Record<string, string> = { claude: "Claude Code", codex: "Codex", native: APP_NAME };
 
 /** 自建 agent 卡片下面那行小字：有提示词就显示提示词开头（一眼看出它干什么的），没有就说用哪个引擎。 */
 export function roleHint(d?: AgentDef) {

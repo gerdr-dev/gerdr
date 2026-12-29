@@ -13,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 type Env struct {
@@ -26,8 +28,7 @@ type Env struct {
 }
 
 func FromEnv() Env {
-	home, _ := os.UserHomeDir()
-	e := Env{Dir: filepath.Join(home, ".gerdr"), Host: "127.0.0.1", Port: 7870, ClaudeIdle: 15 * time.Minute}
+	e := Env{Dir: edition.DataDir(), Host: "127.0.0.1", Port: edition.Port(), ClaudeIdle: 15 * time.Minute}
 	if v := os.Getenv("GERDR_DIR"); v != "" {
 		e.Dir = v
 	}
