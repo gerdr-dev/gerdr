@@ -94,6 +94,7 @@ gerdr config get defaultModes             # read one (no path = all)
 gerdr config set theme dark               # value is JSON if it parses, else a string
 gerdr config set agents.reviewer.prompt "Review only, don't edit"   # array elements by id or index
 gerdr config unset defaultConfig.codex
+gerdr config set advanced true            # a product built on Gerdr that shows only part of it: show the rest
 ```
 
 `theme`, `sendKey`, `notifications`, `keepTabs`, `virtualList`, `copyOnSelect` and `keepConnected` are per device: a device that
