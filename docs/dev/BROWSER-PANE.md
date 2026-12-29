@@ -382,6 +382,10 @@ projbrowser.Open: the App connected → OpenNative in the project's profile; els
   of taking it off screen, which made the browser count it hidden and stop painting (the phone saw a frozen page); the
   App's browser runs with `--disable-backgrounding-occluded-windows` (and no renderer / timer backgrounding) so a
   covered window paints too.
+- **Windows draws only windows that are shown** (Electron, 2026-12-29, measured on Windows 11): in a `show: false`
+  window a page got 0.5 fps and `Page.captureScreenshot`, which waits for new frames, mostly never answered (an agent's
+  screenshots timed out after 60 s each); the same in a minimized window. Covered by another window is fine. So there the park window is shown, off every screen
+  (`parkWindow` in shell/main.js), and a minimized window's pages move to it until it is restored (`v.back`).
 - **With the screen locked the screencast goes silent** (Electron, 2026-11-19, measured): a phone drove a page parked in
   its hidden window while the Mac was locked; the page navigated and took typing (`location.href`, a screenshot both
   showed it), but `Page.startScreencast` sent no frame after the first, so the phone kept the picture taken when it

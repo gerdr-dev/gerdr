@@ -18,7 +18,7 @@ const path = require("node:path");
 
 let ctx;
 let app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog, nativeImage;
-let isMac, browserOnly, dev, appName, port, pkg;
+let isMac, isWin, browserOnly, dev, appName, port, pkg;
 const send = (m) => ctx.send(m);
 const log = (...a) => ctx.log(...a);
 const quitting = () => ctx.state.quitting;
@@ -27,6 +27,7 @@ exports.start = (c) => {
   ctx = c;
   ({ app, BrowserWindow, WebContentsView, Menu, Notification, shell, nativeTheme, screen, ipcMain, dialog, nativeImage } = c.electron);
   isMac = process.platform === "darwin";
+  isWin = process.platform === "win32";
   ({ browserOnly, dev, appName, port, pkg } = c);
   // On Windows the loader names the App after its program, "Gerdr.exe" (it is frozen, and its data lives under that
   // name): what people see, the window's title and the Start menu, is without it
@@ -185,6 +186,21 @@ function openWindow(url) {
       w.hide();
     }
   });
+  if (isWin) {
+    // Minimized, Windows draws nothing of it either (see parkWindow): its pages go on in their park windows meanwhile
+    w.on("minimize", () => {
+      for (const v of views.values()) {
+        if (v.host !== w) continue;
+        parkView(v);
+        v.back = { w, rect: v.rect, radius: v.cssRadius };
+      }
+    });
+    // maximize too: a maximized window comes back from the taskbar as one
+    for (const ev of ["restore", "maximize"])
+      w.on(ev, () => {
+        for (const v of views.values()) if (v.back?.w === w) placeView(v, w, v.back.rect, v.back.radius);
+      });
+  }
   w.on("closed", () => {
     wins.delete(id);
     if (main === w) main = allWins()[0] ?? null;
@@ -273,11 +289,23 @@ function viewOf(id) {
   return v;
 }
 
+// Windows draws nothing in a window that isn't shown: a page parked in one got a frame every second or two, or none, and
+// a screenshot, which waits for the next frames, took 4 s or never came back (60 s timeouts; measured 2026-12-29 in this
+// Electron: hidden 0.5 fps, 2 screenshots of 3 not there after 8 s; shown out of the screens 60 fps, 70 ms each). So
+// there it is shown, where no screen is: never focused, not in the taskbar, and a tool window so Alt+Tab leaves it out.
 function parkWindow(width, height) {
-  return new BrowserWindow({ show: false, width, height, paintWhenInitiallyHidden: true, webPreferences: { backgroundThrottling: false } });
+  const webPreferences = { backgroundThrottling: false };
+  if (!isWin)
+    return new BrowserWindow({ show: false, width, height, paintWhenInitiallyHidden: true, webPreferences });
+  const at = { x: -20000, y: -20000 };
+  const w = new BrowserWindow({ show: false, ...at, width, height, frame: false, type: "toolbar", skipTaskbar: true, focusable: false, webPreferences });
+  w.showInactive();
+  w.setPosition(at.x, at.y); // showing one may move it onto a screen
+  return w;
 }
 
 function parkView(v) {
+  v.back = null;
   if (quitting() || !views.has(v.id)) return;
   if (v.parked && v.park && !v.park.isDestroyed()) return; // there already (the bridge's fast path, then the core)
   if (v.radius) {
@@ -371,6 +399,14 @@ function closeView(v, gone) {
 // the pane's inside are (radius, CSS px): a view is drawn over the page, square corners showed over the pane's.
 function placeView(v, w, rect, radius) {
   if (!w || w.isDestroyed()) throw new Error("no such window");
+  if (isWin && w.isMinimized()) {
+    parkView(v);
+    v.back = { w, rect, radius };
+    return;
+  }
+  v.back = null;
+  v.rect = rect;
+  v.cssRadius = radius;
   const z = w.webContents.getZoomFactor() || 1;
   const [rx, ry, rw, rh] = rect;
   const x = Math.ceil(rx * z),
