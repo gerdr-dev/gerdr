@@ -37,6 +37,7 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { api, ApiError, fileRawURL, type ArtifactsInfo, type FileStat, type FsEntry } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
@@ -421,15 +422,13 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
       () => toast.error(t("common.copyFailed")),
     );
 
-  const actions = (p: string, e: FsEntry) => (
-    <EntryMenu
-      onRename={() => setRenaming(p)}
-      onTrash={() => trash(p)}
-      onPin={e.dir ? undefined : () => pin(p)}
-      onCopyLink={host ? undefined : () => copyLink(p)}
-      onReveal={isNative() && !host ? () => nativeOpenPath(p, undefined, true) : undefined}
-    />
-  );
+  const actions = (p: string, e: FsEntry): EntryActions => ({
+    onRename: () => setRenaming(p),
+    onTrash: () => trash(p),
+    onPin: e.dir ? undefined : () => pin(p),
+    onCopyLink: host ? undefined : () => copyLink(p),
+    onReveal: isNative() && !host ? () => nativeOpenPath(p, undefined, true) : undefined,
+  });
 
   const toolbar = (
     <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
@@ -702,19 +701,47 @@ function Tool({ title, onClick, children }: { title: string; onClick: () => void
   );
 }
 
-function EntryMenu({
-  onRename,
-  onTrash,
-  onPin,
-  onCopyLink,
-  onReveal,
-}: {
+type EntryActions = {
   onRename: () => void;
   onTrash: () => void;
   onPin?: () => void;
   onCopyLink?: () => void;
   onReveal?: () => void;
-}) {
+};
+
+/** What a row's menu offers, the same from its "…" button and from a right click on the row. */
+function EntryItems({ a, menu }: { a: EntryActions; menu: "dropdown" | "context" }) {
+  const Item = menu === "context" ? ContextMenuItem : DropdownMenuItem;
+  const Separator = menu === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
+  return (
+    <>
+      {a.onPin && (
+        <Item onClick={a.onPin}>
+          <ListPlus /> {t("folder.pin")}
+        </Item>
+      )}
+      <Item onClick={a.onRename}>
+        <Pencil /> {t("folder.rename")}
+      </Item>
+      {a.onCopyLink && (
+        <Item onClick={a.onCopyLink}>
+          <Link2 /> {t("folder.copy.link")}
+        </Item>
+      )}
+      {a.onReveal && (
+        <Item onClick={a.onReveal}>
+          <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
+        </Item>
+      )}
+      <Separator />
+      <Item className="text-bad focus:text-bad [&_svg]:text-bad" onClick={a.onTrash}>
+        <Trash2 /> {t("folder.delete")}
+      </Item>
+    </>
+  );
+}
+
+function EntryMenu({ a }: { a: EntryActions }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -726,31 +753,28 @@ function EntryMenu({
           <MoreHorizontal className="size-3.5" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()} onClick={(e) => e.stopPropagation()}>
-        {onPin && (
-          <DropdownMenuItem onClick={onPin}>
-            <ListPlus /> {t("folder.pin")}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuItem onClick={onRename}>
-          <Pencil /> {t("folder.rename")}
-        </DropdownMenuItem>
-        {onCopyLink && (
-          <DropdownMenuItem onClick={onCopyLink}>
-            <Link2 /> {t("folder.copy.link")}
-          </DropdownMenuItem>
-        )}
-        {onReveal && (
-          <DropdownMenuItem onClick={onReveal}>
-            <FolderOpen /> {IS_MAC ? t("folder.reveal") : t("folder.revealOther")}
-          </DropdownMenuItem>
-        )}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem className="text-bad focus:text-bad [&_svg]:text-bad" onClick={onTrash}>
-          <Trash2 /> {t("folder.delete")}
-        </DropdownMenuItem>
+      {/* React events come up through the portal to the row: a click would open the file, a right click the row's menu */}
+      <DropdownMenuContent
+        align="end"
+        onCloseAutoFocus={(e) => e.preventDefault()}
+        onClick={(e) => e.stopPropagation()}
+        onContextMenu={(e) => (e.preventDefault(), e.stopPropagation())}
+      >
+        <EntryItems a={a} menu="dropdown" />
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The row's menu on a right click (a long press on a phone). children: the row itself, one element. */
+function RowMenu({ a, children }: { a: EntryActions; children: ReactNode }) {
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
+        <EntryItems a={a} menu="context" />
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
@@ -819,7 +843,7 @@ function Tree(props: {
   onPick: (p: string, dir: boolean) => void;
   onCreate: (name: string) => void;
   onRename: (p: string, name: string) => void;
-  actions: (p: string, e: FsEntry) => ReactNode;
+  actions: (p: string, e: FsEntry) => EntryActions;
   fresh: (p: string, e: FsEntry) => boolean;
   host?: string;
 }) {
@@ -835,36 +859,39 @@ function Tree(props: {
         const p = join(dir, e.name);
         const open = e.dir && expanded.has(p);
         if (props.renaming === p) return <NameInput key={p} depth={depth} folder={e.dir} initial={e.name} onDone={(n) => props.onRename(p, n)} />;
+        const a = props.actions(p, e);
         return (
           <div key={p}>
-            <div
-              onClick={() => (e.dir && sel === p ? props.onToggle(p) : props.onPick(p, e.dir))}
-              draggable={!e.dir}
-              onDragStart={(ev) => dragOut(ev, p, e, props.host)}
-              className={cn(
-                "group relative flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60",
-                sel === p && "bg-accent text-foreground",
-                isDrafts(e) && "text-muted-foreground",
-              )}
-              style={{ paddingLeft: 12 + depth * 14 }} // the chevron's stroke lands on the 16px line the rest of the view uses
-            >
-              {e.dir ? (
-                <button
-                  type="button"
-                  className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground"
-                  onClick={(ev) => (ev.stopPropagation(), props.onToggle(p))}
-                >
-                  {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-                </button>
-              ) : (
-                <span className="w-3.5 shrink-0" />
-              )}
-              <EntryIcon e={e} open={open} className={isDrafts(e) ? "text-muted-foreground" : undefined} />
-              <span className="min-w-0 flex-1 truncate">{e.name}</span>
-              {/* New since last look: a dot at the row's end, not a column of ages (the names need the width) */}
-              {props.fresh(p, e) && <span className="mx-1 size-1.5 shrink-0 rounded-full bg-brand" />}
-              {props.actions(p, e)}
-            </div>
+            <RowMenu a={a}>
+              <div
+                onClick={() => (e.dir && sel === p ? props.onToggle(p) : props.onPick(p, e.dir))}
+                draggable={!e.dir}
+                onDragStart={(ev) => dragOut(ev, p, e, props.host)}
+                className={cn(
+                  "group relative flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60 data-menu-open:bg-accent/60",
+                  sel === p && "bg-accent text-foreground",
+                  isDrafts(e) && "text-muted-foreground",
+                )}
+                style={{ paddingLeft: 12 + depth * 14 }} // the chevron's stroke lands on the 16px line the rest of the view uses
+              >
+                {e.dir ? (
+                  <button
+                    type="button"
+                    className="flex size-3.5 shrink-0 items-center justify-center text-muted-foreground"
+                    onClick={(ev) => (ev.stopPropagation(), props.onToggle(p))}
+                  >
+                    {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                  </button>
+                ) : (
+                  <span className="w-3.5 shrink-0" />
+                )}
+                <EntryIcon e={e} open={open} className={isDrafts(e) ? "text-muted-foreground" : undefined} />
+                <span className="min-w-0 flex-1 truncate">{e.name}</span>
+                {/* New since last look: a dot at the row's end, not a column of ages (the names need the width) */}
+                {props.fresh(p, e) && <span className="mx-1 size-1.5 shrink-0 rounded-full bg-brand" />}
+                <EntryMenu a={a} />
+              </div>
+            </RowMenu>
             {open && (
               <>
                 {props.creatingIn === p && <NameInput depth={depth + 1} folder={props.creatingFolder} onDone={props.onCreate} />}
@@ -890,7 +917,7 @@ function Listing({
   entries?: FsEntry[];
   host?: string;
   onOpen: (p: string, dir: boolean) => void;
-  actions: (p: string, e: FsEntry) => ReactNode;
+  actions: (p: string, e: FsEntry) => EntryActions;
   fresh: (p: string, e: FsEntry) => boolean;
 }) {
   const shown = useMemo(() => entries && arrange([...entries]), [entries]);
@@ -900,24 +927,26 @@ function Listing({
     <div className="py-1">
       {shown.map((e) => {
         const p = join(dir, e.name);
+        const a = actions(p, e);
         return (
-          <div
-            key={p}
-            onClick={() => onOpen(p, e.dir)}
-            draggable={!e.dir}
-            onDragStart={(ev) => dragOut(ev, p, e, host)}
-            className={cn(
-              "group relative flex cursor-default items-center gap-2 px-4 py-1.5 text-[13px] hover:bg-accent/60",
-              isDrafts(e) && "text-muted-foreground",
-            )}
-          >
-            <EntryIcon e={e} />
-            <span className="min-w-0 flex-1 truncate">{e.name}</span>
-            {fresh(p, e) && <span className="size-1.5 shrink-0 rounded-full bg-brand" />}
-            {!e.dir && <span className="w-10 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
-            {!e.dir && <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{fmtSize(e.size)}</span>}
-            {actions(p, e)}
-          </div>
+          <RowMenu key={p} a={a}>
+            <div
+              onClick={() => onOpen(p, e.dir)}
+              draggable={!e.dir}
+              onDragStart={(ev) => dragOut(ev, p, e, host)}
+              className={cn(
+                "group relative flex cursor-default items-center gap-2 px-4 py-1.5 text-[13px] hover:bg-accent/60 data-menu-open:bg-accent/60",
+                isDrafts(e) && "text-muted-foreground",
+              )}
+            >
+              <EntryIcon e={e} />
+              <span className="min-w-0 flex-1 truncate">{e.name}</span>
+              {fresh(p, e) && <span className="size-1.5 shrink-0 rounded-full bg-brand" />}
+              {!e.dir && <span className="w-10 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{ago(e.mtime)}</span>}
+              {!e.dir && <span className="w-16 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums">{fmtSize(e.size)}</span>}
+              <EntryMenu a={a} />
+            </div>
+          </RowMenu>
         );
       })}
     </div>
