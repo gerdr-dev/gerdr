@@ -109,7 +109,12 @@ win() { # x64: Windows on Arm runs it emulated
   put_edition win32-x64 "$app/resources"
   # The two places pack.js and installer.nsi name Gerdr as the maker
   node tools/edition/winmeta.js "$app/$NAME.exe" "$PUBLISHER"
-  sed "s/\"Publisher\" \"Gerdr\"/\"Publisher\" \"$PUBLISHER\"/" desktop/installer.nsi >"$TMP/installer.nsi"
+  # and before it touches a file it waits until the App is closed (running.nsh)
+  sed -e "s/\"Publisher\" \"Gerdr\"/\"Publisher\" \"$PUBLISHER\"/" -e "s|^Page instfiles|&\\
+!include \"$PWD/tools/edition/running.nsh\"|" -e "s|^  SetOutPath \"\$INSTDIR\"|  Call WaitUntilClosed\\
+&|" \
+    desktop/installer.nsi >"$TMP/installer.nsi"
+  [ "$(grep -cE '^!include .*running.nsh|^  Call WaitUntilClosed' "$TMP/installer.nsi")" = 2 ] || { echo "installer.nsi changed: nowhere to wait for the App to close" >&2; exit 1; }
   grep -qF "\"Publisher\" \"$PUBLISHER\"" "$TMP/installer.nsi" || { echo "installer.nsi changed: no Publisher line to fill in" >&2; exit 1; }
   rm -f "$setup"
   [ "$(uname)" = Darwin ] || loc=C.UTF-8

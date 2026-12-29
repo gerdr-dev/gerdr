@@ -17,3 +17,4 @@ both once the work is done.
 - [Sign in with Google to use a Google AI plan (blocked on Google's app allowlist)](google-ai-plan-signin.md)
 - [The frozen loader writes to the core's stdin with no error listener (EPIPE dialog)](loader-epipe.md)
 - [The old new-conversation page behind Labs: take it out](start-page.md)
+- [The Windows installer over a running App stops halfway](installer-running-app.md)
