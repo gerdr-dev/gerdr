@@ -97,7 +97,7 @@ you're home (same origin, same TLS), passkeys inside the app, and background not
 
 To give an agent a file from the phone (an archive, an e-book, a PDF…), share it to Gerdr from any app, or pick Gerdr
 under "Open with". Choose the conversation; the file is uploaded to the computer and put in its input box, for you to
-say what to do with it and send. Android app only for now.
+say what to do with it and send. The iOS app does the same with files, but takes no links or text.
 
 The Android app tells you when an agent waits for you, finishes or fails, with the app closed and the phone locked too;
 the switch is in the app under Settings → Notifications.
