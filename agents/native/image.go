@@ -246,7 +246,7 @@ var generateImageTool = &tool{
 			}
 			fmt.Fprintf(&b, "%s (%d bytes)\n", paths[i], len(img.Data))
 			if c.r.model.seesImages() {
-				parts = append(parts, c.r.s.a.imagePart(img.MIME, img.Data))
+				parts = append(parts, c.r.s.a.toolImage(img.MIME, img.Data))
 			}
 		}
 		if res.Text != "" {

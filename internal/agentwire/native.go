@@ -51,7 +51,10 @@ func NativeOptions(dir string, em *ext.Manager, cfg func() native.Config, prompt
 // a request with many images if any edge is over 2000-3000 px, and the image then fails every later turn since it
 // stays in the history), at most 4784 tiles of 28×28 (the newer models' image_limits.maxImageTokens; older ones
 // scale bigger images down server-side anyway), and 3.75 MB raw, which is the API's 5 MB once base64-encoded.
-var ImageLimits = native.ImageLimits{MaxEdge: 2000, MaxTokens: 4784, MaxBytes: 3932160}
+//
+// Tools' images: JPEG at the browser's own quality for screenshots, and 8 to 15 of them in a request. Looking at a page
+// again takes a step or two, a comparison rarely more than a few pictures.
+var ImageLimits = native.ImageLimits{MaxEdge: 2000, MaxTokens: 4784, MaxBytes: 3932160, ToolJPEG: 80, ToolKeep: 8}
 
 // ChildEnv is the environment for the agent's child processes: the login shell's PATH, minus the variables that
 // would make them mistake who they are (sysenv.ChildEnv).

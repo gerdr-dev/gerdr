@@ -85,11 +85,13 @@ func (r *run) toolByName(name string) *tool {
 	return nil
 }
 
+// history is the conversation as the model gets it.
 func (r *run) history() []llm.Message {
-	if r.sub != nil {
-		return r.msgs
+	ms := r.msgs
+	if r.sub == nil {
+		ms = r.s.contextMessages()
 	}
-	return r.s.contextMessages()
+	return dropOldImages(ms, r.s.a.opt.Images.ToolKeep)
 }
 
 func (r *run) add(m llm.Message, id string, ui *toolUI) {

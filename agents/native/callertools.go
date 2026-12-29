@@ -40,7 +40,7 @@ func callerTool(t Tool) *tool {
 			out := result{text: res.Text}
 			if c.r.model.seesImages() {
 				for _, img := range res.Images {
-					out.images = append(out.images, s.a.imagePart(img.MIME, img.Data))
+					out.images = append(out.images, s.a.toolImage(img.MIME, img.Data))
 				}
 			} else if len(res.Images) > 0 && out.text == "" {
 				out.text = "(the tool returned images; the current model cannot view them)"

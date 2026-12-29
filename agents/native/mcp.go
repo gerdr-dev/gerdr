@@ -437,7 +437,7 @@ func (a *Agent) mcpTools(c *mcpClient) []*tool {
 				}
 				var img func(mime, data string) llm.Part
 				if cl.r.model.seesImages() {
-					img = a.imagePartB64
+					img = a.toolImageB64
 				}
 				return mcpResult(raw, img)
 			},

@@ -323,6 +323,12 @@ config.json (example in the README), read fresh every turn.
     from disk (`limitHistory`, in memory only, so sessions saved before the limits work again). Not copied: Claude Code
     first tries palette PNG for an over-size PNG; the standard library has no decent quantizer, so we go straight to
     JPEG.
+    What tools return is cut further (`toolImage`, `dropOldImages`; `ToolJPEG`, `ToolKeep`), since it piles up: a
+    session of building a web page had 30 screenshots in it, 9.2 MB sent again at every step, and the model answered
+    the slower the bigger the request (median wait before the first token 1.6 s under 0.2 MB, 9.5 s over 8 MB,
+    2026-12-29). An opaque PNG becomes a JPEG of quality 80 (40 real screenshots: 12.4 MB to 3.2 MB), and a request
+    carries the latest 8 to 15 of them, a line of text in place of the older ones. They are dropped 8 at a time, not
+    one by one: each time the provider's prompt cache is lost from that point on. The person's own images always stay.
     Codex does the same thing for OpenAI models with other numbers (`codex-rs/utils/image`, `core/src/image_preparation.rs`,
     read at cb1bc0a, 2026-11-01): images are fitted when they enter the history (and again on replay), by the image's
     `detail`. `high` (the default): each edge ≤ 2048 px and at most 2500 patches of 32×32; `original` (only models with

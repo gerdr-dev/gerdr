@@ -196,7 +196,7 @@ var readTool = &tool{
 			if err != nil {
 				return errResult("%v", err)
 			}
-			img := c.r.s.a.imagePart(mime, b)
+			img := c.r.s.a.toolImage(mime, b)
 			return result{text: fmt.Sprintf("Image %s (%d bytes)", p, len(b)), images: []llm.Part{img}}
 		}
 		var b []byte

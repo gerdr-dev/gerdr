@@ -21,7 +21,7 @@ func (a *Agent) imagePart(mime string, data []byte) llm.Part {
 
 // imagePartB64 is imagePart for base64 input (ACP image blocks). Without limits the data passes through untouched.
 func (a *Agent) imagePartB64(mime, data string) llm.Part {
-	if a.opt.Images == (ImageLimits{}) {
+	if !a.opt.Images.limits() {
 		return llm.Part{Type: "image", MIME: mime, Data: data}
 	}
 	b, err := base64.StdEncoding.DecodeString(data)
@@ -35,12 +35,101 @@ func (a *Agent) imagePartB64(mime, data string) llm.Part {
 	return llm.Part{Type: "image", MIME: m, Data: base64.StdEncoding.EncodeToString(out)}
 }
 
+// toolImage is a tool's image as it goes into the conversation: within the limits, and as JPEG where that is smaller.
+func (a *Agent) toolImage(mime string, data []byte) llm.Part {
+	mime, data = limitImage(mime, data, a.opt.Images)
+	mime, data = asJPEG(mime, data, a.opt.Images.ToolJPEG)
+	return llm.Part{Type: "image", MIME: mime, Data: base64.StdEncoding.EncodeToString(data)}
+}
+
+func (a *Agent) toolImageB64(mime, data string) llm.Part {
+	b, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || len(b) == 0 {
+		return llm.Part{Type: "image", MIME: mime, Data: data}
+	}
+	return a.toolImage(mime, b)
+}
+
+// smallImage: under this a PNG isn't worth re-encoding.
+const smallImage = 48 << 10
+
+// asJPEG re-encodes an opaque PNG as JPEG when that makes it smaller: 2-3 times for a page's screenshot. quality 0 = off.
+func asJPEG(mime string, data []byte, quality int) (string, []byte) {
+	if quality <= 0 || mime != "image/png" || len(data) < smallImage {
+		return mime, data
+	}
+	img, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return mime, data
+	}
+	if o, ok := img.(interface{ Opaque() bool }); !ok || !o.Opaque() {
+		return mime, data
+	}
+	var buf bytes.Buffer
+	if jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}) != nil || buf.Len() >= len(data) {
+		return mime, data
+	}
+	return "image/jpeg", buf.Bytes()
+}
+
+const imageLeftOut = "[An image was here; it is left out now that newer ones came. If you need it, read the file or take the screenshot again.]"
+
+// dropOldImages leaves out the older images of tool results (Options.Images.ToolKeep). A session of building a web page
+// had 30 screenshots in it, 9 MB sent again at every step, and the model was the slower to answer for each of them.
+//
+// In whole batches of keep, by the count alone: leaving one out changes the conversation from there on, so the
+// provider's prompt cache starts over from that point. One at a time that would be every step with a screenshot; so
+// it is one in keep, and the same history always gives the same request. ms itself isn't changed.
+func dropOldImages(ms []llm.Message, keep int) []llm.Message {
+	if keep <= 0 {
+		return ms
+	}
+	n := 0
+	for _, m := range ms {
+		n += toolImages(m)
+	}
+	drop := max(n/keep-1, 0) * keep
+	if drop == 0 {
+		return ms
+	}
+	out := append([]llm.Message(nil), ms...)
+	for i := range out {
+		if drop == 0 {
+			break
+		}
+		if toolImages(out[i]) == 0 {
+			continue
+		}
+		parts := append([]llm.Part(nil), out[i].Content...)
+		for j := range parts {
+			if parts[j].Type == "image" && drop > 0 {
+				parts[j] = llm.TextPart(imageLeftOut)
+				drop--
+			}
+		}
+		out[i].Content = parts
+	}
+	return out
+}
+
+func toolImages(m llm.Message) (n int) {
+	if m.Role != "tool" {
+		return 0
+	}
+	for _, p := range m.Content {
+		if p.Type == "image" {
+			n++
+		}
+	}
+	return n
+}
+
 // limitHistory applies Options.Images to the images in a loaded transcript. Sessions from before the limits (or
 // with images that came in unlimited) would otherwise send the same oversized image on every turn and fail every
 // time. Only the in-memory copy changes; assistant messages are left alone (Anthropic wants those verbatim), and
 // they hold no images anyway.
 func (a *Agent) limitHistory(es []entry) {
-	if a.opt.Images == (ImageLimits{}) {
+	if !a.opt.Images.limits() {
 		return
 	}
 	for _, e := range es {
@@ -61,9 +150,12 @@ func FitImage(mime string, data []byte, maxEdge, maxBytes int) (string, []byte) 
 	return limitImage(mime, data, ImageLimits{MaxEdge: maxEdge, MaxBytes: maxBytes})
 }
 
+// limits: whether there is anything for limitImage to do.
+func (l ImageLimits) limits() bool { return l.MaxEdge > 0 || l.MaxTokens > 0 || l.MaxBytes > 0 }
+
 // limitImage scales an image down to fitImage's size, then re-encodes it as JPEG if it is still over MaxBytes. Formats the standard library can't decode (webp) pass through as they are.
 func limitImage(mime string, data []byte, l ImageLimits) (string, []byte) {
-	if l == (ImageLimits{}) {
+	if !l.limits() {
 		return mime, data
 	}
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))

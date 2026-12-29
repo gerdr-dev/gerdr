@@ -159,10 +159,16 @@ type Files interface {
 // ImageLimits: images whose long edge is over MaxEdge pixels, or that cost more than MaxTokens (Anthropic counts
 // one token per 28×28 tile: ceil(w/28)·ceil(h/28)), are scaled down to fit; ones still over MaxBytes are re-encoded
 // as JPEG. Zero fields don't limit.
+//
+// The Tool fields are about the images tools return (a page's screenshot, a picture read from disk), which pile up:
+// an agent checking its work on a web page takes one every few steps, and every one of them goes out again with each
+// request. The person's own images are never touched by them: a design to follow matters to the end.
 type ImageLimits struct {
 	MaxEdge   int
 	MaxTokens int
 	MaxBytes  int
+	ToolJPEG  int // re-encode them as JPEG of this quality where that is smaller (transparent ones stay as they are)
+	ToolKeep  int // send at least this many of the latest, fewer than twice as many; older ones become a line of text
 }
 
 // ---- defaults ----
