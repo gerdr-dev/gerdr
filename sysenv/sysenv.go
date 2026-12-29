@@ -314,6 +314,9 @@ func SetGerdrContext(dir string) {
 	gerdrEnv = []string{"GERDR_ENV=1", "GERDR_DIR=" + dir}
 	if e := edition.Current(); e != nil {
 		gerdrEnv = append(gerdrEnv, edition.Env+"="+e.Dir)
+		for k, v := range e.ChildEnv {
+			gerdrEnv = append(gerdrEnv, k+"="+v)
+		}
 	}
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {

@@ -27,6 +27,7 @@ folder every answer is Gerdr's own and nothing changes.
   "addonStores": ["./addons"],
   "defaultPanels": ["studio/studio"],
   "defaultAgent": "studio",
+  "env": { "STUDIO_NO_AUTO_UPDATE": "1" },
   "simple": { "rail": ["default/studio"], "settings": ["general", "notify", "roles", "update"] }
 }
 ```
@@ -43,6 +44,9 @@ Every field is described on `edition.Edition` (`internal/edition`). What isn't o
   machine-wide thing (a port, a plist, a registered handler) for this. The browser extension reaches one program per
   computer, so an edition leaves it to Gerdr unless it sets `browserExtension`.
 - **No `updateFeed`, no updates.** Falling back to Gerdr's feed would replace the product with Gerdr.
+- **A program in `bin/` must not update itself.** It would rewrite a file inside the App: on macOS that breaks the
+  signature, and the new version can be outside the range its add-on accepts. If it is switched off by a variable, set
+  that in `env`: it reaches everything the backend starts (`sysenv.ChildEnv`), an agent calling the program by itself too.
 - **The name is put in when a text is shown**, not in each text: `t()` and `i18n.S` go through `rename`
   (`ui/src/lib/edition.ts`, `edition.Rename`, the same rule in both, change them together). It replaces the word
   "Gerdr" and the two folders; Gerdr Connect and identifiers (`gerdr`, `GERDR_…`) stay. So write texts as usual. Text

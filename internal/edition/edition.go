@@ -42,6 +42,11 @@ type Edition struct {
 	LANPort  int    `json:"lanPort"`  // instead of 7878
 	PeerPort int    `json:"peerPort,omitempty"`
 
+	// ChildEnv is set for everything it starts (agents, terminals, the commands of its panels and add-ons), over what
+	// the computer has. For a program it ships that needs telling something however it is called: an agent runs it by
+	// itself, where a line in its prompt is only a request.
+	ChildEnv map[string]string `json:"env,omitempty"`
+
 	// UpdateFeed: its own update.json. Without one the App doesn't update itself: Gerdr's releases aren't its.
 	UpdateFeed string `json:"updateFeed,omitempty"`
 
@@ -115,6 +120,7 @@ func Adopt(resources string) error {
 var (
 	idRe  = regexp.MustCompile(`^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$`)
 	dirRe = regexp.MustCompile(`^\.?[\p{L}\p{N}]([\p{L}\p{N} ._-]*[\p{L}\p{N}_-])?$`) // one folder, no space or dot at its end (Windows drops those)
+	envRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 	refRe = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9_-]+$`)
 )
 
@@ -159,6 +165,12 @@ func (e *Edition) check() error {
 	}
 	if e.PeerPort == 0 {
 		e.PeerPort = e.LANPort + 1
+	}
+	for k, v := range e.ChildEnv {
+		// PATH and Gerdr's own are put together by sysenv; one from here would undo that
+		if up := strings.ToUpper(k); !envRe.MatchString(k) || strings.ContainsRune(v, 0) || up == "PATH" || strings.HasPrefix(up, "GERDR_") {
+			return fmt.Errorf("env %q: a variable of its own (not PATH or GERDR_…)", k)
+		}
 	}
 	for _, p := range e.DefaultPanels {
 		if !refRe.MatchString(p) {

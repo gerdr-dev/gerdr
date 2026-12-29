@@ -104,3 +104,13 @@ func TestCheck(t *testing.T) {
 		t.Error("a missing edition was taken for none")
 	}
 }
+
+// PATH and GERDR_* are put together elsewhere; an edition that sets them would undo it for every agent.
+func TestEnv(t *testing.T) {
+	for k, ok := range map[string]bool{"STUDIO_NO_UPDATE": true, "PATH": false, "Path": false, "GERDR_DIR": false, "A=B": false, "": false} {
+		_, err := Load(write(t, t.TempDir(), strings.Replace(example, "{", `{"env":{"`+k+`":"1"},`, 1)))
+		if (err == nil) != ok {
+			t.Errorf("env %q: %v", k, err)
+		}
+	}
+}

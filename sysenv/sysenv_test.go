@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/gerdr-dev/gerdr/internal/edition"
 )
 
 func TestSafeGerdrCLI(t *testing.T) {
@@ -96,5 +98,24 @@ func TestNotInstalled(t *testing.T) {
 		if got, err := find(); err != nil || got != p {
 			t.Fatalf("%s installed: %q %v", name, got, err)
 		}
+	}
+}
+
+// A program an edition ships is told things by variable (not to update itself, say): that has to reach a command an
+// agent runs by itself, over whatever the computer has.
+func TestEditionEnvReachesChildren(t *testing.T) {
+	env, bin := gerdrEnv, gerdrBinDir
+	edition.Set(&edition.Edition{Dir: "/e", ChildEnv: map[string]string{"STUDIO_NO_UPDATE": "1"}})
+	defer func() { edition.Set(nil); gerdrEnv, gerdrBinDir = env, bin }()
+	t.Setenv("STUDIO_NO_UPDATE", "")
+	SetGerdrContext("/d")
+	got := ""
+	for _, kv := range ChildEnv() { // the last one counts, as in os/exec
+		if v, ok := strings.CutPrefix(kv, "STUDIO_NO_UPDATE="); ok {
+			got = v
+		}
+	}
+	if got != "1" {
+		t.Fatalf("STUDIO_NO_UPDATE=%q", got)
 	}
 }
