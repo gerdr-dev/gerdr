@@ -166,7 +166,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
   const showRef = useRef(show);
   showRef.current = show;
   const [width, setWidth] = useState(1000);
-  const [creating, setCreating] = useState<"file" | "folder" | null>(null);
+  const [creating, setCreating] = useState<{ kind: "file" | "folder"; dir: string } | null>(null);
   const recShown = recSel ? info?.items.find((it) => it.id === recSel) : undefined;
   const recCrumb = recShown ? recShown.label || (recShown.url ?? recShown.path ?? recShown.text ?? "").split("\n")[0] : undefined;
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -372,15 +372,20 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
     })();
   };
 
+  // The name box is a row of the tree, so the folder it is in has to be unfolded
+  const startCreate = (kind: "file" | "folder", dir: string | null) => {
+    if (!dir) return;
+    setExpanded((s) => new Set([...s, ...(root ? above(root, dir) : []), dir]));
+    setCreating({ kind, dir });
+  };
   const create = async (name: string) => {
-    const kind = creating;
+    const at = creating;
     setCreating(null);
-    if (!name.trim() || !targetDir) return;
-    const p = join(targetDir, name.trim());
+    if (!name.trim() || !at) return;
+    const p = join(at.dir, name.trim());
     try {
-      if (kind === "folder") await api.fsMkdir(p, host);
+      if (at.kind === "folder") await api.fsMkdir(p, host);
       else await api.fsPut(p, "", "none", host);
-      setExpanded((s) => new Set(s).add(targetDir));
       show({ sel: p, rec: null });
       await reload();
     } catch (e) {
@@ -423,6 +428,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
     );
 
   const actions = (p: string, e: FsEntry): EntryActions => ({
+    onNew: (kind) => startCreate(kind, e.dir ? p : parentOf(p)),
     onRename: () => setRenaming(p),
     onTrash: () => trash(p),
     onPin: e.dir ? undefined : () => pin(p),
@@ -431,23 +437,38 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
   });
 
   const toolbar = (
-    <div className="flex shrink-0 items-center gap-0.5 border-b px-3 py-1">
+    <div className="flex min-h-[37px] shrink-0 items-center gap-0.5 border-b px-3 py-1">
       {info && <Crumbs dir={info.dir} root={root} sel={sel} selIsDir={selIsDir} record={recCrumb} onPick={(p) => show({ sel: p, rec: null })} />}
-      {root && (
-        // One "+" for what adds to the folder (a record is added from the records' own "+"; refresh is the 3 s poll;
-        // list / grid went: the tree is the list). Not modal: a modal menu keeps the focus while it closes, and the
-        // name box it opens lost its autofocus.
+      {root && isNative() && !host && (
+        <Tool title={IS_MAC ? t("folder.reveal") : t("folder.revealOther")} onClick={() => nativeOpenPath(selPath ?? root, undefined, true)}>
+          <FolderOpen />
+        </Tool>
+      )}
+    </div>
+  );
+
+  const tree = root && (
+    <div className="min-h-0 overflow-auto py-1">
+      {/* The files' own heading and "+", like the records' above it: in the path bar the "+" was across the view from the
+          tree it adds to, one of two that looked the same (user report). Its label is on the records' label's line. */}
+      <div className="flex items-center py-[3px] pr-3 pl-8 text-[13px] text-muted-foreground">
+        <span className="min-w-0 flex-1 truncate">{t("folder.files")}</span>
+        {/* Not modal: a modal menu keeps the focus while it closes, and the name box it opens lost its autofocus */}
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-7 shrink-0 [&_svg]:size-3.5!" title={t("folder.add")}>
-              <Plus />
-            </Button>
+            <button
+              type="button"
+              title={t("folder.add")}
+              className="flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent hover:text-foreground data-[state=open]:bg-accent data-[state=open]:text-foreground"
+            >
+              <Plus className="size-3.5" />
+            </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-            <DropdownMenuItem onClick={() => setCreating("file")}>
+            <DropdownMenuItem onClick={() => startCreate("file", targetDir)}>
               <FilePlus /> {t("folder.newFile")}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setCreating("folder")}>
+            <DropdownMenuItem onClick={() => startCreate("folder", targetDir)}>
               <FolderPlus /> {t("folder.newFolder")}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => upload.current?.click()}>
@@ -455,29 +476,19 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-      )}
-      {root && isNative() && !host && (
-        <Tool title={IS_MAC ? t("folder.reveal") : t("folder.revealOther")} onClick={() => nativeOpenPath(selPath ?? root, undefined, true)}>
-          <FolderOpen />
-        </Tool>
-      )}
-      <input
-        ref={upload}
-        type="file"
-        multiple
-        hidden
-        onChange={(e) => {
-          const fs = [...(e.target.files ?? [])];
-          e.target.value = "";
-          if (fs.length && targetDir) void putFiles(fs, targetDir);
-        }}
-      />
-    </div>
-  );
-
-  const tree = root && (
-    <div className="min-h-0 overflow-auto py-1">
-      {creating && targetDir === root && <NameInput depth={0} folder={creating === "folder"} onDone={create} />}
+        <input
+          ref={upload}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            const fs = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (fs.length && targetDir) void putFiles(fs, targetDir);
+          }}
+        />
+      </div>
+      {creating?.dir === root && <NameInput depth={0} folder={creating.kind === "folder"} onDone={create} />}
       <Tree
         dir={root}
         depth={0}
@@ -485,8 +496,8 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
         expanded={expanded}
         sel={recSel ? null : sel}
         renaming={renaming}
-        creatingIn={creating ? targetDir : null}
-        creatingFolder={creating === "folder"}
+        creatingIn={creating?.dir ?? null}
+        creatingFolder={creating?.kind === "folder"}
         onToggle={toggle}
         onPick={pick}
         onCreate={create}
@@ -702,6 +713,8 @@ function Tool({ title, onClick, children }: { title: string; onClick: () => void
 }
 
 type EntryActions = {
+  /** In the folder the row is, or beside the file it is */
+  onNew: (kind: "file" | "folder") => void;
   onRename: () => void;
   onTrash: () => void;
   onPin?: () => void;
@@ -715,6 +728,13 @@ function EntryItems({ a, menu }: { a: EntryActions; menu: "dropdown" | "context"
   const Separator = menu === "context" ? ContextMenuSeparator : DropdownMenuSeparator;
   return (
     <>
+      <Item onClick={() => a.onNew("file")}>
+        <FilePlus /> {t("folder.newFile")}
+      </Item>
+      <Item onClick={() => a.onNew("folder")}>
+        <FolderPlus /> {t("folder.newFolder")}
+      </Item>
+      <Separator />
       {a.onPin && (
         <Item onClick={a.onPin}>
           <ListPlus /> {t("folder.pin")}
@@ -778,7 +798,19 @@ function RowMenu({ a, children }: { a: EntryActions; children: ReactNode }) {
   );
 }
 
-function NameInput({ depth, folder, initial = "", onDone }: { depth: number; folder?: boolean; initial?: string; onDone: (name: string) => void }) {
+function NameInput({
+  depth,
+  folder,
+  entry,
+  initial = "",
+  onDone,
+}: {
+  depth: number;
+  folder?: boolean;
+  entry?: FsEntry;
+  initial?: string;
+  onDone: (name: string) => void;
+}) {
   const [v, setV] = useState(initial);
   const done = useRef(false);
   const box = useRef<HTMLInputElement>(null);
@@ -809,8 +841,17 @@ function NameInput({ depth, folder, initial = "", onDone }: { depth: number; fol
     };
   }, []);
   return (
-    <div className="flex items-center gap-1.5 px-2 py-0.5" style={{ paddingLeft: 12 + depth * 14 + 14 }}>
-      {folder ? <FolderIcon className="size-4 shrink-0 text-brand" /> : <File className="size-4 shrink-0 text-muted-foreground" />}
+    // Laid out as the tree row it stands in for: same height, the icon and the text where the row has them (the box's own
+    // border and padding hang out to the left), so nothing moves when a name is edited
+    <div className="flex items-center gap-1.5 py-px pr-3" style={{ paddingLeft: 12 + depth * 14 }}>
+      <span className="w-3.5 shrink-0" />
+      {entry ? (
+        <EntryIcon e={entry} />
+      ) : folder ? (
+        <FolderIcon className="size-4 shrink-0 text-brand" />
+      ) : (
+        <File className="size-4 shrink-0 text-muted-foreground" />
+      )}
       <input
         ref={box}
         value={v}
@@ -824,7 +865,7 @@ function NameInput({ depth, folder, initial = "", onDone }: { depth: number; fol
           if (e.key === "Enter") finish(v);
           if (e.key === "Escape") finish("");
         }}
-        className="h-6 min-w-0 flex-1 rounded-sm border bg-background px-1.5 text-[12px] outline-none focus:border-brand"
+        className="-ml-[5px] h-6 min-w-0 flex-1 rounded-sm border bg-background px-1 text-[13px] outline-none focus:border-brand"
       />
     </div>
   );
@@ -858,7 +899,7 @@ function Tree(props: {
       {es.map((e) => {
         const p = join(dir, e.name);
         const open = e.dir && expanded.has(p);
-        if (props.renaming === p) return <NameInput key={p} depth={depth} folder={e.dir} initial={e.name} onDone={(n) => props.onRename(p, n)} />;
+        if (props.renaming === p) return <NameInput key={p} depth={depth} entry={e} initial={e.name} onDone={(n) => props.onRename(p, n)} />;
         const a = props.actions(p, e);
         return (
           <div key={p}>

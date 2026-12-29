@@ -106,8 +106,9 @@ artifacts folder unless there is such output.
   as rows (browse beside, reveal, open a session there), text as copyable blocks, recorded files as rows that open the file. One list, newest first: an earlier separate
   strip of "pinned" file chips was one concept too many (files and records are the only two).
 - **Files** below: tree + listing, preview in place reusing FileViewer's renderers (image, video with Range, audio,
-  PDF, text). Toolbar (2026-12-18, it had six icons): one "+" menu (new file, new folder, upload; drop works too; a record is added from the "+" on the records' own row, in a bubble) and
-  reveal in Finder; no refresh button (the 3 s poll) and no list / grid switch; rename, move, delete (to trash).
+  PDF, text). Each group of the left column has its own "+" on its heading row: the records' (a bubble) and the files' (new
+  file, new folder, upload; drop works too), which sat in the path bar until 2026-12-29, far from the tree it adds to. A row's "…" and its right click open the
+  same menu, with new file / folder in that folder. Toolbar (2026-12-18, it had six icons): the path and reveal in Finder; no refresh button (the 3 s poll) and no list / grid switch; rename, move, delete (to trash).
 - **Opened on what changed** (2026-12-18): people open the folder to see what the agent just made, so a wide box opens
   on the newest file instead of a listing that repeated the tree. Listings go newest first (the age only in the right-hand listing: in the tree it took the names' width), the
   drafts folder (`草稿` / `drafts`) last and dimmed, dotfiles (`.gerdrignore`) hidden. A dot at the row's end (not under the drafts folder, whose scratch buried the rest) marks files changed since
