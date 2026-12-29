@@ -1,5 +1,5 @@
-import { ArrowUp, Check, ChevronDown, Download, Folder, Laptop, Loader2, Pin, Server, Settings2, Sparkles } from "lucide-react";
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { ArrowUp, Check, ChevronDown, Download, Folder, Laptop, Pin, Server, Settings2, Sparkles } from "lucide-react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { OptionMenu, OptionsMenu, type OptGroup } from "@gerdr/chat/components/OptionMenu";
 import { useTouchMenu } from "@gerdr/chat/ui/touch-menu";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,9 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { setDefaults } from "@/lib/defaults";
 import { pinnedFirst, toggleFolderPin, useFolderPins } from "@/lib/folderPins";
-import { api, type GitState } from "@/lib/api";
-import { set, useStore, type AgentDef } from "@/lib/store";
-import { stepOver, type StartStep, type StartWords } from "@/lib/startPages";
+import { set, type AgentDef } from "@/lib/store";
+import { type StartStep, type StartWords } from "@/lib/startPages";
 import type { AgentInfo } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
@@ -141,101 +140,6 @@ export function InstallAgents({ agents, onInstall }: { agents: AgentInfo[]; onIn
     </div>
   );
 }
-
-const GIT_WINDOWS = "https://git-scm.com/download/win";
-
-/**
- * Windows without Git Bash: agents write bash, and in PowerShell it goes wrong in ways that look like the agent's
- * mistakes, so it is said here and not only in the diagnosis. What the backend's last check found; looked at again
- * when the person comes back to the window, which is after installing it. Closed once, it stays closed.
- */
-export function NoBash() {
-  const missing = useStore((s) => s.doctor?.checks.some((c) => c.id === "tool:shell" && c.level === "warn"));
-  const over = useStore((s) => s.config.startOver?.[HERE]?.includes("bash"));
-  const known = useStore((s) => !!s.doctor);
-  useEffect(() => {
-    if (!known && !over)
-      void api.doctor().then(
-        (d) => d && set({ doctor: d }),
-        () => {},
-      );
-  }, [known, over]);
-  useEffect(() => {
-    if (!missing || over) return;
-    const look = () =>
-      void api.doctorRun(false).then(
-        (d) => set({ doctor: d }),
-        () => {},
-      );
-    window.addEventListener("focus", look);
-    return () => window.removeEventListener("focus", look);
-  }, [missing, over]);
-  const [git, setGit] = useState<GitState | null>(null);
-  const busy = !!git?.stage;
-  useEffect(() => {
-    if (missing && !over) void api.git().then(setGit, () => {}); // one may be running already (another window)
-  }, [missing, over]);
-  useEffect(() => {
-    if (!busy) return;
-    const id = setInterval(
-      () =>
-        void api.git().then(
-          (g) => {
-            setGit(g);
-            if (!g.stage && !g.error)
-              void api.doctorRun(false).then(
-                (d) => set({ doctor: d }),
-                () => {},
-              );
-          },
-          () => {},
-        ),
-      1000,
-    );
-    return () => clearInterval(id);
-  }, [busy]);
-  if (!missing || over) return null;
-  const how =
-    git?.stage === "download"
-      ? t("newSession.noBashDownload", { percent: Math.floor((100 * (git.done ?? 0)) / (git.total || 1)) })
-      : git?.stage
-        ? t("newSession.noBashUnpack")
-        : git?.error || t("newSession.noBashHow");
-  return (
-    <div className="flex items-center gap-3 rounded-xl border bg-card py-2 pr-2.5 pl-4">
-      <Download className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 text-[13px] leading-5">
-        {t("newSession.noBash")}
-        <span className="block text-[12px] text-muted-foreground">{how}</span>
-      </span>
-      <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[12px]" onClick={() => stepOver(HERE, "bash")}>
-        {t("newSession.stepSkip")}
-      </Button>
-      <Button variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-[12px]" asChild>
-        <a href={GIT_WINDOWS} target="_blank" rel="noreferrer">
-          {t("newSession.noBashOwn")}
-        </a>
-      </Button>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 shrink-0 px-2 text-[12px]"
-        disabled={busy}
-        onClick={() =>
-          void api.gitInstall().then(
-            () => setGit({ supported: true, stage: "download" }),
-            (e) => setGit({ supported: true, error: String(e?.message || e) }),
-          )
-        }
-      >
-        {busy && <Loader2 className="size-3.5 animate-spin" />}
-        {t("newSession.noBashGet")}
-      </Button>
-    </div>
-  );
-}
-/** Under which startOver keeps it: about this computer, not one panel. */
-const HERE = "computer";
 
 export function AgentMenu({
   agents,

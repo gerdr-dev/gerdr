@@ -38,6 +38,7 @@ import { locale, t } from "./i18n";
 import { ContextQuota, UsagePanel, usageAgentId } from "@/components/UsageMeter";
 import { RunButton } from "@/components/chat/RunButton";
 import { LoginChip } from "@/components/chat/LoginChip";
+import { ChatNoBash } from "@/components/NoBash";
 import { ScreenChip } from "@/components/chat/ScreenChip";
 import { QuoteBar } from "@/components/chat/QuoteBar";
 import type { ContentBlock } from "./types";
@@ -487,6 +488,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
           <>
             <ScreenChip sessionId={session.id} />
             <LoginChip sessionId={session.id} />
+            <ChatNoBash sessionId={session.id} />
             <QuoteBar key={session.id} sessionId={session.id} />
           </>
         ),
