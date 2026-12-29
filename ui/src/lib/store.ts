@@ -108,6 +108,8 @@ export type State = {
   addonModels: BroughtProvider[];
   /** Other computers this one drives (Settings → Computers, docs/dev/MULTIHOST.md). */
   hosts: HostInfo[];
+  /** Goes up when a folder sync changed (docs/dev/SYNC.md): Settings → Storage reads them again. */
+  syncRev: number;
   /** Latest diagnosis (Labs → Diagnosis); a "bad" one puts a red dot by Settings in the sidebar. */
   doctor: DoctorReport | null;
   sessions: Record<string, SessionSummary>;
@@ -335,6 +337,7 @@ export const useStore = create<State>(() => ({
   remoteConns: [],
   addonModels: [],
   hosts: [],
+  syncRev: 0,
   doctor: null,
   sessions: {},
   tv: {},

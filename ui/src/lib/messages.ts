@@ -21,6 +21,7 @@ import * as composeBlocks from "./text/composeBlocks";
 import * as layoutEdit from "./text/layoutEdit";
 import * as bots from "./text/bots";
 import * as agentPlugins from "./text/agentPlugins";
+import * as storage from "./text/storage";
 
 const settingsZh = {
   "settings.title": "设置",
@@ -148,6 +149,7 @@ export const zh = {
   ...browser.zh,
   ...bots.zh,
   ...agentPlugins.zh,
+  ...storage.zh,
   ...composeBlocks.zh,
   ...layoutEdit.zh,
 };
@@ -287,6 +289,7 @@ export const en: Record<MessageKey, string> = {
   ...browser.en,
   ...bots.en,
   ...agentPlugins.en,
+  ...storage.en,
   ...composeBlocks.en,
   ...layoutEdit.en,
 };

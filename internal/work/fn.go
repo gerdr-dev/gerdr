@@ -448,6 +448,8 @@ func (r *runner) ctxObject() jsValue {
 		"inbox": r.inboxObject(),
 		// A dot / number on this panel's rail button: something new, nothing asked (badge.go)
 		"badge": r.badgeObject(),
+		// This panel's folders kept in object storage and on the person's other computers (sync.go)
+		"sync": r.syncObject(),
 		// Other panels' intakes: what work each takes from elsewhere, and passing work to one (intake.go)
 		"intakes":   r.intakesObject(),
 		"workspace": map[string]any{"project": r.project, "dir": r.dir, "logs_dir": r.r.logDir(r.project)},

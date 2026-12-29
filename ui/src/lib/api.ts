@@ -13,6 +13,8 @@ import type {
   ConnectRelayTest,
   ConnectStatus,
   HostInfo,
+  ObjectStorage,
+  SyncInfo,
   NearbyHost,
   PeerRelayStatus,
   HubEvent,
@@ -847,6 +849,14 @@ export const api = {
   openInEditor: (editor: string, path: string) => req<{ ok: boolean }>("POST", "/api/system/open-editor", { editor, path }),
 
   // Gerdr Connect (docs/dev/CONNECT.md), local only. paired: account device id → the host id this computer has for it
+  // Object storage and what syncs with it (docs/dev/SYNC.md)
+  syncInfo: () => req<SyncInfo>("GET", "/api/sync"),
+  syncOp: (o: { op: string; id: string }) => req("POST", "/api/sync", o),
+  /** Tries it before saving; no secret = keep the one it has */
+  putStorage: (s: Partial<ObjectStorage> & { secret?: string }) => req<ObjectStorage>("POST", "/api/sync/storages", s),
+  testStorage: (id: string) => req("POST", `/api/sync/storages/${encodeURIComponent(id)}/test`),
+  removeStorage: (id: string) => req("DELETE", `/api/sync/storages/${encodeURIComponent(id)}`),
+
   connectStatus: () => req<{ status: ConnectStatus; paired: Record<string, string> }>("GET", "/api/connect"),
   /** Starts the Google sign-in; open the url in a browser, then watch connectStatus */
   connectLogin: () => req<{ url: string }>("POST", "/api/connect/login", {}),

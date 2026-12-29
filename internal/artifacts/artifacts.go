@@ -510,6 +510,29 @@ func (s *Store) ensure(p string, o Owner, projectID string) (Folder, error) {
 	return f, s.register(f, projectID)
 }
 
+// Adopt registers a folder that came from another computer (internal/syncer), as panel's here: the key the folder is
+// found by is this computer's panel, whatever the panel's was where it was made. A folder this computer already has
+// for the same thing elsewhere stays the one.
+func (s *Store) Adopt(p, panel string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f, err := Read(p)
+	if err != nil || f.Owner.Task == "" {
+		return
+	}
+	f.Owner = Owner{Panel: panel, Task: f.Owner.Task}
+	ix := s.loadIndex()
+	if id, ok := ix.Owners[f.Owner.key()]; ok && id != f.ID {
+		at := s.abs(ix.Folders[id])
+		if _, err := os.Stat(at); err == nil && at != filepath.Clean(p) {
+			return
+		}
+		delete(ix.Folders, id)
+		_ = s.saveIndex(ix)
+	}
+	_ = s.register(f, "")
+}
+
 func (s *Store) register(f Folder, projectID string) error {
 	ix := s.loadIndex()
 	changed := false

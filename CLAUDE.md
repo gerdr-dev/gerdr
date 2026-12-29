@@ -29,6 +29,8 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
   docs/dev/MEMORY.md.
 - Artifacts (folders under `~/Gerdr` and the records a piece of work leaves: files, links, paths, text; session
   `artifactsDir`, `gerdr artifacts`, the `<Folder>` component): docs/dev/ARTIFACTS.md.
+- Folder sync with S3-compatible storage (`internal/objstore`, `internal/syncer`, `server/syncapi.go`, `ctx.sync`, `gerdr storage /
+  sync`, Settings → Storage): docs/dev/SYNC.md. Read it before touching how deletions or the index are handled.
 - Measured-and-postponed work (why, numbers, how to do it): docs/dev/todo/, one file each, listed in its README.md. Add one instead of losing the investigation.
 - The desktop window's title bar is ours (no system bar, the traffic lights over the rail, `nativeTitleBar` in
   ui/src/lib/native.ts; a Work panel opts in with `"titleBar": true`): docs/dev/TITLEBAR.md.

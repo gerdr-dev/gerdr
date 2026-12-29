@@ -132,6 +132,40 @@ export type Hello = {
 
 /** A paired computer (internal/peer Info). online: the last request to it went through. */
 /** direct: paired through its peer port, url is then its address (host:port) */
+/** An S3-compatible storage (Settings → Storage); its secret key never leaves the server. */
+export type ObjectStorage = {
+  id: string;
+  name: string;
+  endpoint: string;
+  region?: string;
+  bucket: string;
+  prefix?: string;
+  virtualHost?: boolean;
+  accessKey: string;
+};
+
+/** How one sync stands (internal/syncer Status). */
+export type SyncStatus = {
+  id: string;
+  /** The panel it is for ("<project>/<panel>"); none: set up by hand. */
+  panel?: string;
+  storage: string;
+  name: string;
+  state: "ok" | "syncing" | "offline" | "error" | "paused";
+  error?: string;
+  files: number;
+  bytes: number;
+  up: number;
+  upBytes: number;
+  down: number;
+  downBytes: number;
+  missing: string[];
+  held?: Record<string, number>;
+  conflicts: { path: string; copy: string; by: string }[];
+  failed?: Record<string, string>;
+};
+export type SyncInfo = { computer: string; storages: ObjectStorage[]; syncs: SyncStatus[] };
+
 export type HostInfo = {
   id: string;
   name: string;

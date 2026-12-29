@@ -93,6 +93,20 @@ Not available in Gerdr: `ctx.db`, `ctx.oauth`, `ctx.upload`,
 `ctx.folders` (use `ctx.artifacts`), `ctx.agent`, `ctx.user`, `ctx.chat_id`. Keep data in files
 (`ctx.fs`) or the platform it comes from.
 
+## The same on the person's other computers
+
+`ctx.sync` keeps folders of this panel in the person's object storage (Settings → Storage), and so on every computer whose
+panel syncs under the same name. You say which folders, Gerdr moves the files:
+
+```ts
+ctx.sync.set({ storage, name: "board", roots: { data: `${ctx.fs.root}/user/data` }, merge: "sync.merge" });
+```
+
+Let the person turn it on (`ctx.sync.info().storages` to pick from; none: `openSettings("storage")`), and show
+`ctx.sync.get()`: `usePanelChange("sync")` on a page. Before turning it on, think of what is only right on one computer:
+ids counted up (two computers make the same one: add a few random letters), absolute paths in files, and what runs here
+(sessions), which belongs in a folder that doesn't sync. `ctx.sync` is missing on an older Gerdr. Its types say the rest.
+
 ## Calling it from a page
 
 ```tsx

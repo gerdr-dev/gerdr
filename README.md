@@ -122,6 +122,7 @@ gerdr --open      # start the server and open it in the browser
 - [More agents and accounts](docs/guide/agents.md) — a second Claude subscription, ACP agents, the Gerdr Agent for GPT / DeepSeek
 - [Bots](docs/guide/bots.md) — a fixed entry for one kind of work; the secretary hands matching messages to it
 - [Remote access](docs/guide/remote.md) — your phone or another computer, via LAN QR, Gerdr Connect, Tailscale, or a self-hosted relay
+- [Syncing](docs/guide/sync.md) — panels and folders on several computers, through your own S3 storage
 - [Add-ons](docs/guide/addons.md) — TypeScript add-ons and the store
 - [Configuration](docs/guide/config.md) — environment variables, security
 - [HTTP API](docs/API.md) — scripting sessions and approvals

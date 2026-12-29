@@ -553,6 +553,38 @@ interface Ctx {
     set(items: { id: string; title: string; body?: string; titleText?: KeyText; bodyText?: KeyText; session?: string }[]): void;
   };
   /**
+   * This panel's folders kept in object storage (S3, R2, MinIO: the person adds them in Settings → Storage) and so on
+   * every computer whose panel syncs under the same name. The files stay plain files; Gerdr moves changes both ways
+   * by itself. One sync per panel. Missing on an older Gerdr: check `ctx.sync` first.
+   *
+   * Write a trigger on "gerdr/sync.attention" (data: { unplaced, missing, conflicts }) to say where a folder made on
+   * another computer goes here (`place`). A page follows the status with `usePanelChange("sync")`. A folder of
+   * ctx.artifacts keeps its identity: `ctx.artifacts.folder` finds it on the other computer by the same key.
+   */
+  sync: {
+    /** This computer as the others see it, and the storages there are (never their secret keys). */
+    info(): { computer: { id: string; name: string }; storages: { id: string; name: string; endpoint: string; bucket: string; prefix?: string }[] };
+    /** How it stands; null when this panel doesn't sync. */
+    get(): SyncStatus | null;
+    /**
+     * Starts it, or changes it. `name`: its folder in the storage (letters, digits, `.` `_` `-`); `roots`: a name for each
+     * folder → its absolute path here (one that isn't there is made). `merge`: a function of this panel ("sync.merge")
+     * asked when two computers changed the same text file: it gets { path, base, noBase, mine, theirs, by } and returns
+     * the merged text, or null to keep both.
+     */
+    set(o: { storage: string; name: string; roots: Record<string, string>; merge?: string }): SyncStatus;
+    /** Adds folders, or says where one is now. */
+    place(roots: Record<string, string>): SyncStatus;
+    pause(on: boolean): void;
+    /** Compares both sides now. `deletes`: yes, the files in `held` were meant to be deleted everywhere. */
+    now(o?: { deletes?: boolean }): void;
+    /** Ends it; the files stay on both sides. */
+    off(): void;
+    /** What the storage has under a name, before joining: path (`<root>/<path>`) → sha256. */
+    peek(o: { storage: string; name: string }): { exists: boolean; /** this computer synced with it before */ joined: boolean; files: Record<string, string>; computers: string[]; bytes: number };
+  };
+
+  /**
    * A red dot or a number on this panel's button in the rail: something new here (a board changed, new messages).
    * Only a mark: nothing in the inbox, no notification (for what needs the user, use `inbox`). It stays until the user
    * opens the panel, or until cleared. Every window shows the same; also `gerdr panel badge` from the command line.
@@ -889,4 +921,38 @@ interface IntakeInput {
   /** Where it came from: the panel passing it on, the conversation and task, a label in words (飞书 张三). */
   from?: { panel?: string; session?: string; task?: string; label?: string };
   intake?: string;
+}
+
+/** ctx.sync.get */
+interface SyncStatus {
+  storage: string;
+  name: string;
+  roots: Record<string, string>;
+  paused?: boolean;
+  /** syncing: something is moving; offline: the storage can't be reached (it goes on by itself). */
+  state: "ok" | "syncing" | "offline" | "error" | "paused";
+  error?: string;
+  /** ms: when both sides were last found the same. */
+  synced?: number;
+  files: number;
+  bytes: number;
+  /** Files still to go up / come down. */
+  up: number;
+  upBytes: number;
+  down: number;
+  downBytes: number;
+  /** The big file moving now. */
+  now?: { path: string; up: boolean; done: number; size: number };
+  /** Folders in the storage this computer has no place for yet. */
+  unplaced: string[];
+  /** Folders that aren't where they were; nothing in them is taken as deleted. */
+  missing: string[];
+  /** Folder → how many of its files vanished at once; not deleted elsewhere until `now({ deletes: true })`. */
+  held?: Record<string, number>;
+  /** Files changed on two computers: `copy` is the version of `by`. Settled by deleting the copy. */
+  conflicts: { path: string; copy: string; by: string }[];
+  /** Path → why it couldn't be synced (tried again by itself). */
+  failed?: Record<string, string>;
+  computers: string[];
+  computer: string;
 }

@@ -144,6 +144,16 @@ func Hash(p string, info fs.FileInfo) (string, error) {
 	return sha, nil
 }
 
+// Seed gives Hash a file's sha256 found in an earlier run (its size and mtime then), so a restart doesn't read
+// gigabytes of videos again.
+func Seed(p string, size int64, mtime time.Time, sha string) {
+	cacheMu.Lock()
+	defer cacheMu.Unlock()
+	if _, ok := cache[p]; !ok {
+		cache[p] = cached{size, mtime, sha}
+	}
+}
+
 type ignore []string
 
 func loadIgnore(root string) ignore {

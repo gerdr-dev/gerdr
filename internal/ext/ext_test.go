@@ -89,7 +89,7 @@ func TestClaudeArgsScoped(t *testing.T) {
 		names = append(names, l.Name())
 	}
 	// "gerdr" brings the skills it was split into (withSplit), still not gerdr-ui
-	if !slices.Equal(names, []string{"gerdr", "gerdr-browser", "gerdr-events", "gerdr-image", "gerdr-secrets", "gerdr-setup"}) {
+	if !slices.Equal(names, []string{"gerdr", "gerdr-browser", "gerdr-events", "gerdr-image", "gerdr-secrets", "gerdr-setup", "gerdr-sync"}) {
 		t.Fatalf("only the built-in skills picked belong in the shell dir: %v", names)
 	}
 	// 没限定的 Manager 不带这些
@@ -380,7 +380,7 @@ func TestSplitSkillNames(t *testing.T) {
 	}
 	in := []string{"gerdr", "pdf", "gerdr-setup"}
 	got := withSplit(in)
-	want := []string{"gerdr", "pdf", "gerdr-setup", "gerdr-browser", "gerdr-events", "gerdr-image", "gerdr-secrets"}
+	want := []string{"gerdr", "pdf", "gerdr-setup", "gerdr-browser", "gerdr-events", "gerdr-image", "gerdr-secrets", "gerdr-sync"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%v, want %v", got, want)
 	}

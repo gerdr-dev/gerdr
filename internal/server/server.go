@@ -42,6 +42,7 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/projbrowser"
 	"github.com/gerdr-dev/gerdr/internal/remote"
 	"github.com/gerdr-dev/gerdr/internal/service"
+	"github.com/gerdr-dev/gerdr/internal/syncer"
 	"github.com/gerdr-dev/gerdr/internal/term"
 	"github.com/gerdr-dev/gerdr/internal/uisite"
 	"github.com/gerdr-dev/gerdr/internal/version"
@@ -110,6 +111,8 @@ type Server struct {
 	// ProjBrowser: each project's own headless browser, its pages in Browser's tab list (browserapi.go,
 	// docs/dev/BROWSER-PANE.md). nil = off.
 	ProjBrowser *projbrowser.Manager
+	// Sync: folders kept in object storage (syncapi.go, docs/dev/SYNC.md). nil = off (tests).
+	Sync *syncer.Manager
 	// Peers: other computers this Gerdr drives (hosts.go, docs/dev/MULTIHOST.md). nil = off (tests).
 	Peers       *peer.Manager
 	remoteConns remoteConns   // 正在连着的远程界面（remoteconns.go）
@@ -140,6 +143,9 @@ func (s *Server) Handler() http.Handler {
 	if s.Work != nil {
 		s.Work.Host = workHost{s}       // ctx.sessions / ctx.workspaces in local functions (workhost.go)
 		s.Work.Browser = workBrowser{s} // ctx.browser (workbrowser.go)
+		if s.Sync != nil {
+			s.Work.Syncs = panelSync{s.Sync} // ctx.sync
+		}
 		if s.Hub != nil {
 			s.Work.LLM = s.askLLM // ctx.llm
 		}
@@ -154,6 +160,11 @@ func (s *Server) Handler() http.Handler {
 			// Its triggers may wait for states: sources get the new list now, and one already true runs (waitsapi.go)
 			if work.TriggersPath(path) {
 				go s.waitsChanged()
+			}
+			if s.Sync != nil {
+				if dir, err := s.Work.Dir(key); err == nil {
+					s.Sync.Touched(filepath.Join(dir, filepath.FromSlash(path)))
+				}
 			}
 		}
 	}
@@ -208,6 +219,9 @@ func (s *Server) Handler() http.Handler {
 	s.sessionRoutes(mux)
 	s.hostRoutes(mux)
 	s.folderRoutes(mux)
+	if s.Sync != nil {
+		s.syncRoutes(mux)
+	}
 	if s.Artifacts != nil {
 		s.artifactsRoutes(mux)
 	}

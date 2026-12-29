@@ -47,6 +47,7 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/projbrowser"
 	"github.com/gerdr-dev/gerdr/internal/remote"
 	"github.com/gerdr-dev/gerdr/internal/server"
+	"github.com/gerdr-dev/gerdr/internal/syncer"
 	"github.com/gerdr-dev/gerdr/internal/term"
 	"github.com/gerdr-dev/gerdr/internal/uisite"
 	"github.com/gerdr-dev/gerdr/internal/version"
@@ -122,7 +123,7 @@ func main() {
 		Short: i18n.S("打印版本", "Print the version"),
 		Run:   func(cmd *cobra.Command, args []string) { fmt.Println(version.Version) },
 	})
-	root.AddCommand(addProjectFlag(sessionCmd()), folderCmd(), hostCmd(), artifactsCmd(), memoryCmd(), botCmd(), pluginCmd(), pluginExecCmd(), uiCmd(), workCmd(), panelCmd(), remoteCmd(), connectCmd(), configCmd(), agentCmd(), mcpCmd(), skillCmd(), addonCmd(), eventCmd(), waitCmd(), gitCmd(), imageCmd(), voiceCmd(), browserCmd(), secretCmd(), projectCmd(), addProjectFlag(workspaceCmd()), addProjectFlag(tabCmd()), addProjectFlag(paneCmd()))
+	root.AddCommand(addProjectFlag(sessionCmd()), folderCmd(), storageCmd(), syncCmd(), hostCmd(), artifactsCmd(), memoryCmd(), botCmd(), pluginCmd(), pluginExecCmd(), uiCmd(), workCmd(), panelCmd(), remoteCmd(), connectCmd(), configCmd(), agentCmd(), mcpCmd(), skillCmd(), addonCmd(), eventCmd(), waitCmd(), gitCmd(), imageCmd(), voiceCmd(), browserCmd(), secretCmd(), projectCmd(), addProjectFlag(workspaceCmd()), addProjectFlag(tabCmd()), addProjectFlag(paneCmd()))
 	if err := root.Execute(); err != nil {
 		if errors.Is(err, errHandover) {
 			os.Exit(exitHandover)
@@ -584,6 +585,13 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	srv.LayoutSaved(srv.LayoutAll())
 	wr.Inbox = srv  // ctx.inbox (server/inbox.go)
 	wr.Badges = srv // ctx.badge (server/badge.go)
+	// Folders kept in object storage (docs/dev/SYNC.md). A broken config only turns that off.
+	if sm, err := syncer.Open(env.Dir, secrets, server.SyncHooks(&srv, log)); err != nil {
+		log.Warn("sync", "err", err)
+	} else {
+		srv.Sync = sm
+		defer sm.Stop()
+	}
 	// Other computers this one drives (docs/dev/MULTIHOST.md). A broken peers.json only turns that off.
 	if pm, err := peer.Open(env.Dir); err != nil {
 		log.Warn("peers", "err", err)
@@ -647,9 +655,12 @@ func runServe(open, appMode, serviceMode bool, parentPID int) error {
 	rm.Start(server.RemoteHandler(handler))
 	svcCtx, stopSvcs := context.WithCancel(context.Background())
 	srv.RunAddonServices(svcCtx)
-	srv.RunEvents()                 // events to windows, watching sessions, add-on services and triggers/ (server/eventsapi.go)
-	wr.RunSchedules(svcCtx)         // the Work directories' schedules/ (work/schedule.go)
-	wr.RunStreams(svcCtx)           // the Work directories' streams/: long connections held for panels (work/stream.go)
+	srv.RunEvents()         // events to windows, watching sessions, add-on services and triggers/ (server/eventsapi.go)
+	wr.RunSchedules(svcCtx) // the Work directories' schedules/ (work/schedule.go)
+	wr.RunStreams(svcCtx)   // the Work directories' streams/: long connections held for panels (work/stream.go)
+	if srv.Sync != nil {
+		go srv.Sync.Start()
+	}
 	srv.RunReports(svcCtx)          // --report-to: tell a coordinator when the sessions it handed work to stop (server/report.go)
 	go srv.RunDefaultPanels(svcCtx) // the panels every Gerdr comes with, installed once (server/defaultpanels.go)
 	go srv.RunAddonUpdates(svcCtx)  // add-ons of the stores that update by themselves (internal/addons/autoupdate.go)

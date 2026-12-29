@@ -86,6 +86,9 @@ func (s *Server) renamePanelDir(key, name string) (map[string]any, error) {
 	if s.Artifacts != nil {
 		out["artifacts"] = s.Artifacts.RenamePanel(key, nkey)
 	}
+	if s.Sync != nil {
+		s.Sync.RenamePanel(key, nkey, oldDir, newDir)
+	}
 	s.Log.Info("work: panel renamed", "from", key, "to", nkey)
 	return out, nil
 }

@@ -9,6 +9,7 @@ import {
   Brain,
   Blocks,
   CircleArrowUp,
+  Database,
   ExternalLink,
   FlaskConical,
   Globe,
@@ -52,6 +53,7 @@ import { MemorySettings } from "./MemorySettings";
 import { AgentPluginSettings } from "./AgentPlugins";
 import { RemoteSettings } from "./RemoteSettings";
 import { ResourceStats } from "./ResourceStats";
+import { StorageSettings } from "./StorageSettings";
 import { ServiceSetting } from "./ServiceSetting";
 import { AgentRestartSetting, RestartSetting } from "./RestartSetting";
 import { UIUpgradeSetting } from "./UIUpgradeSetting";
@@ -71,6 +73,7 @@ type Page =
   | "agentPlugins"
   | "panels"
   | "browser"
+  | "storage"
   | "addons"
   | "remote"
   | "update"
@@ -100,6 +103,7 @@ const NAV: { group?: MessageKey; items: { id: Page; icon: LucideIcon; label: () 
     items: [
       { id: "panels", icon: LayoutDashboard, label: () => t("panelSettings.tab") },
       { id: "browser", icon: Globe, label: () => t("settings.tab.browser") },
+      { id: "storage", icon: Database, label: () => t("storage.tab") },
       { id: "addons", icon: Puzzle, label: () => t("settings.tab.addons") },
     ],
   },
@@ -574,6 +578,8 @@ export function SettingsDialog({ open }: { open: boolean }) {
         return <PanelSettings />;
       case "browser":
         return <BrowserSettings open={shown} />;
+      case "storage":
+        return <StorageSettings open={shown} />;
       case "addons":
         return <AddonSettings open={shown} />;
       case "remote":

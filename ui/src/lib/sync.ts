@@ -597,6 +597,9 @@ function handle(m: any) {
     case "hosts":
       if (Array.isArray(m.data)) gotHosts(m.data);
       break;
+    case "sync":
+      set({ syncRev: get().syncRev + 1 });
+      break;
     case "doctor":
       if (m.data?.checks) set({ doctor: m.data });
       break;

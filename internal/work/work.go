@@ -68,6 +68,7 @@ type Runner struct {
 	// server tells the panel's page (core usePanelChange), so pages refresh on a change instead of polling.
 	// key is the panel's key ("default", "lb/board"), path relative to its directory; nil = nobody listens.
 	Changed func(key, path string)
+	Syncs   Syncs  // ctx.sync (sync.go); nil = not available
 	Inbox   Inbox  // ctx.inbox (inbox.go); nil = not available
 	Badges  Badges // ctx.badge (badge.go); nil = not available
 	// Paused: is this project (a space id) paused? Its schedules, triggers and streams then wait (pause.go); nil = never
