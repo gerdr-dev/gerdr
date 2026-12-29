@@ -248,6 +248,9 @@ func (r *Renderer) build(files []string, sig string) *build {
 	}
 	b.title = edition.Rename(b.title)
 	b.favicon = cfg.Favicon
+	if u := edition.IconURL(); u != "" {
+		b.favicon = u
+	}
 	deps, err := readPackageJSON(r.dir)
 	if err != nil {
 		fatal = append(fatal, err.Error())

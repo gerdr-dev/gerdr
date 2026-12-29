@@ -97,6 +97,10 @@ gerdr config unset defaultConfig.codex
 gerdr config set advanced true            # a product built on Gerdr that shows only part of it: show the rest
 ```
 
+On Windows without Git, commands fall back to PowerShell and often fail: `gerdr git install` downloads portable Git with
+its bash (about 70 MB, no administrator, no system settings changed) and it is used from the next command on;
+`gerdr git status` says whether there is one.
+
 `theme`, `sendKey`, `notifications`, `keepTabs`, `virtualList`, `copyOnSelect` and `keepConnected` are per device: a device that
 picked its own in Settings (marked 仅本设备) keeps it, `gerdr config set` only changes the others. If the user says
 it didn't take, tell them to change it in Settings on that device.

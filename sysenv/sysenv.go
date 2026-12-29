@@ -109,7 +109,7 @@ func FallbackDirs() []string {
 	home, _ := os.UserHomeDir()
 	dirs := []string{filepath.Join(home, ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"}
 	if runtime.GOOS == "windows" {
-		dirs = winFallbackDirs(home, os.Getenv)
+		dirs = append(winFallbackDirs(home, os.Getenv), filepath.Join(OwnGit(), "cmd"))
 	}
 	// Programs an edition ships (a command its add-on needs): last, the person's own copy wins
 	if e := edition.Current(); e != nil {

@@ -314,7 +314,9 @@ func (r *Renderer) ServeManifest(w http.ResponseWriter, req *http.Request) {
 	}
 	if b.favicon != "" {
 		icon := map[string]string{"src": b.favicon, "sizes": "any"}
-		if t := mime.TypeByExtension(path.Ext(b.favicon)); t != "" {
+		if strings.HasPrefix(b.favicon, "data:image/svg+xml") {
+			icon["type"] = "image/svg+xml"
+		} else if t := mime.TypeByExtension(path.Ext(b.favicon)); t != "" {
 			icon["type"] = t
 		}
 		m["icons"] = []map[string]string{icon}

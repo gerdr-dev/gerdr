@@ -60,6 +60,7 @@ export type DoctorCheck = {
   installs?: DoctorInstall[];
   fixes?: DoctorFix[];
 };
+export type GitState = { supported: boolean; bash?: string; stage?: "download" | "unpack"; done?: number; total?: number; error?: string };
 export type DoctorReport = { at: number; deep: boolean; level: DoctorLevel; checks: DoctorCheck[] };
 
 /** Settings → Remote access → Control this computer (internal/screen): the switch, what macOS has granted, the main display in points. */
@@ -544,6 +545,9 @@ export const api = {
   /** deep = also run every claude / codex install found (can pop macOS's "malware blocked" dialog for a blocked one) */
   doctorRun: (deep: boolean) => req<DoctorReport>("POST", "/api/doctor/run", { deep }),
   doctorFix: (f: DoctorFix) => req<DoctorReport>("POST", "/api/doctor/fix", f),
+  /** Portable Git for a Windows computer without one (internal/portablegit): start it, then ask how far it is */
+  git: () => req<GitState>("GET", "/api/git"),
+  gitInstall: () => req<GitState>("POST", "/api/git/install"),
   awake: () => req<AwakeStatus>("GET", "/api/awake"),
   battery: () => req<AwakeStatus["battery"]>("GET", "/api/battery"),
   /** Every approval / question waiting on someone, across all sessions, oldest first (hub.PendingReq). */

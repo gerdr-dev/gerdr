@@ -305,8 +305,8 @@ func shellCheck(sh string) Check {
 	if native.IsPowerShell(sh) {
 		c.Level = Warn
 		c.Summary = i18n.S("没有 bash，命令用 PowerShell 跑：", "No bash, commands run in PowerShell: ") + sh
-		c.Detail = i18n.S("模型习惯写 bash 命令，在 PowerShell 里常常报错。装 Git for Windows（https://git-scm.com/download/win）后，agent 和 ! 命令会自动改用 Git Bash，不用重启。",
-			"Models write bash out of habit, which often fails in PowerShell. Install Git for Windows (https://git-scm.com/download/win) and agents and ! commands switch to Git Bash by themselves, no restart needed.")
+		c.Detail = i18n.S("模型习惯写 bash 命令，在 PowerShell 里常常报错。装 Git for Windows（https://git-scm.com/download/win，或运行 gerdr git install）后，agent 和 ! 命令会自动改用 Git Bash，不用重启。",
+			"Models write bash out of habit, which often fails in PowerShell. Install Git for Windows (https://git-scm.com/download/win, or run gerdr git install) and agents and ! commands switch to Git Bash by themselves, no restart needed.")
 		// Someone who has "git" thinks they did this already
 		if g, err := exec.LookPath("git"); err == nil {
 			c.Detail = fmt.Sprintf(i18n.S("找到的 git 是 %s，它不带 bash（GitHub Desktop、Visual Studio 自带的就是这种），所以还要装完整的 Git for Windows。\n", "The git found here, %s, comes without bash (the one inside GitHub Desktop or Visual Studio does), so the full Git for Windows is still needed.\n"), g) + c.Detail

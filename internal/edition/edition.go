@@ -6,6 +6,7 @@
 package edition
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -274,4 +275,19 @@ func Path(p string) string {
 		return filepath.Join(e.Dir, filepath.FromSlash(p[2:]))
 	}
 	return p
+}
+
+// IconURL is the edition's icon.svg as a data URL, for the page's icon (a browser tab, a phone's home screen); "" is
+// Gerdr's. In the page itself, so no route has to serve files of the bundle. The App's own icon is icon.png, put in
+// when it is packed (tools/edition/pack.sh).
+func IconURL() string {
+	e := Current()
+	if e == nil {
+		return ""
+	}
+	b, err := os.ReadFile(filepath.Join(e.Dir, "icon.svg"))
+	if err != nil {
+		return ""
+	}
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString(b)
 }

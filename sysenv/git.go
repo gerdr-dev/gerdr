@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 
+	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 )
 
@@ -178,7 +179,7 @@ func GitBash() string {
 			d = filepath.Dir(d)
 		}
 	}
-	for _, root := range winGitRoots(os.Getenv) {
+	for _, root := range append(winGitRoots(os.Getenv), OwnGit()) {
 		if b := filepath.Join(root, "bin", "bash.exe"); isFile(b) {
 			return b
 		}
@@ -200,6 +201,16 @@ func winGitRoots(env func(string) string) []string {
 	add("LOCALAPPDATA", "Programs", "Git")
 	add("USERPROFILE", "scoop", "apps", "git", "current")
 	return out
+}
+
+// OwnGit is where Gerdr puts a portable Git for a computer without one (internal/portablegit), there or not. Last in
+// every search: the person's own comes first.
+func OwnGit() string {
+	dir := os.Getenv("GERDR_DIR")
+	if dir == "" {
+		dir = edition.DataDir()
+	}
+	return filepath.Join(dir, "git")
 }
 
 func isFile(p string) bool {

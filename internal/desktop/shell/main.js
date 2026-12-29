@@ -617,7 +617,8 @@ function boot() {
   windowsShortcut();
   // The pages say they're Chrome, as they are: "Electron/…" and the App's name in the user agent made sites treat the
   // projects' pages as an embedded browser (Google refuses to sign in to one)
-  app.userAgentFallback = app.userAgentFallback.replace(/ (Electron|\S*Gerdr\S*)\/\S+/g, "");
+  // Whatever the App is called (an edition's name, docs/dev/EDITION.md): only the tokens a Chrome has are kept
+  app.userAgentFallback = app.userAgentFallback.replace(/ (?!(?:AppleWebKit|Chrome|Safari|Version|Mobile)\/)[^\s()\/]+\/\S+/g, "");
   // The App's own menu bar until the core sends Gerdr's (Edit: ⌘C / ⌘V need it)
   if (!browserOnly && isMac) Menu.setApplicationMenu(Menu.buildFromTemplate([{ role: "appMenu" }, { role: "editMenu" }, { role: "windowMenu" }]));
   if (!isMac) Menu.setApplicationMenu(null);

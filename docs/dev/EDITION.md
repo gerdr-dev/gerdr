@@ -68,8 +68,22 @@ GERDR_EDITION=/abs/path/to/edition GERDR_UI=$PWD/ui go run ./cmd/gerdr
 Its data goes to the edition's own folder. From inside a Gerdr session unset the inherited `GERDR_*` first, or it opens
 that Gerdr's data.
 
-## Not done
+## Packing it
 
-Packaging: the App's name, icon, bundle id and signature are still Gerdr's in `desktop/`, and `desktop/main.js` has the
-port 7870 in it. Those files are the frozen half (tools/shell-id.sh), so changing them costs every Gerdr user a whole
-download: do it in one go (docs/dev/SHELL.md).
+```
+tools/edition/pack.sh <edition dir> <out dir> [darwin-arm64|darwin-x64|win32-x64 …]
+```
+
+The edition's source folder also has what only packing needs: `icon.png` (1024×1024), `icon-mac.png` (with macOS's
+margins, if it has one) and `bin-<platform>/` (they become `edition/bin`). `icon.svg` stays in the App: the page's icon.
+
+- **It leaves Gerdr's frozen files as they are.** `desktop/package.sh`, `pack.js` and `installer.nsi` are in Gerdr's
+  shell id (tools/shell-id.sh); a parameter added there for an edition costs every Gerdr user a whole download. So the
+  script calls `pack.js` and fills in the maker's name afterwards, then seals the App again.
+- `desktop/main.js` needs no edition either: it takes the App's name from the bundle, and the page's port from the
+  backend once that is up (7870 in it only feeds switches nobody uses any more). Its two error boxes still say Gerdr.
+- The package's own shell id covers the edition's files too: another add-on version is another App, not only a backend.
+- Not notarized: run `desktop/notarize.sh` on the dmg before giving it to anyone.
+
+To try the packed App beside one in use, change `id`, `dataDir` and the ports in a copy's edition.json, sign it again and
+set `GERDR_SHELL_DATA`: the App installs its background service at the first start, under that id.
