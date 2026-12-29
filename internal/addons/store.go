@@ -489,7 +489,7 @@ func (m *Manager) installFromStore(source, id string, force bool, expected strin
 		return err
 	}
 	dst := filepath.Join(m.dir, id)
-	if _, err := os.Stat(dst); err == nil && !force {
+	if !isEmptyDir(dst) && !force { // empty: what an uninstall leaves on Windows (moveDir)
 		rec, ok := m.readState().Installed[id]
 		switch {
 		case !ok:
@@ -535,23 +535,26 @@ func (m *Manager) installFromStore(source, id string, force bool, expected strin
 	if err != nil {
 		return err
 	}
-	old := filepath.Join(m.dir, ".old-"+id)
-	_ = os.RemoveAll(old)
+	old, err := m.aside(id)
+	if err != nil {
+		return err
+	}
 	if _, err := os.Stat(dst); err == nil {
-		if err := os.Rename(dst, old); err != nil {
+		if err := moveDir(dst, old); err != nil {
 			return err
 		}
 	}
-	if err := os.Rename(tmp, dst); err != nil {
-		_ = os.Rename(old, dst)
+	if err := moveDir(tmp, dst); err != nil {
+		_ = moveDir(old, dst)
 		return err
 	}
 	if err := applyChanges(changes, func() error { return m.recordInstall(id, Installed{Store: source, Version: a.Version, Hash: hash}) }); err != nil {
-		_ = os.Rename(dst, tmp)
-		_ = os.Rename(old, dst)
+		_ = moveDir(dst, tmp)
+		_ = moveDir(old, dst)
 		return err
 	}
-	return os.RemoveAll(old)
+	_ = os.RemoveAll(filepath.Dir(old))
+	return nil
 }
 
 // Uninstall deletes an add-on's folder (its data in addon-data stays: installing it again picks it up).
@@ -571,14 +574,87 @@ func (m *Manager) uninstall(id string) error {
 	if _, err := os.Stat(dir); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	// Moved away first: deleting in place could stop halfway, and on Windows the folder itself outlives its service
+	old, err := m.aside(id)
+	if err != nil {
 		return err
 	}
+	if err := moveDir(dir, old); err != nil {
+		return err
+	}
+	_ = os.RemoveAll(filepath.Dir(old))
 	return m.updateState(func(st *state) error {
 		delete(st.Installed, id)
 		st.Disabled = slices.DeleteFunc(st.Disabled, func(x string) bool { return x == id })
 		return nil
 	})
+}
+
+// aside: where an add-on's folder goes while it is replaced or removed, a new place each time: on Windows a program
+// still running from an earlier one can't be deleted. Those are deleted here, once they can be.
+func (m *Manager) aside(id string) (string, error) {
+	left, _ := filepath.Glob(filepath.Join(m.dir, ".old-*"))
+	for _, d := range left {
+		_ = os.RemoveAll(d)
+	}
+	tmp, err := os.MkdirTemp(m.dir, ".old-")
+	return filepath.Join(tmp, id), err
+}
+
+// moveDir renames a folder, or, when it can't be renamed, moves its files one by one. Windows doesn't rename a folder
+// some process works in, and an add-on's service works in the add-on's: such an add-on could never be updated or
+// removed there while it ran. The files themselves can be moved, a running program's too. Moved one by one, from stays
+// as an empty folder and to may be there already; a move that fails puts back what was moved.
+func moveDir(from, to string) error {
+	if _, err := os.Stat(from); err != nil {
+		return err
+	}
+	if os.Rename(from, to) == nil {
+		return nil
+	}
+	return moveFiles(from, to)
+}
+
+func moveFiles(from, to string) error {
+	var files, dirs []string
+	err := filepath.WalkDir(from, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(from, p)
+		if d.IsDir() {
+			dirs = append(dirs, rel)
+		} else {
+			files = append(files, rel)
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	for _, d := range dirs {
+		if err := os.MkdirAll(filepath.Join(to, d), 0o755); err != nil {
+			return err
+		}
+	}
+	for i, f := range files {
+		if err := os.Rename(filepath.Join(from, f), filepath.Join(to, f)); err != nil {
+			for _, back := range files[:i] {
+				_ = os.Rename(filepath.Join(to, back), filepath.Join(from, back))
+			}
+			return err
+		}
+	}
+	for _, d := range slices.Backward(dirs) { // deepest first; the one worked in stays
+		_ = os.Remove(filepath.Join(from, d))
+	}
+	return nil
+}
+
+// isEmptyDir: nothing is there, or a folder with nothing in it.
+func isEmptyDir(dir string) bool {
+	ents, err := os.ReadDir(dir)
+	return os.IsNotExist(err) || err == nil && len(ents) == 0
 }
 
 // copyTree copies regular files and folders (no links, no .git, no node_modules).
