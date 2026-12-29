@@ -1033,20 +1033,57 @@ function FileView({ path, entry, siblings, host, lead }: { path: string; entry: 
 
 const FRONT = /^﻿?---[ \t]*\r?\n[\s\S]*?\r?\n---[ \t]*(?:\r?\n|$)/;
 
+const SAVE_MS = 500;
+const RETRY_MS = 5000;
+
+/** Edits not on disk yet, by file: the text and the version (sha256) it was typed over. */
+const unsaved = {
+  key: (file: string) => `gerdr.folder.unsaved:${file}`,
+  get(file: string): { text: string; sha: string } | null {
+    try {
+      return JSON.parse(localStorage.getItem(this.key(file)) ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  put(file: string, text: string, sha: string) {
+    try {
+      localStorage.setItem(this.key(file), JSON.stringify({ text, sha }));
+    } catch (e) {
+      console.warn("unsaved edits not kept", e); // storage full: still in the page, and still being retried
+    }
+  },
+  drop(file: string) {
+    localStorage.removeItem(this.key(file));
+  },
+};
+/** The write under way for a file, for whoever opens it next: reading before it lands would show the old text. */
+const writing = new Map<string, Promise<void>>();
+
+type SaveState = "" | "dirty" | "saving" | "saved" | "failed" | "conflict";
+
 /**
  * A Markdown file, rich text by default (MdEditor) or its source. The --- header (title, tags of copy to publish)
  * stays out of the rich editor, which would read it as a rule and a heading: kept as is and joined back on save,
- * edited in Source. Saved only over the version it read (sha256): if the agent changed it meanwhile, an unedited
- * file just reloads, an edited one asks.
+ * edited in Source.
+ *
+ * Saved by itself, a moment after the last key and on leaving (a Save button lost what people forgot to save), and only
+ * over the version it read (sha256): if the agent changed the file meanwhile, an unedited one just reloads, an edited
+ * one asks. What could not be written yet (that question open, the connection down, the window closed mid-word) is
+ * kept on this device (`unsaved`) and is there again when the file is next opened.
+ *
+ * `lead`: drawn first in the bar (the way back, on a narrow box).
  */
-/** `lead`: drawn first in the bar (the way back, on a narrow box). */
 function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host?: string; lead?: ReactNode }) {
   const [mode, setMode] = useState<"rich" | "source">("rich");
-  const [loaded, setLoaded] = useState<{ text: string; sha: string; ver: number } | null>(null);
-  const [draft, setDraft] = useState<string | null>(null); // the whole file as edited; null = unchanged
-  const [baseline, setBaseline] = useState<string | null>(null); // the rich editor's normalized body when loaded
-  const [state, setState] = useState<"" | "saving" | "saved" | "conflict">("");
+  const [loaded, setLoaded] = useState<{ text: string; ver: number } | null>(null); // what the editor starts from
+  const [state, setStateNow] = useState<SaveState>("");
+  const stateRef = useRef<SaveState>("");
+  const setState = (st: SaveState) => ((stateRef.current = st), setStateNow(st));
   const [err, setErr] = useState("");
+  const file = `${host ?? ""}:${path}`;
+  const text = useRef(""); // the whole file as edited
+  const disk = useRef(""); // the whole file as last read or written; text differs = to be saved
   const sha = useRef("");
   const [barH, setBarH] = useState(33); // the sticky bar's height: MdEditor's toolbar sticks under it (--md-bar)
   const barRO = useRef<ResizeObserver | null>(null);
@@ -1056,57 +1093,137 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
     barRO.current = new ResizeObserver(() => setBarH(el.offsetHeight));
     barRO.current.observe(el);
   }, []);
-  const lastMd = useRef<string | null>(null); // the rich editor's latest Markdown, the new baseline after a save
+  // What the rich editor made of the text it was given: its Markdown is normalized, and that alone is no edit
+  const given = useRef<{ md: string; text: string } | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const gone = useRef(false);
 
-  const load = useCallback(async () => {
+  // discard: the person chose the version on disk over their own
+  const load = async (discard = false) => {
+    const before = text.current;
     try {
+      await writing.get(file);
       const st = await api.fileHash(path, host);
       const res = await fetch(`${fileRawURL(path, false, host)}&v=${st.mtime}-${st.size}`, { credentials: "same-origin" });
       if (!res.ok) throw new Error(res.statusText);
-      const text = await res.text();
+      const read = await res.text();
+      if (gone.current) return;
+      if (!discard && text.current !== before) return setState("conflict"); // typed while it was being read
+      clearTimeout(timer.current);
+      const kept = discard ? null : unsaved.get(file);
+      const mine = kept && kept.text !== read ? kept : null;
+      if (!mine) unsaved.drop(file);
+      disk.current = read;
+      text.current = mine?.text ?? read;
       sha.current = st.sha256 ?? "";
-      setLoaded((old) => ({ text, sha: sha.current, ver: (old?.ver ?? 0) + 1 }));
-      setDraft(null);
-      setBaseline(null);
-      setState("");
+      given.current = null;
+      setLoaded((old) => ({ text: text.current, ver: (old?.ver ?? 0) + 1 }));
       setErr("");
+      setState(!mine ? "" : mine.sha === sha.current ? "dirty" : "conflict");
+      if (mine && mine.sha === sha.current) void save();
     } catch (e) {
-      setErr(t("folder.readFailed", { error: (e as Error).message }));
+      if (!gone.current) setErr(t("folder.readFailed", { error: (e as Error).message }));
     }
-  }, [path, host]);
-  useEffect(() => void load(), [load]);
+  };
+
+  // One write at a time, each over the version the last one left; typed during it = one more after it
+  const save = async (force = false): Promise<void> => {
+    clearTimeout(timer.current);
+    const busy = writing.get(file);
+    if (busy) {
+      await busy;
+      return save(force);
+    }
+    if (stateRef.current === "conflict" && !force) return;
+    const now = text.current;
+    if (now === disk.current && !force) return setState(stateRef.current && "saved");
+    setState("saving");
+    const write = (async () => {
+      try {
+        const r = await api.fsPut(path, now, force ? "*" : sha.current, host);
+        sha.current = r.sha256;
+        disk.current = now;
+        if (text.current === now) {
+          unsaved.drop(file);
+          setState("saved");
+        } else {
+          setState("dirty");
+          if (gone.current) unsaved.put(file, text.current, sha.current);
+          else timer.current = setTimeout(() => void saveRef.current(), SAVE_MS);
+        }
+        if (force) toast(t("folder.overwritten"));
+      } catch (e) {
+        unsaved.put(file, text.current, sha.current);
+        if (e instanceof ApiError && e.status === 412) return setState("conflict");
+        setState("failed");
+        if (gone.current) toast.error((e as Error).message);
+        else timer.current = setTimeout(() => void saveRef.current(), RETRY_MS);
+      }
+    })();
+    writing.set(file, write);
+    await write;
+    if (writing.get(file) === write) writing.delete(file);
+  };
+  const saveRef = useRef(save);
+  saveRef.current = save;
+
+  const edit = (next: string) => {
+    if (next === text.current) return;
+    text.current = next;
+    // Not being written for now: keep every key
+    if (stateRef.current === "conflict" || stateRef.current === "failed") unsaved.put(file, next, sha.current);
+    if (stateRef.current === "conflict") return;
+    if (stateRef.current !== "saving") setState("dirty");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => void saveRef.current(), SAVE_MS);
+  };
+
+  useEffect(() => {
+    gone.current = false;
+    void load();
+    // Leaving with something unwritten: kept here first, as the page may be gone before the write is through
+    const leave = () => {
+      if (text.current === disk.current) return;
+      unsaved.put(file, text.current, sha.current);
+      void saveRef.current();
+    };
+    const hidden = () => document.visibilityState === "hidden" && leave();
+    window.addEventListener("pagehide", leave);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      document.removeEventListener("visibilitychange", hidden);
+      gone.current = true;
+      leave();
+      clearTimeout(timer.current);
+    };
+  }, [file]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Changed on disk (the listing's mtime moved): reload when untouched, ask when edited; our own save is no change
-  const dirty = draft !== null;
   const seen = useRef(mtime);
   useEffect(() => {
     if (mtime === seen.current) return;
     seen.current = mtime;
-    void api.fileHash(path, host).then((st) => {
-      if (st.sha256 === sha.current) return;
-      if (dirty) setState("conflict");
-      else void load();
-    });
+    void (async () => {
+      await writing.get(file);
+      const was = sha.current;
+      const st = await api.fileHash(path, host);
+      // Saved again since it was asked: that save checked the version itself, and moves the mtime once more
+      if (gone.current || writing.has(file) || sha.current !== was || st.sha256 === was) return;
+      if (text.current !== disk.current) {
+        unsaved.put(file, text.current, sha.current);
+        setState("conflict");
+      } else void load();
+    })().catch(() => {}); // deleted or unreachable: the listing says so
   }, [mtime]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const front = loaded?.text.match(FRONT)?.[0] ?? "";
   const body = loaded ? loaded.text.slice(front.length) : "";
-
-  const save = async (force = false) => {
-    if (draft === null) return;
-    setState("saving");
-    try {
-      const r = await api.fsPut(path, draft, force ? "*" : sha.current, host);
-      sha.current = r.sha256;
-      setLoaded((old) => (old ? { ...old, text: draft, sha: r.sha256 } : old));
-      setDraft(null);
-      setBaseline(mode === "rich" && lastMd.current !== null ? lastMd.current.trimEnd() : null);
-      setState("saved");
-      if (force) toast(t("folder.overwritten"));
-    } catch (e) {
-      if (e instanceof ApiError && e.status === 412) setState("conflict");
-      else (setState(""), toast.error((e as Error).message));
-    }
+  const switchTo = (m: "rich" | "source") => {
+    if (m === mode) return;
+    given.current = null;
+    setLoaded((old) => old && { ...old, text: text.current }); // the other one starts from what is typed, saved or not
+    setMode(m);
   };
 
   if (err) return <div className="p-6 text-center text-[13px] text-muted-foreground">{err}</div>;
@@ -1126,12 +1243,12 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
       <div ref={barRef} className="sticky top-0 z-20 shrink-0 bg-background">
         <div className="flex items-center gap-2 border-b px-4 py-1">
           {lead && <div className="flex min-w-0 flex-1">{lead}</div>}
-          <div className={cn("flex shrink-0 rounded-md bg-muted p-0.5 text-[12px]", dirty && "pointer-events-none opacity-50")}>
+          <div className={"flex shrink-0 rounded-md bg-muted p-0.5 text-[12px]"}>
             {(["rich", "source"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
-                onClick={() => setMode(m)}
+                onClick={() => switchTo(m)}
                 className={cn("rounded-sm px-2 py-0.5 text-muted-foreground", mode === m && "bg-background text-foreground shadow-xs")}
               >
                 {t(m === "rich" ? "folder.rich" : "folder.source")}
@@ -1139,18 +1256,23 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
             ))}
           </div>
           {!lead && <div className="flex-1" />}
-          <span className="shrink-0 text-[11px] text-muted-foreground">
-            {state === "saving" ? t("folder.saving") : dirty ? t("folder.unsaved") : state === "saved" ? t("folder.saved") : ""}
+          <span className={cn("shrink-0 text-[11px]", state === "failed" ? "text-bad" : "text-muted-foreground")}>
+            {state === "conflict"
+              ? t("folder.unsaved")
+              : state === "failed"
+                ? t("folder.saveFailed")
+                : state === "saved"
+                  ? t("folder.saved")
+                  : state
+                    ? t("folder.saving")
+                    : ""}
           </span>
-          <Button size="sm" className="h-6 px-2.5 text-[12px]" disabled={!dirty || state === "saving"} onClick={() => void save()}>
-            {t("folder.save")}
-          </Button>
         </div>
         {state === "conflict" && (
           <div className="flex flex-wrap items-center gap-2 border-b bg-warn/10 px-4 py-1.5 text-[12px]">
             <span>{t("folder.changedOutside")}</span>
             <div className="flex-1" />
-            <Button size="sm" variant="outline" className="h-6 px-2 text-[12px]" onClick={() => void load()}>
+            <Button size="sm" variant="outline" className="h-6 px-2 text-[12px]" onClick={() => void load(true)}>
               {t("folder.loadNew")}
             </Button>
             <Button size="sm" variant="ghost" className="h-6 px-2 text-[12px]" onClick={() => void save(true)}>
@@ -1164,7 +1286,7 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
           key={`src-${loaded.ver}`}
           defaultValue={loaded.text}
           spellCheck={false}
-          onChange={(e) => setDraft(e.target.value === loaded.text ? null : e.target.value)}
+          onChange={(e) => edit(e.target.value)}
           className="min-h-[60vh] w-full flex-1 resize-none bg-transparent p-4 font-mono text-[12.5px] leading-relaxed outline-none"
         />
       ) : (
@@ -1185,16 +1307,13 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
                 host={host}
                 value={body}
                 toolbar
-                // The editor's normalized form of what was read: that is "unchanged"
-                onReady={(ed) => {
-                  lastMd.current = ed.markdown();
-                  setBaseline(ed.markdown().trimEnd());
-                }}
+                onReady={(ed) => (given.current = { md: ed.markdown().trimEnd(), text: text.current })}
                 onChange={(md) => {
-                  lastMd.current = md;
-                  if (baseline === null) return setBaseline(md.trimEnd());
-                  const text = (front ? front.replace(/\n*$/, "\n\n") : "") + (md.trim() ? md.replace(/\n*$/, "\n") : "");
-                  setDraft(md.trimEnd() === baseline ? null : text);
+                  const was = given.current;
+                  if (!was) return;
+                  // Back to what it was given (undone): the file's own text, not its normalized form
+                  if (md.trimEnd() === was.md) return edit(was.text);
+                  edit((front ? front.replace(/\n*$/, "\n\n") : "") + (md.trim() ? md.replace(/\n*$/, "\n") : ""));
                 }}
               />
             </MdErrorBoundary>
