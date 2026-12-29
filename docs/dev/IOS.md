@@ -410,7 +410,7 @@ ever due).
   (Save to Files, AirDrop…). Opening in Safari would be a 401.
 - **Files from other apps** (`SharedFiles.swift`): the App says it opens any file (`CFBundleDocumentTypes`, rank
   Alternate), which alone puts Gerdr in the share sheet and under "Open with"; no share extension, so no text or links,
-  which only an extension gets. iOS hands over a copy in Documents/Inbox and never clears it: it is moved to a folder
+  which only an extension gets. iOS hands over a copy in tmp/<bundle id>-Inbox (or Documents/Inbox) and never clears it: it is moved to a folder
   of ours, deleted once the page is done with it (and at the next start). The page's side is Android's
   (docs/dev/ANDROID.md "Files from other apps") except for the bytes: they cross the bridge 1 MB at a time, as the page
   asks (`{t: "share", read, at}` → `shareData`). A `WKURLSchemeHandler` was tried first: WebKit fails a fetch of a
