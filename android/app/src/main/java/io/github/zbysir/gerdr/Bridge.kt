@@ -25,6 +25,8 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
     private var page: JavaScriptReplyProxy? = null
     private var backCb: ((Boolean) -> Unit)? = null
     private var focusReady = false
+    /** The page asks where shared files go (hello `share`); one from before that can't take them */
+    private var takesShare = false
     /**
      * 点通知进来要打开的会话。页面还没 hello（冷启动、或者正在重载）时先记着，hello 之后补发 ——
      * 直接丢掉的话表现是「点了通知，App 开了，停在上次那个会话」。
@@ -61,6 +63,7 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
     fun reset() {
         page = null
         focusReady = false
+        takesShare = false
         net.closeAll()
         mediaPlaying = false
         arrows = null
@@ -78,6 +81,7 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
                 imeLift = m.optBoolean("ime")
                 // Pairing also says hello, but only the app UI can open a conversation.
                 focusReady = imeLift
+                takesShare = m.optBoolean("share")
                 act.hideLoading()
                 // webauthn：WebView 自己能不能做 passkey（MainActivity.webAuthn）。能的话页面直接用
                 // navigator.credentials；不能才发 login 走 device flow（Login.kt）
@@ -103,7 +107,10 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
                 keyboard(act.hardKeyboard()) // whether menus show their shortcut keys (ui lib/hwKeyboard.ts)
                 route() // 顶栏那个「直连 / 中继」标签的初值
                 pendingFocus?.let { focus(it) }
+                share()
             }
+            // The page is done with shared files: attached to a conversation, or not wanted
+            "share" -> act.shareDone(m.optJSONArray("done"))
             "back" -> {
                 val cb = backCb ?: return
                 backCb = null
@@ -221,6 +228,20 @@ class Bridge(private val act: MainActivity, web: WebView, private val origin: St
 
     /** The call notification's hang-up button (CallService): the page hangs up, then sends `call` off */
     fun callHangUp() = send(JSONObject().put("t", "call").put("op", "hangup"))
+
+    /**
+     * Files other apps shared (SharedFiles), all that still wait. Before the app UI's hello (starting, or the pairing
+     * page) nothing is sent: hello calls this again.
+     */
+    fun share() {
+        if (!focusReady) return
+        val m = act.shareMessage() ?: return
+        if (takesShare) return send(m)
+        android.widget.Toast.makeText(
+            act, L("电脑上的 Gerdr 版本太旧，收不了分享的文件，更新后再试", "Gerdr on your computer is too old to take shared files; update it and try again"),
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+    }
 
     /** Self-update state (AppUpdate.state), on every change */
     fun update(m: JSONObject) = send(m)

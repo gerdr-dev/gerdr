@@ -42,6 +42,7 @@ import { api, ApiError, fileRawURL, type ArtifactsInfo, type FileStat, type FsEn
 import { copyText } from "@/lib/clipboard";
 import { navBackInPane, replacing } from "@/lib/actions/nav";
 import { AT_ROOT, folderAt, setFolderAt, useFolderAt, type FolderAt } from "@/lib/folderAt";
+import { fmtSize } from "@/lib/fmtSize";
 import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { canNativeDragOut, isNative, nativeFilePath, nativeOpenPath, nativeStartDrag } from "@/lib/native";
@@ -108,7 +109,6 @@ function dragOut(ev: DragEvent, path: string, e: FsEntry, host?: string) {
 
 /** When it last changed, short enough for the tree's column: the one way every list writes it (lib/when.ts). */
 const ago = (ms: number) => when(ms, { short: true });
-const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 
 function EntryIcon({ e, open, className }: { e: FsEntry; open?: boolean; className?: string }) {
   const kind = e.mime?.split("/")[0];

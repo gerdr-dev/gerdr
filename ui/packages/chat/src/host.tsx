@@ -329,6 +329,8 @@ export type ComposerContext = {
    * before it is what goes (voice input's send on release: sending only the text left the pasted images behind).
    */
   send(): void;
+  /** Attach files as if picked here: images inline, the rest uploaded or by path. */
+  addFiles(files: File[]): void;
 };
 
 const Ctx = createContext<ChatHost | null>(null);

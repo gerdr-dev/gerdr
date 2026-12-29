@@ -16,6 +16,7 @@ import { RemoteScreen } from "./RemoteScreen";
 import { SessionsDialog, WorkspacesDialog } from "./Pickers";
 import { ResumeDialog } from "./ResumeDialog";
 import { SettingsDialog } from "./SettingsDialog";
+import { ShareSheet } from "./ShareSheet";
 import { WorkSourceDialog } from "./WorkSourceDialog";
 import { PanelIconDialog } from "./PanelIcon";
 import { ProjectExtDialog } from "./ProjectExtDialog";
@@ -46,6 +47,7 @@ export function Dialogs() {
       <ImportHerdr open={d?.kind === "importHerdr"} />
       <ImportClaudeDesktop open={d?.kind === "importClaudeDesktop"} />
       <ResumeDialog />
+      <ShareSheet />
       <ImportAgentDialog />
       <FileViewer />
       <FilePicker />

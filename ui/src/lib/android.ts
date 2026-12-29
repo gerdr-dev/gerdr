@@ -19,6 +19,7 @@ import { toggleOverview } from "./overview";
 import { codeShown, get, prefOf, set, useStore, visibleSessions } from "./store";
 import { dialogOver, isPhone, keyboardUp } from "./phone";
 import { watchImeLift } from "./imeLift";
+import { offerShare, type Shared } from "./share";
 
 export type AndroidMsg = { t: string; [k: string]: unknown };
 
@@ -285,7 +286,8 @@ export function initAndroid() {
   document.documentElement.classList.add("android");
   // ime: this page moves its chat along with the sliding soft keyboard (lib/imeLift.ts), so the shell resizes the
   // WebView once per slide instead of on its first frame
-  postAndroid({ t: "hello", ime: true });
+  // share: it asks which conversation files shared by other apps are for (lib/share.ts)
+  postAndroid({ t: "hello", ime: true, share: true });
   syncAndroidTheme();
   sendLan();
   // 局域网 IP 会变（换 Wi-Fi、DHCP）：回到前台时再报一次，壳会拿新候选重探
@@ -296,6 +298,7 @@ export function initAndroid() {
     focusOff,
     onAndroid("key", (m) => (volumeKey(m.k === "up" ? "ArrowUp" : "ArrowDown"), syncMedia()), false),
     onAndroid("update", updateReady),
+    onAndroid("share", (m) => offerShare(m as unknown as Shared), false),
     watchImeLift(),
   ];
   // Media events don't bubble, but they do go through the capture phase

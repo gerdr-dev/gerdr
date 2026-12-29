@@ -1,6 +1,7 @@
 // The app's state (zustand) and the small actions on it. The rest lives in store/, one file per area so agents editing
 // different parts don't collide: config.ts (the Config type, defaults), prefs.ts (per-device settings), layoutSync.ts
 // (layout write-back), transcripts.ts (session logs). They are re-exported here, so importers keep using "./store".
+import type { Shared } from "./share";
 import { useRef } from "react";
 import { create } from "zustand";
 import { api, clientId, type DoctorReport, type FileStat } from "./api";
@@ -27,6 +28,8 @@ type Dialog =
   /** bot: Settings → Bots opens with that bot (its intake key) in front, from its group in a panel's list */
   | { kind: "settings"; tab?: string; addon?: string; bot?: string }
   | { kind: "sessions" }
+  /** Files another app shared with the phone App: which conversation they are for (lib/share.ts) */
+  | { kind: "share"; share: Shared }
   | { kind: "workspaces" }
   // space = a herdr-style session (layout.ts Space); newSpace reuses the rename dialog to name a new one (id unused)
   | { kind: "rename"; target: "tab" | "session" | "space" | "newSpace" | "panel"; id: string; value: string }

@@ -13,6 +13,7 @@ import { IS_MAC } from "@/lib/keys";
 import { isNative, nativeOpenPath, nativeOpenURL } from "@/lib/native";
 import { get, set, useDialogOf } from "@/lib/store";
 import { HostTag } from "./HostTag";
+import { fmtSize } from "@/lib/fmtSize";
 import { t } from "@/lib/i18n";
 import { useCopied } from "@/lib/useCopied";
 import { pluginsKey, useMarkdownPlugins } from "@/lib/markdownPlugins";
@@ -24,7 +25,6 @@ import { MdCarousel } from "./MdCarousel";
 /** 文本最多读这么多：再大的多半是日志 / 数据文件，整个塞进 DOM 手机上会卡死，给下载。 */
 const TEXT_MAX = 2 << 20;
 
-const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1 << 20 ? `${(n / 1024).toFixed(1)} KB` : `${(n / (1 << 20)).toFixed(1)} MB`);
 const shortPath = (p: string) => p.replace(/^\/(?:Users|home)\/[^/]+/, "~");
 
 /**

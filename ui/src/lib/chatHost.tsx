@@ -28,6 +28,7 @@ import {
   type SharedDraft,
 } from "./store";
 import { pushDraft, sameDraft } from "./sync";
+import { useFileBox } from "./share";
 import { AddonCodeBlock, AddonComposerActions, AddonComposerOverlay, AddonLoader, composerCtx } from "@/components/AddonSlot";
 import { useComposerBox, useComposerMarks } from "./composerText";
 import { codeBlockRegs, fail, slashCommands, useAddonTurnStat, useCodeBlockVersion } from "./addons";
@@ -498,6 +499,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
           drafts,
           useExtras: (ctx) => {
             useComposerBox(ctx.paneId, ctx.textarea, ctx.send); // add-ons' words go in at its caret, and send it (lib/composerText)
+            useFileBox(ctx); // files another app shared with the phone App go in it (lib/share)
             const marks = useComposerMarks(ctx.paneId, ctx.text); // an add-on's unsettled words, in grey
             return { ...useSharedDraft(ctx), marks };
           },

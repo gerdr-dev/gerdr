@@ -278,6 +278,7 @@ const ComposerImpl = forwardRef<
       setImages: setImgs,
       get: () => ({ text: drafts.getText(paneId), images: drafts.getImages(paneId) }),
       send: () => void setTimeout(() => sendRef.current(), 0), // same wait as a picked completion's send below
+      addFiles: (files) => addFilesRef.current(files),
     }) || undefined;
 
   useImperativeHandle(ref, () => ({

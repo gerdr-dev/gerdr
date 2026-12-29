@@ -264,6 +264,28 @@ server: 200 MB in ~10 s, and a server restart halfway resumed to the same sha256
 The WebView has no PDF viewer: an `<iframe>` of a PDF becomes a download the moment it loads. FileViewer checks
 `navigator.pdfViewerEnabled` and shows a download button instead.
 
+## Files from other apps: "Share" and "Open with"
+
+The manifest takes ACTION_SEND / SEND_MULTIPLE of any type, and ACTION_VIEW of content uris for the kinds one gives an
+agent to read (zip, epub, PDF, office, text…): with every type there, Gerdr would be offered for each photo tapped.
+`SharedFiles.kt` holds what came, the bridge message `share` tells the page (names, sizes, the computer's name), and
+`ShareSheet.tsx` asks which conversation it is for. `lib/share.ts` then goes there and puts the files in the composer
+with the composer's own `addFiles`, so upload, progress and limits are those of a picked file. Nothing is sent by
+itself: any app can fire the intent.
+
+- **The bytes don't cross the bridge** (strings only; base64 of a few hundred MB several times over). The page fetches
+  `/_shared/<random id>`, which `shouldInterceptRequest` answers with the uri's stream; it never reaches the server.
+- **Kept until the page answers `{t: "share", done: [ids]}`**: a share often starts the App, and the page comes seconds
+  later, after pairing or a reload. Every hello of the app UI sends what still waits. The read permission lasts as long
+  as the Activity, so a share doesn't survive the process being killed.
+- An App brought back from the recents list gets its first intent again (`FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY`, or a
+  saved state): not taken as a new share.
+- `file://` uris and those of our own FileProvider are refused: they would have us read our own files for another app.
+- A page from before this doesn't say `share` in its hello; the shell then shows a toast to update the computer.
+
+Tested on the emulator from the system Files app: an epub with the App closed, two zips at once (one 300 MB, same
+sha1 on the computer), a shared link, closing the sheet. iOS doesn't have it yet.
+
 ## Microphone
 
 The page may record (getUserMedia: voice input in an add-on, 2026-11); the camera is still refused. Until then every

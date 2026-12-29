@@ -118,6 +118,8 @@ open class MainActivity : ComponentActivity() {
     }
     private val onUpdate: () -> Unit = { bridge?.update(AppUpdate.state(this)) }
     private val io = Executors.newSingleThreadExecutor()
+    /** What other apps shared here, until the page has taken it */
+    private val shared by lazy { SharedFiles(this) }
     /** 正在进行的那次 passkey 登录；null = 没有 */
     private var login: LoginRun? = null
 
@@ -254,6 +256,10 @@ open class MainActivity : ComponentActivity() {
 
         val saved = initialServer()
         if (saved == null) showAddressSetup() else showWeb(saved)
+        // Brought back by the system after it was killed, or from the recents list: the intent is the one that first
+        // started it, and a file shared then would be offered again
+        val again = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        if (!again) takeShare(intent)
         takeFocus(intent)
     }
 
@@ -261,8 +267,42 @@ open class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        takeShare(intent)
         takeFocus(intent)
     }
+
+    /**
+     * Files (or text) another app shared or opened with Gerdr (SharedFiles). Only the main window takes them; the page
+     * asks which conversation they are for.
+     */
+    private fun takeShare(intent: Intent) {
+        if (this is WindowActivity || intent.data?.scheme == "gerdr") return
+        val inc = SharedFiles.from(this, intent) ?: return
+        intent.action = null
+        intent.data = null
+        if (inc.uris.isEmpty() && inc.text.isEmpty()) {
+            Toast.makeText(this, L("读不到这个文件，换「分享」试试", "Can't read this file; try “Share” instead"), Toast.LENGTH_LONG).show()
+            return
+        }
+        // In front of whatever native screen covers the page; with no server yet, they wait for one to be added
+        if (origin != null) {
+            serverPicker?.dismiss()
+            hideAddressSetup()
+            if (errorPage != null) origin?.let { showWeb(Uri.parse(it)) }
+        }
+        io.execute {
+            val add = shared.read(inc)
+            runOnUiThread {
+                add()
+                bridge?.share()
+            }
+        }
+    }
+
+    /** For the page (Bridge.share): what is waiting, null = nothing. */
+    fun shareMessage() = shared.message(origin?.let { Pinned.forOrigin(it)?.name?.ifEmpty { null } ?: Uri.parse(it).host }.orEmpty())
+
+    fun shareDone(ids: org.json.JSONArray?) = shared.done(ids)
 
     /**
      * 点后台通知进来的：带着会话 id（NoticeService.openApp），让页面打开那个会话。页面还没 hello
@@ -972,7 +1012,7 @@ open class MainActivity : ComponentActivity() {
 
         /** A pinned server's code files come from the App's own cache, as the WebView keeps none of them (UiCache.kt) */
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? =
-            UiCache.intercept(this@MainActivity, origin, req)
+            shared.intercept(origin, req) ?: UiCache.intercept(this@MainActivity, origin, req)
 
         override fun onPageFinished(view: WebView, url: String?) {
             if (view === web) Log.i("App", "page finished loading")
