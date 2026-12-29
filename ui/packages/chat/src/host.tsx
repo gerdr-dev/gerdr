@@ -336,6 +336,14 @@ export type ComposerContext = {
 const Ctx = createContext<ChatHost | null>(null);
 let current: ChatHost | null = null;
 
+// The page's latest host, for a copy of this module that has rendered no ChatProvider yet. A hot update evaluates a new
+// copy next to the old one, and what is drawn with it can come before the provider is rendered again: Gerdr loads a
+// panel's new card types while the old page is still up, so their Markdown threw "render the chat inside
+// <ChatProvider>" and the rescue button showed up, for a card that was fine two seconds later (2026-12-29). Only asked
+// where there would be no host at all, so two chats on one page keep their own.
+const page = globalThis as { __gerdrChatHost?: ChatHost };
+const latest = (): ChatHost | null => current ?? page.__gerdrChatHost ?? null;
+
 /**
  * Puts a host (and the locale) in place for the chat components below. locale defaults to zh; messages
  * overrides single texts (keys in messages.ts). It also provides the tooltips' context and mounts the image viewer
@@ -352,7 +360,7 @@ export function ChatProvider({
   messages?: Partial<Record<MessageKey, string>>;
   children: ReactNode;
 }) {
-  current = host;
+  current = page.__gerdrChatHost = host;
   setMessages(locale, messages);
   return (
     <Ctx.Provider value={host}>
@@ -365,15 +373,16 @@ export function ChatProvider({
 }
 
 export function useChatHost(): ChatHost {
-  const h = useContext(Ctx) ?? current;
+  const h = useContext(Ctx) ?? latest();
   if (!h) throw new Error("@gerdr/chat: render the chat inside <ChatProvider host={…}>");
   return h;
 }
 
 /** The host outside React (the transcript, path checks). The last ChatProvider rendered wins. */
 export function chatHost(): ChatHost {
-  if (!current) throw new Error("@gerdr/chat: no ChatProvider rendered yet");
-  return current;
+  const h = latest();
+  if (!h) throw new Error("@gerdr/chat: no ChatProvider rendered yet");
+  return h;
 }
 
 // hostFor's answers, per base host (a new ChatProvider host starts over)
@@ -398,14 +407,14 @@ export function hostFor(sessionId?: string | null, base: ChatHost = chatHost()):
 
 /** Puts hostFor(sessionId) in place for the components below (ChatView does this for its session). */
 export function SessionHost({ sessionId, children }: { sessionId?: string; children: ReactNode }) {
-  const base = useContext(Ctx) ?? current;
+  const base = useContext(Ctx) ?? latest();
   if (!base) throw new Error("@gerdr/chat: render the chat inside <ChatProvider host={…}>");
   return <Ctx.Provider value={hostFor(sessionId, base)}>{children}</Ctx.Provider>;
 }
 
 /** chatHost() without the throw: for pieces a host may also draw outside the chat, before any ChatProvider (PixelLoader). */
 export function peekChatHost(): ChatHost | null {
-  return current;
+  return latest();
 }
 
 export const useChatSettings = (): ChatSettings => useChatHost().settings ?? {};
