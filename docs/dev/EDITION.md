@@ -79,7 +79,9 @@ that Gerdr's data.
 ## Packing it
 
 ```
-tools/edition/pack.sh <edition dir> <out dir> [darwin-arm64|darwin-x64|win32-x64 …]
+tools/edition/pack.sh <edition dir> <out dir> [darwin-arm64|darwin-x64|win32-x64 …]     # the App and its installer
+tools/edition/pack.sh --backends <edition dir> <out dir> [platform …]                   # only the backend, for an update
+tools/edition/feed.sh <edition dir> <out dir> <version> [the update.json out now]       # the updateFeed
 ```
 
 The edition's source folder also has what only packing needs: `icon.png` (1024×1024), `icon-mac.png` (with macOS's
@@ -92,7 +94,14 @@ margins, if it has one) and `bin-<platform>/` (they become `edition/bin`). `icon
   the copy of `installer.nsi`). Gerdr's own installer still doesn't: docs/dev/todo/installer-running-app.md.
 - `desktop/main.js` needs no edition either: it takes the App's name from the bundle, and the page's port from the
   backend once that is up (7870 in it only feeds switches nobody uses any more). Its two error boxes still say Gerdr.
-- The package's own shell id covers the edition's files too: another add-on version is another App, not only a backend.
+- The package's shell id (`tools/edition/shell-id.sh`) covers the edition's files too, every platform's `bin-*` whichever
+  is packed: have them all there each time, or the same App gets another id and everyone downloads the whole package.
+  The add-ons count only without a web store (`addonSeed`): with one they update by themselves.
+- Versions: `VERSION=x.y.z-N-g<commit>`, with N going up at each release (a date and a number: 26123001). The product
+  releases between Gerdr's tags, sometimes twice from one commit, and only x.y.z and N are compared; x.y.z stays Gerdr's,
+  which is what add-ons compare `minGerdr` with.
+- Taking a release back is a new release of the older code with a higher N: the updater never goes down.
+- The feed can name its files by `https://` address, for a site that can hold the list but not the packages.
 - Not notarized: run `desktop/notarize.sh` on the dmg before giving it to anyone.
 
 To try the packed App beside one in use, change `id`, `dataDir` and the ports in a copy's edition.json, sign it again and

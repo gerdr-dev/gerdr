@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Packs an edition (a product built on Gerdr, docs/dev/EDITION.md) as an App of its own name, icon and id.
 #
-#   tools/edition/pack.sh <edition dir> <out dir> [darwin-arm64|darwin-x64|win32-x64 …]     (default: this Mac)
+#   tools/edition/pack.sh [--backends] <edition dir> <out dir> [darwin-arm64|darwin-x64|win32-x64 …]     (default: this Mac)
+#
+# --backends: only the backend, for an update that doesn't need more (feed.sh): <name>-<version>-<platform>.br, and the
+# program itself in backend-<platform>/ (signed; notarize the Macs' with desktop/notarize.sh --backends).
 #
 # The edition's folder: edition.json, icon.png (1024×1024, the App's icon; icon-mac.png with macOS's margins, if it has
 # one), icon.svg (the page's), addons/, and programs per platform in bin-<platform>/ (they become the App's edition/bin).
@@ -10,6 +13,8 @@
 # Its own script, on top of pack.js and installer.nsi as they are, instead of parameters in package.sh: those files are
 # in Gerdr's shell id (tools/shell-id.sh), so a change for an edition would cost every Gerdr user a whole download.
 set -euo pipefail
+ONLY=
+[ "${1:-}" != --backends ] || { ONLY=1; shift; }
 ED=$(cd "$1" && pwd)
 mkdir -p "$2"
 OUT=$(cd "$2" && pwd)
@@ -26,11 +31,7 @@ SLUG=${NAME// /-}
 VERSION=${VERSION:-$(git describe --tags --always --dirty)}
 VERSION=${VERSION#v}
 # What is outside the backend here is also the edition: its files, and this script
-SHELL_ID=$({
-  tools/shell-id.sh
-  cat tools/edition/pack.sh
-  cd "$ED" && find . -type f ! -name .DS_Store | LC_ALL=C sort | while read -r f; do echo "$f"; cat "$f"; done
-} | shasum -a 256 | cut -c1-16)
+SHELL_ID=$(tools/edition/shell-id.sh "$ED")
 SIGN_ID=$(./desktop/sign-id.sh --release-first)
 export GERDR_SIGN_ID="${SIGN_ID:--}"
 TMP=$(mktemp -d)
@@ -124,6 +125,26 @@ win() { # x64: Windows on Arm runs it emulated
     "-DNAME=$NAME" "-DREGKEY=$ID" "$TMP/installer.nsi"
   echo "$setup ($(du -h "$setup" | cut -f1 | tr -d ' '))"
 }
+
+only() { # platform, GOOS, GOARCH, file name
+  local dir="$OUT/backend-$1"
+  mkdir -p "$dir"
+  backend "$2" "$3" "$dir/$4"
+  [ "$2" != darwin ] || sign "$dir/$4" --identifier "$ID.backend"
+  node desktop/compress.js "$dir/$4" "$OUT/$SLUG-$VERSION-$1.br"
+  echo "$OUT/$SLUG-$VERSION-$1.br"
+}
+
+if [ -n "$ONLY" ]; then
+  for p in "$@"; do
+    case $p in
+      darwin-arm64 | darwin-x64) only "$p" darwin "$(echo "${p#darwin-}" | sed s/x64/amd64/)" gerdr ;;
+      win32-x64) only "$p" windows amd64 gerdr.exe ;;
+      *) echo "unknown platform: $p" >&2; exit 1 ;;
+    esac
+  done
+  exit
+fi
 
 for p in "$@"; do
   case $p in

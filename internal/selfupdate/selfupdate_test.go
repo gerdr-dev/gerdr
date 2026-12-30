@@ -417,3 +417,33 @@ func TestPlaceKeepsTheCoresDirectory(t *testing.T) {
 		t.Fatalf("leftover directory not cleaned up at the next start: %v", err)
 	}
 }
+
+// A feed can name files kept elsewhere (an edition's site holds the list, a storage the packages).
+func TestReleaseURL(t *testing.T) {
+	const feed = "https://example.com/app/update.json"
+	for _, c := range []struct{ feed, file, want string }{
+		{feed, "a.br", "https://example.com/app/a.br"},
+		{feed, "https://files.example.com/x/1f2e", "https://files.example.com/x/1f2e"},
+		{feed, "http://files.example.com/x", ""},
+		{feed, "file://host/x", ""},
+		{"http://127.0.0.1:1/update.json", "http://127.0.0.1:2/x", "http://127.0.0.1:2/x"},
+		{defaultFeed, "a.br", "https://github.com/" + updateRepo + "/releases/download/v1.2.3/a.br"},
+	} {
+		got, err := (&Updater{feed: c.feed}).releaseURL("1.2.3", c.file)
+		if got != c.want || (err == nil) != (c.want != "") {
+			t.Errorf("%s in %s: %q, %v", c.file, c.feed, got, err)
+		}
+	}
+	ext := ".dmg"
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	for in, want := range map[string]string{
+		"App-1.2.3" + ext:                         "App-1.2.3" + ext,
+		"https://f.example.com/s/1f2e.bin?sign=a": "1f2e.bin" + ext,
+	} {
+		if got := packageName(in); got != want {
+			t.Errorf("packageName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

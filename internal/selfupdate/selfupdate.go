@@ -10,8 +10,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -417,11 +419,36 @@ func getJSON(url string, v any) error {
 	})
 }
 
-func (u *Updater) releaseURL(version, file string) string {
-	if u.feed != defaultFeed {
-		return u.feed[:strings.LastIndex(u.feed, "/")+1] + file
+// releaseURL: where a file of the feed is. Beside the feed, or at an address of its own: a site can be fine for a small
+// list and not for packages, which then live in some file storage under names we don't choose.
+func (u *Updater) releaseURL(version, file string) (string, error) {
+	if at, err := url.Parse(file); err == nil && at.Host != "" {
+		// Never less protected than the feed: over plain http the sha256 is all there is, and it comes from the feed
+		if at.Scheme != "https" && (at.Scheme != "http" || strings.HasPrefix(u.feed, "https:")) {
+			return "", final{fmt.Errorf("%s: not https", file)}
+		}
+		return file, nil
 	}
-	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", updateRepo, version, file)
+	if u.feed != defaultFeed {
+		return u.feed[:strings.LastIndex(u.feed, "/")+1] + file, nil
+	}
+	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", updateRepo, version, file), nil
+}
+
+// packageName: what a downloaded package is called here. A storage's address may have lost the extension, and the
+// installer is started / the image mounted by it.
+func packageName(file string) string {
+	if at, err := url.Parse(file); err == nil && at.Host != "" {
+		file = at.Path
+	}
+	name, ext := path.Base(file), ".dmg"
+	if runtime.GOOS == "windows" {
+		ext = ".exe"
+	}
+	if !strings.EqualFold(path.Ext(name), ext) {
+		name += ext
+	}
+	return name
 }
 
 // download streams url into dest, checking size and sha256 (the feed and the file come from the same release: this
@@ -508,12 +535,16 @@ func (u *Updater) downloadOnce(url, dest string, a asset) error {
 // a second check doesn't download it again).
 func (u *Updater) fetchApp(version string, a asset) (string, error) {
 	stage := filepath.Join(u.data, "update")
-	file := filepath.Join(stage, filepath.Base(a.File))
+	file := filepath.Join(stage, packageName(a.File))
 	if st, err := os.Stat(file); err == nil && st.Size() == a.Size {
 		return file, nil
 	}
+	from, err := u.releaseURL(version, a.File)
+	if err != nil {
+		return "", err
+	}
 	_ = os.RemoveAll(stage)
-	if err := u.download(u.releaseURL(version, a.File), file+".part", a); err != nil {
+	if err := u.download(from, file+".part", a); err != nil {
 		return "", err
 	}
 	return file, os.Rename(file+".part", file)
@@ -525,7 +556,11 @@ func (u *Updater) fetchBackend(version string, a asset) error {
 	_ = os.MkdirAll(u.root(), 0o755)
 	packed := filepath.Join(u.root(), "."+version+".br")
 	defer os.Remove(packed)
-	if err := u.download(u.releaseURL(version, a.File), packed, a); err != nil {
+	from, err := u.releaseURL(version, a.File)
+	if err != nil {
+		return err
+	}
+	if err := u.download(from, packed, a); err != nil {
 		return err
 	}
 	dir := filepath.Join(u.root(), version)
