@@ -49,6 +49,8 @@ func TestSafeGerdrCLI(t *testing.T) {
 		`gerdr image`:                      false,
 		`gerdr wait gitlab 'h.example.com/g/r!34' --until "$(cat x)"`: false,
 		`gerdr wait list`: true,
+		`gerdr secret ask "slack=Signing Secret" --for cmd:gh`:                         true,
+		`gerdr secret run --env K=slack -- gh api user`:                                false,
 		`gerdr artifacts link https://g.example.com/g/r/-/merge_requests/3 --label MR`: true,
 		`gerdr artifacts`:                           true,
 		`gerdr artifacts text "x" --dir /etc`:       false,

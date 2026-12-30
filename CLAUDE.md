@@ -109,6 +109,8 @@ shells before it are in git history, why Chromium at all in docs/dev/WHY-ELECTRO
 - Events (chat messages, mentions… as one record; `internal/events`, `work/trigger.go`, `gerdr event`) and waiting
   for a state (an MR's reviews / pipeline / merge: `internal/waits`, `server/waitsapi.go`, `gerdr wait`, triggers with
   `until`): docs/dev/EVENTS.md. Sources are polls / add-ons, never built into Gerdr; panels subscribe with triggers/*.json.
+- Secrets an agent uses by name without reading them (`internal/secretbox`, `gerdr secret`, `gerdr browser copy-secret`, a card's
+  password fields): docs/dev/SECRETS.md.
 - Add-ons (`internal/addons`, `ui/src/lib/addons.ts`, Settings → Add-ons): docs/dev/ADDONS.md for how it works;
   `internal/addons/builtin/GUIDE.md` is the guide for writing one (installed as `~/.gerdr/addons/GUIDE.md`), keep it
   in step with the API. The UI's add-on API

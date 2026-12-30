@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { useCardType } from "@/lib/cards";
 import { cn } from "@/lib/utils";
 import { t } from "@/lib/i18n";
+import { CardSession, SecretFields, secretSummary, useSecretAnswer, type CardSecrets } from "@/components/chat/SecretFields";
 
 /**
  * A tool call whose result asks to be seen: a Work tool (cmd/gerdr/workmcp.go) returns `{ gerdrCard: … }` when what
@@ -20,6 +21,8 @@ import { t } from "@/lib/i18n";
  * already acting on it.
  * `multi`: options are ticked rather than sent on click, and a submit button sends the ticked ones (and anything
  * written under "other"), one per line.
+ * `secrets`: password fields in place of the choices (SecretFields.tsx). Saved, `choose` runs with a summary of which
+ * were filled in, never a value; without `choose` Gerdr tells the conversation itself.
  * `placeholder`: what the box asks for in this question ("What should change?") instead of the generic "something else".
  */
 export type Card = {
@@ -43,6 +46,7 @@ export type Card = {
     multi?: boolean;
     placeholder?: string;
   };
+  secrets?: CardSecrets;
 };
 
 // 3s: long enough to catch a mis-tap, short enough that a deliberate pick doesn't sit waiting (6s felt slow). A panel
@@ -112,11 +116,16 @@ function split(o: string): [string, string] {
 export function ToolCard({ card, session }: { card: Card; session: string }) {
   const Custom = useCardType(card.type, card.panel);
   const fallback = <BuiltinCard card={card} />;
-  if (!Custom) return fallback;
   return (
-    <CardBoundary key={card.type} fallback={fallback}>
-      <Custom card={card as Card & Record<string, unknown>} session={session} />
-    </CardBoundary>
+    <CardSession.Provider value={session}>
+      {Custom ? (
+        <CardBoundary key={card.type} fallback={fallback}>
+          <Custom card={card as Card & Record<string, unknown>} session={session} />
+        </CardBoundary>
+      ) : (
+        fallback
+      )}
+    </CardSession.Provider>
   );
 }
 
@@ -176,6 +185,8 @@ export type CardDone = { value?: string; dropped?: boolean; note?: ReactNode; ac
 export const cardCorner = true;
 /** Tells a panel that BuiltinCard takes `openCorner` (buttons gone as soon as the card is answered). */
 export const cardOpenCorner = true;
+/** Tells a panel that BuiltinCard draws `secrets` (password fields). */
+export const cardSecrets = true;
 
 function Kicker({ text, corner }: { text?: ReactNode; corner?: ReactNode }) {
   if (!corner) return <span>{text}</span>;
@@ -194,16 +205,39 @@ function Kicker({ text, corner }: { text?: ReactNode; corner?: ReactNode }) {
  * the chat under the reader's eyes. `corner`: the wrapping card type's own buttons (an ✕ to ignore, ↗ to open),
  * at the right end of the kicker's line — see Kicker.
  */
-export function BuiltinCard({
-  card,
-  done,
-  undoMs,
-  corner,
-  onSent,
-  sentNote,
-  openCorner,
-  doneCorner,
-}: {
+export function BuiltinCard(props: BuiltinCardProps) {
+  return props.card.secrets ? <SecretCard {...props} /> : <ChoicesCard {...props} />;
+}
+
+/** A card asking for secrets: the built-in card's looks, its fields where the choices would be. */
+function SecretCard(props: BuiltinCardProps) {
+  const { card, done, onSent, sentNote } = props;
+  const s = card.secrets!;
+  const [answer, setAnswer] = useSecretAnswer(card);
+  const settled = done ?? (answer && { note: sentNote ?? secretSummary(s, answer) });
+  return (
+    <ChoicesCard {...props} card={{ ...card, choose: undefined, tone: "warn" }} done={settled}>
+      <SecretFields
+        card={card}
+        open={!settled}
+        note={
+          <>
+            {done?.value ? `${done.value} · ` : ""}
+            {settled?.note}
+          </>
+        }
+        onSaved={async (a) => {
+          const v = secretSummary(s, a);
+          if (card.choose) await api.workRun(card.choose.fn, { ...card.choose.input, [card.choose.field]: v }, card.choose.project);
+          setAnswer(a);
+          onSent?.(v);
+        }}
+      />
+    </ChoicesCard>
+  );
+}
+
+type BuiltinCardProps = {
   card: Card;
   done?: CardDone;
   undoMs?: number;
@@ -219,7 +253,9 @@ export function BuiltinCard({
   /** Buttons in `corner`'s place once it's answered (a pick made here, or `done`), the other half of `openCorner`: a
    * 改答案 taking 不改了's place on the click, not when the wrapper's state comes back */
   doneCorner?: ReactNode;
-}) {
+};
+
+function ChoicesCard({ card, done, undoMs, corner, onSent, sentNote, openCorner, doneCorner, children }: BuiltinCardProps & { children?: ReactNode }) {
   const ms = undoMs != null && Number.isFinite(undoMs) && undoMs >= 0 ? undoMs : UNDO_MS;
   const key = card.ref ?? card.title;
   const { p, rerender } = usePick(key);
@@ -419,6 +455,7 @@ export function BuiltinCard({
           )}
         </ChoiceList>
       )}
+      {children}
       {p?.err && <div className="mt-3 text-[12px] text-bad">{p.err}</div>}
     </ChoiceCard>
   );

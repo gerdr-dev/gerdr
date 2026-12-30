@@ -276,6 +276,8 @@ declare module "@gerdr/core" {
     /** The panel whose tool made it (its project key, "lb" / "lb/board"): set by gerdr; your code runs for your panel's cards only. */
     panel?: string;
     choose?: { project: string; fn: string; input?: Record<string, unknown>; field: string; options: string[]; other?: boolean; multi?: boolean; placeholder?: string };
+    /** Password fields in place of the choices: what's typed goes straight to Gerdr, which keeps it for `session` to use by name; `choose` then runs with a summary of what was filled in, never a value. */
+    secrets?: { session: string; for: string[]; fields: { name: string; label: string; optional?: boolean }[] };
     [k: string]: unknown;
   };
   export type CardProps = { card: Card; session: string };
@@ -874,6 +876,8 @@ declare module "@gerdr/core" {
   export const cardCorner: boolean | undefined;
   /** True when DefaultCard takes `openCorner`, `doneCorner`, `sentNote` and `onSent` (absent in a Gerdr before 2026-12-18). */
   export const cardOpenCorner: boolean | undefined;
+  /** True when DefaultCard draws a card's `secrets` as password fields (absent in a Gerdr before 2026-12-30). */
+  export const cardSecrets: boolean | undefined;
 
   /** gerdr's toasts. */
   export const toast: {

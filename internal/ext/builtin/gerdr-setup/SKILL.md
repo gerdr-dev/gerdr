@@ -124,6 +124,10 @@ doesn't recognise show as they are). To name one: `gerdr config set llm.provider
 The image model (for `gerdr image gen` and Gerdr Agent's `generate_image`) is `llm.imageModel`, picked from the
 providers' image models (`gerdr image models`); setting one up is in the gerdr-image skill.
 
+**A key you haven't got** (an API key, MCP token, add-on secret): never have the user paste it into the chat. The
+gerdr-secrets skill asks for it on a card and gives it to these commands by name, unseen by you:
+`gerdr secret run -- gerdr config set llm.providers.openai.apiKey '{{secret:openai}}'`.
+
 API keys read back as `<hidden>`; the real ones are in secrets.json. Don't open that file or print the
 environment variables named in `apiKeyEnv`: whatever you read ends up in this transcript. To set a key the
 user gives you, `gerdr config set llm.providers.<id>.apiKey <key>`.

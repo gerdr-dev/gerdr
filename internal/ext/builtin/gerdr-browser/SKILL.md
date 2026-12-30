@@ -84,7 +84,8 @@ gerdr browser close                        # its Browser pane closes too, or tur
   gerdr browser fill e40 '{{secret:slack}}'     # on console.example.com; checked after. '{{secret:a}},{{secret:b}}' works
   ```
 
-  `--for` lists the hosts it may go to. Kept 12 hours, not across a Gerdr restart. The value is taken out of what
+  `--for` lists the hosts it may go to, and `cmd:<program>` for `gerdr secret run` (gerdr-secrets skill: secrets in commands, and
+  asking the user for one no page shows). This conversation's only, kept 12 hours, not across a Gerdr restart. The value is taken out of what
   later commands print, but not out of screenshots: don't take one while it is shown, and don't read secrets with
   `eval` / `body`. Signing in, a captcha or the user's own password are still theirs, and saving a change to
   production needs the same go-ahead as any other.

@@ -314,6 +314,7 @@ func (s *Server) Handler() http.Handler {
 	s.importRoutes(mux)
 	s.doctorRoutes(mux)
 	s.browserRoutes(mux)
+	s.secretRoutes(mux)
 	s.screenRoutes(mux)
 	if s.Remote != nil {
 		s.remoteRoutes(mux)

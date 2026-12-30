@@ -616,6 +616,11 @@ func SafeGerdrCLI(cmd string) bool {
 		if len(words) < 3 {
 			return false
 		}
+	case "secret":
+		// Asking the person for one and naming the ones held; `secret run` runs anything
+		if len(words) < 3 || (words[2] != "ask" && words[2] != "list") {
+			return false
+		}
 	case "artifacts":
 		// Records into the session's own artifacts folder (a writable root of its sandbox anyway). Not with --dir /
 		// --session: Gerdr would write a .gerdr/ into any directory named there

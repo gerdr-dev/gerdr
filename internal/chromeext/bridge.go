@@ -25,6 +25,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/secretbox"
 )
 
 // ExtensionIDs are the extensions the native host manifest allows: the development build (its manifest carries a key,
@@ -40,6 +41,8 @@ type Bridge struct {
 	// OnApp runs (on its own goroutine) when the desktop App's browser connects (true) or goes (false): projbrowser
 	// moves projects' pages between it and its headless browsers
 	OnApp func(connected bool)
+	// Secrets agents use without reading them (secrets.go); the server shares it with `gerdr secret`
+	Secrets *secretbox.Box
 
 	mu         sync.Mutex
 	conns      map[string]*Conn
@@ -53,9 +56,8 @@ type Bridge struct {
 	appKind    string // "electron": the desktop App on Electron, whose program is also the projects' browser while the App is closed
 	appOnly    bool   // the connected one is that browser (desktop/main.js --gerdr-browser), not the App
 	orphans    []orphan
-	audio      map[int]audio        // the App's pages with sound or muted (app.go setAudio)
-	traces     map[int]*recording   // running performance traces by page (trace.go)
-	secrets    map[secretKey]secret // values agents move without reading them (secrets.go)
+	audio      map[int]audio      // the App's pages with sound or muted (app.go setAudio)
+	traces     map[int]*recording // running performance traces by page (trace.go)
 }
 
 // orphan: one of the App's pages that went with its browser (the browser-only one quitting for the App): the App opens
@@ -72,7 +74,7 @@ func New(log *slog.Logger) *Bridge {
 	// Adopted pages count up from a point that differs from one run to the next: a Browser pane remembers its page's
 	// number in the layout, and after a restart a new page with the same number would show up in it
 	start := int(time.Now().Unix()%90000) * 10
-	return &Bridge{Log: log, conns: map[string]*Conn{}, wake: make(chan struct{}), tabs: map[int]*Tab{}, nextOwned: start}
+	return &Bridge{Log: log, Secrets: &secretbox.Box{}, conns: map[string]*Conn{}, wake: make(chan struct{}), tabs: map[int]*Tab{}, nextOwned: start}
 }
 
 func (b *Bridge) tabsChanged() {

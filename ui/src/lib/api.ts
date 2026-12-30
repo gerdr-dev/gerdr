@@ -404,6 +404,11 @@ export const api = {
   /** Just the agent list (hello's other parts cost availability checks, sessions, hosts…). */
   agents: (host?: string) => req<Pick<Hello, "agents">>("GET", `/api/hello?only=agents${hostQ(host, "&")}`),
   /** A key for Work local functions' ctx.secrets.get ("" deletes it); the value is never served back. */
+  /** Secrets for a conversation, by name (docs/dev/SECRETS.md): a card's save, and whether a card was filled in. */
+  saveSecrets: (session: string, body: { ref: string; for: string[]; values: { name: string; value: string }[]; tell: boolean }) =>
+    req<{ saved: string[]; empty: string[] }>("POST", `/api/sessions/${session}/secrets`, body),
+  secretAnswer: (session: string, ref: string) =>
+    req<{ answer?: { saved: string[]; empty: string[] } }>("GET", `/api/sessions/${session}/secrets?ref=${encodeURIComponent(ref)}`),
   setWorkSecret: (name: string, value: string) => req("POST", "/api/work/secrets", { name, value }),
   /** Where the project's Work came from (a git repository or not), and replacing it: work/source.go. */
   workSource: (project: string) =>

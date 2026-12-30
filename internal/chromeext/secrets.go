@@ -2,170 +2,23 @@ package chromeext
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/gerdr-dev/gerdr/internal/i18n"
+	"github.com/gerdr-dev/gerdr/internal/secretbox"
 )
 
-// Secrets an agent moves without reading them (`gerdr browser copy-secret`): Gerdr takes a value from one page
-// (secret_copy), keeps it in memory under a name, and types it into another where the agent wrote
-// {{secret:name}} (fill, type). The agent only ever gets the name and the length, and the value is taken out of any
-// text an action returns afterwards (redactor). Not covered: screenshots (a filled-in secret is normally a password
-// field, dots there too; the user asked to keep it at that), and other secrets the pages show.
-//
-// It keeps secrets out of the conversation (and so out of the model provider's logs and the transcript); it is no
-// sandbox. An agent set on reading one can (eval that returns it encoded): it drives a page that is signed in as the
-// user.
+// Secrets an agent moves between pages without reading them (internal/secretbox): secret_copy takes one from a page,
+// fill and type put it in for {{secret:name}}, and every action's text has them taken out. Not covered: screenshots
+// (a filled-in secret is normally a password field, dots there too; the user asked to keep it at that), and other
+// secrets the pages show.
 
-type secret struct {
-	value string
-	hosts []string // where it may be filled in, said before it was read
-	at    time.Time
-}
-
-type secretKey struct{ owner, name string }
-
-const (
-	// secretTTL: long enough to come back after a person approved something, not for good
-	secretTTL = 12 * time.Hour
-	// minSecret: shorter values would be taken out of ordinary text everywhere
-	minSecret = 8
-)
-
-var (
-	secretNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$`)
-	secretRefRE  = regexp.MustCompile(`\{\{\s*secret:([^{}\s]+)\s*\}\}`)
-)
-
-// heldSecrets: every secret that hasn't expired, whoever's (redaction covers them all).
-func (b *Bridge) heldSecrets() map[string]string {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out := map[string]string{}
-	for k, s := range b.secrets {
-		if time.Since(s.at) > secretTTL {
-			delete(b.secrets, k)
-			continue
-		}
-		out[s.value] = k.name
-	}
-	return out
-}
-
-func (b *Bridge) keepSecret(owner, name, value string, hosts []string) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.secrets == nil {
-		b.secrets = map[secretKey]secret{}
-	}
-	b.secrets[secretKey{owner, name}] = secret{value, hosts, time.Now()}
-}
-
-// expandSecrets puts the values in for {{secret:name}}, for a page on pageURL. used: there were any.
-func (b *Bridge) expandSecrets(owner, s, pageURL string) (out string, used bool, err error) {
-	host := hostOf(pageURL)
-	b.heldSecrets() // drops the expired
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	out = secretRefRE.ReplaceAllStringFunc(s, func(m string) string {
-		used = true
-		name := secretRefRE.FindStringSubmatch(m)[1]
-		sec, ok := b.secrets[secretKey{owner, name}]
-		if !ok {
-			err = fmt.Errorf(i18n.S("没有叫 %q 的密钥（保存 12 小时，Gerdr 重启后也会清掉）：重新 copy-secret", "No secret called %q (kept 12 hours, and not across a Gerdr restart): copy-secret it again"), name)
-			return ""
-		}
-		for _, h := range sec.hosts {
-			if h == host {
-				return sec.value
-			}
-		}
-		err = fmt.Errorf(i18n.S("密钥 %q 只能填到 %s，这个页面是 %s", "The secret %q may only go to %s; this page is %s"), name, strings.Join(sec.hosts, ", "), host)
-		return ""
-	})
-	if err != nil {
-		return "", used, err
-	}
-	return out, used, nil
-}
-
-// hostOf: the host (with a port when it has one) of a URL, or of what a person writes for one.
-func hostOf(s string) string {
-	s = strings.ToLower(strings.TrimSpace(s))
-	if !strings.Contains(s, "://") {
-		s = "https://" + s
-	}
-	u, err := url.Parse(s)
-	if err != nil {
-		return ""
-	}
-	return u.Host
-}
-
-// ---------- taking them out of what an agent gets ----------
-
-// redactor finds held secrets in text.
-type redactor struct{ parts []secretPart }
-
-type secretPart struct{ text, name string }
-
-func (b *Bridge) redactor() *redactor {
-	r := &redactor{}
-	for v, name := range b.heldSecrets() {
-		// a page collapses line breaks, so a key of several lines is looked for line by line
-		for _, line := range strings.Split(v, "\n") {
-			line = strings.TrimSpace(line)
-			if len(line) < minSecret {
-				continue
-			}
-			r.parts = append(r.parts, secretPart{line, name})
-			j, _ := json.Marshal(line)
-			if s := string(j[1 : len(j)-1]); s != line {
-				r.parts = append(r.parts, secretPart{s, name})
-			}
-			if s := url.QueryEscape(line); s != line {
-				r.parts = append(r.parts, secretPart{s, name})
-			}
-		}
-	}
-	return r
-}
-
-func (r *redactor) text(s string) string {
-	for _, p := range r.parts {
-		s = cutPart(s, p)
-	}
-	return s
-}
-
-// cutPart takes p out of s, also where only its beginning is there: snapshot and --max cut long text off.
-func cutPart(s string, p secretPart) string {
-	head := p.text
-	if len(head) > 16 {
-		head = head[:12]
-	}
-	var sb strings.Builder
-	for {
-		i := strings.Index(s, head)
-		if i < 0 {
-			sb.WriteString(s)
-			return sb.String()
-		}
-		n := len(head)
-		for n < len(p.text) && i+n < len(s) && s[i+n] == p.text[n] {
-			n++
-		}
-		sb.WriteString(s[:i] + "[secret:" + p.name + "]")
-		s = s[i+n:]
-	}
-}
+// minSecret: what a page shows that is shorter is hardly the key
+const minSecret = 8
 
 // ---------- the actions ----------
 
@@ -180,29 +33,24 @@ func (b *Bridge) actSecret(ctx context.Context, t *Tab, action string, a ActArgs
 	default:
 		res, err = t.act(ctx, action, a)
 	}
-	r := b.redactor()
+	r := b.Secrets.Redactor()
 	if err != nil {
-		if s := r.text(err.Error()); s != err.Error() {
+		if s := r.Text(err.Error()); s != err.Error() {
 			err = errors.New(s)
 		}
 		return nil, err
 	}
-	res.Text = r.text(res.Text)
+	res.Text = r.Text(res.Text)
 	return res, nil
 }
 
 func (b *Bridge) secretCopy(ctx context.Context, t *Tab, a ActArgs) (*ActResult, error) {
-	if !secretNameRE.MatchString(a.Name) {
-		return nil, errors.New(i18n.S("给密钥起个名字（--as，字母、数字、_ . -）", "Name the secret (--as: letters, digits, _ . -)"))
+	if err := secretbox.CheckName(a.Name); err != nil {
+		return nil, err
 	}
-	var hosts []string
-	for _, h := range a.For {
-		if h = hostOf(h); h != "" {
-			hosts = append(hosts, h)
-		}
-	}
-	if len(hosts) == 0 {
-		return nil, errors.New(i18n.S("要先说明它会填到哪个网站（--for 主机名，可以几个）", "Say first which site it will go to (--for <host>, several allowed)"))
+	uses, err := secretbox.Uses(a.For)
+	if err != nil {
+		return nil, err
 	}
 	if a.Target == "" || strings.Contains(a.Target, ",") {
 		return nil, errors.New(i18n.S("要 snapshot 里的 ref", "needs a ref from snapshot"))
@@ -252,9 +100,11 @@ func (b *Bridge) secretCopy(ctx context.Context, t *Tab, a ActArgs) (*ActResult,
 	case !strings.HasPrefix(v, "-----BEGIN") && strings.ContainsAny(v, " \t\n"):
 		return nil, errors.New(i18n.S("那个元素里不只有密钥（有空格或换行）：选更里面、只含密钥的那个", "That element holds more than the secret (there are spaces or line breaks): take the one inside with only the secret"))
 	}
-	b.keepSecret(a.Owner, a.Name, v, hosts)
-	return &ActResult{Text: fmt.Sprintf(i18n.S("已保存，%d 个字符。在 %s 上用 fill <ref> '{{secret:%s}}' 填入", "Kept, %d characters. Put it in on %s with fill <ref> '{{secret:%s}}'"),
-		utf8.RuneCountInString(v), strings.Join(hosts, ", "), a.Name)}, nil
+	if err := b.Secrets.Keep(a.Owner, a.Name, v, uses); err != nil {
+		return nil, err
+	}
+	return &ActResult{Text: fmt.Sprintf(i18n.S("已保存，%d 个字符，可用在 %s。写 {{secret:%s}} 就是它", "Kept, %d characters, for %s. {{secret:%s}} stands for it"),
+		utf8.RuneCountInString(v), strings.Join(uses, ", "), a.Name)}, nil
 }
 
 // masked: nothing there, or dots in place of the value.
@@ -270,10 +120,11 @@ func (b *Bridge) fillSecret(ctx context.Context, t *Tab, action string, a ActArg
 			in = *a.Value
 		}
 	}
-	if !secretRefRE.MatchString(in) {
+	if len(secretbox.Names(in)) == 0 {
 		return t.act(ctx, action, a)
 	}
-	v, _, err := b.expandSecrets(a.Owner, in, t.url(ctx))
+	host := secretbox.Host(t.url(ctx))
+	v, err := secretbox.Expand(in, func(name string) (string, error) { return b.Secrets.Get(a.Owner, name, host) })
 	if err != nil {
 		return nil, err
 	}
