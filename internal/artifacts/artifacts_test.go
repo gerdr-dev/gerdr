@@ -58,6 +58,29 @@ func TestSameNameOtherOwner(t *testing.T) {
 	}
 }
 
+// A directory an agent made by hand is the owner's when it is named by the owner's key, nobody's otherwise.
+func TestHandMadeFolderNamedByKey(t *testing.T) {
+	root := t.TempDir()
+	s := New(func() string { return root })
+	for _, c := range []struct{ key, name, want string }{
+		{"n80", "n80", "n80"},
+		{"second:n81", "n81", "n81"},
+		{"t1", "app", "app_2"},
+	} {
+		if err := os.MkdirAll(filepath.Join(root, "p", "内容", c.name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		o := Owner{Panel: "p/content", Task: c.key}
+		p := s.ForOwner("p", "p", o, "内容", c.name)
+		if filepath.Base(p) != c.want {
+			t.Fatalf("%s: got %s, want %s", c.key, p, c.want)
+		}
+		if f, err := s.Ensure(p, o, "p"); err != nil || f.Owner != o {
+			t.Fatalf("%s: not claimed: %+v %v", c.key, f, err)
+		}
+	}
+}
+
 func TestRecords(t *testing.T) {
 	dir := t.TempDir()
 	pr, err := Record(dir, Item{Kind: KindLink, URL: "https://git.example.com/g/r/-/merge_requests/3", Label: "MR"})

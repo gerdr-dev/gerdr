@@ -203,7 +203,7 @@ is in `tasks/work-on-content.md`, not in code.
   packages (never `@tiptap/core` directly: a second copy from another esm.sh URL breaks it).
 - Panels: `ctx.artifacts` (`folder({ key, name, under })` → path by owner `{panel, task}`, `rename`, `items`,
   `record`; `work/host.go`, `server/workhost.go`), `ctx.sessions.start({ artifactsDir })`, `ArtifactsFolder` from
-  `@gerdr/core`. A folder recorded into before its owner looked (no owner yet) is claimed by it, not given a `name_2`. Folder names keep only letters, digits and `-._` (every run of anything else, whitespace and punctuation like `？` `，` included, becomes one `_`, trimmed at the ends): a path with spaces has to be quoted in every command, and punctuation inside a path cuts the link the chat draws for it short.
+  `@gerdr/core`. A folder recorded into before its owner looked (no owner yet) is claimed by it, not given a `name_2`. Nor is a directory an agent made by hand under the owner's own key (`n80/` for page n80); under any other name it is nobody's, and the owner gets `name_2`. Folder names keep only letters, digits and `-._` (every run of anything else, whitespace and punctuation like `？` `，` included, becomes one `_`, trimmed at the ends): a path with spaces has to be quoted in every command, and punctuation inside a path cuts the link the chat draws for it short.
 - **Paths are reserved when handed out (2026-11-27).** A panel gives a task's path to its conversation at start, but
   the folder appears only when the agent first writes. Unreserved, every blank task of a board (titled "新会话" until
   its first message) was handed the same `新会话_3`; a task renamed before writing left its conversation on the old

@@ -477,7 +477,8 @@ export default function MarkdownEditor(props: MarkdownEditorProps) {
         <BlockHandle editor={editor} />
         <TableControls editor={editor} />
         <ImageZoom editor={editor} onZoom={(img) => zoomImage(editor, img)} />
-        <EditorContent editor={editor} className="gerdr-editor" />
+        {/* data-md-dir / -host: what a relative link in it is relative to, for the right-click menu (AppContextMenu) */}
+        <EditorContent editor={editor} className="gerdr-editor" data-md-dir={dir} data-md-host={host} />
         {/* The space under the text, as in Notion: a click there writes on a new empty line at the end (the last one
             when it is empty already), instead of only reaching the end of the last line */}
         <div

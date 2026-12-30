@@ -302,7 +302,9 @@ func (s *Store) known(ix *index, o Owner) (string, bool) {
 
 // free: base, or base_2, base_3… when base is someone else's: another owner's folder, a path reserved for another
 // owner (handed out, not created yet), or anything already there that isn't this owner's (a directory an agent made
-// without Gerdr knowing whose it is is not claimed by whoever comes next).
+// without Gerdr knowing whose it is is not claimed by whoever comes next). Except one named by the owner's own key
+// (the content panel's page n80 in n80/): that says whose it is. An agent told "page n80" made n80/ by hand and put the
+// videos there; the page, looking later, was given an empty n80_2 and didn't show them (2026-12-30).
 func (s *Store) free(ix index, base string, o Owner) string {
 	reserved := map[string]string{} // path relative to the root → owner key
 	for k, id := range ix.Owners {
@@ -321,10 +323,21 @@ func (s *Store) free(ix index, base string, o Owner) string {
 		if _, err := os.Lstat(p); err != nil {
 			return p
 		}
-		if f, err := Read(p); err == nil && f.Owner.key() == o.key() {
+		f, err := Read(p)
+		if err == nil && f.Owner.key() == o.key() {
 			return p
 		}
+		if i == 1 && os.IsNotExist(err) && namedByKey(o, filepath.Base(p)) {
+			if fi, err := os.Lstat(p); err == nil && fi.IsDir() { // not a link: that is another folder's old name
+				return p
+			}
+		}
 	}
+}
+
+// namedByKey: name is the owner's key, or its last part when a panel prefixes its keys ("<install>:n80" in n80/).
+func namedByKey(o Owner, name string) bool {
+	return o.Task != "" && (o.Task == name || strings.HasSuffix(o.Task, ":"+name))
 }
 
 // reservation: the id and owner the index has for path p (reserved by ForOwner, or a known folder).

@@ -21,6 +21,7 @@ import { leaves } from "@/lib/layout";
 import { get } from "@/lib/store";
 import { IS_MAC } from "@/lib/keys";
 import { isNative, nativeOpenPath, nativeOpenURL } from "@/lib/native";
+import { linkedFile } from "@/lib/mdPaths";
 import { stripLineAnchor } from "@/lib/paths";
 import { copyText as copyToClipboard } from "@/lib/clipboard";
 import { copyInPlace, offerQuote } from "@/lib/copysel";
@@ -126,12 +127,38 @@ const fileName = (src: string, alt?: string) => {
   return f.split(/[\\/]/).pop() || alt || "image.png";
 };
 
-function fileItems(link: HTMLElement): Item[] {
-  const path = link.dataset.gerdrFile!;
-  const cwd = link.dataset.gerdrCwd || undefined;
-  // A session on another computer: its paths are that computer's files (docs/dev/MULTIHOST.md)
-  const sid = link.dataset.gerdrSession ?? "";
-  const host = sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : undefined;
+// The system's own ways to a file of this machine; nothing outside the App, which is what can ask the system
+const systemItems = (path: string, cwd?: string): Item[] =>
+  isNative()
+    ? [
+        { label: tr("appContextMenu.openDefaultApp"), icon: <AppWindow className={icon} />, run: () => nativeOpenPath(path, cwd, false) },
+        {
+          label: IS_MAC ? tr("appContextMenu.revealFinder") : tr("appContextMenu.revealFolder"),
+          icon: <FolderOpen className={icon} />,
+          run: () => nativeOpenPath(path, cwd, true),
+        },
+      ]
+    : [];
+
+/** The file a link stands for: a path in the chat (data-gerdr-file), or a link to a file in the Markdown editor. */
+function fileOf(t: Element | null): { path: string; cwd?: string; host?: string } | null {
+  const link = t?.closest<HTMLElement>("[data-gerdr-file]");
+  if (link) {
+    // A session on another computer: its paths are that computer's files (docs/dev/MULTIHOST.md)
+    const sid = link.dataset.gerdrSession ?? "";
+    return {
+      path: link.dataset.gerdrFile!,
+      cwd: link.dataset.gerdrCwd || undefined,
+      host: sid.includes(":") ? sid.slice(0, sid.indexOf(":")) : undefined,
+    };
+  }
+  const href = t?.closest("a[href]")?.getAttribute("href");
+  const doc = t?.closest<HTMLElement>("[data-md-dir]");
+  const path = href && doc ? linkedFile(doc.dataset.mdDir!, href) : null;
+  return path ? { path, host: doc!.dataset.mdHost || undefined } : null;
+}
+
+function fileItems({ path, cwd, host }: { path: string; cwd?: string; host?: string }): Item[] {
   const items: Item[] = [
     { label: tr("common.open"), icon: <FileText className={icon} />, run: () => openPath(path, cwd, { host }), hint: tr("appContextMenu.click") },
   ];
@@ -144,15 +171,7 @@ function fileItems(link: HTMLElement): Item[] {
       hint: IS_MAC ? tr("appContextMenu.altClickMac") : tr("appContextMenu.altClick"),
     });
   // The system app gets the path without a `:42` / `#L21` anchor, which it would read as part of the name
-  if (isNative() && !host)
-    items.push(
-      { label: tr("appContextMenu.openDefaultApp"), icon: <AppWindow className={icon} />, run: () => nativeOpenPath(stripLineAnchor(path), cwd, false) },
-      {
-        label: IS_MAC ? tr("appContextMenu.revealFinder") : tr("appContextMenu.revealFolder"),
-        icon: <FolderOpen className={icon} />,
-        run: () => nativeOpenPath(stripLineAnchor(path), cwd, true),
-      },
-    );
+  if (!host) items.push(...systemItems(stripLineAnchor(path), cwd));
   items.push({ label: tr("appContextMenu.copyPath"), icon: <Copy className={icon} />, run: () => copyText(absPath(path, cwd)) });
   return items;
 }
@@ -213,11 +232,62 @@ async function pasteInto(field: HTMLElement) {
   if (text) document.execCommand("insertText", false, text);
 }
 
+// The image or player under the pointer. The editor's audio is a box with its name over the player: the whole box is it
+const mediaOf = (t: Element | null) =>
+  t?.closest<HTMLImageElement | HTMLVideoElement | HTMLAudioElement>("img, video, audio") ?? t?.closest("[data-md-audio]")?.querySelector("audio");
+
+/** What can be done with the thing under the pointer itself: a file, a link, an image or a player. */
+function thingItems(t: Element | null, touch: boolean): Item[][] {
+  const groups: Item[][] = [];
+  const linked = fileOf(t);
+  if (linked) groups.push(fileItems(linked));
+  const a = t?.closest<HTMLAnchorElement>("a[href]");
+  if (a && /^(https?|mailto):/i.test(a.href) && new URL(a.href).origin !== location.origin) {
+    const href = a.href;
+    groups.push([
+      { label: tr("appContextMenu.openLink"), icon: <ExternalLink className={icon} />, run: () => nativeOpenURL(href) },
+      { label: tr("appContextMenu.copyLink"), icon: <Copy className={icon} />, run: () => copyText(href) },
+    ]);
+  }
+  const media = mediaOf(t);
+  const src = media?.currentSrc || media?.getAttribute("src");
+  if (media && src) {
+    const file = localFile(src);
+    const isImg = media instanceof HTMLImageElement;
+    groups.push([
+      ...(isImg && (!touch || androidCan("copyImage"))
+        ? [{ label: tr("appContextMenu.copyImage"), icon: <ImageIcon className={icon} />, run: () => copyImage(media) }]
+        : []),
+      ...(touch
+        ? []
+        : [
+            {
+              label: isImg ? tr("appContextMenu.saveImage") : tr("appContextMenu.save"),
+              icon: <Download className={icon} />,
+              run: () => saveFile(src, fileName(src, isImg ? media.alt : undefined)),
+            },
+          ]),
+      ...(file && !touch ? systemItems(file) : []),
+      file
+        ? { label: tr("appContextMenu.copyFilePath"), icon: <FileText className={icon} />, run: () => copyText(file) }
+        : {
+            label: isImg ? tr("appContextMenu.copyImageAddress") : tr("appContextMenu.copyAddress"),
+            icon: <Copy className={icon} />,
+            run: () => copyText(new URL(src, location.href).href),
+          },
+    ]);
+  }
+  return groups;
+}
+
 function buildMenu(e: MouseEvent, touch: boolean): Item[][] {
   const t = e.target instanceof Element ? e.target : null;
   const groups: Item[][] = [];
   const field = editable(t);
   if (field && !touch) {
+    // In the Markdown editor a video, an image or a link to a file is in editable text, but it is still a file: with
+    // only the text's menu there was no way to find where it is (user report)
+    groups.push(...thingItems(t, touch));
     const ro = field.matches("[readonly], [disabled]");
     const hasSel =
       field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement
@@ -227,18 +297,23 @@ function buildMenu(e: MouseEvent, touch: boolean): Item[][] {
       field.focus();
       document.execCommand(cmd);
     };
-    groups.push([
+    const edit: Item[] = [
       { label: tr("appContextMenu.cut"), icon: <Scissors className={icon} />, run: exec("cut"), disabled: ro || !hasSel },
       { label: tr("common.copy"), icon: <Copy className={icon} />, run: exec("copy"), disabled: !hasSel },
-      {
-        label: tr("appContextMenu.paste"),
-        icon: <Clipboard className={icon} />,
-        disabled: ro,
-        // execCommand("paste") is blocked in pages; read the clipboard and type it in so undo still works
-        run: () => pasteInto(field),
-      },
-      { label: tr("appContextMenu.selectAll"), icon: <TextSelect className={icon} />, run: exec("selectAll") },
-    ]);
+    ];
+    // On a player or an image, pasting would replace it
+    if (!mediaOf(t))
+      edit.push(
+        {
+          label: tr("appContextMenu.paste"),
+          icon: <Clipboard className={icon} />,
+          disabled: ro,
+          // execCommand("paste") is blocked in pages; read the clipboard and type it in so undo still works
+          run: () => pasteInto(field),
+        },
+        { label: tr("appContextMenu.selectAll"), icon: <TextSelect className={icon} />, run: exec("selectAll") },
+      );
+    groups.push(edit);
     return groups;
   }
   if (!touch && selectedText().trim() && onSelection(e.clientX, e.clientY)) {
@@ -264,43 +339,7 @@ function buildMenu(e: MouseEvent, touch: boolean): Item[][] {
     groups.push(
       extra.map((m) => ({ label: m.title, icon: <Puzzle className={icon} />, run: () => Promise.resolve(m.run(ctx)).catch((e) => addonFail(m.addon, e)) })),
     );
-  const fileLink = t?.closest<HTMLElement>("[data-gerdr-file]");
-  if (fileLink) groups.push(fileItems(fileLink));
-  const a = t?.closest<HTMLAnchorElement>("a[href]");
-  if (a && /^(https?|mailto):/i.test(a.href) && new URL(a.href).origin !== location.origin) {
-    const href = a.href;
-    groups.push([
-      { label: tr("appContextMenu.openLink"), icon: <ExternalLink className={icon} />, run: () => nativeOpenURL(href) },
-      { label: tr("appContextMenu.copyLink"), icon: <Copy className={icon} />, run: () => copyText(href) },
-    ]);
-  }
-  const media = t?.closest<HTMLImageElement | HTMLVideoElement | HTMLAudioElement>("img, video, audio");
-  const src = media?.currentSrc || media?.getAttribute("src");
-  if (media && src) {
-    const file = localFile(src);
-    const isImg = media instanceof HTMLImageElement;
-    groups.push([
-      ...(isImg && (!touch || androidCan("copyImage"))
-        ? [{ label: tr("appContextMenu.copyImage"), icon: <ImageIcon className={icon} />, run: () => copyImage(media) }]
-        : []),
-      ...(touch
-        ? []
-        : [
-            {
-              label: isImg ? tr("appContextMenu.saveImage") : tr("appContextMenu.save"),
-              icon: <Download className={icon} />,
-              run: () => saveFile(src, fileName(src, isImg ? media.alt : undefined)),
-            },
-          ]),
-      file
-        ? { label: tr("appContextMenu.copyFilePath"), icon: <FileText className={icon} />, run: () => copyText(file) }
-        : {
-            label: isImg ? tr("appContextMenu.copyImageAddress") : tr("appContextMenu.copyAddress"),
-            icon: <Copy className={icon} />,
-            run: () => copyText(new URL(src, location.href).href),
-          },
-    ]);
-  }
+  groups.push(...thingItems(t, touch));
   return groups;
 }
 
