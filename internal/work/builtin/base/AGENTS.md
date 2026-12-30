@@ -252,6 +252,8 @@ panel's own code: ask before changing it.
     `showInCodeView(id, undefined, { beside: true, from: usePanelPane()?.id })` opens a conversation split beside the
     page asking (call the hook while rendering). Always pass `from`: your page can be in another panel's split, and
     without it the person is taken to your own screen, the conversation beside whatever was open there.
+    A page in a pane that starts a conversation and becomes it (a to-do handed out): `startInPane(pane, { text, cwd, … },
+    start)`, which shows the chat from the click on; don't draw the message yourself and swap the chat in at the end.
     To keep one recent iframe page per panel connected even when its tab or split leaves the screen,
     set `"keepAlivePaths": ["/editor/"]` (page path prefixes) in ui.json. This needs DOM moveBefore support.
     Use `useOpenPage({fromPane: true})` to switch pages without replacing the editor's own pane. Pass `session` to

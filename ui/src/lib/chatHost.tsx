@@ -221,7 +221,7 @@ export function holdSendNow(id: string) {
   };
 }
 
-const fileURL = (path: string, cwd?: string, host?: string) =>
+export const fileURL = (path: string, cwd?: string, host?: string) =>
   `${host ? `/h/${encodeURIComponent(host)}` : ""}/api/fs/raw?path=${encodeURIComponent(path)}&cwd=${encodeURIComponent(cwd ?? "")}`;
 
 /**

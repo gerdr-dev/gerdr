@@ -291,6 +291,8 @@ declare module "@gerdr/core" {
    * question, a summary): showing it as plain text loses what the chat shows.
    */
   export function Markdown(props: { children: string }): ReactNode;
+  /** A person's words as the chat draws them in their bubble: Markdown with each line break kept as written. Absent on a Gerdr before 2026-12-30. */
+  export function UserMarkdown(props: { children: string }): ReactNode;
 
   /**
    * The element your overlays (sheets, dialogs, popovers, menus) should be portaled into, e.g. shadcn's
@@ -815,6 +817,21 @@ declare module "@gerdr/core" {
    * front. Always pass it. Older Gerdr: ignored (beside the tab in front of your panel's layout).
    */
   export function showInCodeView(session: string, replace?: string, opts?: { beside?: boolean; inPane?: string; from?: string }): void;
+  /**
+   * With CodeView: your page in pane `pane` (usePanelPane().id) becomes the conversation it starts, from the moment you
+   * call this: the chat shows there with `text` (and `files`) said in it while `start` starts the conversation, sends it
+   * that same message and gives its id; the conversation then takes over in the same chat, nothing drawn anew. Use this
+   * instead of drawing the message yourself and calling showInCodeView with `inPane` at the end. `title`, `agent`,
+   * `mode`, `model`, `effort`: what it will have (not given: the person's defaults). Resolves true once it is there;
+   * `start` giving nothing (someone else has to decide first) brings your page back and resolves false, `start`
+   * throwing brings it back and rejects. The page is unmounted meanwhile: keep what it needs then outside its state
+   * (setDraftText for a DraftComposer's words). Absent on a Gerdr before 2026-12-30.
+   */
+  export function startInPane(
+    pane: string,
+    o: { text: string; cwd: string; title?: string; files?: { path: string; name: string; mime?: string }[]; agent?: string; mode?: string; model?: string; effort?: string },
+    start: () => Promise<string | undefined>,
+  ): Promise<boolean>;
   /** showInCodeView, then scroll its chat to the card with `ref` (a panel tool's gerdrCard.ref) and flash it. */
   export function jumpInCode(session: string, ref: string): void;
   /** With CodeView: the conversation in Code's focused pane, to mark its row in `sidebar`. */

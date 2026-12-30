@@ -46,6 +46,11 @@ export function applyEvents(id: string, events: HubEvent[], reset: boolean, olde
   // A fold line given as a key (a panel's, in its dictionary) becomes this device's sentence before the chat sees it
   if (events.some((e) => (e as { foldText?: unknown }).foldText)) events = events.map(localFold);
   const t = transcript(id);
+  const echo = echoes.get(t);
+  if (echo && events.some((e) => e.kind === "user")) {
+    echoes.delete(t);
+    t.dropSending(echo);
+  }
   if (reset) {
     t.reset(events);
     rawEvents.set(id, [...events]);
@@ -190,11 +195,33 @@ export function setConnProbe(f: () => Promise<boolean>) {
   probeConn = f;
 }
 
+// The bubble of a first message that isn't sent from here (showSaid), by its log: the logged copy has an id of its own,
+// so the bubble goes with the first message logged, in the same change.
+const echoes = new WeakMap<Transcript, string>();
+
+/**
+ * Show `content` as the first message of conversation `id`, which is only being started (store/begun.ts), when whoever
+ * starts it also sends it: a panel's function that starts a conversation with its words already in it.
+ */
+export function showSaid(id: string, content: ContentBlock[]) {
+  const t = transcript(id);
+  const msgId = uuid();
+  t.addSending(msgId, content);
+  echoes.set(t, msgId);
+  set((s) => ({ tv: { ...s.tv, [id]: (s.tv[id] ?? 0) + 1 } }));
+}
+
 /** What was said to a conversation only being started (store/begun.ts) goes on in its own log, under its real id. */
 export function carryOn(from: string, to: string) {
-  const said = transcripts.get(from)?.sending ?? [];
+  const was = transcripts.get(from);
   const t = transcript(to);
-  t.sending = [...said, ...t.sending];
+  const echo = was && echoes.get(was);
+  if (was && echo) {
+    // Its log can be here before it takes over (shown on another part of the screen): then the message is in it
+    if (rawEvents.get(to)?.some((e) => e.kind === "user")) was.dropSending(echo);
+    else echoes.set(t, echo);
+  }
+  t.sending = [...(was?.sending ?? []), ...t.sending];
   transcripts.delete(from);
   set((s) => {
     const { [from]: _, ...tv } = s.tv;

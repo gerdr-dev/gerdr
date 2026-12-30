@@ -17,7 +17,7 @@ mock.module("../../ui/src/lib/store", () => ({
   useStore: { subscribe: (f: (s: any) => void) => (watching.add(f), () => watching.delete(f)) },
 }));
 const { begin, giveUp, takeOver } = await import("../../ui/src/lib/store/begun");
-const { sendShown, transcript, transcripts } = await import("../../ui/src/lib/store/transcripts");
+const { applyEvents, sendShown, showSaid, transcript, transcripts } = await import("../../ui/src/lib/store/transcripts");
 const { idNow, isStandIn, keyOf } = await import("../../ui/src/lib/begun");
 const { api } = await import("../../ui/src/lib/api");
 
@@ -51,7 +51,7 @@ function starting(host?: string) {
 beforeEach(() => {
   asked = [];
   answer = () => Response.json({ messageId: "m" });
-  state = { begun: {}, sessions: {}, tv: {}, layout: { workspaces: [] }, stashed: {}, config: {} };
+  state = { begun: {}, sessions: {}, tv: {}, older: {}, layout: { workspaces: [] }, stashed: {}, config: {} };
 });
 
 test("what is said shows at once, and goes to the conversation once there is one, in the same chat", async () => {
@@ -149,4 +149,35 @@ test("a request about it waits for the real one; one on another computer reads a
   await api.warm(id);
   expect(asked[1]).toBe("/api/sessions/mini%3Areal5/warm");
   expect(transcript("mini:real5").sending).toEqual([]);
+});
+
+const logged = (seq: number, text: string) => ({ seq, ts: 1, kind: "user", messageId: `log${seq}`, content: words(text) }) as any;
+const shown = (id: string) => transcript(id).all.map((m) => (m.parts[0] as any).text);
+
+test("a first message whoever starts it sends: shown once throughout, and nothing is sent from here", async () => {
+  const { id, there } = starting();
+  showSaid(id, words("first"));
+  expect(shown(id)).toEqual(["first"]);
+  there("real10");
+  expect(state.tv.real10).toBeDefined(); // no "loading" in between
+  expect(shown("real10")).toEqual(["first"]);
+  const seen: string[][] = [];
+  const f = () => seen.push(shown("real10"));
+  watching.add(f);
+  applyEvents("real10", [logged(1, "first")], true);
+  watching.delete(f);
+  expect(new Set(seen.map(String))).toEqual(new Set(["first"])); // never twice, never gone
+  await settle();
+  expect(asked).toEqual([]);
+});
+
+test("the same when its log is here before it takes over, with something typed meanwhile still to go", async () => {
+  const { id, there } = starting();
+  showSaid(id, words("first"));
+  const sent = sendShown(id, words("second"));
+  applyEvents("real11", [logged(1, "first")], true);
+  there("real11");
+  expect(shown("real11")).toEqual(["first", "second"]);
+  await sent;
+  expect(asked).toEqual(["/api/sessions/real11/send second"]);
 });

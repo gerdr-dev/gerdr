@@ -186,7 +186,7 @@ function QueuedSteer({
  * A user's words as Markdown that keeps their line breaks: every line but the last of a paragraph ends in a hard break
  * (Markdown would join them into one line). Code fences and the lines inside them are left alone.
  */
-function userMd(text: string): string {
+export function userMd(text: string): string {
   const lines = text.split("\n");
   let fence = false;
   const code = lines.map((l) => {

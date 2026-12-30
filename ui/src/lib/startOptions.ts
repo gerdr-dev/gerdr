@@ -27,8 +27,14 @@ const OWN_MODE: Record<string, string> = { codex: "auto" };
  * only the agent knows its models, and tells them once it has been started.
  */
 export function useStartOptions(agent: string, picks: Record<string, string>, onPick: (id: string, value: string) => void): StartOption[] {
-  const agents = useStore((s) => s.agents);
-  useStore((s) => s.config); // read by baseOf and defaultsOf
+  useStore((s) => s.agents); // these two are read by startOptions
+  useStore((s) => s.config);
+  return startOptions(agent, picks, onPick);
+}
+
+/** useStartOptions as they are at this moment, outside a component. */
+export function startOptions(agent: string, picks: Record<string, string>, onPick: (id: string, value: string) => void = () => {}): StartOption[] {
+  const { agents } = get();
   const base = baseOf(agent);
   const o = optionsOf(agents, agent, base);
   const defs = defaultsOf(agent);

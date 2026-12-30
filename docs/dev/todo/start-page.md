@@ -26,7 +26,9 @@ share is in the code twice.
   message), about a second on a phone, and the page used to stand there until the end. The pane shows the conversation from
   the moment send is pressed, under a made-up id; what is said or asked under that id waits for the real one, which then
   takes its place in the same chat. Nothing could be started: the page is back with the words in its box. Tests:
-  `bun test tools/starttest`. ⌘D (`starting` in the store) and handing an earlier conversation to another agent
+  `bun test tools/starttest`. A panel's page that starts a conversation in its own pane goes the same way (core
+  `startInPane`, the Superagent's to-do; its `start` sends the first message itself, so the bubble drawn here goes with
+  the first message logged: `showSaid`). ⌘D (`starting` in the store) and handing an earlier conversation to another agent
   (`startingPanes`) still show that they are starting: they could show the conversation the same way.
 - `ui/src/lib/folderPins.ts`: the folders kept on top of the folder list (`pinnedFolders` in config.json), one list for
   every device and for both pages. The old page had pins on phones only, each phone with its own, and the start page

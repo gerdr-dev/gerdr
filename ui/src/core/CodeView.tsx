@@ -3,9 +3,12 @@ import { SessionChat } from "./SessionChat";
 import { cn } from "@/lib/utils";
 import { ROW_DROP } from "@/components/TabDrag";
 import { createPortal } from "react-dom";
-import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane } from "@/lib/actions";
+import { addTab, addTabForSession, focusPane, splitWithSession, putSessionInPane, replaceSessionInPane, startInPagePane } from "@/lib/actions";
 import { MailCheck, Pencil, SquareSplitHorizontal } from "lucide-react";
 import { t } from "@/lib/i18n";
+import type { ContentBlock } from "@gerdr/chat";
+import type { PageStart } from "@/lib/actions/sessions";
+import { fileURL } from "@/lib/chatHost";
 import type { CodeMenuItem } from "@/lib/codeMenu";
 import {
   activeTab,
@@ -345,6 +348,29 @@ export function showInCodeView(id: string, replace?: string, opts?: { beside?: b
     opts?.inPane && putSessionInPane(opts.inPane, id) ? markRead(id) : opts?.beside && !replace ? openBeside(id, opts.from) : showKnown(id, replace),
   );
 }
+/**
+ * Your page in pane `pane` (usePanelPane().id) becomes the conversation it starts, from the moment it is asked to: the
+ * pane shows the chat with `text` said in it while `start` starts the conversation, sends it that message and gives its
+ * id. Resolves true when it is there. Nothing (`start` gives nothing, e.g. it has to be decided by someone else first):
+ * the page is back, false; the same when `start` throws, which is thrown on. The page unmounts meanwhile, so what it
+ * needs then is kept outside its state (the words in a DraftComposer: setDraftText).
+ */
+export function startInPane(
+  pane: string,
+  o: Omit<PageStart, "content"> & { text: string; files?: { path: string; name: string; mime?: string }[] },
+  start: () => Promise<string | undefined>,
+): Promise<boolean> {
+  const { text, files = [], ...look } = o;
+  // As the backend sends them (workhost.go withAttachments): before the words, a picture as itself
+  const content: ContentBlock[] = files.map((f) =>
+    /^image\/(png|jpeg|gif|webp)$/.test(f.mime ?? "")
+      ? { type: "image", data: "", mimeType: f.mime!, blob: fileURL(f.path) }
+      : { type: "resource_link", uri: `file://${f.path}`, name: f.name },
+  );
+  if (text) content.push({ type: "text", text });
+  return startInPagePane(pane, { ...look, content }, start);
+}
+
 /**
  * A new Code conversation started from Code's list in another panel's split: it is Code's (Code's project, a tab of
  * its own in Code's layout, so it stays in Code's list), and it shows in that pane, as any conversation picked there

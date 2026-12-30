@@ -1177,7 +1177,26 @@ function PaneMore({ items }: { items?: React.ReactNode }) {
   );
 }
 
-function PaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
+/**
+ * What a pane draws, which is what it holds but for two moments of a panel's page becoming a conversation. One the page
+ * is starting is drawn from the start (store/begun.ts), the pane still holding the page. One put in its place (core
+ * showInCodeView inPane) is drawn once its log is here, the page staying until then: HeldSessionPane, for a pane that
+ * showed no conversation before. An empty "loading" chat stood between the two for a moment (the person, 2026-12-30).
+ */
+function usePaneDrawn(pane: PaneLeaf): PaneLeaf {
+  const begun = useStore((s) => !!s.begun[pane.id]);
+  const page = useRef<PaneLeaf>(undefined);
+  const want = pane.sessionId ?? (begun ? "begun" : "");
+  const key = useCaughtUp(want, pane.sessionId ? [pane.sessionId] : [], (k) => !k && !!page.current);
+  const drawn = key === want || !page.current ? pane : page.current;
+  useEffect(() => {
+    page.current = drawn.panel && !begun ? drawn : undefined;
+  });
+  return useMemo(() => (begun && drawn.panel ? { ...drawn, panel: undefined } : drawn), [begun, drawn]);
+}
+
+function PaneView({ pane: held, tab, framed, zoomed, count }: { pane: PaneLeaf; tab: Tab; framed: boolean; zoomed?: boolean; count?: Count }) {
+  const pane = usePaneDrawn(held);
   if (pane.sub) return <SubPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
   if (pane.term) return <TermPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;
   if (pane.file?.folder) return <FolderPaneView pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} />;

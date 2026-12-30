@@ -2,7 +2,23 @@ import { toast } from "sonner";
 import { api } from "../api";
 import { askConfirm } from "../confirm";
 import { allLeaves, currentSpace, locateSession, mutedSession, paneSpace, setPane, spaceList, type PaneLeaf } from "../layout";
-import { codeLayout, get, holdPane, hostStart, markRead, overviewShown, set, setCreatedSession, setLayout, setWorkPanel, takeOver } from "../store";
+import {
+  begin,
+  codeLayout,
+  get,
+  giveUp,
+  holdPane,
+  hostStart,
+  markRead,
+  overviewShown,
+  set,
+  setCreatedSession,
+  setLayout,
+  setLayoutOf,
+  setWorkPanel,
+  showSaid,
+  takeOver,
+} from "../store";
 import { focusTile, overviewIds, replaceTile, toggleOverview } from "../overview";
 import { peekUnlessBeside } from "../compose";
 import { openWorkChat, panelOfKey, spaceOfKey, workProjectOf } from "../work";
@@ -15,7 +31,8 @@ import { addTab, addTabForSession } from "./tabs";
 import { ownerOf, showInPanel } from "../panelRoute";
 import { ownerHost, showOwner, whenKnown } from "../hostView";
 import { t } from "../i18n";
-import { defaultsOf, MODE } from "../defaults";
+import { baseOf, defaultsOf, MODE } from "../defaults";
+import { optionsShown, startOptions } from "../startOptions";
 
 // ---- 会话 ----
 
@@ -165,22 +182,93 @@ export function putSessionInPane(paneId: string, sessionId: string, keepBusy = f
   const at = allLeaves(l).find((x) => x.pane.id === paneId);
   if (!at || locateSession(l, sessionId)) return false;
   const p = at.pane;
-  setLayout((x) =>
-    setPane(x, paneId, {
-      sessionId,
-      draft: undefined,
-      sub: undefined,
-      term: undefined,
-      file: undefined,
-      browser: undefined,
-      panel: undefined,
-      block: undefined,
-      from: undefined,
-    }),
-  );
+  setLayout((x) => setPane(x, paneId, onlySession(sessionId)));
   if (p.sessionId && p.sessionId !== sessionId) shutdownGone([p], keepBusy);
   focusPane(paneId);
   return true;
+}
+
+/** A pane's fields when it shows conversation `sessionId` and nothing it showed before. */
+const onlySession = (sessionId: string): Partial<PaneLeaf> => ({
+  sessionId,
+  draft: undefined,
+  sub: undefined,
+  term: undefined,
+  file: undefined,
+  browser: undefined,
+  panel: undefined,
+  block: undefined,
+  from: undefined,
+});
+
+/** What a conversation a panel's page starts in its own pane looks like until it is there (startInPagePane). */
+export type PageStart = {
+  /** Its first message, as `start` sends it. */
+  content: ContentBlock[];
+  cwd: string;
+  title?: string;
+  /** Not given: the person's defaults. */
+  agent?: string;
+  mode?: string;
+  model?: string;
+  effort?: string;
+};
+
+/**
+ * Panel's page in pane `paneId` becomes the conversation it starts: the pane shows it at once with its first message
+ * said, before there is one (store/begun.ts), as the new-conversation page does. `start` starts it, sends that message
+ * and gives its id; then it takes over in the same chat, nothing drawn anew. A page that drew the message itself and
+ * had the chat put in its place when it was there flashed: an empty "loading" chat, then the same words laid out a
+ * little differently (the person, 2026-12-30: the Superagent's to-do).
+ *
+ * The layout keeps the page until there is a conversation, so other devices, and this one when nothing came of it
+ * (`start` gives nothing, or throws, which is thrown on), have the page. False: nothing was started.
+ */
+export async function startInPagePane(paneId: string, o: PageStart, start: () => Promise<string | undefined>): Promise<boolean> {
+  const { layoutOwner: owner, layout, config, agents } = get();
+  if (get().begun[paneId] || !allLeaves(layout).some((x) => x.pane.id === paneId)) throw new Error(`no page in pane ${paneId}`);
+  const agent = o.agent || config.defaultAgent || agents[0]?.id || "claude";
+  const picks = Object.entries({ [MODE]: o.mode, model: o.model, effort: o.effort }).filter((x): x is [string, string] => !!x[1]);
+  const at = Date.now();
+  let nothing = false;
+  const real = (async () => {
+    const id = await start();
+    nothing = !id;
+    if (!id) throw new Error(t("panes.newSession")); // told to words typed meanwhile, which go back in the box
+    // Its pane, wherever the person looks by now; closed meanwhile it isn't opened again, and a conversation they
+    // opened from the list already has a pane
+    setLayoutOf(owner, (l) => (locateSession(l, id) ? l : setPane(l, paneId, onlySession(id))));
+    takeOver(paneId, id);
+    return id;
+  })();
+  const id = begin(
+    paneId,
+    {
+      agent,
+      base: baseOf(agent),
+      cwd: o.cwd,
+      title: o.title,
+      ...optionsShown(agent, startOptions(agent, Object.fromEntries(picks))),
+      agentSessionId: "",
+      status: "idle",
+      createdAt: at,
+      updatedAt: at,
+      lastSeq: 0,
+      pending: 0,
+    },
+    real,
+  );
+  showSaid(id, o.content);
+  try {
+    await real;
+    return true;
+  } catch (e) {
+    // What was typed after it is back in the box by then (the same box: the draft goes by the pane)
+    await new Promise((r) => setTimeout(r));
+    giveUp(paneId);
+    if (nothing) return false;
+    throw e;
+  }
 }
 
 /** Hand conversation `sessionId` to `agent`: a new conversation carrying it on (the original stays). For a window that
