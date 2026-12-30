@@ -3,6 +3,7 @@ package secretbox
 import (
 	"bytes"
 	"encoding/base64"
+	"io"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,25 @@ func TestWriter(t *testing.T) {
 	r.Writer(&out).Write([]byte("Continue? "))
 	if out.String() != "Continue? " {
 		t.Fatalf("%q", out.String())
+	}
+}
+
+// Short ones are secrets too: a PIN came out of `secret run` as it was.
+func TestShort(t *testing.T) {
+	for _, v := range []string{"7", "4821", "33333", `a"b`} {
+		var out bytes.Buffer
+		w := NewRedactor(map[string]string{"pin": v}).Writer(&out)
+		io.WriteString(w, "x="+v+" "+base64.StdEncoding.EncodeToString([]byte(v+"\n")))
+		w.Close()
+		if want := "x=[secret:pin] [secret:pin]"; out.String() != want {
+			t.Errorf("%q: %q", v, out.String())
+		}
+	}
+	b := &Box{}
+	b.Keep("s", "pin", "4821", []string{"b.test"})
+	b.Keep("s", "one", "1", []string{"b.test"})
+	if got := b.Redactor().Text("PIN 4821, step 1 of 3"); got != "PIN [secret:pin], step 1 of 3" {
+		t.Error(got)
 	}
 }
 

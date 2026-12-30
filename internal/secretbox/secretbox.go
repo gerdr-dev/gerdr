@@ -29,8 +29,11 @@ import (
 const (
 	// TTL: long enough to come back after a person approved something, not for good
 	TTL = 12 * time.Hour
-	// minRedact: shorter values would be taken out of ordinary text everywhere
-	minRedact = 6
+	// minLine: a shorter line of a value of several ("}", "EOF") is ordinary text. A whole value has no minimum: a PIN
+	// or a short password is one too, and left in, nobody is told it was shown
+	minLine = 6
+	// minOnPage: Box.Redactor works on every page every conversation reads, where "1" or "42" would garble everything
+	minOnPage = 4
 )
 
 var (
@@ -239,7 +242,9 @@ func (b *Box) Redactor() *Redactor {
 	b.dropExpired()
 	r := &Redactor{}
 	for k, e := range b.held {
-		r.Add(k.name, e.value)
+		if len(e.value) >= minOnPage {
+			r.Add(k.name, e.value)
+		}
 	}
 	r.sort()
 	return r
@@ -261,18 +266,18 @@ func (r *Redactor) sort() {
 }
 
 func (r *Redactor) Add(name, value string) {
-	add := func(s string) {
-		if len(s) >= minRedact {
-			r.parts = append(r.parts, part{s, name})
-		}
+	add := func(s string) { r.parts = append(r.parts, part{s, name}) }
+	if value == "" {
+		return
 	}
-	if len(value) >= minRedact {
-		add(base64.StdEncoding.EncodeToString([]byte(value))) // a Kubernetes secret, printed back
-	}
+	// a Kubernetes secret, printed back; with the line break `echo` puts after it
+	add(base64.StdEncoding.EncodeToString([]byte(value)))
+	add(base64.StdEncoding.EncodeToString([]byte(value + "\n")))
 	// a page collapses line breaks, so a key of several lines is looked for line by line
-	for _, line := range strings.Split(value, "\n") {
+	lines := strings.Split(strings.TrimSpace(value), "\n")
+	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		if len(line) < minRedact {
+		if line == "" || len(lines) > 1 && len(line) < minLine {
 			continue
 		}
 		add(line)

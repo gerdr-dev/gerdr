@@ -25,6 +25,7 @@ places"), because the agent must not read it. Now Gerdr holds the value and the 
 - Owned by the conversation, not the project: two workers of one panel both call theirs "token".
 - In memory only, 12 hours. A restart forgets them; the card is then open to be filled in again.
 - Text the agent gets from browser actions and `secret run` has held values taken out: also JSON / URL escaped, base64, line by
-  line, and cut off by an outline (`Redactor`). Screenshots aren't covered (the user's choice: such fields are password fields).
+  line, and cut off by an outline (`Redactor`). A command's output however short the value (a PIN once came through whole, under
+  a 6 character minimum); page text from 4 characters, as it covers every conversation's pages. Screenshots aren't covered (the user's choice: such fields are password fields).
 - It keeps values out of the conversation, the transcript and the provider's logs. It is no sandbox: the agent runs as the
   same user and can get at one if it means to (`eval` encoded, `secret run -- sh -c`, asking the API).
