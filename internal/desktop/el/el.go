@@ -16,11 +16,11 @@
 //	openExternal {url}   openPath {path, reveal}
 //	notify {win, title, body, sessionId, space, inboxItem}   dialog {kind, title, detail, buttons, defaultId, cancelId} → index
 //	openView {profile, url} → view id   viewCdp {view, method, params} → result   viewPlace {view, win, rect, radius}
-//	viewHide {view}   viewClose {view}
+//	viewHide {view}   viewClose {view}   viewMute {view, muted}
 //
 // Electron → core: {"ev": …}
 //
-//	view kinds also: focus (the page took the focus)
+//	view kinds also: focus (the page took the focus), audio {params: {audible, muted}}
 //	ready {browserOnly, port}   message {win, data}   window {win, open}   menu {item, win}
 //	noteClick {win, sessionId, space, inboxItem}   view {view, kind: cdp | popup | closed, method, params, url}   quit {}
 package el
@@ -505,6 +505,8 @@ type ViewOptions struct {
 	OnClose func()
 	// OnFocus: the page took the focus (a click in it).
 	OnFocus func()
+	// OnAudio: the page began or stopped playing sound, or was muted.
+	OnAudio func(audible, muted bool)
 }
 
 // View is a project's page (a WebContentsView).
@@ -542,6 +544,11 @@ func (v *View) event(kind, method string, params json.RawMessage, url string) {
 		if v.opts.OnFocus != nil {
 			go v.opts.OnFocus()
 		}
+	case "audio":
+		var a struct{ Audible, Muted bool }
+		if v.opts.OnAudio != nil && json.Unmarshal(params, &a) == nil {
+			v.opts.OnAudio(a.Audible, a.Muted) // in order; it only queues a message
+		}
 	case "popup":
 		if v.opts.OnPopup != nil {
 			go v.opts.OnPopup(url)
@@ -573,6 +580,12 @@ func (v *View) Place(w *Window, x, y, width, height, radius float64) error {
 // Hide takes the page off screen; it keeps painting.
 func (v *View) Hide() error {
 	_, err := v.app.call(map[string]any{"op": "viewHide", "view": v.id})
+	return err
+}
+
+// Mute turns the page's sound off or on.
+func (v *View) Mute(muted bool) error {
+	_, err := v.app.call(map[string]any{"op": "viewMute", "view": v.id, "muted": muted})
 	return err
 }
 

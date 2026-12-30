@@ -218,3 +218,39 @@ func (b *Bridge) ProjectTabs(project string) []TabInfo {
 	}
 	return out
 }
+
+// audio: whether a page is playing sound, and whether its sound is off.
+type audio struct{ audible, muted bool }
+
+// setAudio keeps what the App says of a page's sound: by id, not on the Tab, as a popup may play before it is one.
+func (b *Bridge) setAudio(id int, a audio) {
+	b.mu.Lock()
+	if b.audio == nil {
+		b.audio = map[int]audio{}
+	}
+	if a == (audio{}) {
+		delete(b.audio, id)
+	} else {
+		b.audio[id] = a
+	}
+	b.mu.Unlock()
+	b.tabsChanged()
+}
+
+// Mute turns a page's sound off or on; the page goes on playing. id 0 = the one opened last.
+func (b *Bridge) Mute(ctx context.Context, id int, muted bool) error {
+	t, err := b.tab(id)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	c := b.app
+	b.mu.Unlock()
+	if !t.Native || c == nil {
+		return errors.New(i18n.S("只有桌面 App 里的页面能静音（后台浏览器里的页面本来就没有声音）", "Only pages in the desktop App can be muted (pages in the background browser play no sound)"))
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err = c.Call(ctx, "mute", map[string]any{"tab": t.ID, "muted": muted})
+	return err
+}

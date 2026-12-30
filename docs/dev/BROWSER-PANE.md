@@ -310,12 +310,20 @@ projbrowser.Open: the App connected → OpenNative in the project's profile; els
   touch, attaches its own the same way, and is let go. Non-flattened sessions (`Target.sendMessageToTarget`), so the
   App's shell, which carries only the page's session, needed no change (a full App download for everyone otherwise).
   App pages only. A target is always let go, even if its set-up failed: one left waiting never runs.
-- **A pane closed closes its page.** Left open, pages piled up out of sight (each a whole renderer; a video played on
-  with no pane to stop it). On every layout save (layout.json's `OnSet`, server/browserpanes.go), whatever closed the
-  pane: a page whose pane is gone and that no pane shows is closed, unless the agent session that opened it (`gerdr
-  browser open`) is still there, as it may be driving it (it stays in the page list). A pane that only switched to
-  another page leaves the old one open, in its list. ⌘⇧T brings the pane back and opens its address again
-  (`reopenBrowserPage`).
+- **A pane closed closes its pages, all of them** (asked for 2026-12-30: × means closed; minimizing is for keeping
+  them). Left open, pages piled up out of sight (each a whole renderer; a game's music played on with no pane to stop
+  it): only the one page shown used to go, and an agent's not even then, as it might be driving it. On every layout
+  save (layout.json's `OnSet`, server/browserpanes.go), whatever closed the pane: the page it showed, those it showed
+  before, and those the sessions in its tab opened, less what another pane shows or a view elsewhere has open (a window
+  of its own). Kept until its agent is shut down: a page whose conversation's pane left the layout in the same save
+  while the agent goes on (a panel puts a conversation away; nobody closed the browser). A pane that only switched
+  to another page leaves the old one open, in its list. An agent closing one page turns the pane to another one it has
+  (`browser_close`'s `next`), or the pane going would close the rest. ⌘⇧T brings the pane back with all its pages
+  (`POST /api/browser/reopen`, remembered per pane while Gerdr runs).
+- **Sound** (asked for with it): `Tab.Audible` / `Tab.Muted`, from Electron's `audio-state-changed` (shell/main.js
+  `sound`, off after 2 s of quiet so a game's effects don't make it blink), and `POST /api/browser/mute`, `gerdr browser
+  mute`. A minimized browser's chip has a speaker for all its pages, one out of sight can be the one heard, and the page
+  list one per page (`PageSound`). The App's pages only: headless Chrome plays no sound.
 - **No floating Browser pane over a docked one.** The App's page is a window over the UI, so a docked Browser pane's
   page covered a floating Browser pane in the same tab. A Browser pane doesn't float in a tab with another docked one
   (`floatable`, the server's setFloat), and a floating one is docked back once a docked one comes into its tab,

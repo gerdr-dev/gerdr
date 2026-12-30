@@ -168,6 +168,8 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer v.Close()
+		s.bpanes.view(id, 1)
+		defer s.bpanes.view(id, -1)
 		conn, err := screenUpgrader.Upgrade(w, r, nil)
 		if err != nil {
 			return
@@ -233,14 +235,43 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 				id = ts[len(ts)-1].ID
 			}
 		}
+		next := s.bpanes.nextPages(id, b.Tabs())
 		if err := b.Close(id, in.Keep); err != nil {
 			httpError(w, http.StatusBadGateway, err.Error())
 			return
 		}
-		// An agent done with its page (from: its session; not --keep): the UI closes the panes showing it
+		// An agent done with its page (from: its session; not --keep): the UI turns the panes showing it to another page
+		// of theirs (next) and closes those with none
 		// (ui/src/lib/actions/browser.ts browserClosed). The user's own "close page" sends no session and keeps its pane.
 		if !in.Keep && in.Caller.Session != "" && id != 0 {
-			s.Hub.Broadcast("browser_close", map[string]any{"tab": id, "session": in.Caller.Session})
+			s.Hub.Broadcast("browser_close", map[string]any{"tab": id, "session": in.Caller.Session, "next": next})
+		}
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("POST /api/browser/reopen", s.reopenPages)
+	// a page's sound off / on, for whoever it bothers (the speaker on a minimized pane's chip): {tab, muted}
+	mux.HandleFunc("POST /api/browser/mute", func(w http.ResponseWriter, r *http.Request) {
+		b := br(w)
+		if b == nil {
+			return
+		}
+		var in struct {
+			Tab   int  `json:"tab"`
+			Muted bool `json:"muted"`
+			Caller
+		}
+		if err := decode(r, &in); err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		id, err := s.scopedTab(b, s.browserScope(in.Caller), in.Caller.Session, in.Tab)
+		if err != nil {
+			httpError(w, http.StatusNotFound, err.Error())
+			return
+		}
+		if err := b.Mute(r.Context(), id, in.Muted); err != nil {
+			httpError(w, http.StatusBadGateway, err.Error())
+			return
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})

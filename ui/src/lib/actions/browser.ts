@@ -389,14 +389,20 @@ function besideAssistant(session: string) {
 
 /**
  * An agent closed a page it was done with (`gerdr browser close`, not --keep): the panes showing it go too (asked for:
- * each left an empty "this page is closed" pane behind). Not a pane alone in its tab, which would take the tab with it.
+ * each left an empty "this page is closed" pane behind), unless they have another page to turn to (next, by pane: a
+ * pane closing closes all its pages, server/browserpanes.go). Not a pane alone in its tab, which would take the tab with it.
  * The user's own "close page" in the pane's menu keeps the pane: it moves to another page (BrowserScreen).
  */
-export function browserClosed(m: { tab: number }) {
+export function browserClosed(m: { tab: number; next?: Record<string, number> }) {
   setLayout((l) => {
     let out = l;
     for (const { tab, pane } of allLeaves(l)) {
       if (pane.browser?.tab !== m.tab) continue;
+      const to = m.next?.[pane.id];
+      if (to) {
+        out = setPane(out, pane.id, { browser: { project: pane.browser.project, tab: to } });
+        continue;
+      }
       const cur = out.workspaces.flatMap((w) => w.tabs).find((t) => t.id === tab.id);
       const next = cur && closePane(cur, pane.id);
       if (next) out = updateTab(out, tab.id, () => next);
@@ -406,12 +412,18 @@ export function browserClosed(m: { tab: number }) {
 }
 
 /**
- * A Browser pane put back (⌘⇧T): its page closed with the pane (server/browserpanes.go), so it is opened again at the
- * address the pane remembers. One still open (an agent's, kept) is shown as it is.
+ * A Browser pane put back (⌘⇧T): its pages closed with the pane (server/browserpanes.go), which remembers them all and
+ * opens them again; when it doesn't (Gerdr restarted), the address the pane remembers. One still open is shown as it is.
  */
 export async function reopenBrowserPage(paneId: string, b: { project: string; tab?: number; url?: string }) {
   await loadBrowserTabs();
   if (b.tab && useBrowserTabs.getState().tabs.some((x) => x.tab === b.tab && !x.gone)) return;
+  const back = await api.browserReopen(paneId).catch(() => ({ tab: 0 }));
+  if (back.tab) {
+    showBrowserTab(paneId, b.project, back.tab);
+    void loadBrowserTabs();
+    return;
+  }
   if (!b.url) return showBrowserTab(paneId, b.project, undefined);
   try {
     const t = await api.browserOpen(b.url, b.project);

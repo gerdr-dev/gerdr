@@ -146,6 +146,7 @@ func (b *appBrowser) op(op string, raw json.RawMessage) (any, error) {
 		Params  json.RawMessage `json:"params"`
 		Profile string          `json:"profile"`
 		URL     string          `json:"url"`
+		Muted   bool            `json:"muted"`
 	}
 	_ = json.Unmarshal(raw, &a)
 	switch op {
@@ -191,6 +192,12 @@ func (b *appBrowser) op(op string, raw json.RawMessage) (any, error) {
 			v.v.Close()
 		}
 		return map[string]any{}, nil
+	case "mute":
+		v := b.view(a.Tab)
+		if v == nil {
+			return nil, errors.New("no such page")
+		}
+		return map[string]any{}, v.v.Mute(a.Muted)
 	case "focus":
 		return map[string]any{}, nil
 	}
@@ -228,6 +235,9 @@ func (b *appBrowser) open(profile, raw string, opener int) (int, error) {
 			if h := av.host; h != nil {
 				_ = h.Eval(fmt.Sprintf(`window.dispatchEvent(new CustomEvent("gerdr:browserfocus", {detail: %d}))`, tab))
 			}
+		},
+		OnAudio: func(audible, muted bool) {
+			b.send(map[string]any{"event": "audio", "tab": tab, "audible": audible, "muted": muted})
 		},
 		OnClose: func() {
 			b.mu.Lock()

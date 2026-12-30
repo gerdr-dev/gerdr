@@ -53,6 +53,7 @@ type Bridge struct {
 	appKind    string // "electron": the desktop App on Electron, whose program is also the projects' browser while the App is closed
 	appOnly    bool   // the connected one is that browser (desktop/main.js --gerdr-browser), not the App
 	orphans    []orphan
+	audio      map[int]audio      // the App's pages with sound or muted (app.go setAudio)
 	traces     map[int]*recording // running performance traces by page (trace.go)
 }
 
@@ -162,6 +163,8 @@ type message struct {
 	LastActive int64           `json:"lastActive"`
 	Name       string          `json:"name"`
 	Opener     int             `json:"opener"`
+	Audible    bool            `json:"audible"`
+	Muted      bool            `json:"muted"`
 }
 
 type helloInfo struct {
@@ -309,6 +312,8 @@ func (c *Conn) read() {
 			c.mu.Unlock()
 		case "shown": // the desktop App's pane shows (Name "on") the page as the real window, or stopped (phone.go)
 			c.b.DesktopShown(m.Tab, m.Reason == "on")
+		case "audio": // the desktop App's page began or stopped playing sound, or was muted (app.go)
+			c.b.setAudio(m.Tab, audio{m.Audible, m.Muted})
 		case "popup": // the desktop App's browser: a page opened another, now a tab of its own (app.go)
 			go c.b.appPopup(c, m.Tab, m.Opener, m.URL)
 		case "cdp", "closed", "detached", "blocked":

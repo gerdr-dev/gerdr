@@ -56,6 +56,10 @@ type Tab struct {
 	Title string `json:"title,omitempty"`
 	// Size: the size an agent gave the page (resize; phone.go), filled in by Tabs. The panes show the whole page at it
 	Size *Size `json:"size,omitempty"`
+	// Audible: it is playing sound (also while muted); Muted: its sound is off (Mute). The App's pages only: a headless
+	// browser plays none. Filled in by Tabs.
+	Audible bool `json:"audible,omitempty"`
+	Muted   bool `json:"muted,omitempty"`
 
 	// send runs one DevTools command in the page: through the extension, or the project browser's pipe
 	send func(ctx context.Context, method string, params json.RawMessage) (json.RawMessage, error)
@@ -326,6 +330,7 @@ func (b *Bridge) tabEvent(t *Tab, ev Event) {
 	closed := ev.Kind == "closed" && b.tabs[t.ID] == t
 	if closed {
 		delete(b.tabs, t.ID)
+		delete(b.audio, t.ID)
 		// its browser went (the browser-only one quitting for the App): the App opens it again (TakeOrphans)
 		if t.Native && b.appOnly && t.Project != "" {
 			b.orphans = append(b.orphans, orphan{TabInfo{ID: t.ID, Project: t.browserKey(), URL: t.CurrentURL()}, time.Now()})
@@ -386,6 +391,7 @@ func (b *Bridge) Tabs() []Tab {
 		c.URL = t.CurrentURL()
 		c.Title, _ = t.title.Load().(string)
 		c.Size = t.agentSize()
+		c.Audible, c.Muted = b.audio[t.ID].audible, b.audio[t.ID].muted
 		out = append(out, c)
 	}
 	b.mu.Unlock()
@@ -442,6 +448,7 @@ func (b *Bridge) Close(id int, keep bool) error {
 	b.mu.Lock()
 	t := b.tabs[id]
 	delete(b.tabs, id)
+	delete(b.audio, id)
 	b.mu.Unlock()
 	if t == nil {
 		return nil

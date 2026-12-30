@@ -6,6 +6,7 @@ import { FloatEdges } from "@/components/FloatEdges";
 import { ChipGrow, type PullEdge } from "@/components/ChipGrow";
 import { BrowserOutCard } from "@/components/browser/BrowserOut";
 import { NewsDot } from "@/components/browser/NewsDot";
+import { PageSound } from "@/components/browser/PageSound";
 import { Button } from "@/components/ui/button";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { endAgentSize, loadBrowserTabs, openBrowserWindow, pageKey, tabMoves, useBrowserOpens, useBrowserTabs, useBrowserWindows } from "@/lib/actions";
@@ -227,7 +228,7 @@ function usePanelColumn(panel: string, sessions: Set<string>) {
   const has = pages.length > 0 || alive(st.tab);
   // on screen: not closed, and a page to show or opened by the user to type one
   const shown = !st.closed && (has || !!st.open);
-  return { st, save, last, tab, project, has, shown };
+  return { st, save, last, pages, tab, project, has, shown };
 }
 
 /**
@@ -279,7 +280,7 @@ export function PanelBrowser({
   /** the column's width set (a phone / tablet size picked narrows it to that size) */
   onWidth?: (w: number) => void;
 }) {
-  const { st, save, last, tab, project, has, shown } = usePanelColumn(panel, sessions);
+  const { st, save, last, pages, tab, project, has, shown } = usePanelColumn(panel, sessions);
   const inWindow = useBrowserWindows((w) => !!tab && w.tabs.includes(tab));
   const cur = useBrowserTabs((s) => s.tabs.find((x) => x.tab === tab));
 
@@ -396,6 +397,7 @@ export function PanelBrowser({
       return (
         <MinChip
           tab={tab}
+          pages={pages}
           news={!!st.news}
           spot={st.chip}
           onSpot={(c) => save({ ...useColumns.getState()[panel], chip: c })}
@@ -701,6 +703,7 @@ function hostName(url?: string) {
  */
 function MinChip({
   tab,
+  pages,
   news,
   spot,
   onSpot,
@@ -709,6 +712,8 @@ function MinChip({
   onRestore,
 }: {
   tab?: number;
+  /** every page of the column: any of them can be the one heard */
+  pages: BrowserTab[];
   news: boolean;
   spot?: ChipSpot;
   onSpot: (s: ChipSpot) => void;
@@ -745,6 +750,7 @@ function MinChip({
         className={cn(CHIP, "touch-none hover:bg-accent")}
       >
         <ChipFace tab={tab} />
+        <PageSound pages={pages} className="-mr-1.5" />
         {news && <NewsDot />}
         {/* held by an edge: the one gesture of lib/chipPull.ts. Out as the box, this chip is gone and the box's own twin
           of it is what it turns back into */}

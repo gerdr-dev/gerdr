@@ -41,6 +41,8 @@ import { Folder } from "./folder/Folder";
 import { BrowserScreen } from "./browser/BrowserScreen";
 import { BrowserOutCard, PopOutItem } from "./browser/BrowserOut";
 import { NewsDot } from "./browser/NewsDot";
+import { PageSound } from "./browser/PageSound";
+import { usePanePages } from "./browser/panePages";
 import {
   codeJump,
   codeJumpVersion,
@@ -426,6 +428,7 @@ function MinChip({ pane, ghost, spot }: { pane: PaneLeaf; ghost?: boolean; spot?
   const url = useBrowserTabs((s) => s.tabs.find((x) => x.tab === b.tab)?.url) ?? b.url;
   // its page opened or went elsewhere since the user last looked (lib/actions/browser.ts useBrowserNews)
   const news = useBrowserNews((s) => !!s[pane.id]);
+  const pages = usePanePages(pane.id, b.project, b.tab);
   const drag = useChipDrag((s) => moveMinChip(pane.id, s), CHIP_MARGIN);
   // pulled past its largest size, as the split: the chip fades where it is while the split's preview grows out of it (DockPreview)
   const btn = useRef<HTMLButtonElement>(null);
@@ -473,6 +476,7 @@ function MinChip({ pane, ghost, spot }: { pane: PaneLeaf; ghost?: boolean; spot?
     >
       <Globe className="size-3.5 shrink-0 text-brand" />
       <span className="truncate">{name}</span>
+      <PageSound pages={pages} className="-mr-1.5" />
       {news && <NewsDot />}
       {/* pulled out by an edge: the box grows out of the outline it was pulled to (FloatPane) */}
       {!ghost && (

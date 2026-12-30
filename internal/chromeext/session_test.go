@@ -35,3 +35,25 @@ func TestTabSession(t *testing.T) {
 		t.Fatalf("an unrelated page got %q", session(other))
 	}
 }
+
+// A page's sound shows in the page list, also said before the page was registered (a popup that plays at once), and
+// goes with it.
+func TestTabAudio(t *testing.T) {
+	b := New(nil)
+	b.setAudio(ownedBase+b.nextOwned+1, audio{audible: true})
+	id := b.Adopt(Page{Project: "p", URL: "about:blank", Close: func() {}}).ID()
+	if x := b.Tabs()[0]; !x.Audible || x.Muted {
+		t.Fatalf("%+v", x)
+	}
+	b.setAudio(id, audio{audible: true, muted: true})
+	if x := b.Tabs()[0]; !x.Audible || !x.Muted {
+		t.Fatalf("muted: %+v", x)
+	}
+	if b.Mute(context.Background(), id, true) == nil {
+		t.Fatal("muted a page that isn't the App's")
+	}
+	b.Close(id, false)
+	if len(b.audio) != 0 {
+		t.Fatal("kept a closed page's sound")
+	}
+}

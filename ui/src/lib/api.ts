@@ -88,6 +88,9 @@ export type BrowserTab = {
   replaces?: number;
   /** the size an agent gave the page (chromeext Tab.Size): shown whole, shrunk to fit, until it or the user ends it */
   size?: { w: number; h: number };
+  /** playing sound (also while muted), and its sound off: the App's pages only (chromeext Tab.Audible) */
+  audible?: boolean;
+  muted?: boolean;
   /** the agent session that opened it, or the page it came from (chromeext Tab.Session) */
   session?: string;
 };
@@ -569,6 +572,9 @@ export const api = {
   browserTabs: () => req<{ tabs: BrowserTab[]; profiles: BrowserProfile[] }>("GET", "/api/browser"),
   /** Open a page in a project's browser; noWait: return once it's open, not after its first load */
   browserOpen: (url: string, project: string) => req<BrowserTab>("POST", "/api/browser/open", { url, project, noWait: true }),
+  /** Open the pages again that closed with a Browser pane; tab: the one it was on, 0 = none (server/browserpanes.go) */
+  browserReopen: (pane: string) => req<{ tab: number }>("POST", "/api/browser/reopen", { pane }),
+  browserMute: (tab: number, muted: boolean) => req("POST", "/api/browser/mute", { tab, muted }),
   browserClose: (tab: number) => req("POST", "/api/browser/close", { tab }),
   /** A page's fixed size (null: back to the pane's own size; server/browserapi.go, chromeext SetFit). pin: picked in the
    * pane's menu, which wins over a phone's own layout; a floating box's size doesn't */

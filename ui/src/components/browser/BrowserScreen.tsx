@@ -20,8 +20,10 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { api, type BrowserInput, type BrowserTab } from "@/lib/api";
+import { api, type BrowserInput } from "@/lib/api";
 import { copyText } from "@/lib/clipboard";
+import { PageSound } from "./PageSound";
+import { usePanePages } from "./panePages";
 import {
   useBrowserWindows,
   claimNative,
@@ -37,8 +39,7 @@ import {
 import { t } from "@/lib/i18n";
 import { paintFrame, parseFrame, wsURL, type StreamPage } from "@/lib/screenStream";
 import { canNativeBrowser, nativeBrowserView, nativeOpenURL } from "@/lib/native";
-import { FLOAT_FITS, leaves, type FloatFit } from "@/lib/layout";
-import { useStore } from "@/lib/store";
+import { FLOAT_FITS, type FloatFit } from "@/lib/layout";
 import { cn } from "@/lib/utils";
 
 // The Browser pane's content: a page of the project's own browser (internal/projbrowser, docs/dev/BROWSER-PANE.md),
@@ -181,30 +182,7 @@ export function BrowserScreen({
   useEffect(() => {
     if (!loaded) void loadBrowserTabs();
   }, [loaded]);
-  // The pages this pane can switch to: the project's, less the ones another Browser pane shows (another tab's page
-  // listed here and picked was taken from there, user report). A page no pane shows stays listed, or it couldn't be
-  // reached at all (an agent's, one a pane left)
-  const elsewhere = useStore((s) =>
-    s.layout.workspaces
-      .flatMap((w) => w.tabs.flatMap((t) => leaves(t.root)))
-      .flatMap((p) => (p.id !== paneId && p.browser?.tab ? [p.browser.tab] : []))
-      .join(","),
-  );
-  // and of the pages agents opened, only those of this tab's sessions: another task's in the same project isn't this
-  // one's (user report: task A's browser offered task B's page). Pages no agent opened (typed into an address bar)
-  // stay listed; a pane outside any tab with sessions (a panel's column) lists them all, as before
-  const mine = useStore((s) => {
-    const t = s.layout.workspaces.flatMap((w) => w.tabs).find((t) => leaves(t.root).some((p) => p.id === paneId));
-    return t
-      ? leaves(t.root)
-          .flatMap((p) => (p.sessionId ? [p.sessionId] : []))
-          .join(",")
-      : "";
-  });
-  const ours = (x: BrowserTab) => !mine || !x.session || mine.split(",").includes(x.session);
-  const pages = all
-    .filter((x) => x.project === project && !x.gone && (x.tab === tab || (!elsewhere.split(",").includes(String(x.tab)) && ours(x))))
-    .sort((a, b) => a.opened - b.opened);
+  const pages = usePanePages(paneId, project, tab);
   const cur = tab ? all.find((x) => x.tab === tab) : undefined;
   // Gone: the list is loaded and doesn't have it (Gerdr restarted, it was closed). The stream ending refreshes the list.
   // An error in a frame (nothing drawn yet) is passing: shown only while there is no picture.
@@ -1171,6 +1149,7 @@ export function BrowserScreen({
           <DropdownMenuItem key={p.tab} onClick={() => show(p.tab)} className={cn(p.tab === tab && "font-medium")}>
             <Globe className={cn(p.tab === tab ? "text-brand" : "text-muted-foreground")} />
             <span className="truncate">{(p.tab === tab && page?.title) || p.title || hostOf(p.url)}</span>
+            <PageSound pages={[p]} />
             {p.tab === tab && <Check className="ml-auto" />}
             {/* in a window of its own: picked here, this view shows a card for it (core/SessionBrowser.tsx) */}
             {p.tab !== tab && inWindows.includes(p.tab) && (

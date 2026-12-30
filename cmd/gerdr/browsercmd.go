@@ -185,6 +185,19 @@ Chrome, left in their way until closed). For a second page on the same site (to 
 	closeCmd.Flags().BoolVar(&keep, "keep", false, i18n.S("窗口留给用户", "leave the window to the user"))
 	cmd.AddCommand(closeCmd)
 
+	var unmute bool
+	muteCmd := &cobra.Command{
+		Use:   "mute",
+		Short: i18n.S("页面静音，照常播放（--off 恢复声音）", "Turn the page's sound off, it plays on (--off: sound again)"),
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			c := artifactsClient()
+			return c.do("POST", "/api/browser/mute", map[string]any{"tab": tab, "muted": !unmute, "from": c.caller().Session, "project": c.caller().Project, "term": c.caller().Term}, nil)
+		},
+	}
+	muteCmd.Flags().BoolVar(&unmute, "off", false, i18n.S("恢复声音", "sound again"))
+	cmd.AddCommand(muteCmd)
+
 	// --- reading the page ---
 	var snap chromeext.ActArgs
 	snapCmd := simple("snapshot", "页面大纲：可操作的东西和结构，每项一个 ref（e12），后面的操作用它", "An outline of the page: what can be acted on, and its structure, each with a ref (e12) for the other actions",
@@ -514,6 +527,8 @@ type browserState struct {
 		URL     string `json:"url"`
 		WS      string `json:"ws,omitempty"`
 		Gone    string `json:"gone,omitempty"`
+		Audible bool   `json:"audible,omitempty"`
+		Muted   bool   `json:"muted,omitempty"`
 	} `json:"tabs"`
 }
 
@@ -556,6 +571,11 @@ func (st *browserState) text() string {
 			where = i18n.S("项目 ", "project ") + t.Project
 		}
 		line := fmt.Sprintf("tab %d  %s  %s", t.Tab, t.URL, where)
+		if t.Muted {
+			line += i18n.S("  [已静音]", "  [muted]")
+		} else if t.Audible {
+			line += i18n.S("  [有声音]", "  [playing sound]")
+		}
 		if t.Gone != "" {
 			line += "  (" + t.Gone + ")"
 		}

@@ -53,7 +53,7 @@ gerdr browser screenshot                   # prints a PNG path (kept in ~/.gerdr
 gerdr browser scroll down --amount 10      # or scroll e40 (into view), --on e5 (a scrollable panel)
 gerdr browser network --filter api         # requests since open; `body <id>` reads a response
 gerdr browser console --errors
-gerdr browser close                        # its Browser pane closes too; --keep leaves page and pane to the user
+gerdr browser close                        # its Browser pane closes too, or turns to another page of yours; --keep leaves page and pane to the user
 ```
 
 - **One page per site, reused** (both browsers). Checking your own dev server / page after each change: `reload` (or `goto` with new
@@ -61,7 +61,10 @@ gerdr browser close                        # its Browser pane closes too; --keep
   host and port) takes that page to the new address and prints its number again (`--new` for a second page, e.g.
   to compare two). Each page is a whole renderer, and the user sees every one in the pane's list: one session once
   left 25 copies of its game open; agents left rows of the same back office open in the user's Chrome.
-- The user can also open pages in the Browser pane themselves; `status` lists your project's pages.
+- The user can also open pages in the Browser pane themselves; `status` lists your project's pages, and which play
+  sound. `mute` (`--off` to undo) turns a page's sound off: do it when you test something that plays sound by itself.
+- The user closing the Browser pane closes all its pages, yours too: your next action then says there is no such page.
+  They meant it; `open` again only if your work still needs the page.
 - **Each project's browser is its own**: you see and drive only your project's pages (a panel's workers: the panel's
   project). Without `-t`, actions take the last page you opened (else one the user opened; never another conversation's: if `open` failed, a later action errors instead of landing on someone else's page); another project's page number is refused
   as unknown. In the user's Chrome, a page another project's agent opened is theirs; pages the user opened are everyone's.

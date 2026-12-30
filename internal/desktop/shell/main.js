@@ -375,10 +375,24 @@ function openView(profile, url, tab) {
       h.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("gerdr:browseridle", {detail: ${Number(v.tab) || 0}}))`).catch(() => {});
     }, 500);
   });
+  // Its sound, for the speaker on its pane's chip: on at once, off once it has been quiet for 2 s (a game's effects
+  // come and go, and the speaker with them)
+  wc.on("audio-state-changed", (e) => {
+    clearTimeout(v.hush);
+    if (e.audible) sound(v, true);
+    else v.hush = setTimeout(() => sound(v, false), 2000);
+  });
   wc.on("destroyed", () => closeView(v, true));
   parkView(v);
   wc.loadURL(url || "about:blank").catch(() => {});
   return id;
+}
+
+function sound(v, audible) {
+  const wc = v.view.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  v.audible = audible;
+  send({ ev: "view", view: v.id, kind: "audio", params: { audible, muted: wc.isAudioMuted() } });
 }
 
 function closeView(v, gone) {
@@ -386,6 +400,7 @@ function closeView(v, gone) {
   views.delete(v.id);
   clearTimeout(v.quiet);
   clearTimeout(v.reshape);
+  clearTimeout(v.hush);
   if (v.host && !v.host.isDestroyed()) v.host.contentView.removeChildView(v.view);
   if (v.park && !v.park.isDestroyed()) v.park.destroy();
   const wc = v.view.webContents; // gone already when the App quits
@@ -595,6 +610,11 @@ async function handle(m) {
       return placeView(viewOf(m.view), wins.get(m.win), m.rect, m.radius);
     case "viewHide":
       return parkView(viewOf(m.view));
+    case "viewMute": {
+      const v = viewOf(m.view);
+      v.view.webContents.setAudioMuted(!!m.muted);
+      return sound(v, !!v.audible);
+    }
     case "viewClose":
       return closeView(viewOf(m.view));
     case "notify": {
