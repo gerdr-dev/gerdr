@@ -52,6 +52,8 @@ export type CodeMenuItem = {
    * agent, of seven).
    */
   children?: CodeMenuItem[];
+  /** With `children`: unfolded when the menu opens, for a short list used often. Picking the item folds it. */
+  open?: boolean;
 };
 export type CodeMenuFn = (row: { pane: string; session?: string }) => CodeMenuItem[];
 

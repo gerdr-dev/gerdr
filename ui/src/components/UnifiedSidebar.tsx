@@ -1535,15 +1535,18 @@ const Row = memo(function Row({
 
 /** The hosting panel's items in a row's right-click menu: asked when the menu opens (see Panes.tsx PanelMenuItems). */
 function RowPanelItems({ pane, session, menu }: { pane: string; session?: string; menu?: () => CodeMenuItem[] }) {
-  const [open, setOpen] = useState("");
+  // Second levels the person folded or unfolded, over the item's own `open`; each apart, so unfolding one doesn't move
+  // the rows under the pointer by folding another above it
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const isOpen = (it: CodeMenuItem) => folds[it.id] ?? !!it.open;
   return (menu ? menu() : codeMenuItems(pane, session)).map((it) =>
     it.children?.length ? (
       <Fragment key={it.id}>
-        <ContextMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setOpen((v) => (v === it.id ? "" : it.id)))}>
+        <ContextMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setFolds((v) => ({ ...v, [it.id]: !isOpen(it) })))}>
           {it.icon} {it.label}
-          <ChevronRight className={cn("ml-auto transition-transform", open === it.id && "rotate-90")} />
+          <ChevronRight className={cn("ml-auto transition-transform", isOpen(it) && "rotate-90")} />
         </ContextMenuItem>
-        {open === it.id && (
+        {isOpen(it) && (
           <div className="ml-3 border-l pl-1">
             {it.children.map((c) => (
               <ConfirmMenuItem key={c.id} as={ContextMenuItem} item={c} />

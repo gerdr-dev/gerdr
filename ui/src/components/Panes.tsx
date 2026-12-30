@@ -2037,8 +2037,10 @@ function PanelMenuItems({
         : [{ id: "unavailable", label: remoteError || t(host && !remote ? "panes.loadingAgents" : "panes.noOtherAgents"), disabled: true }],
     });
   }
-  // Which item with a second level is unfolded; folded again with the next opening (this mounts with the menu)
-  const [open, setOpen] = useState("");
+  // Second levels folded or unfolded by hand, over the item's own `open`; as it was with the next opening (this mounts
+  // with the menu)
+  const [folds, setFolds] = useState<Record<string, boolean>>({});
+  const isOpen = (it: CodeMenuItem) => folds[it.id] ?? !!it.open;
   if (!items.length) return null;
   return (
     <>
@@ -2046,11 +2048,11 @@ function PanelMenuItems({
       {items.map((it) =>
         it.children?.length ? (
           <Fragment key={it.id}>
-            <DropdownMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setOpen((v) => (v === it.id ? "" : it.id)))}>
+            <DropdownMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setFolds((v) => ({ ...v, [it.id]: !isOpen(it) })))}>
               {it.icon} {it.label}
-              <ChevronDown className={cn("ml-auto transition-transform", open === it.id && "rotate-180")} />
+              <ChevronDown className={cn("ml-auto transition-transform", isOpen(it) && "rotate-180")} />
             </DropdownMenuItem>
-            {open === it.id && (
+            {isOpen(it) && (
               <div className="ml-3 border-l pl-1">
                 {it.children.map((c) => (
                   <ConfirmMenuItem key={c.id} as={DropdownMenuItem} item={c} />
