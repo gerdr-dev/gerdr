@@ -513,3 +513,29 @@ func TestDownloadGoesOn(t *testing.T) {
 	}
 	check("stale", dest)
 }
+
+// The notes of a release: there with the update, still there for the version it became after the App started again,
+// and a later release that says nothing doesn't get the old ones put to its name.
+func TestNotesStay(t *testing.T) {
+	dir := t.TempDir()
+	bundled := filepath.Join(dir, "bundle", "gerdr")
+	fakeGerdr(t, bundled, "0.2.21")
+	feed := map[string]any{"version": "0.2.21", "notes": map[string]string{"zh": " 新的 ", "en": "New", "fr": strings.Repeat("x", maxNotes+1)}}
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { _ = json.NewEncoder(rw).Encode(feed) }))
+	defer srv.Close()
+	t.Setenv("GERDR_UPDATE_FEED", srv.URL+"/update.json")
+	data := t.TempDir()
+	New(data, bundled, "0.2.21", "", true).Check()
+	u := New(data, bundled, "0.2.21", "", true)
+	want := func() {
+		t.Helper()
+		n, _ := u.Status(nil, false)["notes"].(*Notes)
+		if n == nil || n.Version != "0.2.21" || len(n.Text) != 2 || n.Text["zh"] != "新的" {
+			t.Fatalf("%+v", n)
+		}
+	}
+	want()
+	feed = map[string]any{"version": "0.2.22"}
+	u.Check()
+	want()
+}

@@ -117,6 +117,39 @@ type asset struct {
 	Sha256 string `json:"sha256"`
 }
 
+// Notes: what a version changed, for the people who use it, in the publisher's words by language ("zh", "en").
+// Optional in update.json. Kept on disk: a backend update goes in by itself, so the person reads about it afterwards,
+// often after the App has started again.
+type Notes struct {
+	Version string            `json:"version"`
+	Text    map[string]string `json:"text"`
+}
+
+// maxNotes per language: a few sentences. They go to every window with every status, and into a toast.
+const maxNotes = 2000
+
+func (u *Updater) notesFile() string { return filepath.Join(u.data, "update-notes.json") }
+
+// setNotes keeps the release's notes, also of the version already running (an App just installed has none yet).
+func (u *Updater) setNotes(version string, text map[string]string) {
+	n := &Notes{Version: version, Text: map[string]string{}}
+	for lang, s := range text {
+		if s = strings.TrimSpace(s); s != "" && len([]rune(s)) <= maxNotes {
+			n.Text[lang] = s
+		}
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if len(n.Text) == 0 {
+		return // the last version that said something stays; shown only for that version
+	}
+	u.notes = n
+	b, _ := json.Marshal(n)
+	if err := os.WriteFile(u.notesFile(), b, 0o644); err != nil {
+		log.Printf("update: keep the notes: %v", err)
+	}
+}
+
 type Updater struct {
 	mu       sync.Mutex
 	data     string // <data>: backend/, update-prefs.json
@@ -133,6 +166,7 @@ type Updater struct {
 	errMsg      string
 	checkedAt   int64
 	pending     *Pending
+	notes       *Notes
 
 	seenKey, seenVersion string // the bundle's backend version, by its file's mtime + size
 	fixedKey, fixedVer   string // the same for the fixed-path backend (fixedPath)
@@ -149,6 +183,10 @@ func New(data, bundled, appVersion, shellID string, packaged bool) *Updater {
 		u.feed = f
 	}
 	u.enabled = packaged && u.feed != "" && ParseVer(appVersion) != nil && os.Getenv("GERDR_BIN") == "" && os.Getenv("GERDR_NO_UPDATE") == ""
+	var n Notes
+	if b, err := os.ReadFile(u.notesFile()); err == nil && json.Unmarshal(b, &n) == nil && n.Version != "" {
+		u.notes = &n
+	}
 	return u
 }
 
@@ -300,14 +338,16 @@ func (u *Updater) Check() string {
 	}()
 
 	var feed struct {
-		Version string           `json:"version"`
-		Shell   string           `json:"shell"`
-		Backend map[string]asset `json:"backend"`
-		App     map[string]asset `json:"app"`
+		Version string            `json:"version"`
+		Shell   string            `json:"shell"`
+		Backend map[string]asset  `json:"backend"`
+		App     map[string]asset  `json:"app"`
+		Notes   map[string]string `json:"notes"`
 	}
 	if err := getJSON(u.feed, &feed); err != nil {
 		return u.failed(err)
 	}
+	u.setNotes(feed.Version, feed.Notes)
 	u.mu.Lock()
 	u.checkedAt = time.Now().UnixMilli()
 	have := u.Backend().Version
@@ -779,6 +819,9 @@ func (u *Updater) Status(busy *Busy, applying bool) map[string]any {
 	}
 	if u.pending != nil {
 		st["pending"] = u.pending
+	}
+	if u.notes != nil {
+		st["notes"] = u.notes
 	}
 	return st
 }

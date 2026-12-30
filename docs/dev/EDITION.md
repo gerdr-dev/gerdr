@@ -48,6 +48,10 @@ Every field is described on `edition.Edition` (`internal/edition`). What isn't o
 - **A program in `bin/` must not update itself.** It would rewrite a file inside the App: on macOS that breaks the
   signature, and the new version can be outside the range its add-on accepts. If it is switched off by a variable, set
   that in `env`: it reaches everything the backend starts (`sysenv.ChildEnv`), an agent calling the program by itself too.
+- **An agent that types the command's name gets the copy the add-on uses.** `bin/` is last on PATH, so a copy the person
+  installed answers first, in any version. When the one chosen for an add-on in `defaultPanels` (its
+  `commandDependencies`) isn't what PATH finds, its folder goes ahead of PATH for what the backend starts
+  (`addons.pinCommand`, `sysenv.SetCommandDir`). The person's own terminal, and Gerdr itself, are left as they are.
 - **The name is put in when a text is shown**, not in each text: `t()` and `i18n.S` go through `rename`
   (`ui/src/lib/edition.ts`, `edition.Rename`, the same rule in both, change them together). It replaces the word
   "Gerdr" and the two folders; Gerdr Connect and identifiers (`gerdr`, `GERDR_…`) stay. So write texts as usual. Text
@@ -81,7 +85,7 @@ that Gerdr's data.
 ```
 tools/edition/pack.sh <edition dir> <out dir> [darwin-arm64|darwin-x64|win32-x64 …]     # the App and its installer
 tools/edition/pack.sh --backends <edition dir> <out dir> [platform …]                   # only the backend, for an update
-tools/edition/feed.sh <edition dir> <out dir> <version> [the update.json out now]       # the updateFeed
+tools/edition/feed.sh <edition dir> <out dir> <version> [the update.json out now] [notes.json]       # the updateFeed
 ```
 
 The edition's source folder also has what only packing needs: `icon.png` (1024×1024), `icon-mac.png` (with macOS's

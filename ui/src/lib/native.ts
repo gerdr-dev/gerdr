@@ -5,7 +5,7 @@
 import { toast } from "sonner";
 import { api } from "./api";
 import { locale, t } from "./i18n";
-import { set } from "./store";
+import { get, set } from "./store";
 import { androidCan, isAndroid, postAndroid } from "./android";
 
 type Bridge = { postMessage(m: unknown): void };
@@ -223,7 +223,15 @@ export type AppUpdateStatus = {
   downloading: string; // the version being downloaded
   error: string;
   checkedAt: number;
+  notes?: { version: string; text: Record<string, string> }; // what that version changed, if its publisher said
 };
+
+/** What `version` changed, in the interface's language; "" when nothing was said about it. */
+export function updateNotes(u: AppUpdateStatus | null, version: string | undefined): string {
+  const n = u?.notes;
+  if (!n || !version || n.version !== version.replace(/^v/, "")) return "";
+  return n.text[locale()] ?? n.text.en ?? "";
+}
 
 /** App 里：ask the shell for the update status (it answers through window.gerdr.appUpdate); check = look for a release now. */
 export function nativeAskUpdate(check = false) {
@@ -269,17 +277,19 @@ export function onAppUpdate(u: AppUpdateStatus) {
   toasted = p.version;
   void serviceOn().then((service) => {
     const app = p.kind === "app";
+    const notes = updateNotes(u, p.version);
+    const effect = app ? restartEffect(u, service) : t("native.updateReadyDesc");
     toast(app ? t("native.updateRestart", { version: p.version }) : t("native.updateReady", { version: p.version }), {
       id: "app-update",
       duration: Infinity,
       closeButton: true,
-      description: app ? restartEffect(u, service) : t("native.updateReadyDesc"),
+      description: notes ? `${notes}\n${effect}` : effect,
       action: { label: app ? t("native.restartToUpdate") : t("native.update"), onClick: () => nativeApplyUpdate() },
       cancel: { label: t("native.later"), onClick: () => {} },
       // Two buttons beside the text squeezed it into a narrow column: the text takes the row, the buttons wrap under
       // it, right-aligned by sonner's margin-left: auto, kept on "Later" only so the two stay together. Sonner's own
       // gap, flex and margins are unlayered CSS, which beats Tailwind's layered utilities: hence the `!`.
-      classNames: { toast: "flex-wrap gap-y-3!", content: "basis-full!", actionButton: "ml-0!" },
+      classNames: { toast: "flex-wrap gap-y-3!", description: "whitespace-pre-line", content: "basis-full!", actionButton: "ml-0!" },
     });
   });
 }
@@ -328,7 +338,8 @@ export function noteUpdated(running: string, from?: string) {
     id: "app-updated",
     duration: 10_000,
     closeButton: true,
-    description: t("native.updatedFrom", { version: last }),
+    description: updateNotes(get().appUpdate, running) || t("native.updatedFrom", { version: last }),
+    classNames: { description: "whitespace-pre-line" },
   });
 }
 

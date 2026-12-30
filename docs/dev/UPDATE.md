@@ -49,6 +49,11 @@ The App is an Electron shell (~130MB, rarely changes) around the Go backend (~38
 A release (`.github/workflows/release.yml`) publishes, next to the dmgs:
 
 - `gerdr-<v>-darwin-<arch>.br`: the backend alone, brotli (`desktop/compress.js`; ~25% smaller than gzip, Node unpacks it natively).
+- `notes` in `update.json` (optional; `{"zh": "…", "en": "…"}`, up to 2000 characters each): what the version changed, in the
+  publisher's words. The updater keeps the last ones in `<data>/update-notes.json` and hands them to the page with the
+  status, which shows them for that version only: on the update waiting (toast, Settings → Version), and once it is
+  in ("updated to", Settings), as most updates go in by themselves. Gerdr's own releases don't write any yet; an
+  edition's `tools/edition/feed.sh` takes them as its last argument.
 - `update.json`: version, the **shell id** it was built against, size + sha256 of every package. The App reads it
   from `releases/latest/download/update.json` (a redirect, no API rate limit), via `net.fetch` (system proxy).
 - A download that breaks goes on from where it was (`Range`), at the next try and at the next check; only tries that got

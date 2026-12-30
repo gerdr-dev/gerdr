@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
-import { isNative, nativeApplyUpdate, nativeAskUpdate, nativeSetAutoUpdate, restartEffect, type AppUpdateStatus } from "@/lib/native";
+import { isNative, nativeApplyUpdate, nativeAskUpdate, nativeSetAutoUpdate, restartEffect, updateNotes, type AppUpdateStatus } from "@/lib/native";
 import { set, useStore } from "@/lib/store";
 import { locale, t } from "@/lib/i18n";
 import type { MessageKey } from "@/lib/messages";
@@ -61,6 +61,8 @@ export function UpdateSetting() {
   const shown = (u && u.app !== running ? `${APP_NAME} ${running} · App ${u.app}` : `${APP_NAME} ${running}`) + when;
   const { text, tone } = u ? describe(u, service) : { text: "", tone: "" };
   const p = u?.pending;
+  // Of the version waiting, else of the one running: one that went in by itself is read about afterwards
+  const notes = updateNotes(u, p?.version ?? running);
   const layout = useStore((s) => s.layout);
   const sessions = useStore((s) => s.sessions);
   const [terms, setTerms] = useState<TermInfo[]>([]);
@@ -130,6 +132,12 @@ export function UpdateSetting() {
               {p && u?.busy && u.busy.turns + u.busy.waiting + u.busy.tasks + u.busy.terms > 0 && (
                 <UpdateBlockers layout={layout} sessions={sessions} terms={terms} onKilled={(id) => setTerms((ts) => ts.filter((x) => x.id !== id))} />
               )}
+            </div>
+          )}
+          {notes && (
+            <div className="mt-1.5 text-[12px]">
+              <div className="text-muted-foreground">{p ? t("updateSetting.notesNext") : t("updateSetting.notesNow")}</div>
+              <div className="whitespace-pre-line">{notes}</div>
             </div>
           )}
           {!u && !native && <div className="text-[12px] text-muted-foreground">{t("updateSetting.remoteHint")}</div>}

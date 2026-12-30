@@ -10,6 +10,8 @@ export const zh = {
   "systemUpdate.updateNow": "现在更新",
 
   "updateSetting.version": "版本",
+  "updateSetting.notesNow": "这一版更新了",
+  "updateSetting.notesNext": "新版更新了",
   "updateSetting.installedAt": " · 装于 {time}（{since}）",
   "updateSetting.remoteHint": "电脑上的 Gerdr App 开着窗口时，这里能检查和安装更新",
   "updateSetting.auto": "自动更新",
@@ -348,6 +350,8 @@ export const en: Record<keyof typeof zh, string> = {
   "systemUpdate.updateNow": "Update now",
 
   "updateSetting.version": "Version",
+  "updateSetting.notesNow": "What's new in this version",
+  "updateSetting.notesNext": "What's new in the update",
   "updateSetting.installedAt": " · installed {time} ({since})",
   "updateSetting.remoteHint": "While the Gerdr App has a window open on the computer, you can check for and install updates here",
   "updateSetting.auto": "Automatic updates",
