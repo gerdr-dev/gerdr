@@ -102,19 +102,22 @@ function loadCards(mounts: Record<string, MountInfo> | undefined) {
  * every card of that panel drew as the built-in one, which looks the same but lacks what the type adds (the Superagent
  * questions' ✕: "no close button until I reload", 2026-12-03; gerdr.log then showed them failing through the remote
  * link for seconds at a time). The browser keeps a failed module URL failed, so a retry asks under a new one. The first
- * failures go to gerdr.log through the page's error report.
+ * failures go to gerdr.log through the page's error report. Once an update replaced the file, its failure is nobody's
+ * problem: no retry and no report (an update that came during the wait before a retry used to be missed, and the old
+ * file's retry then showed as an error of the new build in the rescue panel, 2026-12-30).
  */
 function loadCardsOf(name: string, cards: string, attempt: number) {
   const url = attempt ? `${cards}${cards.includes("?") ? "&" : "?"}retry=${attempt}` : cards;
-  loads.queue = loads.queue.then(() =>
-    loadingPanel(name.replace("~", "/"), () => import(/* @vite-ignore */ url)).catch((e) => {
+  const replaced = () => mountInfo(name.replace("~", "/"))?.cards !== cards;
+  loads.queue = loads.queue.then(() => {
+    if (replaced()) return void loads.loaded.delete(cards);
+    return loadingPanel(name.replace("~", "/"), () => import(/* @vite-ignore */ url)).catch((e) => {
+      if (replaced()) return void loads.loaded.delete(cards);
       console.error(`[gerdr] ${name}'s cards failed to load`, e);
       if (attempt < 3) (window as any).__GERDR_REPORT__?.("cards", `${name}'s cards failed to load (attempt ${attempt + 1})`, e?.stack ?? String(e));
-      // Not when a newer version of the file came meanwhile: that one loads on its own
-      if (mountInfo(name.replace("~", "/"))?.cards === cards) setTimeout(() => loadCardsOf(name, cards, attempt + 1), Math.min(60_000, 2000 * 2 ** attempt));
-      else loads.loaded.delete(cards);
-    }),
-  );
+      setTimeout(() => loadCardsOf(name, cards, attempt + 1), Math.min(60_000, 2000 * 2 ** attempt));
+    });
+  });
 }
 
 /** Loads every mounted UI's cards now and as they appear / change. Called at start (sync.ts), again by each new copy. */

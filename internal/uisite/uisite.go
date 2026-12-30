@@ -39,7 +39,8 @@ type Renderer struct {
 	esm       *ESM // where third-party packages come from; nil = per-file import map only (vendor.go)
 
 	mu        sync.Mutex
-	cur, prev *build // prev 留着：还在用上一版的页面也拿得到它的模块
+	cur       *build
+	old       []oldBuild // replaced builds, newest first: pages still loading one of them get its modules (retire)
 	waitingOn *vendorBuild
 	mounts    map[string]string // name → UI directory compiled into this page (mounts.go)
 
@@ -197,6 +198,44 @@ func (r *Renderer) Status() (fatal string, issues []errorItem) {
 	return b.fatal, b.issues
 }
 
+// oldBuild is a build a newer one replaced, at this time.
+type oldBuild struct {
+	*build
+	at time.Time
+}
+
+// Edits come in bursts (a sync of the UI next to a panel's update: 3 builds in 0.6s; a branch switch: 14 in 3s), while
+// a page needs seconds to load the modules of the one it was just told about. With only the last replaced build kept,
+// the first of a burst was gone before the page had fetched it: 404, and "cards failed to load" in the rescue panel
+// (2026-12-30). So builds stay for a while after being replaced; the newest one always, however old, for a page that
+// hasn't heard of the change yet. The count bounds the memory of a long burst.
+const (
+	keepOldFor = time.Minute
+	keepOldMax = 16
+)
+
+// retire drops the replaced builds no page should still be loading. Called with r.mu held.
+func (r *Renderer) retire(now time.Time) {
+	n := min(len(r.old), keepOldMax)
+	for n > 1 && now.Sub(r.old[n-1].at) > keepOldFor {
+		n--
+	}
+	clear(r.old[n:])
+	r.old = r.old[:n]
+}
+
+// builds lists the current build and the replaced ones still kept, newest first. Called with r.mu held.
+func (r *Renderer) builds() []*build {
+	var out []*build
+	if r.cur != nil {
+		out = append(out, r.cur)
+	}
+	for _, o := range r.old {
+		out = append(out, o.build)
+	}
+	return out
+}
+
 // ensure 返回当前源码的构建结果，源码没变就用上一次的。建了新的就把变化推给打开着的页面。
 func (r *Renderer) ensure() *build {
 	r.mu.Lock()
@@ -216,7 +255,11 @@ func (r *Renderer) ensure() *build {
 		b.sig = ""
 	}
 	msg := diff(r.cur, b)
-	r.prev, r.cur = r.cur, b
+	if r.cur != nil {
+		r.old = append([]oldBuild{{r.cur, time.Now()}}, r.old...)
+	}
+	r.cur = b
+	r.retire(time.Now())
 	r.mu.Unlock()
 	if b.fatal != "" {
 		r.log.Warn("ui build failed", "dir", r.dir, "err", firstLine(b.fatal))
@@ -589,6 +632,7 @@ func (r *Renderer) Watch(stop <-chan struct{}) {
 			inputs, cur = r.cur.inputs, r.cur.sig
 		}
 		_, sig := r.scan(inputs)
+		r.retire(time.Now())
 		r.mu.Unlock()
 		if sig == cur {
 			pending = ""
@@ -619,8 +663,8 @@ func (r *Renderer) ServeCSS(w http.ResponseWriter, req *http.Request) {
 			css = r.cur.css
 		}
 	} else {
-		for _, b := range []*build{r.cur, r.prev} {
-			if b != nil && b.cssVer == ver {
+		for _, b := range r.builds() {
+			if b.cssVer == ver {
 				css = b.css
 				matched = true
 				break
@@ -641,7 +685,7 @@ func (r *Renderer) ServeCSS(w http.ResponseWriter, req *http.Request) {
 	_, _ = w.Write([]byte(css))
 }
 
-// ServeModule 处理 /_ui/m/<路径>?v=<版本>（和 .map）。版本对不上当前和上一次构建的就 404：页面会整页刷新。
+// ServeModule 处理 /_ui/m/<路径>?v=<版本>（和 .map）。版本对不上当前构建和还留着的旧构建（retire）的就 404：页面会整页刷新。
 func (r *Renderer) ServeModule(w http.ResponseWriter, req *http.Request) {
 	rel := strings.TrimPrefix(req.URL.Path, r.base+"/_ui/m/")
 	ver := req.URL.Query().Get("v")
@@ -672,10 +716,7 @@ func (r *Renderer) lookup(rel, ver string) (served, bool) {
 	r.ensure() // 页面加载早于 Watch 的第一拍时也拿得到
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for _, b := range []*build{r.cur, r.prev} {
-		if b == nil {
-			continue
-		}
+	for _, b := range r.builds() {
 		if s, ok := b.served[rel]; ok && s.ver == ver {
 			return s, true
 		}
