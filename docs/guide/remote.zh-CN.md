@@ -92,7 +92,7 @@ Agent 在等你、做完了、出错了，安卓 App 都会通知，App 关着�
 
 没有域名、也不想管中继：在电脑端「设置 → 远程访问 → **Gerdr Connect**」用 Google 账号登录（或 `gerdr connect login`），在手机 App 里点「添加服务器」→「用 Gerdr Connect 连接」登录同一个 Google 账号，选中那台电脑并输入电脑端「显示配对码」给出的 8 位码（旧版 App 只能输 6 位：点码下面的「换成 6 位码」）。之后手机在哪都连得上：网络允许就打洞直连，不行就经中继转（中继只看得到密文）；在家照样走局域网。
 
-两台设备直连不上时，数据走公共线路转发。想用自己的，就在电脑上（不是手机上）点 Gerdr Connect 里「**转发线路**」旁边的「更换」，填 Cloudflare 的 TURN 密钥（Cloudflare 后台 → Realtime → TURN Server），或者选「其他 TURN 服务」，填现成服务或自建服务器的地址、用户名和密码。也可以用命令，密钥从标准输入读：`gerdr connect relay cloudflare <密钥 ID> < token.txt`、`gerdr connect relay turn <地址:端口> <用户名> < password.txt`。保存前会先测试；之后手机连上时会给两条线路各测一次速，自动走更快的那条，手机的连接状态里能看到用的是哪条；换回公共线路时填过的密钥会留着；流量费算在你自己账上。
+两台设备直连不上时，数据走公共线路转发。想用自己的，就在电脑上（不是手机上）在 Gerdr Connect 的「**转发线路**」里点「添加自己的线路」，填 Cloudflare 的 TURN 密钥（Cloudflare 后台 → Realtime → TURN Server），或者选「其他 TURN 服务」，填现成服务或自建服务器的地址、用户名和密码。也可以用命令，密钥从标准输入读：`gerdr connect relay cloudflare <密钥 ID> < token.txt`、`gerdr connect relay turn <地址:端口> <用户名> < password.txt`。保存前会先测试。之后它和公共线路一起备着：手机连上时各测一次速，自动走更快的那条，手机的连接状态里能看到用的是哪条。不想用时关掉它的开关，填过的密钥会留着；流量费算在你自己账上。
 
 ## 在这台电脑上控制别的电脑
 

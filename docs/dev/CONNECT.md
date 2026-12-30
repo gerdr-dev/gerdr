@@ -140,6 +140,8 @@ relay; and a relay shared by everyone is on one person's bill.
   missing is only a warning: the usual cause is closed relay ports on one's own server, but this computer's own UDP may
   be what is blocked.
 - It doesn't help when the Connect server itself can't be reached: the two devices can't find each other then.
+- The settings list the routes with a switch on the person's own, not one line with "Change": that read as only the named
+  one being used (user report), while both are and the phone picks.
 - Kept in `connect/turn.json` (0600), one per kind; choosing the public relay only stops using them, as a Cloudflare
   token is shown once and can't be read back. Deleting one is its own step. An empty secret on saving means the stored one only for the same key / server and
   user, so a stored password can't be sent to another address.

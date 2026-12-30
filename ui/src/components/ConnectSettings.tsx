@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { connectRelayName } from "@/lib/connectRelay";
 import { t } from "@/lib/i18n";
-import { RelayRow } from "@/components/ConnectRelay";
+import { RelayRows } from "@/components/ConnectRelay";
 import type { ConnectDevice, ConnectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -135,7 +135,7 @@ export function ConnectSettings({ embedded = false }: { embedded?: boolean }) {
               ))}
             </div>
           )}
-          <RelayRow relay={st.relay} saved={st.savedRelays} onChange={load} />
+          <RelayRows relay={st.relay} saved={st.savedRelays} onChange={load} />
           <div className="pt-1 text-[11px] text-muted-foreground">{t("connectSettings.trust")}</div>
         </>
       )}
