@@ -23,6 +23,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -145,17 +146,59 @@ func (m *Manager) ResolveCommand(ctx context.Context, id, name string) (Resolved
 	}
 	if mf != nil && mf.supported() {
 		if s, ok := mf.CommandDependencies[name]; ok {
-			return m.resolveCommand(ctx, name, s)
+			c, err := m.resolveCommand(ctx, name, s)
+			if err == nil {
+				pinCommand(id, name, c)
+			}
+			return c, err
 		}
 	}
 	return ResolvedCommand{}, fmt.Errorf(i18n.S("扩展 %s 未声明此命令 %s", "Add-on %s does not declare command %s"), id, name)
 }
 
-func (m *Manager) prepareCommands(mf *Manifest) error {
+// pinCommand: in an edition, an agent that types the name of a command its own add-ons declare gets the copy chosen
+// here. The add-on's instructions name the full path, but an agent also calls it from memory, and then the person's
+// own copy answered, in a version the add-on may not work with. Only in an edition: in Gerdr itself an add-on is one
+// of many, and conversations that have nothing to do with it keep the person's.
+func pinCommand(id, name string, c ResolvedCommand) {
+	e := edition.Current()
+	if e == nil || !slices.ContainsFunc(e.DefaultPanels, func(p string) bool { return strings.HasPrefix(p, id+"/") }) {
+		return
+	}
+	dir := filepath.Dir(c.Path)
+	if c.Source == "system" {
+		dir = "" // what PATH finds first already; its folder has other programs in it, whose order stays the person's
+	}
+	sysenv.SetCommandDir(id+"/"+name, dir)
+}
+
+// PinCommands resolves the commands of an edition's add-ons at the start, so its first conversation has them too.
+func (m *Manager) PinCommands(ctx context.Context) {
+	e := edition.Current()
+	if e == nil {
+		return
+	}
+	for _, p := range e.DefaultPanels {
+		id, _, _ := strings.Cut(p, "/")
+		mf, err := readManifest(filepath.Join(m.dir, id))
+		if err != nil || mf == nil {
+			continue // not installed yet: installing it does this (prepareCommands)
+		}
+		for name := range mf.CommandDependencies {
+			if _, err := m.ResolveCommand(ctx, id, name); err != nil {
+				m.logWarn("edition command", "addon", id, "command", name, "err", err)
+			}
+		}
+	}
+}
+
+func (m *Manager) prepareCommands(id string, mf *Manifest) error {
 	for name, s := range mf.CommandDependencies {
-		if _, err := m.resolveCommand(context.Background(), name, s); err != nil {
+		c, err := m.resolveCommand(context.Background(), name, s)
+		if err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
+		pinCommand(id, name, c)
 	}
 	return nil
 }

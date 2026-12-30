@@ -7,10 +7,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -266,7 +268,7 @@ func ChildEnv(extra ...string) []string {
 		// Windows calls it Path
 		case (k == "PATH" || runtime.GOOS == "windows" && strings.EqualFold(k, "PATH")) && gerdrBinDir != "":
 			// agent 跑的命令里能直接敲 gerdr（多个会话之间互相调用，内置的 gerdr skill 靠它）
-			kv = k + "=" + gerdrBinDir + string(os.PathListSeparator) + v
+			kv = k + "=" + strings.Join(append([]string{gerdrBinDir}, append(commandPath(), v)...), string(os.PathListSeparator))
 		}
 		env = append(env, kv)
 	}
@@ -277,6 +279,31 @@ func ChildEnv(extra ...string) []string {
 		env = append(env, "CLAUDE_CODE_GIT_BASH_PATH="+b)
 	}
 	return append(env, extra...)
+}
+
+var (
+	commandMu   sync.Mutex
+	commandDirs = map[string]string{}
+)
+
+// SetCommandDir puts dir ahead of the person's PATH for everything started from here on, "" takes it back out. key:
+// the command it is for. An edition's add-on works with one version of its command, while an agent that types the
+// command's name gets whichever copy the person installed for themselves (addons.pinCommand).
+func SetCommandDir(key, dir string) {
+	commandMu.Lock()
+	defer commandMu.Unlock()
+	if dir == "" {
+		delete(commandDirs, key)
+	} else {
+		commandDirs[key] = dir
+	}
+}
+
+func commandPath() []string {
+	commandMu.Lock()
+	defer commandMu.Unlock()
+	dirs := slices.Sorted(maps.Values(commandDirs))
+	return slices.Compact(dirs)
 }
 
 var (

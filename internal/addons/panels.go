@@ -182,7 +182,7 @@ func (m *Manager) Bind(id, source, hash string, ids []string, add func([]PanelSp
 		return fmt.Errorf(i18n.S("请先在设置里启用扩展 %s", "Enable %s in Settings first"), id)
 	}
 	if !fresh {
-		if err := m.prepareCommands(mf); err != nil {
+		if err := m.prepareCommands(id, mf); err != nil {
 			return err
 		}
 	}
