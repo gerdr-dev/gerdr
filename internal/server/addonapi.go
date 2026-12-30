@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -147,6 +148,22 @@ func (s *Server) addonRoutes(mux *http.ServeMux) {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("POST /api/addon-stores/auto", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			Source string `json:"source"`
+			On     bool   `json:"on"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		if err := s.Addons.SetAutoUpdate(b.Source, b.On); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		s.Hub.Broadcast("addon_stores", nil)
+		writeJSON(w, map[string]any{"ok": true})
+	})
 	mux.HandleFunc("POST /api/addon-stores/install", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
 			Source string `json:"source"`
@@ -176,6 +193,19 @@ func (s *Server) addonRoutes(mux *http.ServeMux) {
 			return
 		}
 		serveRaw(w, r, p, false, false)
+	})
+}
+
+// RunAddonUpdates keeps the add-ons of stores that update by themselves up to date. Only between turns: the update
+// restarts the add-on's service, and a turn's model calls may go through it. Terminals don't matter, unlike for an
+// update of Gerdr itself (Busy): nothing of theirs is restarted.
+func (s *Server) RunAddonUpdates(ctx context.Context) {
+	s.Addons.AutoUpdate(ctx, func() bool {
+		b := s.busy()
+		return b.Turns+b.Waiting+b.Tasks == 0
+	}, func() {
+		s.Hub.Broadcast("addon_stores", nil)
+		s.addonsChanged()
 	})
 }
 

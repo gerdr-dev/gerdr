@@ -285,6 +285,7 @@ function InstalledRow({ a, newer }: { a: AddonStatus; newer?: StoreAddon }) {
           </div>
         )}
         {a.service && <ServiceLine s={a.service} />}
+        {a.updateError && <div className="mt-1 text-[12px] text-warn">{t("addonSettings.updateError", { error: a.updateError })}</div>}
         {a.error && <pre className="mt-1.5 whitespace-pre-wrap rounded-sm bg-bad/10 p-2 font-mono text-[11px] text-bad">{a.error}</pre>}
         {!!a.settings?.length && (
           <Collapsible className="mt-1" open={settingsOpen} onOpenChange={setSettingsOpen}>
@@ -759,7 +760,9 @@ function StoreSection({ store, match }: { store: AddonStore; match: (a: StoreAdd
     });
     if (ok) api.removeAddonStore(store.source).catch((e) => toast.error((e as Error).message));
   };
-  const url = store.local ? undefined : `https://github.com/${store.source.replace(/#.*/, "")}`;
+  const source = store.source.replace(/#.*/, "");
+  // A page to look at: the repository's. A store on a website is only its list, git@host:path has no page.
+  const url = store.local || /\.json$|^(ssh:|[^/]+@)/.test(source) ? undefined : /^https?:/.test(source) ? source : `https://github.com/${source}`;
   return (
     <div className="space-y-2">
       {/* On a phone the refresh time takes a line of its own (order-last + basis-full): next to the name it squeezed the
@@ -785,7 +788,16 @@ function StoreSection({ store, match }: { store: AddonStore; match: (a: StoreAdd
                 ? t("addonSettings.refreshedAt", { time: ago(store.fetchedAt) })
                 : t("addonSettings.notDownloaded")}
         </span>
-        <Button size="icon-sm" variant="ghost" title={t("common.refresh")} className="max-md:ml-auto" disabled={busy} onClick={doRefresh}>
+        {!store.local && (
+          <label className="flex shrink-0 items-center gap-1.5 text-[12px] text-muted-foreground max-md:ml-auto" title={t("addonSettings.autoUpdate.hint")}>
+            {t("addonSettings.autoUpdate")}
+            <Switch
+              checked={!!store.autoUpdate}
+              onCheckedChange={(on) => api.setAddonStoreAuto(store.source, on).catch((e) => toast.error((e as Error).message))}
+            />
+          </label>
+        )}
+        <Button size="icon-sm" variant="ghost" title={t("common.refresh")} className={cn(store.local && "max-md:ml-auto")} disabled={busy} onClick={doRefresh}>
           <RefreshCw className={cn("size-3.5", busy && "animate-spin")} />
         </Button>
         <Button size="icon-sm" variant="ghost" title={t("addonSettings.removeStore")} onClick={remove}>

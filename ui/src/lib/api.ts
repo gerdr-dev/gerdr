@@ -491,6 +491,7 @@ export const api = {
   addAddonStore: (source: string) => req<{ source: string }>("POST", "/api/addon-stores", { source }),
   removeAddonStore: (source: string) => req("DELETE", `/api/addon-stores?source=${encodeURIComponent(source)}`),
   refreshAddonStore: (source: string) => req("POST", "/api/addon-stores/refresh", { source }),
+  setAddonStoreAuto: (source: string, on: boolean) => req("POST", "/api/addon-stores/auto", { source, on }),
   /** 409 with code "conflict": the folder isn't from a store, or was changed after installing; force overwrites. */
   installAddon: (source: string, id: string, force = false) => req("POST", "/api/addon-stores/install", { source, id, force }),
   /** Every layout as the server has it now, in hello's shape (Code's, and the panels' own). */

@@ -49,7 +49,8 @@ type Manifest struct {
 	Panels              []PanelSpec            `json:"panels,omitempty"`
 	Requires            []string               `json:"requires,omitempty"`
 	Platforms           []string               `json:"platforms,omitempty"`
-	Name                string                 `json:"name,omitempty"` // shown in Settings; the folder name when empty
+	MinGerdr            string                 `json:"minGerdr,omitempty"` // the oldest Gerdr it runs on ("0.2.112"); an older one keeps the copy it has
+	Name                string                 `json:"name,omitempty"`     // shown in Settings; the folder name when empty
 	Version             string                 `json:"version,omitempty"`
 	Description         string                 `json:"description,omitempty"`
 	Icon                string                 `json:"icon,omitempty"` // a file of the add-on (png / svg …), relative to its folder
@@ -270,10 +271,12 @@ type Addon struct {
 	// Source: installed from a store; Modified: its files changed since (an update would overwrite that).
 	Source   *Installed `json:"source,omitempty"`
 	Modified bool       `json:"modified,omitempty"`
-	Code     string     `json:"code,omitempty"`
-	Error    string     `json:"error,omitempty"`
-	Hash     string     `json:"hash"` // changes when Code / Error / Disabled do: the UI reloads the add-on then
-	Mtime    int64      `json:"mtime"`
+	// UpdateError: why its store's newer copy didn't go in by itself (autoupdate.go)
+	UpdateError string `json:"updateError,omitempty"`
+	Code        string `json:"code,omitempty"`
+	Error       string `json:"error,omitempty"`
+	Hash        string `json:"hash"` // changes when Code / Error / Disabled do: the UI reloads the add-on then
+	Mtime       int64  `json:"mtime"`
 
 	manifest *Manifest
 }
@@ -414,6 +417,7 @@ func (m *Manager) describe(id string, st *state) *Addon {
 		r := rec
 		a.Source = &r
 		a.Modified = hashDir(dir) != rec.Hash
+		a.UpdateError = st.UpdateErrors[id]
 	}
 	mf, err := readManifest(dir)
 	if err != nil {

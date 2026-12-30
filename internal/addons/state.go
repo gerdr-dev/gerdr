@@ -36,6 +36,10 @@ type state struct {
 	Stores *[]string `json:"stores,omitempty"`
 	// Offered: DefaultAddons already installed once (or found here), so one the person uninstalled stays gone.
 	Offered []string `json:"offered,omitempty"`
+	// AutoUpdate: store → whether its add-ons update by themselves; absent = the default (state.auto)
+	AutoUpdate map[string]bool `json:"autoUpdate,omitempty"`
+	// UpdateErrors: add-on id → why its last update by itself didn't go in; gone with the next install
+	UpdateErrors map[string]string `json:"updateErrors,omitempty"`
 	// Settings: add-on id → key → value, what was set in Settings → Add-ons. Kept here, not in the browser, so every
 	// window and device reads the same; and not in the add-on's folder, which an update replaces.
 	Settings map[string]map[string]any `json:"settings,omitempty"`
@@ -269,6 +273,7 @@ func (m *Manager) recordInstall(id string, rec Installed) error {
 	rec.At = time.Now().UnixMilli()
 	return m.updateState(func(st *state) error {
 		st.Installed[id] = rec
+		delete(st.UpdateErrors, id)
 		return nil
 	})
 }

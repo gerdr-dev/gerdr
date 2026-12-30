@@ -116,9 +116,10 @@ type addonView struct {
 	Description string `json:"description,omitempty"`
 	Enabled     bool   `json:"enabled"`
 	Dir         string `json:"dir"`
-	Store       string `json:"store,omitempty"`    // where it was installed from; empty = made by hand
-	Modified    bool   `json:"modified,omitempty"` // edited after installing: an update would overwrite that (--force)
-	Update      string `json:"update,omitempty"`   // the store has a different copy: its version (or "available")
+	Store       string `json:"store,omitempty"`       // where it was installed from; empty = made by hand
+	Modified    bool   `json:"modified,omitempty"`    // edited after installing: an update would overwrite that (--force)
+	Update      string `json:"update,omitempty"`      // the store has a different copy: its version (or "available")
+	UpdateError string `json:"updateError,omitempty"` // why the store's newer copy didn't go in by itself (store auto)
 	HasService  bool   `json:"hasService,omitempty"`
 	Service     any    `json:"service,omitempty"` // status from the running gerdr
 	Log         string `json:"log,omitempty"`     // the service's stderr
@@ -200,7 +201,7 @@ func liveAddons() map[string]struct {
 
 func viewAddon(a *addons.Addon, idx map[string]map[string]addons.StoreAddon) addonView {
 	v := addonView{ID: a.ID, Name: a.Name, Version: a.Version, Description: a.Description, Enabled: !a.Disabled, Dir: a.Dir,
-		Modified: a.Modified, Update: updateOf(a, idx), HasService: a.HasService, Settings: len(a.Settings), Error: a.Error,
+		Modified: a.Modified, Update: updateOf(a, idx), UpdateError: a.UpdateError, HasService: a.HasService, Settings: len(a.Settings), Error: a.Error,
 		Problems: problemsOf(a.Dir)}
 	if a.Source != nil {
 		v.Store = a.Source.Store
@@ -334,12 +335,15 @@ func addonCmd() *cobra.Command {
 
 An add-on is a folder in <GERDR_DIR>/addons (UI code and / or a background service) that changes Gerdr itself:
 a sidebar panel, a line under each turn, commands and keys. Stores are GitHub repositories (owner/repo), other git
-repositories (a URL, cloned with this computer's git and its credentials) or local folders; the default store is ` + addons.DefaultStore + `.
+repositories (a URL, cloned with this computer's git and its credentials), lists on a website (an https address
+ending in .json) or local folders; the default store is ` + addons.DefaultStore + `.
 
   gerdr addon command ID NAME          # resolve a declared CLI (downloads a verified fallback if needed)
   gerdr addon store                    # what the stores offer (never-downloaded stores are fetched first)
   gerdr addon store refresh            # download the stores again
   gerdr addon store add owner/repo     # or a git URL (https://git.example.com/me/addons), or a folder
+  gerdr addon store auto owner/repo on # its add-ons update by themselves; off again with "off"
+  gerdr addon store build ./my-store ./public   # write a store for a website: archives and addon-store.json
   gerdr addon info cache-clock         # details and README
   gerdr addon install cache-clock      # also updates an installed one
   gerdr addon list                     # installed, with "update" when the store has a newer copy
@@ -650,6 +654,7 @@ func storeCmd() *cobra.Command {
 	type view struct {
 		Source    string  `json:"source"`
 		Default   bool    `json:"default,omitempty"`
+		Auto      bool    `json:"autoUpdate"` // gerdr addon store auto
 		Local     bool    `json:"local,omitempty"`
 		FetchedAt string  `json:"fetchedAt,omitempty"`
 		Error     string  `json:"error,omitempty"`
@@ -662,7 +667,7 @@ func storeCmd() *cobra.Command {
 		}
 		out := []view{}
 		for _, s := range m.Stores() {
-			v := view{Source: s.Source, Default: s.Default, Local: s.Local, Error: s.Error, Addons: []offer{}}
+			v := view{Source: s.Source, Default: s.Default, Auto: s.AutoUpdate, Local: s.Local, Error: s.Error, Addons: []offer{}}
 			if s.FetchedAt > 0 && !s.Local {
 				v.FetchedAt = time.UnixMilli(s.FetchedAt).Format(time.RFC3339)
 			}
@@ -692,7 +697,7 @@ func storeCmd() *cobra.Command {
 
 	cmd := &cobra.Command{
 		Use:   "store",
-		Short: "Print what the stores offer (from the last download); subcommands add / remove / refresh stores",
+		Short: "Print what the stores offer (from the last download); subcommands add / remove / refresh stores, switch their automatic updates, build one for a website",
 		Args:  cobra.NoArgs,
 		Run: func(_ *cobra.Command, _ []string) {
 			m := openAddons()
@@ -701,7 +706,7 @@ func storeCmd() *cobra.Command {
 		},
 	}
 	cmd.AddCommand(&cobra.Command{
-		Use:   "add <owner/repo[#ref] | git URL[#ref] | /abs/folder>",
+		Use:   "add <owner/repo[#ref] | git URL[#ref] | https://…/addon-store.json | /abs/folder>",
 		Short: "Add a store and download it",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
@@ -734,6 +739,46 @@ func storeCmd() *cobra.Command {
 				return err
 			}
 			printJSON(map[string]any{"ok": true, "removed": src})
+			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "auto <source> on|off",
+		Short: "Whether add-ons installed from this store update by themselves",
+		Long: `Whether add-ons installed from this store update by themselves: checked every few hours, installed while no
+conversation is running, never over the person's own changes (updateError in gerdr addon list says when one didn't go
+in). An add-on runs programs on this computer: switch it on only for a store the user trusts, when they ask for it.`,
+		Args:      cobra.ExactArgs(2),
+		ValidArgs: []string{"on", "off"},
+		RunE: func(_ *cobra.Command, a []string) error {
+			if a[1] != "on" && a[1] != "off" {
+				return fmt.Errorf("on or off, not %q", a[1])
+			}
+			m, src := openAddons(), a[0]
+			if n, err := addons.NormalizeSource(src); err == nil {
+				src = n
+			}
+			if err := m.SetAutoUpdate(src, a[1] == "on"); err != nil {
+				return err
+			}
+			printJSON(map[string]any{"ok": true, "store": src, "autoUpdate": a[1] == "on"})
+			return nil
+		},
+	})
+	cmd.AddCommand(&cobra.Command{
+		Use:   "build <store folder> <out folder>",
+		Short: "Write a store for a website from a folder of add-ons: an archive of each, and addon-store.json",
+		Long: `Write a store for a website from a folder of add-ons (laid out like a repository store): <id>-<version>.tar.gz for
+each and addon-store.json, the list. Put them on a site, the archives first, and give people the list's https address.
+Addresses in the list are relative to it; edit "url" when the archives are kept elsewhere (also https). The same files
+always make the same archive, so an add-on that didn't change isn't an update.`,
+		Args: cobra.ExactArgs(2),
+		RunE: func(_ *cobra.Command, a []string) error {
+			files, err := addons.BuildWebStore(a[0], a[1])
+			if err != nil {
+				return err
+			}
+			printJSON(map[string]any{"ok": true, "dir": a[1], "files": files})
 			return nil
 		},
 	})

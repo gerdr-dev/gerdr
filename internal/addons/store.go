@@ -1,7 +1,7 @@
 package addons
 
 // Stores: where add-ons are installed from. A store is a GitHub repository, any other git repository (a self-hosted
-// GitLab / Gitea, a private repo), or, for writing one, a local folder, whose folders holding an addon.json are add-ons:
+// GitLab / Gitea, a private repo), a list on a website (webstore.go), or, for writing one, a local folder, whose folders holding an addon.json are add-ons:
 //
 //	<repo>/duplicate-tab/addon.json, index.ts …
 //	<repo>/addons/band/addon.json …          (one level deeper works too)
@@ -63,12 +63,14 @@ type StoreAddon struct {
 
 // StoreView is a store as Settings → Add-ons → Store shows it.
 type StoreView struct {
-	Source    string       `json:"source"`
-	Local     bool         `json:"local,omitempty"` // a folder on this machine: read as it is, no download
-	Default   bool         `json:"default,omitempty"`
-	FetchedAt int64        `json:"fetchedAt,omitempty"` // unix ms; 0 = never downloaded
-	Error     string       `json:"error,omitempty"`     // why the last refresh failed (what was fetched before stays)
-	Addons    []StoreAddon `json:"addons"`
+	Source    string `json:"source"`
+	Local     bool   `json:"local,omitempty"` // a folder on this machine: read as it is, no download
+	Default   bool   `json:"default,omitempty"`
+	FetchedAt int64  `json:"fetchedAt,omitempty"` // unix ms; 0 = never downloaded
+	// AutoUpdate: what was installed from it is updated without a click (autoupdate.go)
+	AutoUpdate bool         `json:"autoUpdate,omitempty"`
+	Error      string       `json:"error,omitempty"` // why the last refresh failed (what was fetched before stays)
+	Addons     []StoreAddon `json:"addons"`
 	// Categories: the store's store.json, if it has one (in its order; Addons already follow it)
 	Categories []StoreCategory `json:"categories,omitempty"`
 }
@@ -95,6 +97,9 @@ func NormalizeSource(s string) (string, error) {
 		}
 		return filepath.Clean(s), nil
 	}
+	if isWeb(s) {
+		return s, nil
+	}
 	for _, p := range []string{"https://github.com/", "http://github.com/", "github.com/"} {
 		s = strings.TrimPrefix(s, p)
 	}
@@ -109,7 +114,7 @@ func NormalizeSource(s string) (string, error) {
 	}
 	g := ghRE.FindStringSubmatch(s)
 	if g == nil {
-		return "", fmt.Errorf("%q: give a GitHub repository as owner/repo, or a git repository's URL", s)
+		return "", fmt.Errorf("%q: give a GitHub repository as owner/repo, a git repository's URL, or the https address of a store's .json list", s)
 	}
 	s = g[1] + "/" + g[2]
 	if g[3] != "" {
@@ -122,7 +127,9 @@ func NormalizeSource(s string) (string, error) {
 func isLocal(source string) bool { return filepath.IsAbs(source) || strings.HasPrefix(source, "./") }
 
 // isGit: a store on a git host other than GitHub, fetched with git clone.
-func isGit(source string) bool { return !isLocal(source) && !ghRE.MatchString(source) }
+func isGit(source string) bool {
+	return !isLocal(source) && !isWeb(source) && !ghRE.MatchString(source)
+}
 
 func storeKey(source string) string {
 	h := sha256.Sum256([]byte(source))
@@ -148,6 +155,10 @@ func (m *Manager) storeRoot(source string) string {
 type storeMeta struct {
 	FetchedAt int64  `json:"fetchedAt,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// Packages: a web store's archives the cache was made from, id → SHA-256
+	Packages map[string]string `json:"packages,omitempty"`
+	// Seeded: the edition's own copies already put into the cache once, id → hash (seedStore)
+	Seeded map[string]string `json:"seeded,omitempty"`
 }
 
 func (m *Manager) readMeta(source string) storeMeta {
@@ -167,8 +178,9 @@ func (m *Manager) writeMeta(source string, mt storeMeta) {
 // Stores lists the stores and what each offers, from the cache (no network).
 func (m *Manager) Stores() []StoreView {
 	out := []StoreView{}
-	for _, src := range m.readState().stores() {
-		v := StoreView{Source: src, Local: isLocal(src), Default: src == DefaultStore, Addons: []StoreAddon{}}
+	st := m.readState()
+	for _, src := range st.stores() {
+		v := StoreView{Source: src, Local: isLocal(src), Default: src == DefaultStore, AutoUpdate: st.auto(src), Addons: []StoreAddon{}}
 		mt := m.readMeta(src)
 		v.FetchedAt, v.Error = mt.FetchedAt, mt.Error
 		if v.Local {
@@ -283,7 +295,7 @@ func (m *Manager) RefreshStore(ctx context.Context, source string) error {
 	m.fetchMu.Lock()
 	defer m.fetchMu.Unlock()
 	mt := m.readMeta(source)
-	err := m.download(ctx, source)
+	err := m.download(ctx, source, &mt)
 	if err != nil {
 		mt.Error = err.Error()
 	} else {
@@ -301,7 +313,8 @@ const (
 
 var storeClient = &http.Client{Timeout: 2 * time.Minute}
 
-func (m *Manager) download(ctx context.Context, source string) error {
+// download replaces a store's cached copy; mt gets what a web store's was made from.
+func (m *Manager) download(ctx context.Context, source string, mt *storeMeta) error {
 	cache := m.storeCache(source)
 	if err := os.MkdirAll(cache, 0o755); err != nil {
 		return err
@@ -311,7 +324,17 @@ func (m *Manager) download(ctx context.Context, source string) error {
 		return err
 	}
 	defer os.RemoveAll(tmp)
-	if isGit(source) {
+	var incomplete partial
+	if isWeb(source) {
+		var got map[string]string
+		got, err = fetchWeb(ctx, source, tmp, m.storeRoot(source), mt.Packages)
+		if errors.As(err, &incomplete) {
+			err = nil
+		}
+		if err == nil {
+			mt.Packages = got
+		}
+	} else if isGit(source) {
 		err = gitFetch(ctx, source, tmp)
 	} else {
 		_, err = FetchGitHub(ctx, source, tmp)
@@ -332,6 +355,9 @@ func (m *Manager) download(ctx context.Context, source string) error {
 		return err
 	}
 	_ = os.RemoveAll(old)
+	if incomplete.error != nil {
+		return incomplete
+	}
 	return nil
 }
 
@@ -387,7 +413,16 @@ func gitFetch(ctx context.Context, source, dst string) error {
 // untar unpacks a GitHub tarball into dst, dropping its top folder (<repo>-<sha>/). Regular files and folders only:
 // no links, nothing outside dst. Returns the commit GitHub writes into the tarball's global header (git archive's), ""
 // when there is none.
-func untar(r io.Reader, dst string) (string, error) {
+func untar(r io.Reader, dst string) (string, error) { return unarchive(r, dst, true) }
+
+// unpack: an add-on's own archive, its files at the top. All of it or an error: a file left out would be an add-on that
+// only fails later.
+func unpack(r io.Reader, dst string) error {
+	_, err := unarchive(r, dst, false)
+	return err
+}
+
+func unarchive(r io.Reader, dst string, repo bool) (string, error) {
 	gz, err := gzip.NewReader(r)
 	if err != nil {
 		return "", err
@@ -408,7 +443,9 @@ func untar(r io.Reader, dst string) (string, error) {
 			continue
 		}
 		name := filepath.ToSlash(h.Name)
-		if i := strings.IndexByte(name, '/'); i >= 0 {
+		if i := strings.IndexByte(name, '/'); !repo {
+			name = strings.TrimPrefix(name, "./")
+		} else if i >= 0 {
 			name = name[i+1:]
 		} else {
 			continue
@@ -418,6 +455,9 @@ func untar(r io.Reader, dst string) (string, error) {
 		}
 		p, err := within(dst, name)
 		if err != nil {
+			if !repo {
+				return "", fmt.Errorf("%s: %w", h.Name, err)
+			}
 			continue
 		}
 		switch h.Typeflag {
@@ -427,6 +467,9 @@ func untar(r io.Reader, dst string) (string, error) {
 			}
 		case tar.TypeReg:
 			if h.Size > maxStoreFile {
+				if !repo {
+					return "", fmt.Errorf("%s is over %d MB", h.Name, maxStoreFile>>20)
+				}
 				continue
 			}
 			total += h.Size
@@ -520,6 +563,9 @@ func (m *Manager) installFromStore(source, id string, force bool, expected strin
 	}
 	if mf == nil || !mf.supported() {
 		return fmt.Errorf("%s: %s", id, i18n.S("不支持当前平台", "Unsupported platform"))
+	}
+	if tooOld(mf.MinGerdr) {
+		return needsGerdr(id, mf.MinGerdr)
 	}
 	if err = mf.validatePanels(tmp); err != nil {
 		return err

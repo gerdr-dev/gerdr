@@ -6,7 +6,9 @@ Add-ons live in `~/.gerdr/addons/`, one folder each, live on save (no Node neede
 Add-ons lists them, switches them on and off, and has a **Store** tab: a store is a GitHub repository whose folders
 holding an `addon.json` are add-ons, browsed offline, refreshed when you ask, installed with one click. The default
 store is [gerdr-dev/gerdr-addon](https://github.com/gerdr-dev/gerdr-addon) (duplicate a tab with `prefix+a`, a
-notification when a hidden session finishes, …); add any `owner/repo`.
+notification when a hidden session finishes, …); add any `owner/repo`, another git
+repository, or a list on a website (`https://…/addon-store.json`). A store's **Auto-update** switch puts new versions in
+by themselves while no conversation is running; it is off unless you turn it on.
 
 ```
 ~/.gerdr/addons/hello/

@@ -322,11 +322,15 @@ gerdr addon config cache-clock          # settings with type / default / range /
 gerdr addon config cache-clock warnMinutes=3   # --unset warnMinutes goes back to the default
 gerdr addon enable|disable cache-clock
 gerdr addon rm cache-clock              # deletes the folder; its data stays
-gerdr addon store add owner/repo        # or an absolute folder; store rm / store refresh [source]
+gerdr addon store add owner/repo        # or a git URL, a web store (https://…/addon-store.json), an absolute folder
+gerdr addon store rm|refresh [source]
+gerdr addon store auto <source> on|off  # its add-ons update by themselves, while no conversation runs
 ```
 
 - A `conflict` from install / update means the folder didn't come from a store or the user edited it. Ask before
   `--force`: it throws their changes away.
+- Switch a store's `auto` on only when the user asks: its publisher can then run new code here without a click.
+  `updateError` in `gerdr addon list` says why one didn't go in.
 - Secret settings print as `<hidden>`; set one only with a value the user gives you.
 - A setting printed with `"scope": "project"` has one value per Gerdr project: `addon config` reads and writes the
   project you work in (printed as `project`); `--project <id>` for another.

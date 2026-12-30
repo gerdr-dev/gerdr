@@ -67,11 +67,19 @@ func (m *Manager) InstallDefaults(ctx context.Context) {
 // one: it was tested with this one, and nobody thinks of updating a part of the App in Settings. One that was changed
 // here is left alone, as every update leaves it.
 func (m *Manager) updateBundled() {
+	m.seedStore()
 	for _, store := range m.readState().stores() {
+		// The edition's store on the web: only a copy that came with the App (seedStore), the rest is AutoUpdate's
+		var seeded map[string]string
 		if !strings.HasPrefix(store, "./") {
-			continue
+			if seeded = m.readMeta(store).Seeded; len(seeded) == 0 || !m.readState().auto(store) {
+				continue
+			}
 		}
 		for _, a := range scanStore(m.storeRoot(store)) {
+			if seeded != nil && seeded[a.ID] != a.Hash {
+				continue
+			}
 			rec, ok := m.readState().Installed[a.ID]
 			if !ok || rec.Store != store || rec.Hash == a.Hash || CompareVersions(a.Version, rec.Version) < 0 {
 				continue
@@ -87,9 +95,10 @@ func (m *Manager) updateBundled() {
 
 // FindStore: the first store that has the add-on, one never downloaded looked into now.
 func (m *Manager) FindStore(ctx context.Context, id string) (string, error) {
+	m.seedStore() // the first start: this may come before InstallDefaults got to it
 	var last error
 	for _, s := range m.readState().stores() {
-		if !isLocal(s) && m.readMeta(s).FetchedAt == 0 {
+		if !isLocal(s) && m.readMeta(s).FetchedAt == 0 && len(scanStore(m.storeRoot(s))) == 0 {
 			if err := m.RefreshStore(ctx, s); err != nil {
 				last = err
 				continue

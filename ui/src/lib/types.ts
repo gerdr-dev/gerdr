@@ -201,6 +201,8 @@ export type AddonBuild = {
   /** Installed from a store; modified: its files changed since (an update asks before overwriting). */
   source?: { store: string; version?: string; hash: string; at: number };
   modified?: boolean;
+  /** Why its store's newer copy didn't go in by itself (AddonStore.autoUpdate). */
+  updateError?: string;
   code?: string;
   /** True when the server omitted inline code (?code=0); load from /api/addons/<id>/code.js?v=<hash>. */
   hasCode?: boolean;
@@ -258,11 +260,13 @@ export type AddonText = {
   /** By emitted kind: its title / description where panels list event sources (server-side, ctx.events.catalog). */
   emits?: Record<string, { title?: string; description?: string }>;
 };
-/** A store (internal/addons StoreView): a GitHub repository, or a local folder while writing one. */
+/** A store (internal/addons StoreView): a repository, a list on a website (its address ends in .json), or a local folder while writing one. */
 export type AddonStore = {
   source: string;
   local?: boolean;
   default?: boolean;
+  /** What was installed from it is updated without a click. */
+  autoUpdate?: boolean;
   fetchedAt?: number;
   error?: string;
   addons: StoreAddon[];

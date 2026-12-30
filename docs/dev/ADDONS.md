@@ -342,7 +342,7 @@ sign-in (`{"type":"models"}` from the service, `Services.WithProviders`). Code: 
 ## Stores
 
 A store is a GitHub repository (`owner/repo`, optionally `#ref`), another git repository (its URL: `https://…`,
-`ssh://…` or `git@host:path`, optionally `#branch`), or, for writing one, an absolute folder path. Its
+`ssh://…` or `git@host:path`, optionally `#branch`), a list on a website (below), or, for writing one, an absolute folder path. Its
 folders (one or two levels down) holding an `addon.json` are its add-ons; no index file to keep in sync.
 
 - Refresh = download `https://codeload.github.com/<owner>/<repo>/tar.gz/<ref|HEAD>` and unpack into the cache
@@ -366,6 +366,20 @@ folders (one or two levels down) holding an `addon.json` are its add-ons; no ind
     the old code out of the deleted `.old-<id>` folder until Gerdr itself restarted; switching it off and on didn't
     help either when both landed inside one watcher tick. Editing a service's files by hand still doesn't restart it.
 - Uninstall deletes the folder, keeps `addon-data/<id>`.
+- **A web store** (`webstore.go`, 2026-12-30; the format is in the guide) is an https address ending in `.json`: a list
+  with an archive per add-on. For publishers whose people have no git, and to make publishing a step of its own (a push
+  to a repository store is out at once). Decided: an archive per add-on instead of one for the store, so only what
+  changed is downloaded (`storeMeta.Packages`) and a broken one leaves the rest alone. They end up in the same cache
+  folders as a repository's, so nothing after the download knows the difference. SHA-256 finds a damaged file, not a
+  taken-over site: whoever can write the list can run code on people's computers. Signing it is not done.
+- **Updating by itself** (`autoupdate.go`) is a switch per store: off by default, on for the web store an edition comes
+  with. Asked at start and every 4 hours; the difference in content is the update, a lower version included, which is how
+  a publisher takes a release back (the button, `Offers`, still refuses one: there the cache may just be old). Installed
+  only while no turn, question or background task is there: an install restarts the add-on's service, and model calls may
+  go through it (routes.go). Terminals don't count, nothing of theirs restarts. The person's edits win (`updateErrors` in
+  the state file says so in Settings).
+- **An edition's copies** (`addonSeed`, `seedStore`) are put into the cache of its first store, each once: the first start
+  works offline, and a later start of the same App doesn't put its older copy over what the store has published since.
 - The default store is `gerdr-dev/gerdr-addon`; removing it sticks (the state file stores `stores: []`).
 - Default add-ons (`addons.DefaultAddons`, internal/addons/defaults.go; now `usage-meter`): installed from the default
   store in the background when the backend starts, once per computer (`offered` in the state file), so an uninstalled

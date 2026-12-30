@@ -5,7 +5,8 @@
 扩展放在 `~/.gerdr/addons/`，一个文件夹一个，保存即生效（不用装 node，Gerdr 自己编译）。「设置 → 扩展」里能看到装了哪些、
 开关它们，还有一个**商店**页：商店就是一个 GitHub 仓库，里面每个带 `addon.json` 的文件夹是一个扩展；离线浏览、手动刷新、
 点一下安装。默认商店是 [gerdr-dev/gerdr-addon](https://github.com/gerdr-dev/gerdr-addon)（`prefix+a` 复制 tab、
-看不见的会话跑完了弹通知……），也能加任意 `owner/repo`。
+看不见的会话跑完了弹通知……），也能加任意 `owner/repo`、别的 git 仓库，或网站上的一份清单（`https://…/addon-store.json`）。每个商店有一个
+**自动更新**开关：打开后，有新版时在没有对话运行的时候自动换上，默认关。
 
 ```
 ~/.gerdr/addons/hello/

@@ -53,6 +53,9 @@ type Edition struct {
 	// AddonStores instead of Gerdr's: a folder of the edition's ("./addons": kept as that, the App may move), or
 	// anything `gerdr addon store add` takes.
 	AddonStores []string `json:"addonStores,omitempty"`
+	// AddonSeed: a folder of the edition's ("./addons") with copies of the first store's add-ons, used until that store
+	// is reached: the first start needs no network then, and a new App brings the copies it was tested with.
+	AddonSeed string `json:"addonSeed,omitempty"`
 	// DefaultPanels: the panels it starts with, "<add-on>/<panel>", from those stores, instead of Gerdr's.
 	DefaultPanels []string `json:"defaultPanels,omitempty"`
 	DefaultAgent  string   `json:"defaultAgent,omitempty"`

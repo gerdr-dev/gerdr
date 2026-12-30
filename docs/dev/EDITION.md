@@ -24,7 +24,8 @@ folder every answer is Gerdr's own and nothing changes.
   "port": 7815,
   "lanPort": 7816,
   "updateFeed": "https://example.com/studio/update.json",
-  "addonStores": ["./addons"],
+  "addonStores": ["https://example.com/studio/addon-store.json"],
+  "addonSeed": "./addons",
   "defaultPanels": ["studio/studio"],
   "defaultAgent": "studio",
   "env": { "STUDIO_NO_AUTO_UPDATE": "1" },
@@ -53,7 +54,10 @@ Every field is described on `edition.Edition` (`internal/edition`). What isn't o
   that doesn't pass through those two (a string in JSX, the chat package's own) needs `APP_NAME` or `rename()`.
 - **Model prompts keep saying Gerdr**, since the skills and the command are named that; `edition.Prompt` at the top
   tells the agent which product it is in.
-- **Add-ons in the bundle update with the App** (`updateBundled` in `internal/addons/defaults.go`), and `./addons` is
+- **Its add-ons update on their own from its web store** (`addonStores` with a list on its site, docs/dev/ADDONS.md):
+  they change far more often than the App and are a thousandth of its size. The copies in the bundle (`addonSeed`) are for
+  the first start and for a new App that needs newer ones. Without a site, `"addonStores": ["./addons"]` alone makes the
+  bundle the store: they then update only with the App (`updateBundled` in `internal/addons/defaults.go`). `./addons` is
   stored relative, or moving the App would break it.
 
 ## The simple interface

@@ -65,6 +65,7 @@ Add-ons it doesn't list show last, under "Other". `gerdr addon store` prints eac
 | `screenshots` | Files of the folder, shown as thumbnails in the store (click opens a lightbox). Ship at least one. |
 | `main` | The UI half's entry, when it isn't `index.*`. |
 | `panels` | Project panels included in this package. See [Project panels](#project-panels). |
+| `minGerdr` | The oldest Gerdr it runs on (`"0.2.112"`). An older one doesn't install it and keeps the copy it has. |
 | `platforms` | Optional allowed host targets such as `["darwin-arm64", "darwin-amd64"]` (Go OS and architecture). |
 | `commandDependencies` | CLI tools to resolve from PATH or a verified download. See [Command dependencies](#command-dependencies). |
 | `requires` | Relative paths of packaged files that must exist before installation. |
@@ -862,7 +863,26 @@ same name (a panel's, a project's) wins, so a person can still keep their own ve
 A store is a git repository whose folders (one or two levels down) holding an `addon.json` are add-ons; there is no
 index to maintain. People add it in Settings → Add-ons → Store as `owner/repo` (GitHub) or by its URL (any other git
 host: `https://git.example.com/me/addons`; a private one works when `git clone` does in their terminal) and install
-with a click; the store is downloaded again only when they press refresh.
+with a click. The store is downloaded again when they open Add-ons or press refresh; with "Auto-update" on for it, every
+few hours too, and what is new goes in while no conversation is running.
+
+A store can also be a list on a website, for people who have no git or can't reach your git host, and so that publishing
+is a step of its own. `gerdr addon store build <store folder> <out folder>` writes it: an archive per add-on and
+`addon-store.json`. Upload the archives first, then the list; people add the list's address
+(`https://example.com/gerdr/addon-store.json`).
+
+```json
+{"schema": 1, "addons": [
+  {"id": "studio", "version": "1.2.0", "minGerdr": "0.2.112",
+   "url": "studio-1.2.0.tar.gz", "sha256": "…", "size": 124199}
+]}
+```
+
+- `url` is absolute or relative to the list, https only (http from the computer itself, to try a store).
+- The archive has the add-on's files at its top. Its `addon.json` must say the same `version` as the list; `minGerdr`
+  comes from there too. An archive that doesn't match `sha256` and `size` isn't unpacked.
+- What the list names is what people get, also when its version is lower: to take a release back, put the old entry back.
+- `categories` as in `store.json`, optional (`build` copies them).
 
 Before you push an add-on:
 
