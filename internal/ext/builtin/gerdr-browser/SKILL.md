@@ -1,6 +1,6 @@
 ---
 name: gerdr-browser
-description: "Working on web pages from inside Gerdr (`gerdr browser`, also as MCP): open a page in the project's own browser, shown to the user in the Browser pane beside the chat and signed in per project, or in the user's own Chrome through the Gerdr browser extension (`--chrome`); an outline of the page with refs, clicking / typing / filling forms with real input, waiting, screenshots, its console and network requests, performance traces (jank, forced layout, slow JS; `trace start / stop`). Use to check a web app or dev server you changed, use a site that needs signing in, or show the user a page. Requires GERDR_ENV=1."
+description: "Working on web pages from inside Gerdr (`gerdr browser`, also as MCP): open a page in the project's own browser, shown to the user in the Browser pane beside the chat and signed in per project, or in the user's own Chrome through the Gerdr browser extension (`--chrome`); an outline of the page with refs, clicking / typing / filling forms with real input, moving a key / secret between pages unseen (`copy-secret`), waiting, screenshots, its console and network requests, performance traces (jank, forced layout, slow JS; `trace start / stop`). Use to check a web app or dev server you changed, use a site that needs signing in, or show the user a page. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: web pages
@@ -74,6 +74,20 @@ gerdr browser close                        # its Browser pane closes too, or tur
   it in the Gerdr extension's popup (toolbar icon) rather than guessing between ids.
 - Your project's other conversations share its browser: pass `-t` when you have several pages. Refs come from the latest snapshot; after the page changes,
   take a new one (an old ref that is gone says so). `snapshot --find 发送` narrows a long page.
+- **Moving a secret between pages** (an API key, token or signing secret from one console into another): do it yourself
+  with `copy-secret`, don't hand it to the user for being a secret. Gerdr takes the value and types it in; you only get a
+  name and its length:
+
+  ```bash
+  gerdr browser copy-secret e12 --as slack --for console.example.com --reveal e13  # e13: the Show button, if it's dots
+  gerdr browser copy-secret e14 --as slack --for console.example.com --button      # or e14 is the page's Copy button
+  gerdr browser fill e40 '{{secret:slack}}'     # on console.example.com; checked after. '{{secret:a}},{{secret:b}}' works
+  ```
+
+  `--for` lists the hosts it may go to. Kept 12 hours, not across a Gerdr restart. The value is taken out of what
+  later commands print, but not out of screenshots: don't take one while it is shown, and don't read secrets with
+  `eval` / `body`. Signing in, a captcha or the user's own password are still theirs, and saving a change to
+  production needs the same go-ahead as any other.
 - Also: `hover`, `drag <from> <to>`, `upload <ref> <files>`, `goto / back / forward / reload`, `eval <js>`,
   `resize 390x844 --mobile` (the user still sees the whole page, shrunk to their pane; `resize reset` when done gives
   back the size they picked), `dialog accept|dismiss` (the page is paused while an alert / confirm is open), `cdp`.

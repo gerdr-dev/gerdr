@@ -2,7 +2,7 @@
 // `(<this file>).snapshot({...})`. Refs (e1, e2, …) map to elements through WeakRefs, so a ref stays valid while
 // its element is in the page and survives later snapshots; a navigation starts over.
 (() => {
-  const KEY = '__gerdr_page_v2'
+  const KEY = '__gerdr_page_v3'
   if (window[KEY]) return window[KEY]
 
   const refs = new Map()
@@ -345,7 +345,55 @@
     }
   }
 
-  const api = { get, snapshot, point, box, prepare, selectOption, focus, scrollIntoView, scrollBy, check, text, metrics, describe }
+  // --- secrets (secrets.go) ---
+
+  // what a field holds, or an element says
+  function value(id) {
+    const el = get(id)
+    return el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' ? el.value : el.innerText || el.textContent || ''
+  }
+
+  // Take what the page's own Copy button copies, instead of letting it reach the user's clipboard. Pages either call
+  // navigator.clipboard.writeText / write, or select something and execCommand('copy').
+  let caught = ''
+  let undo = null
+  function catchCopy() {
+    endCopy()
+    const cb = navigator.clipboard
+    if (cb) {
+      Object.defineProperty(cb, 'writeText', { configurable: true, value: async (s) => void (caught = String(s)) })
+      Object.defineProperty(cb, 'write', {
+        configurable: true,
+        value: async (items) => {
+          for (const it of items) if (it.types.includes('text/plain')) caught = await (await it.getType('text/plain')).text()
+        },
+      })
+    }
+    // on window in the bubble phase: after the page's own handlers put their data in
+    const onCopy = (e) => {
+      const a = document.activeElement
+      const field = a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') ? a.value.slice(a.selectionStart, a.selectionEnd) : ''
+      caught = e.clipboardData?.getData('text/plain') || field || String(getSelection())
+      e.clipboardData?.setData('text/plain', '')
+      e.preventDefault()
+    }
+    addEventListener('copy', onCopy)
+    undo = () => {
+      if (cb) {
+        delete cb.writeText
+        delete cb.write
+      }
+      removeEventListener('copy', onCopy)
+    }
+  }
+  const copied = () => caught
+  function endCopy() {
+    undo?.()
+    undo = null
+    caught = ''
+  }
+
+  const api = { value, catchCopy, copied, endCopy, get, snapshot, point, box, prepare, selectOption, focus, scrollIntoView, scrollBy, check, text, metrics, describe }
   Object.defineProperty(window, KEY, { value: api, enumerable: false })
   return api
 })()

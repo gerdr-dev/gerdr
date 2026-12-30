@@ -383,6 +383,7 @@ func (s *Server) browserRoutes(mux *http.ServeMux) {
 			httpError(w, http.StatusNotFound, err.Error())
 			return
 		}
+		in.Args.Owner = scope
 		res, err := b.Act(r.Context(), tab, in.Action, in.Args)
 		if err != nil {
 			httpError(w, http.StatusBadGateway, err.Error())

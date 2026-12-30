@@ -430,6 +430,7 @@ Chrome, left in their way until closed). For a second page on the same site (to 
 		}))
 
 	cmd.AddCommand(browserTraceCmd(act, show))
+	cmd.AddCommand(browserCopySecretCmd(simple))
 	cmd.AddCommand(browserMCPCmd())
 	return cmd
 }

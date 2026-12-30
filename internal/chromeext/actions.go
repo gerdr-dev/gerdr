@@ -77,6 +77,12 @@ type ActArgs struct {
 	CPU       float64         `json:"cpu,omitempty"`    // trace_start: slow the CPU down this many times (4 ≈ a mid-tier phone)
 	Reload    bool            `json:"reload,omitempty"` // trace_start: reload the page once tracing runs (record a load)
 	File      string          `json:"file,omitempty"`   // trace_stop: where to write the trace JSON
+	// secret_copy (secrets.go); fill and type take {{secret:name}} in what they put in
+	Name     string   `json:"name,omitempty"`     // what to keep it as
+	For      []string `json:"for,omitempty"`      // the hosts it may be filled in on
+	Reveal   string   `json:"reveal,omitempty"`   // a button to click first, for a value shown as dots
+	ByButton bool     `json:"byButton,omitempty"` // target is the page's Copy button: take what it copies
+	Owner    string   `json:"-"`                  // whose secrets: the calling agent's project, set by the server
 }
 
 // ActResult is what an action gives back: text for the agent, and an image for screenshot.
@@ -89,7 +95,8 @@ type ActResult struct {
 
 // Actions lists the action names (for the MCP server and help).
 var Actions = []string{"snapshot", "text", "screenshot", "click", "hover", "drag", "type", "key", "fill", "scroll", "wait",
-	"goto", "back", "forward", "reload", "eval", "console", "network", "body", "upload", "resize", "dialog", "cdp", "trace_start", "trace_stop"}
+	"goto", "back", "forward", "reload", "eval", "console", "network", "body", "upload", "resize", "dialog", "cdp", "trace_start", "trace_stop",
+	"secret_copy"}
 
 // Act runs one action in a window (0 = the one opened last).
 func (b *Bridge) Act(ctx context.Context, tabID int, action string, a ActArgs) (*ActResult, error) {
@@ -104,14 +111,14 @@ func (b *Bridge) Act(ctx context.Context, tabID int, action string, a ActArgs) (
 	case "trace_stop":
 		res, err = b.traceStop(ctx, t, a.File)
 	default:
-		res, err = t.act(ctx, action, a)
+		res, err = b.actSecret(ctx, t, action, a)
 	}
 	if err != nil {
 		return nil, err
 	}
 	res.Tab = t.ID
 	if d := t.log.openDialog(); d != nil && action != "dialog" {
-		res.Text += fmt.Sprintf("\n\n"+i18n.S("页面弹出了 %s 对话框：%q。页面在等它，先用 dialog 回答（accept / dismiss）。", "The page opened a %s dialog: %q. The page waits for it: answer with dialog (accept / dismiss) first."), d.Type, d.Message)
+		res.Text += fmt.Sprintf("\n\n"+i18n.S("页面弹出了 %s 对话框：%q。页面在等它，先用 dialog 回答（accept / dismiss）。", "The page opened a %s dialog: %q. The page waits for it: answer with dialog (accept / dismiss) first."), d.Type, b.redactor().text(d.Message))
 	}
 	return res, nil
 }

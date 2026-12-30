@@ -76,12 +76,17 @@ Emulation, Log, Inspector, CSS, Network, Accessibility, Overlay, DOMSnapshot, Pe
   and a `name` event). `status` shows it and `open --profile` / the MCP `open`'s `profile` take a name (any case) or
   an id, so the user can say "use the Work Chrome". Only the user names a profile: an agent can't tell them apart.
 - CLI: `gerdr browser status | open | close | snapshot | text | screenshot | click | hover | drag | type | key | fill |
-  scroll | wait | goto | back | forward | reload | eval | console | network | body | upload | resize | dialog | cdp | trace`
+  scroll | wait | goto | back | forward | reload | eval | console | network | body | upload | resize | dialog | cdp | copy-secret | trace`
   (cmd/gerdr/browsercmd.go); `gerdr browser mcp` serves the same as MCP tools (browsermcp.go). The built-in
   `gerdr-browser` skill tells agents.
 - `trace start / stop` (chromeext trace.go): a performance trace, the recording kept in the bridge between the two
   calls since `cdp` returns one reply and drops the events after it. Not on the extension's tabs: Tracing isn't in its
   domain allow-list, and the protocol is shared with Annulo's, so traces need the project's browser.
+- `copy-secret` (chromeext secrets.go; MCP `copy_secret`): moves a key between pages without the agent reading it. The
+  value stays in the backend's memory under a name, per project; `fill` / `type` put it in for `{{secret:name}}`, on the
+  hosts named when it was taken only. It is taken out of the text later actions return. Added because every key step
+  went to the user by hand. It keeps values out of the conversation, it doesn't stop an agent set on reading one
+  (`eval` can return it encoded). Screenshots aren't covered, by the user's choice: the fields are password fields.
 - Every open window also gets a fake browser-level CDP endpoint (endpoint.go, `ws://127.0.0.1:<random>/devtools/browser/<random>`,
   one client at a time). It answers what chromedp needs plus `setAutoAttach` with flatten; Playwright
   `connectOverCDP` is untested.
