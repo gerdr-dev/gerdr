@@ -20,7 +20,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/gerdr-dev/gerdr/internal/edition"
 	"github.com/gerdr-dev/gerdr/internal/i18n"
 
 	"github.com/coder/acp-go-sdk"
@@ -94,8 +93,10 @@ func (d AgentDef) envList() []string {
 	return out
 }
 
-// builtinNames: the built-in agents' names when config.json doesn't rename them.
-var builtinNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "native": edition.Rename("Gerdr Agent")}
+// builtinName: a built-in agent's name when config.json doesn't rename them.
+func builtinName(id string) string {
+	return map[string]string{"claude": "Claude Code", "codex": "Codex", "native": i18n.S("Gerdr Agent", "Gerdr Agent")}[id]
+}
 
 // ValidAgentDefs picks the usable entries of config.json's agents (a variant or an external command, ids unique) and
 // fills in missing names. An entry with a built-in id (claude / codex / native) edits that built-in agent: its own
@@ -113,7 +114,7 @@ func ValidAgentDefs(in []AgentDef) []AgentDef {
 			}
 			a.Base = a.ID
 			if a.Name == "" {
-				a.Name = builtinNames[a.ID]
+				a.Name = builtinName(a.ID)
 			}
 			seen[a.ID] = true
 			out = append(out, a)
@@ -839,7 +840,7 @@ func agentDefinition(defs []AgentDef, id string) (AgentDef, bool) {
 		}
 	}
 	if builtinAgent(id) {
-		return AgentDef{ID: id, Name: builtinNames[id], Base: id}, true
+		return AgentDef{ID: id, Name: builtinName(id), Base: id}, true
 	}
 	if p, ok := presetAgents[id]; ok {
 		return p, true

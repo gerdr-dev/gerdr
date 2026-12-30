@@ -56,6 +56,9 @@ Every field is described on `edition.Edition` (`internal/edition`). What isn't o
   (`ui/src/lib/edition.ts`, `edition.Rename`, the same rule in both, change them together). It replaces the word
   "Gerdr" and the two folders; Gerdr Connect and identifiers (`gerdr`, `GERDR_…`) stay. So write texts as usual. Text
   that doesn't pass through those two (a string in JSX, the chat package's own) needs `APP_NAME` or `rename()`.
+- **Its name in another language comes from its add-on**: `"appName"` in `i18n.<locale>` of the `addon.json` behind the
+  first of `defaultPanels` (`edition.NameIn`). Not a field of `edition.json`: that is in the signed App, so adding a
+  word there is a whole download for everyone. `name` stays what the system shows (Dock, Start menu, the program).
 - **Model prompts keep saying Gerdr**, since the skills and the command are named that; `edition.Prompt` at the top
   tells the agent which product it is in.
 - **Its add-ons update on their own from its web store** (`addonStores` with a list on its site, docs/dev/ADDONS.md):

@@ -1,6 +1,7 @@
 import type { Locale } from "@gerdr/chat";
 import { en, zh, type MessageKey } from "./messages";
 import { rename } from "./edition";
+import { LANGUAGE_KEY as KEY, languagePref, type LanguagePref, resolveLocale as resolve, systemLocale } from "./locale";
 import type { AddonSetting, AddonText } from "./types";
 
 // The interface's language. Each device keeps its own choice (localStorage, like the font size): a phone set to English
@@ -10,27 +11,8 @@ import type { AddonSetting, AddonText } from "./types";
 // build text outside React), so a change reloads the page rather than chasing every place that cached a string.
 // Changing it is rare; a reload is the one way nothing stays in the old language.
 
-export type { Locale };
-/** What the user picked: a language, or "system" (this device's system language; zh for any Chinese, else en). */
-export type LanguagePref = "system" | Locale;
-
-const KEY = "gerdr.language";
-
-export function languagePref(): LanguagePref {
-  try {
-    const v = localStorage.getItem(KEY);
-    return v === "zh" || v === "en" ? v : "system";
-  } catch {
-    return "system";
-  }
-}
-
-export function systemLocale(): Locale {
-  const langs = typeof navigator === "undefined" ? [] : navigator.languages?.length ? navigator.languages : [navigator.language];
-  return (langs[0] ?? "").toLowerCase().startsWith("zh") ? "zh" : "en";
-}
-
-const resolve = (p: LanguagePref): Locale => (p === "system" ? systemLocale() : p);
+export type { LanguagePref, Locale };
+export { languagePref, systemLocale };
 
 let current: Locale = resolve(languagePref());
 if (typeof document !== "undefined") {

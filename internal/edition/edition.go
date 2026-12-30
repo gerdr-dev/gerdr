@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 )
@@ -183,7 +184,7 @@ func (e *Edition) check() error {
 	return nil
 }
 
-// Name is what the program calls itself to people.
+// Name is the App's own: its program, its bundle, and what it is called in a language it has no other name for.
 func Name() string {
 	if e := Current(); e != nil {
 		return e.Name
@@ -191,14 +192,85 @@ func Name() string {
 	return "Gerdr"
 }
 
-// Rename puts the edition's name where a text for people says "Gerdr", and its folders where one says ~/.gerdr or
+// NameIn is what people see in a language ("zh", "en"): the name its own add-on gives there, else Name. The add-on's
+// and not a field here, because edition.json is in the signed App: a word changed in it is a whole download for
+// everyone (tools/edition/shell-id.sh), and add-ons update by themselves.
+func (e *Edition) NameIn(lang string) string {
+	if n := e.Names()[lang]; n != "" {
+		return n
+	}
+	return e.Name
+}
+
+// Names: the names its add-on gives by language (addon.json i18n.<lang>.appName). Only the add-on of its first
+// default panel is asked, the one the product is about: another add-on doesn't get to name the App. Read again when
+// the file changes, as an update of the add-on brings a name without a restart.
+func (e *Edition) Names() map[string]string {
+	if len(e.DefaultPanels) == 0 {
+		return nil
+	}
+	id, _, _ := strings.Cut(e.DefaultPanels[0], "/")
+	dirs := []string{filepath.Join(dataDir(), "addons")}
+	if seed := e.AddonSeed; strings.HasPrefix(seed, "./") {
+		dirs = append(dirs, filepath.Join(e.Dir, filepath.FromSlash(seed[2:]))) // the first start: not installed yet
+	}
+	for _, d := range dirs {
+		f := filepath.Join(d, id, "addon.json")
+		st, err := os.Stat(f)
+		if err != nil {
+			continue
+		}
+		named.Lock()
+		defer named.Unlock()
+		if named.file == f && named.at.Equal(st.ModTime()) && named.size == st.Size() {
+			return named.names
+		}
+		var m struct {
+			I18n map[string]struct {
+				AppName string `json:"appName"`
+			} `json:"i18n"`
+		}
+		b, err := os.ReadFile(f)
+		if err != nil || json.Unmarshal(b, &m) != nil {
+			return nil
+		}
+		names := map[string]string{}
+		for l, t := range m.I18n {
+			if n := strings.TrimSpace(t.AppName); n != "" {
+				names[l] = n
+			}
+		}
+		named.file, named.at, named.size, named.names = f, st.ModTime(), st.Size(), names
+		return names
+	}
+	return nil
+}
+
+var named struct {
+	sync.Mutex
+	file  string
+	at    time.Time
+	size  int64
+	names map[string]string
+}
+
+// dataDir is the one in use: the default, or where GERDR_DIR says.
+func dataDir() string {
+	if d := os.Getenv("GERDR_DIR"); d != "" {
+		return d
+	}
+	return DataDir()
+}
+
+// Rename puts the edition's name (in the text's language, "zh" or "en") where a text for people says "Gerdr", and its folders where one says ~/.gerdr or
 // ~/Gerdr. Only the word on its own with its capital: the command, addresses and file names are written gerdr and stay
 // what they are, and so does Gerdr Connect, a service of that name.
-func Rename(s string) string {
+func Rename(s, lang string) string {
 	e := Current()
 	if e == nil || !strings.Contains(strings.ToLower(s), "gerdr") {
 		return s
 	}
+	name := e.NameIn(lang)
 	s = homeDir.ReplaceAllStringFunc(s, func(m string) string {
 		if m == "~/.gerdr" {
 			return "~/" + e.DataDir
@@ -206,7 +278,7 @@ func Rename(s string) string {
 		return "~/" + e.FilesDir
 	})
 	// Chinese texts have a space between Gerdr and the word after it; a name that ends in Chinese has none
-	last, _ := utf8.DecodeLastRuneInString(e.Name)
+	last, _ := utf8.DecodeLastRuneInString(name)
 	if unicode.Is(unicode.Han, last) {
 		s = spaced.ReplaceAllString(s, "Gerdr\x00$1")
 	}
@@ -214,7 +286,7 @@ func Rename(s string) string {
 		if m != "Gerdr" {
 			return m
 		}
-		return e.Name
+		return name
 	})
 	return strings.ReplaceAll(s, "\x00", "")
 }
@@ -232,8 +304,12 @@ func Prompt() string {
 	if e == nil {
 		return ""
 	}
+	name := e.Name
+	if n := e.NameIn("en"); n != name {
+		name += fmt.Sprintf(" (%s in its English interface)", n)
+	}
 	return fmt.Sprintf("The app you run in is %s, a product built on Gerdr: that is the name the person knows, so use it when you talk about the app. "+
-		"What you read here says Gerdr for the same app; the `gerdr` command and its skills keep that name, its data directory is ~/%s and its files folder ~/%s.", e.Name, e.DataDir, e.FilesDir)
+		"What you read here says Gerdr for the same app; the `gerdr` command and its skills keep that name, its data directory is ~/%s and its files folder ~/%s.", name, e.DataDir, e.FilesDir)
 }
 
 // DataDir is the default data directory.

@@ -184,7 +184,7 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 	loc := i18n.ForRequest(req)
 	var s strings.Builder
 	s.WriteString("<!DOCTYPE html>\n<html lang=\"" + loc.S("zh-CN", "en") + "\" style=\"color-scheme: light dark\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\" />\n")
-	s.WriteString("<title>" + html.EscapeString(b.title) + "</title>\n")
+	s.WriteString("<title>" + html.EscapeString(loc.S(b.title, b.title)) + "</title>\n")
 	s.WriteString(r.headLinks(b))
 	issues := b.issues
 	if b.fatal != "" {
@@ -267,7 +267,7 @@ func (r *Renderer) ServePage(w http.ResponseWriter, req *http.Request, nonce str
 func (r *Renderer) servePreparing(w http.ResponseWriter, b *build, n string, loc i18n.Locale) {
 	var s strings.Builder
 	s.WriteString("<!DOCTYPE html>\n<html lang=\"" + loc.S("zh-CN", "en") + "\" style=\"color-scheme: light dark\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no\" />\n")
-	s.WriteString("<title>" + html.EscapeString(b.title) + "</title>\n" + r.headLinks(b) + "</head>\n<body>\n")
+	s.WriteString("<title>" + html.EscapeString(loc.S(b.title, b.title)) + "</title>\n" + r.headLinks(b) + "</head>\n<body>\n")
 	s.WriteString(loadingHTML(loc, loc.S("正在准备界面用到的包（新装或加了包之后只这一次）…", "Preparing the packages the UI uses (only after an install or a new package)…")))
 	s.WriteString("<script" + n + ">" + loadingScript + "var B=" + string(mustJSON(b.id)) + ";var es=new EventSource(" + string(mustJSON(r.base+"/_ui/events")) +
 		");es.onmessage=function(e){try{if(JSON.parse(e.data).build!==B)location.reload()}catch(_){}};" +
@@ -283,7 +283,7 @@ func pageEdition() any {
 	if e == nil {
 		return nil
 	}
-	return map[string]any{"id": e.ID, "name": e.Name, "publisher": e.Publisher, "about": e.About, "dataDir": e.DataDir, "filesDir": e.FilesDir,
+	return map[string]any{"id": e.ID, "name": e.Name, "names": e.Names(), "publisher": e.Publisher, "about": e.About, "dataDir": e.DataDir, "filesDir": e.FilesDir,
 		"port": e.Port, "lanPort": e.LANPort, "defaultAgent": e.DefaultAgent, "simple": e.Simple}
 }
 
@@ -308,9 +308,11 @@ func (r *Renderer) headLinks(b *build) string {
 func (r *Renderer) ServeManifest(w http.ResponseWriter, req *http.Request) {
 	b := r.ensure()
 	base := r.base + "/"
+	loc := i18n.ForRequest(req)
+	title := loc.S(b.title, b.title)
 	m := map[string]any{
 		"id": base, "start_url": base, "scope": base, "display": "standalone",
-		"name": b.title, "short_name": b.title,
+		"name": title, "short_name": title,
 	}
 	if b.favicon != "" {
 		icon := map[string]string{"src": b.favicon, "sizes": "any"}

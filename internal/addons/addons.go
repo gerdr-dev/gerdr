@@ -188,6 +188,8 @@ func (m *Manager) Texts(locale string) map[string]string {
 type ManifestText struct {
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
+	// AppName: only from the add-on an edition is about: what the App is called in this language (edition.NameIn)
+	AppName string `json:"appName,omitempty"`
 	// Settings: by setting key
 	Settings map[string]SettingText `json:"settings,omitempty"`
 	// Emits: by the event's kind, its title / description in a panel's list of sources (ctx.events.catalog)

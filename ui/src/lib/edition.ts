@@ -1,4 +1,6 @@
-// Imports nothing: the texts and the store's defaults, made first, ask it.
+// Imports only the language: the texts and the store's defaults, made first, ask it.
+import type { Locale } from "@gerdr/chat";
+import { languagePref, resolveLocale } from "./locale";
 
 /**
  * The product built on Gerdr this page belongs to (docs/dev/EDITION.md), null for Gerdr itself. It comes with the page
@@ -6,7 +8,9 @@
  */
 export type Edition = {
   id: string;
+  /** The App's own; names: by language, from its add-on (backend: edition.NameIn). */
   name: string;
+  names?: Partial<Record<Locale, string>> | null;
   publisher?: string;
   about?: Record<string, string> | null;
   dataDir: string;
@@ -19,7 +23,12 @@ export type Edition = {
 
 const page = typeof window === "undefined" ? undefined : (window as { __GERDR_UI__?: { edition?: Edition | null } }).__GERDR_UI__;
 
-export const edition: Edition | null = page?.edition ?? null;
+const sent = page?.edition;
+// Picked here: the backend goes by a cookie this page sets, so right after a change of language it would be the old one
+export const edition: Edition | null = sent ? { ...sent, name: sent.names?.[resolveLocale(languagePref())] || sent.name } : null;
+
+/** Whether a name is the product's, in any language (one saved while the page was in another). */
+export const isEditionName = (n: string) => !!sent && (n === sent.name || Object.values(sent.names ?? {}).includes(n));
 
 /** What the app is called, for the few places that name it without a text of its own. */
 export const APP_NAME = edition?.name ?? "Gerdr";

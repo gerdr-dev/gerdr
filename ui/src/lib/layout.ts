@@ -1,5 +1,5 @@
 // 布局模型：工作空间 → tab → pane 树（二叉分割）。纯函数，全部返回新对象。
-import { edition } from "./edition";
+import { edition, isEditionName } from "./edition";
 import { t } from "./i18n";
 import type { ChipSpot } from "./chipDrag";
 // 结构和 herdr 一样（workspace / tab / pane），快捷键语义也照着它。
@@ -268,7 +268,12 @@ export function nameSpaceIds(l: Layout): Layout {
 export function spaceList(l: Layout): Space[] {
   const out = [...(l.spaces ?? [])];
   const has = (id: string) => out.some((s) => s.id === id);
-  if (!has(DEFAULT_SPACE)) out.unshift({ id: DEFAULT_SPACE, name: edition?.name ?? "default" }); // an edition's one project is the product itself
+  // An edition's one project is the product itself. Its name may have been stored (any change to the projects stores
+  // them all), in the language of then: still the product, unless the person named it.
+  const main = edition?.name ?? "default";
+  const at = out.findIndex((s) => s.id === DEFAULT_SPACE);
+  if (at < 0) out.unshift({ id: DEFAULT_SPACE, name: main });
+  else if (out[at].name !== main && isEditionName(out[at].name)) out[at] = { ...out[at], name: main };
   for (const w of l.workspaces) if (!has(spaceOf(w))) out.push({ id: spaceOf(w), name: spaceOf(w) });
   return out;
 }

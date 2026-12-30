@@ -173,9 +173,9 @@ func ForRequest(r *http.Request) Locale {
 // think of it where a text is written.
 func (l Locale) S(zh, en string) string {
 	if l == ZH {
-		return edition.Rename(zh)
+		return edition.Rename(zh, "zh")
 	}
-	return edition.Rename(en)
+	return edition.Rename(en, "en")
 }
 
 // S returns zh or en by the backend's language.

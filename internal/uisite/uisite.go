@@ -289,7 +289,6 @@ func (r *Renderer) build(files []string, sig string) *build {
 	if cfg.Title != "" {
 		b.title = cfg.Title
 	}
-	b.title = edition.Rename(b.title)
 	b.favicon = cfg.Favicon
 	if u := edition.IconURL(); u != "" {
 		b.favicon = u

@@ -30,8 +30,8 @@ func TestNone(t *testing.T) {
 		Port() != 7870 || LANPort() != 7878 || PeerPort() != 7877 || ID() != "io.github.zbysir.gerdr" || Prompt() != "" {
 		t.Fatal("Gerdr's own defaults changed")
 	}
-	if s := "Gerdr keeps it in ~/.gerdr"; Rename(s) != s {
-		t.Fatal(Rename(s))
+	if s := "Gerdr keeps it in ~/.gerdr"; Rename(s, "en") != s {
+		t.Fatal(Rename(s, "en"))
 	}
 }
 
@@ -52,17 +52,58 @@ func TestRename(t *testing.T) {
 		"GerdrPortFrames/ MyGerdr":         "GerdrPortFrames/ MyGerdr",
 		"Gerdr Connect: sign in with this": "Gerdr Connect: sign in with this",
 	} {
-		if got := Rename(in); got != want {
+		if got := Rename(in, "en"); got != want {
 			t.Errorf("%q → %q, want %q", in, got, want)
 		}
 	}
 	e.Name = "示例 桌面版"
-	if got := Rename("跑 Gerdr 的电脑，Gerdr Agent"); got != "跑 示例 桌面版的电脑，示例 桌面版 Agent" {
+	if got := Rename("跑 Gerdr 的电脑，Gerdr Agent", "zh"); got != "跑 示例 桌面版的电脑，示例 桌面版 Agent" {
 		t.Error(got)
 	}
 	e.Name = "Example Studio"
 	if !strings.Contains(Prompt(), "Example Studio") || PeerPort() != 7903 {
 		t.Error(Prompt(), PeerPort())
+	}
+}
+
+// The product's own add-on names the App by language; another add-on doesn't, and the App's own name stays for the rest.
+func TestNameIn(t *testing.T) {
+	e, err := Load(write(t, t.TempDir(), strings.Replace(example, `"addonStores"`, `"addonSeed":"./addons","addonStores"`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.Name = "示例 桌面版"
+	Set(e)
+	defer Set(nil)
+	data := t.TempDir()
+	t.Setenv("GERDR_DIR", data)
+	put := func(dir, id, name string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Join(dir, id), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id, "addon.json"), []byte(`{"i18n":{"en":{"appName":"`+name+`"}}}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(filepath.Join(data, "addons"), "other", "Other")
+	if n := e.NameIn("en"); n != "示例 桌面版" {
+		t.Fatal(n)
+	}
+	put(filepath.Join(e.Dir, "addons"), "studio", "Seeded")
+	if n := e.NameIn("en"); n != "Seeded" {
+		t.Fatal(n)
+	}
+	put(filepath.Join(data, "addons"), "studio", "Example for desktop")
+	if got := Rename("Restart Gerdr", "en"); got != "Restart Example for desktop" {
+		t.Fatal(got)
+	}
+	if got := Rename("重启 Gerdr 吧", "zh"); got != "重启 示例 桌面版吧" || Name() != "示例 桌面版" {
+		t.Fatal(got, Name())
+	}
+	put(filepath.Join(data, "addons"), "studio", "Example Studio") // the add-on updated while running
+	if n := e.NameIn("en"); n != "Example Studio" || !strings.Contains(Prompt(), "Example Studio") {
+		t.Fatal(n, Prompt())
 	}
 }
 
