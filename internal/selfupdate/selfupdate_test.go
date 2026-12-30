@@ -5,11 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -446,4 +448,68 @@ func TestReleaseURL(t *testing.T) {
 			t.Errorf("packageName(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// A connection that breaks every few bytes: each try goes on from what is there, and more breaks than tries are fine as
+// long as it gets on.
+func TestDownloadGoesOn(t *testing.T) {
+	pkg := bytes.Repeat([]byte("0123456789"), 100)
+	sum := sha256.Sum256(pkg)
+	a := asset{File: "App.dmg", Size: int64(len(pkg)), Sha256: hex.EncodeToString(sum[:])}
+	const cut = 90 // bytes a response has before it breaks: 12 responses, more than the tries of one round
+	served, mode := 0, ""
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		from := 0
+		if _, err := fmt.Sscanf(r.Header.Get("Range"), "bytes=%d-", &from); err == nil && mode != "no ranges" {
+			if mode == "other range" {
+				rw.Header().Set("Content-Range", fmt.Sprintf("bytes 0-%d/%d", len(pkg)-1, len(pkg)))
+				rw.WriteHeader(http.StatusPartialContent)
+				_, _ = rw.Write(pkg)
+				return
+			}
+			rw.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(pkg)-1, len(pkg)))
+			rw.Header().Set("Content-Length", strconv.Itoa(len(pkg)-from))
+			rw.WriteHeader(http.StatusPartialContent)
+		} else {
+			from = 0
+			rw.Header().Set("Content-Length", strconv.Itoa(len(pkg)))
+		}
+		body := pkg[from:]
+		if mode == "" && len(body) > cut {
+			body = body[:cut]
+		}
+		served += len(body)
+		_, _ = rw.Write(body) // fewer than Content-Length says: the server drops the connection
+	}))
+	t.Cleanup(srv.Close)
+	u := &Updater{onChange: func() {}}
+	check := func(name, dest string) {
+		t.Helper()
+		if err := u.download(srv.URL, dest, a); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if b, _ := os.ReadFile(dest); !bytes.Equal(b, pkg) {
+			t.Fatalf("%s: got %d other bytes", name, len(b))
+		}
+	}
+	dir := t.TempDir()
+	check("breaking", filepath.Join(dir, "a"))
+	if served != len(pkg) {
+		t.Errorf("served %d bytes for %d: something was downloaded twice", served, len(pkg))
+	}
+	for _, m := range []string{"whole", "no ranges", "other range"} {
+		mode = m
+		dest := filepath.Join(dir, m)
+		if err := os.WriteFile(dest, pkg[:300], 0o644); err != nil {
+			t.Fatal(err)
+		}
+		check(m, dest)
+	}
+	// What was there is another file's: found by the sum, then from the start
+	mode = "whole"
+	dest := filepath.Join(dir, "stale")
+	if err := os.WriteFile(dest, bytes.Repeat([]byte("x"), 300), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check("stale", dest)
 }

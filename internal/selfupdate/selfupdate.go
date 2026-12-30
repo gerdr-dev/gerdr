@@ -452,9 +452,47 @@ func packageName(file string) string {
 }
 
 // download streams url into dest, checking size and sha256 (the feed and the file come from the same release: this
-// catches truncation, not forgery). Progress goes to Settings.
+// catches truncation, not forgery). Progress goes to Settings. What a broken try left in dest is where the next one goes
+// on, and tries that got further don't count: a CDN that cuts large files off every 10 or 20MB (2026-12-30) would
+// otherwise use up the tries of a 130MB package, each from the start.
 func (u *Updater) download(url, dest string, a asset) error {
-	return retry(func() error { return u.downloadOnce(url, dest, a) })
+	for {
+		before := fileSize(dest)
+		err := retry(func() error { return u.downloadOnce(url, dest, a) })
+		if err == nil || fileSize(dest) <= before {
+			return err
+		}
+	}
+}
+
+func fileSize(path string) int64 {
+	st, err := os.Stat(path)
+	if err != nil {
+		return 0
+	}
+	return st.Size()
+}
+
+// partial opens what is there of dest to go on with it, h having read it; from 0 when there is nothing to use.
+func partial(dest string, a asset, h io.Writer) (*os.File, int64, error) {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return nil, 0, err
+	}
+	f, err := os.OpenFile(dest, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return nil, 0, err
+	}
+	var have int64
+	if n := fileSize(dest); n > 0 && n < a.Size {
+		have, err = io.Copy(h, f)
+	} else {
+		err = f.Truncate(0)
+	}
+	if err != nil {
+		f.Close()
+		return nil, 0, err
+	}
+	return f, have, nil
 }
 
 // downloadStall: a download that gets no byte for this long is dropped (and retried). Not a timeout on the whole
@@ -471,23 +509,40 @@ func (u *Updater) downloadOnce(url, dest string, a asset) error {
 	if err != nil {
 		return err
 	}
+	h := sha256.New()
+	f, got, err := partial(dest, a, h)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if got > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", got))
+	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
+	switch {
+	case got > 0 && resp.StatusCode == http.StatusPartialContent && strings.HasPrefix(resp.Header.Get("Content-Range"), fmt.Sprintf("bytes %d-", got)):
+	case got > 0 && (resp.StatusCode == http.StatusPartialContent || resp.StatusCode == http.StatusRequestedRangeNotSatisfiable):
+		f.Close()
+		os.Remove(dest) // not the rest of this file: the next try starts over
+		return fmt.Errorf("%s: can't go on from %d bytes (%s)", a.File, got, resp.Status)
+	case resp.StatusCode == http.StatusOK: // also a server that doesn't do ranges
+		if got > 0 {
+			if err := f.Truncate(0); err != nil {
+				return err
+			}
+			if _, err := f.Seek(0, io.SeekStart); err != nil {
+				return err
+			}
+			h.Reset()
+			got = 0
+		}
+	default:
 		return statusErr(a.File, resp)
 	}
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return err
-	}
-	f, err := os.Create(dest)
-	if err != nil {
-		return err
-	}
-	h := sha256.New()
-	var got int64
 	buf := make([]byte, 256<<10)
 	for {
 		n, rerr := resp.Body.Read(buf)
@@ -515,9 +570,7 @@ func (u *Updater) downloadOnce(url, dest string, a asset) error {
 			break
 		}
 		if rerr != nil {
-			f.Close()
-			os.Remove(dest)
-			return rerr
+			return rerr // what came stays for the next try
 		}
 	}
 	if err := f.Close(); err != nil {
@@ -543,7 +596,13 @@ func (u *Updater) fetchApp(version string, a asset) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	_ = os.RemoveAll(stage)
+	// Other versions' go; what a check before this one got of the same file is gone on with
+	old, _ := os.ReadDir(stage)
+	for _, e := range old {
+		if e.Name() != filepath.Base(file)+".part" {
+			_ = os.RemoveAll(filepath.Join(stage, e.Name()))
+		}
+	}
 	if err := u.download(from, file+".part", a); err != nil {
 		return "", err
 	}

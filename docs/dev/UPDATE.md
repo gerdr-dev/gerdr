@@ -51,6 +51,8 @@ A release (`.github/workflows/release.yml`) publishes, next to the dmgs:
 - `gerdr-<v>-darwin-<arch>.br`: the backend alone, brotli (`desktop/compress.js`; ~25% smaller than gzip, Node unpacks it natively).
 - `update.json`: version, the **shell id** it was built against, size + sha256 of every package. The App reads it
   from `releases/latest/download/update.json` (a redirect, no API rate limit), via `net.fetch` (system proxy).
+- A download that breaks goes on from where it was (`Range`), at the next try and at the next check; only tries that got
+  no further count as failed. The whole file's sha256 decides at the end, and a mismatch starts it over.
 
 Shell id = hash of `main.js preload.js updater.js i18n.js package.json res/*` (`shell-id.sh`); `build.sh` writes it into the
 packaged `package.json` as `gerdrShell`. Same id → download only the backend to
