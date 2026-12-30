@@ -5,7 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
+import { connectRelayName } from "@/lib/connectRelay";
 import { t } from "@/lib/i18n";
+import { RelayRow } from "@/components/ConnectRelay";
 import type { ConnectDevice, ConnectStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -133,7 +135,8 @@ export function ConnectSettings({ embedded = false }: { embedded?: boolean }) {
               ))}
             </div>
           )}
-          <div className="text-[11px] text-muted-foreground">{t("connectSettings.trust")}</div>
+          <RelayRow relay={st.relay} saved={st.savedRelays} onChange={load} />
+          <div className="pt-1 text-[11px] text-muted-foreground">{t("connectSettings.trust")}</div>
         </>
       )}
       {coding && (
@@ -194,7 +197,7 @@ function DeviceRow({
           <span className={cn("size-1.5 shrink-0 rounded-full", d.online ? "bg-ok" : "bg-muted-foreground/40")} />
           {path && (
             <span className="shrink-0 rounded-sm bg-muted px-1 text-[10px] whitespace-nowrap text-muted-foreground">
-              {path === "relay" ? t("connectSettings.relay") : t("connectSettings.direct")}
+              {connectRelayName(path) || (path.startsWith("relay") ? t("connectSettings.relay") : t("connectSettings.direct"))}
             </span>
           )}
         </div>

@@ -6,9 +6,9 @@ Settings → Remote access offers three ways to connect side by side—pick the 
 
 1. **Local network (App QR)** — click **Add a device** and scan with the Gerdr App on the same Wi-Fi or Tailscale. No sign-in, domain, or certificate needed (once you configure a domain or relay below, the same QR uses it automatically).
 2. **Gerdr Connect** — sign in with Google to connect from phones and other computers across any network via P2P hole punching or encrypted relay, with no domain or self-hosted server. See [Gerdr Connect](#gerdr-connect) below.
-3. **Custom domain / Self-hosted relay** — use your own domain, Tailscale, or a cloud relay ([dialhome](https://github.com/zbysir/dialhome)) / frp to open Gerdr in **any browser** as well as the App. TLS terminates on this machine; the relay only forwards ciphertext. A new device gets in with a **pairing code**, then adds a **passkey** or Face ID / fingerprint. The local token does **not** work remotely. Design and reasoning: [docs/dev/REMOTE.md](../dev/REMOTE.md).
+3. **Browser access (custom domain)** — use your own domain, Tailscale, or a cloud relay ([dialhome](https://github.com/zbysir/dialhome)) / frp to open Gerdr in **any browser** as well as the App. TLS terminates on this machine; the relay only forwards ciphertext. A new device gets in with a **pairing code**, then adds a **passkey** or Face ID / fingerprint. The local token does **not** work remotely. Design and reasoning: [docs/dev/REMOTE.md](../dev/REMOTE.md).
 
-## Custom domain / Self-hosted relay (dialhome)
+## Browser access (custom domain, dialhome)
 
 One-time setup:
 
@@ -47,7 +47,7 @@ needed (passkeys only work over HTTPS); DNS-01 gets one without this Mac being r
 
 1. Install Tailscale on the Mac and the phone, sign both into the same tailnet. In the Tailscale admin console's
    [DNS page](https://login.tailscale.com/admin/dns), turn on *HTTPS Certificates* (MagicDNS too, it's on by default).
-2. Settings → Remote access → **Custom domain / Self-hosted relay** → *Set up* → *Tailscale (no domain)* → Connect (or `gerdr remote direct --tailscale`). Gerdr uses
+2. Settings → Remote access → **Browser access (custom domain)** → *Set up* → *Tailscale (no domain)* → Connect (or `gerdr remote direct --tailscale`). Gerdr uses
    this Mac's tailnet name and gets its certificate from Tailscale, which renews it.
 3. On the phone, with Tailscale on, open `https://<machine>.<tailnet>.ts.net:7878` and pair as usual.
 
@@ -57,7 +57,7 @@ your own later, remove remote access and connect again (passkeys are bound to th
 **With Tailscale and your own domain** (nothing open to the internet at all):
 
 1. Install Tailscale on the Mac and the phone, sign both into the same tailnet.
-2. Settings → Remote access → **Custom domain / Self-hosted relay** → *Set up* → *Direct access*: enter the domain, leave *Port in the address* empty, connect. Then
+2. Settings → Remote access → **Browser access (custom domain)** → *Set up* → *Direct access*: enter the domain, leave *Port in the address* empty, connect. Then
    pick the DNS provider under *Certificate* (or `gerdr remote direct gerdr.example.com --dns cloudflare --env
    CLOUDFLARE_DNS_API_TOKEN=…`).
 3. Add an A record: `gerdr.example.com → <this Mac's Tailscale address, 100.x.y.z>` (shown on the settings page and
@@ -71,7 +71,7 @@ Gerdr take 443 on a specific address.
 
 **With frp or a router's port forward** (facing the internet on 443):
 
-1. Settings → Remote access → **Custom domain / Self-hosted relay** → *Set up* → *Direct access*: the domain, *Port in the address* `443` (or `gerdr remote direct
+1. Settings → Remote access → **Browser access (custom domain)** → *Set up* → *Direct access*: the domain, *Port in the address* `443` (or `gerdr remote direct
    gerdr.example.com --url-port 443 …`).
 2. The A record points at the frps machine (or your public IP). The address is `https://gerdr.example.com`.
 3. frpc (frps with `vhostHTTPSPort = 443`):
@@ -105,6 +105,8 @@ the switch is in the app under Settings → Notifications.
 ## Gerdr Connect
 
 No domain and no relay: sign this computer in under Settings → Remote access → **Gerdr Connect** (or `gerdr connect login`), then in either app open *Add server* → **Connect with Gerdr Connect**, sign in with the same Google account, pick the computer, and enter the 8-digit code from **Show a pairing code** (an older App only takes 6 digits: click *Use a 6-digit code* under the code). The phone then reaches it from anywhere, directly when the networks allow and through a relay that only sees ciphertext otherwise; at home it still connects over the LAN.
+
+When a direct path fails, a public relay is used. To use your own instead of depending on it, click *Change* beside **Forwarding route** under Gerdr Connect on the computer (not the phone) and enter either a Cloudflare TURN key (Cloudflare dashboard → Realtime → TURN Server) or, under *Other TURN service*, the address, user name and password of a hosted one or of a TURN server you run. Or on the command line, with the secret on stdin: `gerdr connect relay cloudflare <key-id> < token.txt`, `gerdr connect relay turn <host:port> <user> < password.txt`. It is tested before it is saved, after that the phone measures both routes when it connects and uses the faster one; its connection label shows which. Switching back to the public relay keeps the key you entered. Its traffic is billed to you.
 
 ## Controlling other computers from this one
 

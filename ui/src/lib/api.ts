@@ -10,6 +10,7 @@ import type {
   ExtView,
   MCPServer,
   Hello,
+  ConnectRelayTest,
   ConnectStatus,
   HostInfo,
   NearbyHost,
@@ -843,6 +844,13 @@ export const api = {
   connectDropCode: () => req("DELETE", "/api/connect/code"),
   /** Pair with a computer of the account by the code its screen shows; it becomes one of hosts */
   connectPair: (device: string, code: string) => req<HostInfo>("POST", "/api/connect/pair", { device, code }),
+  /** Tries the relay and keeps it only when it works; an empty token / password means the stored one */
+  connectSetRelay: (r: { kind: string; keyId?: string; token?: string; url?: string; username?: string; password?: string }) =>
+    req<{ test: ConnectRelayTest }>("PUT", "/api/connect/relay", r),
+  connectTestRelay: () => req<{ test: ConnectRelayTest }>("POST", "/api/connect/relay/test", {}),
+  /** Back to the public relay; what was entered stays */
+  connectDropRelay: () => req("DELETE", "/api/connect/relay"),
+  connectForgetRelay: (kind: string) => req("DELETE", `/api/connect/relay?forget=${kind}`),
   connectRemoveDevice: (id: string) => req("DELETE", `/api/connect/devices/${encodeURIComponent(id)}`),
 
   // 远程访问（设置 →「远程访问」；passkey 的两段 ceremony 在 lib/passkey.ts）

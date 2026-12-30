@@ -299,6 +299,8 @@ github.com/zbysir/dialhome v0.2.14 h1:Jqc1iZxsjF0G6+2sRK6NTKIvSSRRkpuGt0/ejQ4cWN
 github.com/zbysir/dialhome v0.2.14/go.mod h1:gKAVHJWchCc0Efiej2rdV+VNaDjFEV3tLm2l2VUkwHM=
 github.com/zbysir/dialhome v0.2.16 h1:DjyHw6tTFpXpk77iETFK3OhtGaiarJ9vmtk7nj674dg=
 github.com/zbysir/dialhome v0.2.16/go.mod h1:T8rB44/dOlqrfEUyVIkHVmkR1aKbTCrVMDtp8qns1F0=
+github.com/zbysir/dialhome v0.2.17 h1:lVnQoT0q6iVKlUAo84rBCboW+GQDHEtRqqLWHi+2BWk=
+github.com/zbysir/dialhome v0.2.17/go.mod h1:T8rB44/dOlqrfEUyVIkHVmkR1aKbTCrVMDtp8qns1F0=
 go.mongodb.org/mongo-driver v1.13.1/go.mod h1:wcDf1JBCXy2mOW0bWHwO/IOYqdca1MPCwDtFu/Z9+eo=
 go.mongodb.org/mongo-driver v1.17.9 h1:IexDdCuuNJ3BHrELgBlyaH9p60JXAvdzWR128q+U5tU=
 go.mongodb.org/mongo-driver v1.17.9/go.mod h1:LlOhpH5NUEfhxcAwG0UEkMqwYcc4JU18gtCdGudk/tQ=

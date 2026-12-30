@@ -18,8 +18,8 @@ import (
 func connectCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use: "connect",
-		Short: i18n.S("Gerdr Connect：用谷歌账号登录，同一账号的电脑之间打洞直连（不用域名、不用中继）：login / status / code / pair / devices / logout",
-			"Gerdr Connect: sign in with Google; computers of one account reach each other by hole punching (no domain, no relay): login / status / code / pair / devices / logout"),
+		Short: i18n.S("Gerdr Connect：用谷歌账号登录，同一账号的电脑之间打洞直连（不用域名、不用中继）：login / status / code / pair / devices / relay / logout",
+			"Gerdr Connect: sign in with Google; computers of one account reach each other by hole punching (no domain, no relay): login / status / code / pair / devices / relay / logout"),
 	}
 	var server string
 	var noOpen bool
@@ -204,6 +204,7 @@ func connectCmd() *cobra.Command {
 	}
 	logout.Flags().BoolVar(&remove, "remove", false, i18n.S("同时从账号里删掉这台电脑", "also delete this computer from the account"))
 	cmd.AddCommand(logout)
+	cmd.AddCommand(connectRelayCmd())
 	return cmd
 }
 

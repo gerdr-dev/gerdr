@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/gerdr-dev/gerdr/internal/peer"
+	"github.com/gerdr-dev/gerdr/internal/remote"
 )
 
 // Gerdr Connect (internal/remote/connect.go, docs/dev/CONNECT.md): sign in with Google, pair with the account's
@@ -69,6 +70,43 @@ func (s *Server) connectRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("DELETE /api/connect/code", func(w http.ResponseWriter, r *http.Request) {
 		s.Remote.CloudDropCode()
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	// A relay of the person's own (remote/connectrelay.go). PUT tries it first and keeps it only when it works.
+	mux.HandleFunc("PUT /api/connect/relay", func(w http.ResponseWriter, r *http.Request) {
+		var b struct {
+			remote.CloudRelay
+			Force bool `json:"force"`
+		}
+		if err := decode(r, &b); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		res, err := s.Remote.SetCloudRelay(r.Context(), b.CloudRelay, b.Force)
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"test": res})
+	})
+	mux.HandleFunc("POST /api/connect/relay/test", func(w http.ResponseWriter, r *http.Request) {
+		res, err := s.Remote.TestCloudRelay(r.Context())
+		if err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
+		writeJSON(w, map[string]any{"test": res})
+	})
+	mux.HandleFunc("DELETE /api/connect/relay", func(w http.ResponseWriter, r *http.Request) {
+		// ?forget=<kind> deletes what was entered; without it, only back to the public relay
+		drop := s.Remote.DropCloudRelay
+		if kind := r.URL.Query().Get("forget"); kind != "" {
+			drop = func() error { return s.Remote.ForgetCloudRelay(kind) }
+		}
+		if err := drop(); err != nil {
+			httpError(w, 400, err.Error())
+			return
+		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
 	// Pair with a computer of the account: the PAKE with the code read off its screen, then the ordinary peer

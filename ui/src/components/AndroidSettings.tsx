@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { androidCan, androidSendLog, isAndroid, isIOSApp, onAndroid, openInBrowser, postAndroid, useLanRoute, type AndroidUpdate } from "@/lib/android";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { connectRelayName } from "@/lib/connectRelay";
 import { locale, t } from "@/lib/i18n";
 
 /**
@@ -276,7 +277,7 @@ function IOSNotify({ row }: { row: NotifyRow }) {
  * 刚切到局域网时 WebSocket 那条长连接还在中继上，按新连接画就是「直连」，而最在意的那条其实还绕着公网。
  * 两条路都有（刚切过去）就算中继 —— 说的是最慢的那条。
  */
-export function useRoute(): { via: "lan" | "relay"; detail: string } {
+export function useRoute(): { via: "lan" | "relay"; detail: string; name?: string } {
   const [r, setR] = useState<{ lan: number; relay: number; connect: number; connectPath: string; next: string; proxied: boolean } | null>(null);
   useEffect(
     () =>
@@ -299,7 +300,10 @@ export function useRoute(): { via: "lan" | "relay"; detail: string } {
   // Every "relay" tunnel going through Gerdr Connect: the shell counts those as relay (they aren't the LAN route),
   // but Connect itself may well be direct (hole punched, same LAN, IPv6), so say how its session really goes
   if (r.relay > 0 && r.connect === r.relay && r.connectPath === "direct") return { via: "lan", detail: t("androidSettings.routeConnectDirect") };
-  if (r.relay > 0 && r.connect === r.relay && r.connectPath === "relay") return { via: "relay", detail: t("androidSettings.routeConnectTurn") };
+  if (r.relay > 0 && r.connect === r.relay && r.connectPath.startsWith("relay")) {
+    const name = connectRelayName(r.connectPath); // "" from a computer too old to say
+    return { via: "relay", name, detail: name ? t("androidSettings.routeConnectVia", { name }) : t("androidSettings.routeConnectTurn") };
+  }
   if (r.relay > 0) return relay;
   if (r.lan > 0) return lan;
   return r.next === "lan" ? lan : relay;

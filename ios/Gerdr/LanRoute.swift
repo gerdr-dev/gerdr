@@ -84,6 +84,9 @@ final class LanRoute {
     /// Every open tunnel's far end, the LAN's too (renew)
     private var ups: [ObjectIdentifier: NWConnection] = [:]
     private var stopped = false
+    private var pathObserver: NSObjectProtocol?
+
+    deinit { pathObserver.map(NotificationCenter.default.removeObserver) }
 
     /// The route changed: `{t:"route", lan, relay, connect, connectPath, next, proxied}` for the page. Called on the main queue.
     var onChange: (([String: Any]) -> Void)?
@@ -107,6 +110,12 @@ final class LanRoute {
         relay = pinned?.relay.flatMap(Self.parseAddr)
         seed = pinned?.addrs.compactMap(Self.parseAddr) ?? []
         connectDevice = pinned?.connect
+        if connectDevice != nil {
+            pathObserver = NotificationCenter.default.addObserver(forName: GConnect.pathChanged, object: nil, queue: nil) { [weak self] _ in
+                guard let self else { return }
+                self.q.async { if !self.stopped { self.changed() } }
+            }
+        }
     }
 
     /// Start the proxy and, **before the page loads**, probe last time's candidates (at most probeTimeout). Without
@@ -292,7 +301,7 @@ final class LanRoute {
     }
 
     private func changed() {
-        // connectPath: "direct" (hole punched, LAN or IPv6) / "relay" (TURN) / "" (no session)
+        // connectPath: "direct" (hole punched, LAN or IPv6) / "relay:<which>" (TURN, gconnect's Path) / "" (no session)
         let path = openConnect > 0 ? connectDevice.map(GConnect.path) ?? "" : ""
         let m: [String: Any] = ["t": "route", "lan": openLan, "relay": openRelay, "connect": openConnect, "connectPath": path,
                                 "next": lan != nil ? "lan" : "relay", "proxied": true]

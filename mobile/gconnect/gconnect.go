@@ -42,6 +42,7 @@ type Node struct {
 	loginErr string
 	loginOK  chan struct{}
 	forwards map[string]*forward
+	onPath   PathListener
 }
 
 // NewNode: dir is a private directory of the App's; server "" is DefaultServer; name is what the account's other
@@ -65,6 +66,17 @@ type Logger interface{ Log(line string) }
 // SetLogger sends Go's log to l as well as where gomobile puts it (logcat, os_log), which keeps it for minutes only on a
 // busy phone. Call it once, before the Node starts.
 func SetLogger(l Logger) { log.SetOutput(io.MultiWriter(log.Writer(), logWriter{l})) }
+
+// PathListener is told that [Node.Path] of a device may have changed: a session came up, or moved to a faster relay
+// while in use, which no connection of the App's tells.
+type PathListener interface{ PathChanged(device string) }
+
+// SetPathListener: call it before Start.
+func (n *Node) SetPathListener(l PathListener) {
+	n.mu.Lock()
+	n.onPath = l
+	n.mu.Unlock()
+}
 
 type logWriter struct{ l Logger }
 
@@ -153,12 +165,22 @@ func (n *Node) Start() error {
 		return nil
 	}
 	// Logf: gomobile sends Go's log to logcat (tag GoLog), where `adb logcat` shows why a session took long
-	c, err := connect.Start(connect.Config{Dir: n.dir, Logf: log.Printf})
+	c, err := connect.Start(connect.Config{Dir: n.dir, Logf: log.Printf, OnPath: n.pathChanged})
 	if err != nil {
 		return err
 	}
 	n.client = c
 	return nil
+}
+
+func (n *Node) pathChanged(device string) {
+	n.mu.Lock()
+	l := n.onPath
+	n.mu.Unlock()
+	log.Printf("connect: path to %s: %s", device, n.Path(device))
+	if l != nil {
+		l.PathChanged(device)
+	}
 }
 
 // Stop disconnects and closes every forward.
@@ -196,7 +218,7 @@ func (n *Node) Logout(remove bool) error {
 }
 
 // Status is JSON: {signedIn, email, device, connected, error, devices: [{id, name, kind, online, self}], paths:
-// {device: "direct" | "relay"}}.
+// {device: see Path}}.
 func (n *Node) Status() string {
 	n.mu.Lock()
 	c := n.client
@@ -218,7 +240,7 @@ func (n *Node) Status() string {
 		}
 		paths := map[string]string{}
 		for _, d := range fs {
-			if p := c.Path(d); p != "" {
+			if p := n.Path(d); p != "" {
 				paths[d] = p
 			}
 		}
@@ -277,7 +299,7 @@ func (n *Node) Reach(device string, timeoutMs int) error {
 	ready := time.Since(start)
 	err = c.Reach(ctx, device)
 	// How long each part took and where it ended up: the one line to read when the App is slow to connect
-	log.Printf("connect: reach %s: control plane %v, session %v, path %q, err %v", device, ready, time.Since(start)-ready, c.Path(device), err)
+	log.Printf("connect: reach %s: control plane %v, session %v, path %q, err %v", device, ready, time.Since(start)-ready, n.Path(device), err)
 	return err
 }
 
@@ -334,13 +356,18 @@ func (n *Node) Resume() {
 	n.NetworkChanged()
 }
 
-// Path is how the session to device goes now: "direct", "relay", or "" (none).
+// Path is how the session to device goes now: "direct", "relay:" and which one ("server", the Connect server's;
+// "cloudflare" / "turn", the person's own), "relay" when the computer is too old to say, or "" (none).
 func (n *Node) Path(device string) string {
 	c, err := n.clientOrErr()
 	if err != nil {
 		return ""
 	}
-	return c.Path(device)
+	p := c.Path(device)
+	if r := c.Relay(device); p == "relay" && r != "" {
+		p += ":" + r
+	}
+	return p
 }
 
 // NetworkChanged tells the Connect client that the phone switched networks (Wi-Fi / cellular), so it probes its

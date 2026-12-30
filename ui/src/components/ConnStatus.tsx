@@ -180,7 +180,7 @@ export function RouteLabel() {
   return (
     <span title={r.detail} className="flex shrink-0 items-center gap-1 text-[11px] text-muted-foreground">
       <span className={cn("size-1.5 rounded-full", r.via === "lan" ? "bg-ok" : "bg-brand")} />
-      {r.via === "lan" ? t("connStatus.lan") : t("connStatus.relay")}
+      {r.via === "lan" ? t("connStatus.lan") : r.name || t("connStatus.relay")}
     </span>
   );
 }

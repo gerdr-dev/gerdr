@@ -33,6 +33,7 @@ object GConnect {
         val server = if (!BuildInfo.debuggable(ctx)) "" else
             runCatching { File(ctx.applicationContext.filesDir, "connect-server").readText().trim() }.getOrDefault("")
         val n = gconnect.Gconnect.newNode(dir.path, server, name)
+        n.setPathListener { LanRoute.changed() }
         try {
             n.start()
         } catch (e: Exception) {

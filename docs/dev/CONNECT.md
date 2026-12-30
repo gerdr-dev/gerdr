@@ -113,6 +113,37 @@ Things learnt the hard way (all in dialhome's `connect/session.go`, measured in 
 - The TURN server refuses to relay to loopback / private / link-local / CGNAT addresses: an open TURN is otherwise a
   way into the VPS's own network (cloud metadata included).
 
+## A relay of one's own
+
+Settings → Remote access → Gerdr Connect → **Forwarding route**, `gerdr connect relay` (`internal/remote/connectrelay.go`,
+dialhome's `connect/ownturn.go`): a Cloudflare Realtime TURN key or a TURN server with a fixed account, used beside
+the one the Connect server hands out. Why: that server's own line went down for half a day (2026-12-27), and with it the only
+relay; and a relay shared by everyone is on one person's bill.
+
+- **Only the computer being connected to has it.** An address opened on it is a public UDP address, which the other side
+  sends to like any direct candidate, so phones need no setting, and the key goes neither to them nor to the Connect server.
+  A phone whose network lets no UDP out reaches it through its own allocation on the Connect server's relay.
+- Cloudflare over TCP only: a fake-ip proxy (Clash) swallows UDP to a host name but passes TCP, and ICE always prefers a
+  relay reached by UDP, so a UDP address that half works would be picked and stall.
+- **The phone picks the faster of the two** (dialhome's `connect/chooserelay.go`): only the dialing side sees the whole
+  way. The computer used to pick by its own speed to each, which says nothing about the phone's half; ICE goes by latency,
+  which says nothing either (2026-12-29: the near relay, 88 ms, carried 50 KB/s, Cloudflare, 181 ms, 5 MB/s). The computer
+  offers candidates on both; once up, the phone downloads up to 384 KB over each and moves the session to the faster
+  (ICE renomination, so no stream is cut). Not measured: direct sessions, and the other one when the first already gives
+  2 MB/s. The winner is kept for 30 minutes or until the network changes. An App from before this gets the person's own
+  relay only, and the public one too in the relay-only attempt.
+- **Which relay it is** is said by the computer with each relay candidate (`via`): pion doesn't know, so it is read from
+  the TURN server's answer (`relayNet`). It reaches the page as the `connectPath` of the shell's `route` message
+  (`relay:cloudflare`, `relay:turn`, `relay:server`), and the phone's connection label shows it.
+- The key makes 24 h credentials, renewed in the background at half of that, so making a session never waits for it.
+- Saving tries it for real: an allocation, then a packet to the relay address from an ordinary UDP socket. That packet
+  missing is only a warning: the usual cause is closed relay ports on one's own server, but this computer's own UDP may
+  be what is blocked.
+- It doesn't help when the Connect server itself can't be reached: the two devices can't find each other then.
+- Kept in `connect/turn.json` (0600), one per kind; choosing the public relay only stops using them, as a Cloudflare
+  token is shown once and can't be read back. Deleting one is its own step. An empty secret on saving means the stored one only for the same key / server and
+  user, so a stored password can't be sent to another address.
+
 ## Pairing: a PAKE through the mailbox
 
 The person asked for the connector never to see the code in plain text. A hash of an 8-digit code would not do: 10⁸
@@ -197,7 +228,8 @@ bound by gomobile into `android/app/libs/gconnect.aar` (`make gconnect-android`)
   plus the computer's global IPv6 ones (`AppPeerAddrs`). The App probes them against the pin, so at home (or over
   IPv6 when the router lets it in) it goes straight there and Connect is only the way when none answers.
 - **The label**: Connect tunnels are counted apart (`connect`, `connectPath` in the shell's `route` message), so the
-  settings say whether Connect itself went direct or through TURN instead of calling every Connect tunnel a relay.
+  settings say whether Connect itself went direct or through TURN, and which one, instead of calling every Connect tunnel
+  a relay. The session can change relay with no tunnel opened or closed: the node's `PathListener` tells the shell.
 - **No WebKit proxy** (iOS before 17, the Simulator): the WebView opens the forward port itself,
   `https://127.0.0.1:<port>`, and `ForwardAt` takes the same port every launch (saved per device) so the origin, and
   with it the sign-in cookie, stays.

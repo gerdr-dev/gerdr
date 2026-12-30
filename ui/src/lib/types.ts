@@ -148,6 +148,11 @@ export type HostInfo = {
 /** A device of this computer's Gerdr Connect account (internal/remote/connect.go) */
 export type ConnectDevice = { id: string; name: string; kind: string; online: boolean; self?: boolean; created: number; lastSeen?: number };
 
+/** The person's own relay for Gerdr Connect (internal/remote/connectrelay.go); the token / password never comes back */
+export type ConnectRelay = { kind: "cloudflare" | "turn"; keyId?: string; url?: string; username?: string; error?: string };
+/** receives: test data sent to the relay address came back */
+export type ConnectRelayTest = { relay: string; ms: number; receives: boolean };
+
 export type ConnectStatus = {
   server: string;
   signedIn: boolean;
@@ -156,13 +161,16 @@ export type ConnectStatus = {
   connected: boolean;
   error?: string;
   devices: ConnectDevice[];
-  /** device id → "direct" / "relay", for devices with a live session */
+  /** device id → "direct" / "relay:server|cloudflare|turn" (or "relay", not known which), for devices with a live session */
   paths?: Record<string, string>;
   loggingIn?: boolean;
   loginURL?: string;
   loginErr?: string;
   code?: string;
   codeExpires?: string;
+  relay?: ConnectRelay;
+  /** those entered, in use or not */
+  savedRelays?: Partial<Record<ConnectRelay["kind"], ConnectRelay>>;
 };
 /** The peer port through a dialhome relay (GET /api/remote/status peerRelay) */
 export type PeerRelayStatus = { url?: string; host?: string; addr?: string; state?: string; err?: string };

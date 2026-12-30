@@ -19,9 +19,17 @@ import Gconnect
 enum GConnect {
     static let notBuilt = NSError(domain: "gerdr", code: 1, userInfo: [NSLocalizedDescriptionKey: "Gerdr Connect isn't built into this App"])
 
+    /// A session came up or moved to another relay: [path] may say something else. Posted on any thread.
+    static let pathChanged = Notification.Name("gerdr.connectPath")
+
     #if canImport(Gconnect)
     private static var made: GconnectNode?
     private static let lock = NSLock()
+    private static let listener = PathListener() // Go keeps no reference Swift counts
+
+    private final class PathListener: NSObject, GconnectPathListenerProtocol {
+        func pathChanged(_ device: String?) { NotificationCenter.default.post(name: GConnect.pathChanged, object: nil) }
+    }
 
     /// One node per process, started on first use; its identity lives in Application Support/connect.
     static func node() -> GconnectNode? {
@@ -39,6 +47,7 @@ enum GConnect {
         server = UserDefaults.standard.string(forKey: "connectServer") ?? ""
         #endif
         let n = GconnectNewNode(dir.path, server, UIDevice.current.model)
+        n?.setPathListener(listener)
         do { try n?.start() } catch { NSLog("GConnect: start: %@", error.localizedDescription) }
         made = n
         return n

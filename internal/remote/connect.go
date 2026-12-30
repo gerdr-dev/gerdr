@@ -86,7 +86,7 @@ func (s *Service) startCloudLocked() {
 		s.cloud.err = err.Error()
 		return
 	}
-	c, err := connect.Start(connect.Config{Dir: s.cloudDir(), Serve: true,
+	c, err := connect.Start(connect.Config{Dir: s.cloudDir(), Serve: true, OwnTURN: s.ownTURN(),
 		Logf: func(f string, a ...any) { s.log.Info(fmt.Sprintf(f, a...)) }})
 	if err != nil {
 		s.cloud.err = err.Error()
@@ -145,6 +145,10 @@ type CloudStatus struct {
 	// Code: the pairing code on show, and when it lapses.
 	Code        string     `json:"code,omitempty"`
 	CodeExpires *time.Time `json:"codeExpires,omitempty"`
+	// Relay: the person's own relay (connectrelay.go), nil = none.
+	Relay *CloudRelayStatus `json:"relay,omitempty"`
+	// SavedRelays: those entered, by kind, in use or not.
+	SavedRelays map[string]CloudRelayStatus `json:"savedRelays"`
 }
 
 func (s *Service) CloudStatus() CloudStatus {
@@ -152,7 +156,8 @@ func (s *Service) CloudStatus() CloudStatus {
 	c, st := s.cloud.client, s.cloud
 	s.mu.Unlock()
 	out := CloudStatus{Server: config.ConnectServer(), Error: st.err, LoggingIn: st.loginCancel != nil,
-		LoginURL: st.loginURL, LoginErr: st.loginErr, Devices: []connect.DeviceInfo{}}
+		LoginURL: st.loginURL, LoginErr: st.loginErr, Devices: []connect.DeviceInfo{},
+		Relay: s.cloudRelayStatus(c), SavedRelays: s.SavedCloudRelays()}
 	if id, ok := connect.LoadIdentity(s.cloudDir()); ok {
 		out.SignedIn, out.Server, out.Email, out.Device = true, id.Server, id.Email, id.Device
 	}
@@ -165,6 +170,9 @@ func (s *Service) CloudStatus() CloudStatus {
 		out.Devices = cs.Devices
 		for _, d := range cs.Devices {
 			if p := c.Path(d.ID); p != "" {
+				if r := c.Relay(d.ID); r != "" {
+					p += ":" + r
+				}
 				if out.Paths == nil {
 					out.Paths = map[string]string{}
 				}

@@ -92,6 +92,7 @@ export const zh = {
   "androidSettings.routeRelay": "经云端中继",
   "androidSettings.routeConnectDirect": "经 Gerdr Connect 直连 Mac（打洞、局域网或 IPv6），不绕中继",
   "androidSettings.routeConnectTurn": "经 Gerdr Connect 的 TURN 中继（打洞没打通）",
+  "androidSettings.routeConnectVia": "经 Gerdr Connect 转发，线路：{name}（没能直连）",
   "androidSettings.routeSwitching": "部分直连：新连接已直连 Mac，还有几条旧连接在走中继，半分钟左右会自动切过来",
   "androidSettings.routeLan": "直连 Mac，不绕中继（局域网、Tailscale 或 IPv6）",
 
@@ -431,6 +432,7 @@ export const en: Record<keyof typeof zh, string> = {
   "androidSettings.routeRelay": "Via cloud relay",
   "androidSettings.routeConnectDirect": "Straight to the Mac through Gerdr Connect (hole punched, local network or IPv6), not through a relay",
   "androidSettings.routeConnectTurn": "Through Gerdr Connect's TURN relay (hole punching didn't get through)",
+  "androidSettings.routeConnectVia": "Forwarded by Gerdr Connect through: {name} (no direct path)",
   "androidSettings.routeSwitching":
     "Partly direct: new connections go straight to the Mac, a few older ones still use the relay and move over within about half a minute",
   "androidSettings.routeLan": "Straight to the Mac, not through the relay (local network, Tailscale or IPv6)",

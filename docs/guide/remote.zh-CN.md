@@ -6,9 +6,9 @@
 
 1. **局域网直连（App 扫码）**：同 Wi-Fi 或已连 Tailscale 时，点「**+ 添加设备**」用 Gerdr App 扫码直连，无需登录账号、域名和证书（配好下面的外网地址后，扫码也会自动走外网地址）。
 2. **Gerdr Connect**：登录 Google 账号即可在任意网络下连接（打洞直连，打不通时走加密中转），无需域名和自建服务器，支持手机 App 和其他电脑。详见下方「[Gerdr Connect](#gerdr-connect)」。
-3. **自定义域名 / 自建中继**：通过自己的域名、Tailscale 或自建中继（[dialhome](https://github.com/zbysir/dialhome) / frp），同时支持任意浏览器和手机 App 访问。TLS 在本机终止，中继只转密文，新设备用配对码进入，之后可加 **passkey** 或 Face ID / 指纹。本机令牌在远程**不好使**。设计和理由见 [docs/dev/REMOTE.md](../dev/REMOTE.md)。
+3. **浏览器访问（自定义域名）**：通过自己的域名、Tailscale 或自建中继（[dialhome](https://github.com/zbysir/dialhome) / frp），同时支持任意浏览器和手机 App 访问。TLS 在本机终止，中继只转密文，新设备用配对码进入，之后可加 **passkey** 或 Face ID / 指纹。本机令牌在远程**不好使**。设计和理由见 [docs/dev/REMOTE.md](../dev/REMOTE.md)。
 
-## 自定义域名 / 自建中继（dialhome）
+## 浏览器访问（自定义域名，dialhome）
 
 一次性的准备：
 
@@ -44,7 +44,7 @@ gerdr remote join https://relay.example.com gerdr.example.com <邀请码> \
 
 1. Mac 和手机都装 Tailscale，登进同一个 tailnet。在 Tailscale 管理后台的 [DNS 页](https://login.tailscale.com/admin/dns)打开
    *HTTPS Certificates*（MagicDNS 也要开，默认就是开的）。
-2. 设置 →「远程访问」→「自定义域名 / 自建中继」→「设置」→「Tailscale（不用域名）」→ 连接（或 `gerdr remote direct --tailscale`）。Gerdr 用这台 Mac 在 tailnet
+2. 设置 →「远程访问」→「浏览器访问（自定义域名）」→「设置」→「Tailscale（不用域名）」→ 连接（或 `gerdr remote direct --tailscale`）。Gerdr 用这台 Mac 在 tailnet
    里的名字，证书向 Tailscale 要，它负责续期。
 3. 手机开着 Tailscale，打开 `https://<机器名>.<tailnet>.ts.net:7878`，照常配对。
 
@@ -53,7 +53,7 @@ gerdr remote join https://relay.example.com gerdr.example.com <邀请码> \
 **用 Tailscale 和自己的域名**（什么都不暴露到公网）：
 
 1. Mac 和手机都装 Tailscale，登进同一个 tailnet。
-2. 设置 →「远程访问」→「自定义域名 / 自建中继」→「设置」→「直接访问」：填域名，「地址里的端口」留空，连接。然后在「证书」里选 DNS 服务商
+2. 设置 →「远程访问」→「浏览器访问（自定义域名）」→「设置」→「直接访问」：填域名，「地址里的端口」留空，连接。然后在「证书」里选 DNS 服务商
    （或者 `gerdr remote direct gerdr.example.com --dns cloudflare --env CLOUDFLARE_DNS_API_TOKEN=…`）。
 3. 加一条 A 记录：`gerdr.example.com → 这台 Mac 的 Tailscale 地址 100.x.y.z`（设置页和 `gerdr remote status` 里有）。
 4. 手机开着 Tailscale，打开 `https://gerdr.example.com:7878`，照常配对。
@@ -63,7 +63,7 @@ Tailscale 关着时这个域名连不上：安卓 App 在家还能走局域网�
 
 **用 frp 或路由器端口转发**（对外是 443）：
 
-1. 设置 →「远程访问」→「自定义域名 / 自建中继」→「设置」→「直接访问」：填域名，「地址里的端口」填 `443`（或 `gerdr remote direct gerdr.example.com --url-port 443 …`）。
+1. 设置 →「远程访问」→「浏览器访问（自定义域名）」→「设置」→「直接访问」：填域名，「地址里的端口」填 `443`（或 `gerdr remote direct gerdr.example.com --url-port 443 …`）。
 2. A 记录指向 frps 那台机器（或你的公网 IP），地址就是 `https://gerdr.example.com`。
 3. frpc（frps 要有 `vhostHTTPSPort = 443`）：
 
@@ -91,6 +91,8 @@ Agent 在等你、做完了、出错了，安卓 App 都会通知，App 关着�
 ## Gerdr Connect
 
 没有域名、也不想管中继：在电脑端「设置 → 远程访问 → **Gerdr Connect**」用 Google 账号登录（或 `gerdr connect login`），在手机 App 里点「添加服务器」→「用 Gerdr Connect 连接」登录同一个 Google 账号，选中那台电脑并输入电脑端「显示配对码」给出的 8 位码（旧版 App 只能输 6 位：点码下面的「换成 6 位码」）。之后手机在哪都连得上：网络允许就打洞直连，不行就经中继转（中继只看得到密文）；在家照样走局域网。
+
+两台设备直连不上时，数据走公共线路转发。想用自己的，就在电脑上（不是手机上）点 Gerdr Connect 里「**转发线路**」旁边的「更换」，填 Cloudflare 的 TURN 密钥（Cloudflare 后台 → Realtime → TURN Server），或者选「其他 TURN 服务」，填现成服务或自建服务器的地址、用户名和密码。也可以用命令，密钥从标准输入读：`gerdr connect relay cloudflare <密钥 ID> < token.txt`、`gerdr connect relay turn <地址:端口> <用户名> < password.txt`。保存前会先测试；之后手机连上时会给两条线路各测一次速，自动走更快的那条，手机的连接状态里能看到用的是哪条；换回公共线路时填过的密钥会留着；流量费算在你自己账上。
 
 ## 在这台电脑上控制别的电脑
 

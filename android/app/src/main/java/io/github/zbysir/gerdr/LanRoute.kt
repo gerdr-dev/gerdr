@@ -97,7 +97,7 @@ object LanRoute {
     @Volatile private var counts = Counts()
     /** Called on every change (any thread); each window (MainActivity) forwards it to its page */
     val listeners: MutableSet<() -> Unit> = java.util.concurrent.CopyOnWriteArraySet()
-    private fun changed() = listeners.forEach { it() }
+    internal fun changed() = listeners.forEach { it() }
 
     /** 给页面的那份：`{lan, relay, next}`，next = 新连接现在往哪儿拨 */
     fun snapshot(server: String): org.json.JSONObject {
@@ -107,7 +107,7 @@ object LanRoute {
             .put("lan", if (active) counts.lan.get() else 0)
             .put("relay", if (active) counts.relay.get() else 0)
             .put("connect", if (active) counts.connect.get() else 0)
-            // "direct" (hole punched, LAN or IPv6) / "relay" (TURN) / "" (no session)
+            // "direct" (hole punched, LAN or IPv6) / "relay:<which>" (TURN, gconnect's Path) / "" (no session)
             .put("connectPath", if (active) connectDevice?.let(GConnect::path).orEmpty() else "")
             .put("next", if (active && lan != null) "lan" else "relay")
             .put("proxied", active)
