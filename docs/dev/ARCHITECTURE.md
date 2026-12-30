@@ -890,8 +890,8 @@ still be resumed with its own agent). Title / TitleKey / CustomTitle are copied 
   Pointing at a passage needs its own explicit gesture (e.g. an "ask about this" button on a selection). chatHost's `send` adds
   a `<gerdr-screen summary="…">` block (English for the agent) to a conversation that is the panel's (tags.panel, or its
   agent column's `workSessions`) or in the page's split, while that page is in sight, only when the block differs from the last one that
-  conversation got: the same context on every message is noise and tokens. The chat draws the block as a notice line
-  (transcript.ts `SCREEN`, like the changed-skills block), and the composer's `ScreenChip` says beforehand what goes
+  conversation got: the same context on every message is noise and tokens. The chat draws the block as a small line on
+  that message's bubble (transcript.ts `SCREEN`, `GMeta.screen`), and the composer's `ScreenChip` says beforehand what goes
   along, × to leave it out; sending nothing out of sight is the point. Not added to what gerdr sends for the user
   (`<gerdr-…>` texts). Delivered on send only: an agent mid-turn doesn't see the user switch files (a pull, e.g. a CLI
   reading the current context, is the planned next step).

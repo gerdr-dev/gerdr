@@ -234,6 +234,15 @@ export const MessageView = memo(function MessageView({
       // Sending (the server hasn't logged it yet, see Transcript.sending) looks the same as sent, only the line under it
       // says so: it was half transparent and faded in, which read as a flash on every message (the person, 2026-12-24)
       <Message from="user" className="group/user gap-1">
+        {/* Part of this message, so on its bubble, not a centred notice of the conversation's (asked for) */}
+        {meta?.screen && (
+          <div
+            className="ml-auto line-clamp-2 max-w-[max(80%,280px)] min-w-0 break-words px-2 text-right text-[12px] text-muted-foreground"
+            title={meta.screen}
+          >
+            {t("notice.screen", { summary: meta.screen })}
+          </div>
+        )}
         {/* 回退按钮悬停时浮在气泡左边，不占高度 */}
         <div className="relative ml-auto flex min-w-0 max-w-[max(80%,280px)] justify-end">
           {(canRewind || actions != null) && (

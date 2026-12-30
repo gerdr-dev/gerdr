@@ -20,7 +20,7 @@ import { PanelKeyContext, PanelPaneContext, isPlaceShown, onShownChange } from "
  * Not the selected text: a drag is usually a copy (with copy-on-select it is copied and cleared at once), and sending
  * it along surprised people; removed until there is an explicit "ask about this" gesture.
  * chatHost's send puts it in front of a message as a `<gerdr-screen>` block when it changed since the last one that
- * conversation got (the chat draws the block as a notice line); the composer shows a chip saying what will go along.
+ * conversation got (the chat draws the block as a small line on that message's bubble); the composer shows a chip saying what will go along.
  */
 
 export type ScreenContext = {

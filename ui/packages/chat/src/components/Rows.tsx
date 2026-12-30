@@ -245,7 +245,8 @@ export function buildRows(
       // block above already shows what was sent, so the message gets no row (an empty one still takes the row's spacing)
       if (!m.parts.some((p) => (p.type === "text" && p.text) || p.type === "file")) return;
       const last = rows[rows.length - 1];
-      const prev = last?.kind === "user";
+      // Its line about what was on screen sits between the two bubbles: they don't stack
+      const prev = last?.kind === "user" && !m.metadata?.screen;
       if (prev) rows[rows.length - 1] = { ...last, next: true };
       rows.push({ key: m.id, kind: "user", msg: m, first: true, prev });
       return;

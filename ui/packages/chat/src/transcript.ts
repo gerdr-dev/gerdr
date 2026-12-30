@@ -33,6 +33,8 @@ export type GMeta = {
   inPlace?: boolean;
   /** Waiting under the stretch of text the agent is writing, to land when it ends (see Transcript.held) */
   heldUnder?: boolean;
+  /** What the user had on screen, sent along with it (the gerdr-screen block's summary): a small line on the bubble */
+  screen?: string;
   ts: number;
   content?: ContentBlock[];
 };
@@ -140,15 +142,22 @@ const LATE_ANSWER = /^\s*<gerdr-answer req="([^"]*)">([\s\S]*?)<\/gerdr-answer>\
 // Skill files changed since the last message (hub/skillnote.go): rides in front of a message, "- <name>: <path>" lines
 const SKILLS_CHANGED = /^<gerdr-skills-changed>\n[^\n]*\n([\s\S]*?)<\/gerdr-skills-changed>\s*$/;
 export const isSkillsChanged = (text: string) => SKILLS_CHANGED.test(text);
-// What the user had on screen in a panel (gerdr's core/screen.ts): rides in front of a message, drawn as a notice
-// line with its summary; the rest is for the agent
+// What the user had on screen in a panel (gerdr's core/screen.ts): rides in front of a message, its summary drawn as a
+// small line right on top of that message's bubble (GMeta.screen); the rest is for the agent
 const SCREEN = /^<gerdr-screen summary="([^"]*)">/;
 export const isScreenContext = (text: string) => SCREEN.test(text);
+/** The summary of the screen block among a message's blocks. */
+const screenOf = (content?: ContentBlock[]) => {
+  for (const c of content ?? []) {
+    const m = c.type === "text" ? SCREEN.exec(c.text) : null;
+    if (m) return m[1] || undefined;
+  }
+};
 // A note code left for the next message (hub/note.go, ctx.sessions.note): rides in front of it, drawn as a notice line
 // with its fold; the rest is for the agent
 const NOTE = /^<gerdr-note fold="([^"]*)">/;
 export const isNote = (text: string) => NOTE.test(text);
-/** Blocks Gerdr puts in front of a message that the chat draws as a notice line above it. */
+/** Blocks Gerdr puts in front of a message that the chat draws as a line above it, not as something said. */
 const isRidingNotice = (text: string) => isSkillsChanged(text) || isScreenContext(text) || isNote(text);
 const unescape = (s: string) =>
   s.replace(/&(amp|lt|gt|quot|#39|#34);/g, (_, e) => ({ amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", "#34": '"' })[e as string]!);
@@ -385,7 +394,10 @@ export class Transcript {
       else if (c.type === "image") parts.push({ type: "file", mediaType: c.mimeType, url: imageURL(c) });
       else if (c.type === "resource_link") parts.push(linkPart(c, this.sessionId));
     }
-    this.sending = [...this.sending, { id: messageId, role: "user", parts, metadata: { messageId, sending: true, ts: Date.now(), content } }];
+    this.sending = [
+      ...this.sending,
+      { id: messageId, role: "user", parts, metadata: { messageId, sending: true, screen: screenOf(content), ts: Date.now(), content } },
+    ];
   }
 
   dropSending(messageId: string) {
@@ -406,6 +418,7 @@ export class Transcript {
   private shells = new Map<string, Loc>(); // `!命令` 的 id → 卡片
   private voices = new Map<string, Loc>(); // a voice line's turn → its bubble
   private planLoc: Loc | null = null;
+  private replayScreen?: string; // a replayed message's screen summary, until its first visible block arrives
   private curSeq = 0;
   private idBase = "";
   private idDup = 0;
@@ -424,6 +437,7 @@ export class Transcript {
     this.shells.clear();
     this.voices.clear();
     this.planLoc = null;
+    this.replayScreen = undefined;
     this.retryLoc = null;
     this.lastChunkKey = "";
     this.activeReasoning = null;
@@ -641,8 +655,13 @@ export class Transcript {
         const mb = only !== undefined ? machineBlock(only) : undefined;
         // Before the notice branch: it breaks early, and a sending bubble left behind stays on screen for good
         if (e.messageId) this.dropSending(e.messageId);
-        // Skills changed since the last message, a note, the screen: a notice line above it, like a compaction's
+        const late = only !== undefined ? LATE_ANSWER.exec(only) : null;
+        // What was on screen belongs to this message, so it goes on its bubble (and moves with it while it's queued).
+        // Only a message drawn without a bubble leaves it as a notice line.
+        const screen = mb?.notice || late ? undefined : screenOf(e.content);
+        // Skills changed since the last message, a note: a notice line above it, like a compaction's
         for (const c of e.content ?? []) {
+          if (screen && c.type === "text" && isScreenContext(c.text)) continue;
           const sk = c.type === "text" && isRidingNotice(c.text) ? machineBlock(c.text)?.notice : undefined;
           if (sk) {
             this.messages = [...this.messages];
@@ -651,7 +670,6 @@ export class Transcript {
         }
         // A note delivered on its own leaves the person's pending questions and message queue alone.
         if (e.steer && e.content?.length && e.content.every((c) => c.type === "text" && isNote(c.text))) break;
-        const late = only !== undefined ? LATE_ANSWER.exec(only) : null;
         // Anything the user says closes the late questions; a late answer also fills its own card
         if (this.lateAsks.size) {
           this.messages = [...this.messages];
@@ -692,7 +710,7 @@ export class Transcript {
           if (c.type === "text" && isHandoffContext(c.text)) continue; // the earlier conversation: it's on screen above
           if (c.type === "text" && isGerdrContext(c.text)) continue; // instructions for the agent, not something anyone said
           if (c.type === "text" && isVoiceContext(c.text)) continue; // a call's lines: the bubbles above show them
-          if (c.type === "text" && isRidingNotice(c.text)) continue; // drawn as the notice above
+          if (c.type === "text" && isRidingNotice(c.text)) continue; // drawn above it
           if (c.type === "text" && isImageLabel(c.text)) continue;
           if (c.type === "text") parts.push({ type: "text", text: mb?.text ?? c.text });
           else if (c.type === "image") parts.push({ type: "file", mediaType: c.mimeType, url: imageURL(c) });
@@ -710,6 +728,7 @@ export class Transcript {
             from: e.from,
             fold: e.fold || undefined,
             inPlace: e.inPlace || undefined,
+            screen,
             ts: e.ts,
             content: e.content,
           },
@@ -1081,10 +1100,17 @@ export class Transcript {
           break;
         }
         if (u.content?.type === "text" && u.content.text && isImageLabel(u.content.text)) break;
+        const screen = u.content?.type === "text" ? screenOf([u.content as ContentBlock]) : undefined;
+        if (screen) {
+          this.replayScreen = screen; // the bubble it goes on comes with the next block
+          break;
+        }
         const said = u.content?.type === "text" ? dropGerdrContext(u.content.text ?? "") : "";
         if (u.content?.type === "text" && said) {
           const mb = machineBlock(said);
           if (mb?.notice) {
+            // A note between the screen and the words: the screen still waits for the bubble
+            if (!isRidingNotice(said)) this.replayScreen = undefined;
             this.pushNotice(this.assistant(ts), mb.notice);
             break;
           }
@@ -1093,11 +1119,15 @@ export class Transcript {
           part = { type: "file", mediaType: u.content.mimeType, url: imageURL(u.content) };
         }
         if (!part) break;
+        const onScreen = this.replayScreen;
+        this.replayScreen = undefined;
         const last = this.messages.length - 1;
         if (u.messageId && last >= 0 && this.messages[last].role === "user" && this.messages[last].metadata?.messageId === u.messageId) {
-          this.touch(last).parts.push(part);
+          const m = this.touch(last);
+          m.parts.push(part);
+          if (onScreen) m.metadata = { ...m.metadata!, screen: onScreen };
         } else {
-          this.messages.push({ id: u.messageId ?? this.uid(), role: "user", parts: [part], metadata: { messageId: u.messageId, ts } });
+          this.messages.push({ id: u.messageId ?? this.uid(), role: "user", parts: [part], metadata: { messageId: u.messageId, screen: onScreen, ts } });
         }
         this.chunks.clear();
         this.lastChunkKey = "";
