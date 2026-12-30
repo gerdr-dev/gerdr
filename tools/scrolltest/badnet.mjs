@@ -1,11 +1,12 @@
-// Does the page say so when the network is bad (components/ConnStatus.tsx ConnToast, store.behind)? Five phones at once,
+// Does the page say so when the network is bad (components/ConnStatus.tsx ConnNotice, store.behind): the line along the
+// top, and a toast only once the connection is gone for 20 s? Six phones at once,
 // each with its own kind of line in front of /ws; about 45 s.
 //   node badnet.mjs [--shot=<dir>]
 import path from "node:path";
 import { args, launch, open } from "./lib.mjs";
 
 const o = args();
-const T = /网络不好|Bad network|重连|econnecting|连不上|连接断了/;
+const T = /重连|econnecting|连不上|连接断了|onnect/;
 const { browser } = await launch();
 const t0 = Date.now();
 
@@ -17,6 +18,8 @@ const cases = {
   catchup: { max: 7500, start: (l) => ((l.holdNew = true), l.drop()), end: (l) => l.release() },
   // Back for 2 s at a time, never long enough for the news to get through
   flapping: { max: 9000, start: (l) => ((l.holdNew = true), l.drop(), (l.timer = setInterval(() => l.drop(), 2500))), end: (l) => (clearInterval(l.timer), l.release()) },
+  // Gone, and no new one gets through: the line first, then the toast
+  lost: { max: 7500, loud: true, start: (l) => ((l.refuse = true), l.drop()), end: (l) => (l.refuse = false) },
   healthy: { max: null, start: () => {}, end: () => {} },
   // A blip: dropped once, comes back and catches up
   blip: { max: null, start: (l) => l.drop(), end: () => {} },
@@ -33,26 +36,35 @@ async function run(name, c) {
     for (const f of l.queue.splice(0)) f();
   };
   await page.routeWebSocket(/\/ws\?/, (ws) => {
+    if (l.refuse) return ws.close();
     const server = ws.connectToServer();
     l.live = ws;
     if (l.holdNew) l.hold = true;
     server.onMessage((m) => (l.hold ? l.queue.push(() => l.live === ws && ws.send(m)) : ws.send(m)));
   });
   await open(page);
-  const notice = () => page.locator("[data-sonner-toast]").filter({ hasText: T }).first();
+  const notice = () => page.locator("[data-conn-line]");
+  const toast = () => page.locator("[data-sonner-toast]").filter({ hasText: T }).first();
   if (await notice().isVisible()) return [name, false, "shown before the network went bad"];
   c.start(l);
   const at = Date.now();
   const shown = await notice()
     .waitFor({ state: "visible", timeout: c.max ?? 22000 })
     .then(() => Date.now() - at, () => null);
-  const text = shown === null ? "" : (await notice().innerText()).replace(/\s+/g, " ");
+  if (shown !== null && (await toast().isVisible())) return [name, false, "a toast came with the line"];
+  let text = "the line";
   if (shown !== null && o.shot) await page.waitForTimeout(500).then(() => page.screenshot({ path: path.join(o.shot, `${name}.png`) }));
+  if (c.loud) {
+    const up = await toast().waitFor({ state: "visible", timeout: 20000 }).then(() => Date.now() - at, () => null);
+    if (up === null) return [name, false, "no toast"];
+    text += `, a toast after ${up} ms`;
+    if (await notice().isVisible()) return [name, false, "the line stayed under the toast"];
+  }
   c.end(l);
   if (c.max === null) return [name, shown === null, shown === null ? "nothing shown" : `shown after ${shown} ms: ${text}`];
   if (shown === null) return [name, false, `nothing shown in ${c.max} ms`];
   const back = Date.now();
-  const gone = await notice()
+  const gone = await (c.loud ? toast() : notice())
     .waitFor({ state: "hidden", timeout: 15000 })
     .then(() => Date.now() - back, () => null);
   return [name, gone !== null, `shown after ${shown} ms: ${text}; ${gone === null ? "never went away" : `gone ${gone} ms after recovery`}`];

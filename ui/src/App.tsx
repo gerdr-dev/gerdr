@@ -4,7 +4,7 @@ import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { ConnToast } from "./components/ConnStatus";
+import { ConnNotice } from "./components/ConnStatus";
 import { PhoneBar as PhoneBarView } from "./components/PhoneBar";
 import { TabBar as TabBarView } from "./components/TabBar";
 import { Dialogs as DialogsView } from "./components/Dialogs";
@@ -479,8 +479,8 @@ export default function App() {
             40px from the top, the tab bar's bottom border (h-10, TabBar.tsx): the card hangs right under the bar instead
             of floating half over the bar and half over the chat (user's pick, after trying 24 / 34 / 44). */}
         <Toaster position="top-center" offset={{ top: 40 }} />
-        {/* A lost connection: a toast everywhere now; the bottom row that showed it on wider screens became the rail */}
-        <ConnToast />
+        {/* A bad or lost connection: a thin line along the top, a toast only once it is gone for good */}
+        <ConnNotice />
       </TooltipProvider>
     </GerdrChatProvider>
   );

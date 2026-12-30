@@ -1126,7 +1126,8 @@ menu written for the variables keeps a sane width and no gap.
 
 - The add-on blocks (`g.slot("panel")`) open in panels beside the rail: one button per add-on, with the icon the add-on
   declared (docs/dev/ADDONS.md).
-  A lost connection shows as a toast on every screen (`ConnToast`): the row that showed it is gone.
+  A bad or lost connection shows as a thin loading bar along the top of every screen (`ConnNotice`), and as a toast only once it
+  has been gone for 20 s: a toast each time was too much on a weak network.
 - The phone has no rail: its drawer keeps `SidebarHeader` / `SidebarBottom` (SidebarChrome.tsx), its top bar the rest.
   The add-on blocks aren't in the drawer for good either (they took a quarter of a phone's height from the list): a
   button per add-on in its bottom row opens them in a sheet (`PhoneAddonButtons`, RailAddons.tsx).

@@ -203,7 +203,7 @@ let pongDue = 0;
 const awaited = new Set<string>();
 
 /**
- * Whether the page shows the latest, as one rule for every way it may not (store.behind; ConnToast says so once it
+ * Whether the page shows the latest, as one rule for every way it may not (store.behind; ConnNotice says so once it
  * lasts). A phone on a bad network showed an old chat with no word of it: only a closed connection counted,
  * a dead one takes some 25 s to be found out, and each short reconnect started the wait before the notice over.
  */
