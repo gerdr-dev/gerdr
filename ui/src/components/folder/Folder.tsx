@@ -804,7 +804,8 @@ function EntryMenu({ a, tight }: { a: EntryActions; tight?: boolean }) {
           className={cn(
             "size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent",
             tight
-              ? "hidden group-hover:flex data-[state=open]:flex [@media(hover:none)]:flex"
+              ? // -my-1: taller than the name's line, it would push the rows below down half a pixel as it appears
+                "-my-1 hidden group-hover:flex data-[state=open]:flex [@media(hover:none)]:flex"
               : "flex opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100",
           )}
         >
