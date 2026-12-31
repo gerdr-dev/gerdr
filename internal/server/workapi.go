@@ -188,6 +188,8 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 			Source work.Source    `json:"source"`
 			// Dir: the panel's folder, for 复制路径 and for an agent asked to change it (Settings → Panels)
 			Dir string `json:"dir"`
+			// Links: folders of its user/ that are elsewhere ("user/notes" → path): a file there is still a page of it
+			Links map[string]string `json:"links,omitempty"`
 		}
 		list := []panel{}
 		entry := func(key, name string) (panel, bool) {
@@ -195,7 +197,7 @@ func (s *Server) workRoutes(mux *http.ServeMux) {
 			if err != nil {
 				return panel{}, false
 			}
-			p := panel{Key: key, Name: name, Dir: dir}
+			p := panel{Key: key, Name: name, Dir: dir, Links: s.Work.Links(key)}
 			// Its ui.json with this person's rename / icon over it (work/uiprefs.go)
 			p.Config, _ = s.Work.UIConfig(key)
 			p.Source, _ = s.Work.Source(key)

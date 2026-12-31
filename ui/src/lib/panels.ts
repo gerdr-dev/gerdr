@@ -23,6 +23,8 @@ export type Panel = {
   source: { git: boolean; remote?: string; dirty?: boolean; behind?: number; web?: string };
   /** Its folder on this computer (an older backend: none). */
   dir?: string;
+  /** Folders of its user/ that are elsewhere: "user/notes" → absolute path. */
+  links?: Record<string, string>;
   /**
    * The panel whose screen this one's is (ui.json "base", lib/compose.ts): picking it shows that screen, with what its
    * code adds. "" = Code's. Unset: a panel with a screen of its own.
@@ -193,6 +195,7 @@ export async function loadPanels(space: string): Promise<Cached> {
     own: ownFace(p.config.own),
     source: p.source,
     dir: p.dir,
+    links: p.links,
     ...(typeof p.config.base === "string" ? { base: p.config.base } : {}),
     parts: parseParts(p.config.parts),
     assistant: assistantOf(p.config),

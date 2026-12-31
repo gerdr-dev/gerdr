@@ -107,6 +107,12 @@ Let the person turn it on (`ctx.sync.info().storages` to pick from; none: `openS
 ids counted up (two computers make the same one: add a few random letters), absolute paths in files, and what runs here
 (sessions), which belongs in a folder that doesn't sync. `ctx.sync` is missing on an older Gerdr. Its types say the rest.
 
+## Files the person should find
+
+What a person writes in a panel is in its `user/`, a hidden folder. When it belongs with their own files,
+`ctx.fs.link("user/notes", "<folder in ~/Gerdr/<project>>")` moves it there, and `user/notes` goes on working everywhere: in
+`ctx.fs`, `usePanelChange("user/notes")`, ui.json's `files`. Good with `ctx.sync`: one root instead of two.
+
 ## Calling it from a page
 
 ```tsx

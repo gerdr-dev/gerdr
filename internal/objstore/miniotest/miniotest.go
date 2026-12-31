@@ -4,7 +4,6 @@ package miniotest
 
 import (
 	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,12 +37,11 @@ func Start(t testing.TB) objstore.Storage {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	st := objstore.Storage{ID: "test", Name: "test", Endpoint: "http://" + addr, Bucket: "test", AccessKey: "gerdrtest", Secret: "gerdrtest-secret"}
 	for range 100 {
-		if res, err := http.Get("http://" + addr + "/minio/health/live"); err == nil {
-			res.Body.Close()
-			if res.StatusCode == 200 {
-				return objstore.Storage{ID: "test", Name: "test", Endpoint: "http://" + addr, Bucket: "test", AccessKey: "gerdrtest", Secret: "gerdrtest-secret"}
-			}
+		// Ask for what the tests ask for: its health page says 200 a moment before it takes a request (503)
+		if _, err := objstore.New(st).List(t.Context(), ""); err == nil {
+			return st
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

@@ -126,6 +126,13 @@ interface Ctx {
     move(from: string, to: string): void;
     /** Throws if `to` exists. */
     copy(from: string, to: string): void;
+    /**
+     * The folder `path`, right under user/ ("user/notes"), lives at `to` from now on: an absolute path in this project's
+     * folder under ~/Gerdr (where ctx.artifacts' folders are). What was in it moves there, and it stays readable and
+     * writable as `path`: for what the person should find among their own files, or that syncs with them. Throws when
+     * both have files. Called again, it only points the link elsewhere. Missing on an older Gerdr.
+     */
+    link(path: string, to: string): void;
     /** Into the system Trash. */
     trash(path: string): void;
     /** Opens it with its app; reveal: shows it in Finder instead. */
@@ -710,6 +717,8 @@ interface FileInfo {
   /** ms */
   mtime: number;
   etag: string;
+  /** From `stat`: where it is, when it is in a folder linked elsewhere (`link`). Show the person this path. */
+  real?: string;
 }
 
 interface GerdrEvent {

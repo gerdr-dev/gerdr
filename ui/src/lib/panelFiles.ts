@@ -13,14 +13,25 @@ export function parseFilePages(v: unknown): FilePages | undefined {
 
 const slashes = (p: string) => p.replace(/\\/g, "/");
 
+/** What the panel at `dir` calls the file `full`: under its folder, or in one of its folders kept elsewhere (`links`). */
+function panelPath(full: string, dir: string, links?: Record<string, string>): string | undefined {
+  for (const [name, at] of [["", dir], ...Object.entries(links ?? {})]) {
+    const head = slashes(at).replace(/\/+$/, "") + "/";
+    if (full.startsWith(head)) return (name && name + "/") + full.slice(head.length);
+  }
+  return undefined;
+}
+
 /** The page file `path` (absolute) is, of the first of `panels` that says so. */
-export function pageOfFile(path: string, panels: { key: string; dir?: string; files?: FilePages }[]): { key: string; path: string } | undefined {
+export function pageOfFile(
+  path: string,
+  panels: { key: string; dir?: string; links?: Record<string, string>; files?: FilePages }[],
+): { key: string; path: string } | undefined {
   const full = slashes(path);
   for (const p of panels) {
     if (!p.dir || !p.files) continue;
-    const dir = slashes(p.dir).replace(/\/+$/, "") + "/";
-    if (!full.startsWith(dir)) continue;
-    const rel = full.slice(dir.length);
+    const rel = panelPath(full, p.dir, p.links);
+    if (rel === undefined) continue;
     for (const { file, page } of p.files) {
       // One `*`, never across a folder: user/notes/.images/x.md is not a page
       const [head, tail] = file.split("*", 2);

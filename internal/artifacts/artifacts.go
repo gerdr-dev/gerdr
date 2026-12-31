@@ -400,6 +400,13 @@ func (s *Store) claimProject(ix *index, projectID, p string) bool {
 	return false
 }
 
+// ProjectDir is the project's folder under the root (it may not exist yet).
+func (s *Store) ProjectDir(id, name string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.projectDir(s.loadIndex(), id, name)
+}
+
 // projectDir: the project's folder under the root, named after the project's name the first time and kept after.
 func (s *Store) projectDir(ix index, id, name string) string {
 	if d, ok := ix.Projects[id]; ok {

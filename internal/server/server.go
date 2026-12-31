@@ -143,6 +143,12 @@ func (s *Server) Handler() http.Handler {
 	if s.Work != nil {
 		s.Work.Host = workHost{s}       // ctx.sessions / ctx.workspaces in local functions (workhost.go)
 		s.Work.Browser = workBrowser{s} // ctx.browser (workbrowser.go)
+		if s.Artifacts != nil {
+			s.Work.Folder = func(key string) string { // ctx.fs.link
+				project, _ := work.SplitKey(key)
+				return s.Artifacts.ProjectDir(project, SpaceName(s.Layout.Get(), project))
+			}
+		}
 		if s.Sync != nil {
 			s.Work.Syncs = panelSync{s.Sync} // ctx.sync
 		}
@@ -162,8 +168,8 @@ func (s *Server) Handler() http.Handler {
 				go s.waitsChanged()
 			}
 			if s.Sync != nil {
-				if dir, err := s.Work.Dir(key); err == nil {
-					s.Sync.Touched(filepath.Join(dir, filepath.FromSlash(path)))
+				if full, err := s.Work.RealPath(key, path); err == nil {
+					s.Sync.Touched(full)
 				}
 			}
 		}

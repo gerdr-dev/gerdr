@@ -17,14 +17,14 @@ import (
 
 // ctx.fs: files in the project's Work directory (data a function keeps, exports, reports), the local-disk half of the
 // hosted platform's ctx.fs. Paths are relative to the Work directory with / separators; no absolute paths, no .., and a symlink resolving
-// outside doesn't count.
+// outside doesn't count, unless into the project's own folder under ~/Gerdr (fslink.go).
 //
 //	ctx.fs.root                          the Work directory's absolute path
 //	ctx.fs.kind                          'disk'
 //	ctx.fs.canOpen                       true: ctx.fs.open works here
 //	ctx.fs.list(dir?)                    → [{ path, dir, size, mtime, etag }], all levels down; skips dot entries and
 //	                                       node_modules, 5000 at most; a missing dir is []
-//	ctx.fs.stat(path)                    → { path, dir, size, mtime, etag } or null
+//	ctx.fs.stat(path)                    → { path, dir, size, mtime, etag, real? } or null; real: where it is, through a link
 //	ctx.fs.read(path)                    → text (UTF-8, 10MB at most)
 //	ctx.fs.write(path, text, { etag }?)  creates missing dirs; with etag (from when it was read) a file changed since isn't
 //	                                       overwritten, it throws; with { create: true } only a new file is written
@@ -33,6 +33,7 @@ import (
 //	ctx.fs.mkdir(path)
 //	ctx.fs.move(from, to)                throws if to exists
 //	ctx.fs.copy(from, to)                throws if to exists
+//	ctx.fs.link(path, to)                user/<name> lives at to from now on, a folder in ~/Gerdr/<project> (fslink.go)
 //	ctx.fs.trash(path)                   into the system Trash on macOS, else .trash/ in the Work directory
 //	ctx.fs.open(path, { reveal }?)       open with the default app, or show it in Finder
 //
@@ -85,7 +86,7 @@ func (r *runner) abs(p string, exist bool) (string, string, error) {
 	for check := full; ; {
 		real, err := filepath.EvalSymlinks(check)
 		if err == nil {
-			if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) {
+			if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) && !r.r.inFolder(r.project, real) {
 				return "", "", fmt.Errorf("%s is outside the panel's directory", p)
 			}
 			break
@@ -138,8 +139,10 @@ func (r *runner) fsObject() map[string]any {
 				}
 				r.throw(err)
 			}
-			_ = filepath.WalkDir(full, func(p string, de fs.DirEntry, err error) error {
-				if err != nil || p == full {
+			// The separator: WalkDir doesn't go into a root that is itself a link
+			root := full + string(filepath.Separator)
+			_ = filepath.WalkDir(root, func(p string, de fs.DirEntry, err error) error {
+				if err != nil || p == root {
 					return nil
 				}
 				if strings.HasPrefix(de.Name(), ".") || (de.IsDir() && de.Name() == "node_modules") {
@@ -173,7 +176,11 @@ func (r *runner) fsObject() map[string]any {
 			if err != nil {
 				return nil
 			}
-			return entryOf(rel, st)
+			m := entryOf(rel, st)
+			if real, err := r.r.RealPath(r.project, rel); err == nil && real != filepath.Join(r.dir, filepath.FromSlash(rel)) {
+				m["real"] = real
+			}
+			return m
 		},
 		"read": func(p string) string {
 			full, _ := must(r.abs(p, true))
@@ -281,6 +288,11 @@ func (r *runner) fsObject() map[string]any {
 				r.throw(err)
 			}
 			r.changed(relTo)
+		},
+		"link": func(p, to string) {
+			if err := r.link(p, to); err != nil {
+				r.throw(err)
+			}
 		},
 		"trash": func(p string) {
 			full, rel := must(r.abs(p, true))

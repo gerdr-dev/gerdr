@@ -260,11 +260,10 @@ func TestNoMassDelete(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	is(t, all, a, b)
 
-	// Everything in it deleted: held until confirmed
-	es, _ := os.ReadDir(a.dir)
-	for _, e := range es {
-		os.Remove(filepath.Join(a.dir, e.Name()))
-	}
+	// Everything in it deleted: held until confirmed. All at once: file by file, a busy computer's look came halfway,
+	// passed the first few on as ordinary deletions and held only the rest
+	os.Rename(a.dir, a.dir+".gone")
+	os.Mkdir(a.dir, 0o755)
 	eventually(t, "held", func() bool { s, _ := a.m.Get("x"); return s.Held["r"] == 30 })
 	is(t, all, b)
 	if err := a.m.Now("x", true); err != nil {

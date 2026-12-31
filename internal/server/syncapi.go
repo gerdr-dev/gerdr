@@ -65,12 +65,8 @@ func SyncHooks(s **Server, log *slog.Logger) syncer.Hooks {
 			if srv.Work == nil || srv.Work.Changed == nil {
 				return
 			}
-			dir, err := srv.Work.Dir(sp.Panel)
-			if err != nil {
-				return
-			}
-			if rel, err := filepath.Rel(dir, full); err == nil && filepath.IsLocal(rel) {
-				srv.Work.Changed(sp.Panel, filepath.ToSlash(rel))
+			if rel, ok := srv.Work.PanelPath(sp.Panel, full); ok {
+				srv.Work.Changed(sp.Panel, rel)
 			}
 		},
 		Changed: func(st syncer.Status) {

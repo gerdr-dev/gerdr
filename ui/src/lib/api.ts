@@ -440,6 +440,8 @@ export const api = {
         name: string;
         /** The panel's folder on this computer. */
         dir?: string;
+        /** Folders of its user/ kept elsewhere: "user/notes" → absolute path (ctx.fs.link). */
+        links?: Record<string, string>;
         config: Record<string, unknown>;
         source: { git: boolean; remote?: string; dirty?: boolean; behind?: number; web?: string };
       }[];

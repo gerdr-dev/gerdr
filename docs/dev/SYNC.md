@@ -60,6 +60,10 @@ A panel that joins has to think about what is unique only per computer: numbers 
 n96, for two pages), absolute paths written into its files, and runtime state that belongs to one computer (sessions), which
 should live outside the roots.
 
+What a person writes in a panel is in its `user/`, away from their files in `~/Gerdr`. A panel that wants one folder for both
+links it there (`ctx.fs.link`, work/fslink.go): files stay `user/notes/…` to the panel, whose page also follows what sync writes
+to the real place (`Runner.PanelPath`), and its own writes are sent right away (`Runner.RealPath`).
+
 ## Secrets
 
 The access key's secret is in `secrets.json` as `storage/<id>`, on this computer only: not in the index, never in an API
