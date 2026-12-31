@@ -702,12 +702,13 @@ function Crumbs({
         {baseName(dir)}
       </button>
       {folded.map((c) => (
-        <span key={c ? c.path : "fold"} className={cn("flex min-w-0 items-center gap-0.5", c && c.i === below.length - 1 ? "shrink-0" : "shrink")}>
+        // The last one gives way first: it is the long one, and the short names before it would lose half a character
+        <span key={c ? c.path : "fold"} className={cn("flex min-w-0 items-center gap-0.5", c && c.i === below.length - 1 && "shrink-[99]")}>
           {sep}
           {!c ? (
             <span className="px-0.5">…</span>
           ) : c.i === below.length - 1 && !selIsDir ? (
-            <span className="max-w-[14rem] truncate px-1 text-foreground">{c.name}</span>
+            <span className="min-w-0 truncate px-1 text-foreground">{c.name}</span>
           ) : (
             <button type="button" className={cn(seg, c.i === below.length - 1 && "text-foreground")} onClick={() => onPick(c.path)}>
               {c.name}
@@ -720,7 +721,7 @@ function Crumbs({
           {sep}
           <span className="shrink-0 px-1">{t("folder.records")}</span>
           {sep}
-          <span className="max-w-[14rem] min-w-0 truncate px-1 text-foreground">{record}</span>
+          <span className="min-w-0 truncate px-1 text-foreground">{record}</span>
         </>
       )}
       <button
@@ -792,14 +793,20 @@ function EntryItems({ a, menu }: { a: EntryActions; menu: "dropdown" | "context"
   );
 }
 
-function EntryMenu({ a }: { a: EntryActions }) {
+/** `tight`: takes no room until pointed at, for the narrow tree, where the name needs it (a list's columns would jump). */
+function EntryMenu({ a, tight }: { a: EntryActions; tight?: boolean }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
           onClick={(e) => e.stopPropagation()}
-          className="flex size-5 shrink-0 items-center justify-center rounded-sm opacity-0 group-hover:opacity-100 hover:bg-accent data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100"
+          className={cn(
+            "size-5 shrink-0 items-center justify-center rounded-sm hover:bg-accent",
+            tight
+              ? "hidden group-hover:flex data-[state=open]:flex [@media(hover:none)]:flex"
+              : "flex opacity-0 group-hover:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100",
+          )}
         >
           <MoreHorizontal className="size-3.5" />
         </button>
@@ -961,7 +968,7 @@ function Tree(props: {
                 <span className="min-w-0 flex-1 truncate">{e.name}</span>
                 {/* New since last look: a dot at the row's end, not a column of ages (the names need the width) */}
                 {props.fresh(p, e) && <span className="mx-1 size-1.5 shrink-0 rounded-full bg-brand" />}
-                <EntryMenu a={a} />
+                <EntryMenu a={a} tight />
               </div>
             </RowMenu>
             {open && (
