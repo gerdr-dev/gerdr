@@ -49,6 +49,9 @@
 //   ~/.gerdr/addons/band/addon.json   {"service": {"command": "wristkit", "args": ["gerdr"], "env": {"K": "V"}}}
 //   ~/.gerdr/addons/band/index.ts     (optional) the UI half, talks to the process through g.service
 //
+// With "service": {…, "onDemand": true} it isn't kept running: the first g.service.send starts it, and once it exits
+// (process.exit(0) when it has nothing more to do) it stays down until the next one. Gerdr never stops it for being quiet.
+//
 // command: a name on PATH (the login shell's, like agents get), an absolute path, or "./bin/x" relative to the add-on.
 // The process runs in the add-on's folder, with GERDR_ADDON (its id), GERDR_ADDON_DIR and GERDR_ADDON_DATA set and the
 // gerdr command on PATH. Keep files in GERDR_ADDON_DATA, not the add-on's folder: any change there counts as editing
@@ -608,7 +611,7 @@ declare global {
     /** This add-on's own service (addon.json, see the top of this file). Without one, status() is undefined and send rejects. */
     service: {
       status(): ServiceStatus | undefined;
-      /** Writes {"type":"message","data":data} to the process's stdin. Rejects when it isn't running. */
+      /** Writes {"type":"message","data":data} to the process's stdin. Rejects when it isn't running; an "onDemand" one is started. */
       send(data: unknown): Promise<void>;
       /** {"type":"message","data":…} the process wrote to stdout; fn gets data. */
       on(event: "message", fn: (data: any) => void): Dispose;
@@ -988,8 +991,9 @@ declare global {
   }
 
   interface ServiceStatus {
-    /** exited: died, waiting to be restarted. stopped: the add-on is gone or switched off. */
-    state: "starting" | "running" | "exited" | "stopped";
+    /** exited: died, waiting to be restarted. idle: "onDemand", not running until the next send (error: how it
+     * crashed, if it did). stopped: the add-on is gone or switched off. */
+    state: "starting" | "running" | "exited" | "idle" | "stopped";
     pid?: number;
     /** The process's own status line ({"type":"status"}). */
     text?: string;

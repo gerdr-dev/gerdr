@@ -387,3 +387,128 @@ func TestServiceReceipts(t *testing.T) {
 		t.Fatalf("answers: %v", got)
 	}
 }
+
+// demandService echoes stdin, exits well on "quit" and badly on "crash".
+const demandService = `#!/bin/sh
+while IFS= read -r line; do
+  printf '{"type":"message","data":%s}\n' "$line"
+  case "$line" in *quit*) exit 0;; *crash*) echo boom >&2; exit 3;; esac
+done
+`
+
+// An "onDemand" service runs from a message to its own exit: not started with Gerdr, not restarted.
+func TestServiceOnDemand(t *testing.T) {
+	dir := t.TempDir()
+	pdir := filepath.Join(dir, "addons", "asr")
+	_ = os.MkdirAll(pdir, 0o755)
+	_ = os.WriteFile(filepath.Join(pdir, "svc.sh"), []byte(demandService), 0o755)
+	_ = os.WriteFile(filepath.Join(pdir, "addon.json"), []byte(`{"service":{"command":"./svc.sh","onDemand":true},"settings":[{"key":"k","type":"string","default":"d0"}]}`), 0o644)
+	m := New(dir, slog.Default())
+	rec := &recorder{}
+	s := NewServices(m, slog.Default())
+	s.OnMessage = func(id string, data json.RawMessage) {
+		rec.mu.Lock()
+		rec.msgs = append(rec.msgs, string(data))
+		rec.mu.Unlock()
+	}
+	runs := 0
+	s.OnStatus = func(id string, st ServiceStatus) {
+		rec.mu.Lock()
+		if st.State == "running" {
+			runs++
+		}
+		rec.mu.Unlock()
+	}
+	ran := func() int {
+		rec.mu.Lock()
+		defer rec.mu.Unlock()
+		return runs
+	}
+	send := func(line string) {
+		t.Helper()
+		if err := s.Send("asr", []byte(line)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	idle := func() bool { return s.Status("asr").State == "idle" }
+	s.Sync()
+	defer s.Close()
+
+	// Neither starting Gerdr, a line for everyone nor a changed setting starts it
+	s.Broadcast([]byte(`{"n":"all"}`))
+	if err := m.SetSettings("asr", "", map[string]any{"k": "v1"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Sync()
+	time.Sleep(100 * time.Millisecond)
+	if ran() != 0 || !idle() {
+		t.Fatalf("started without a message: runs %d, %+v", ran(), s.Status("asr"))
+	}
+
+	// A message does, and comes after the settings as they are now
+	send(`{"n":"first"}`)
+	rec.waitMsg(t, `"first"`)
+	rec.mu.Lock()
+	if len(rec.msgs) != 2 || !strings.Contains(rec.msgs[0], `"k":"v1"`) {
+		t.Errorf("got %q", rec.msgs)
+	}
+	rec.mu.Unlock()
+	send(`{"n":"second"}`)
+	rec.waitMsg(t, `"second"`)
+	if ran() != 1 {
+		t.Fatalf("runs = %d, want 1", ran())
+	}
+
+	// It leaves: idle, not restarted, until the next message
+	send(`{"n":"quit"}`)
+	waitFor(t, "idle after quitting", idle)
+	time.Sleep(1200 * time.Millisecond) // longer than a kept service's first restart
+	if ran() != 1 || s.Status("asr").Error != "" {
+		t.Fatalf("runs = %d, %+v", ran(), s.Status("asr"))
+	}
+	send(`{"n":"crash"}`)
+	waitFor(t, "idle after crashing, with the reason", func() bool { return idle() && strings.Contains(s.Status("asr").Error, "boom") })
+	if ran() != 2 {
+		t.Fatalf("runs = %d, want 2", ran())
+	}
+	send(`{"n":"back"}`)
+	rec.waitMsg(t, `"back"`)
+	if st := s.Status("asr"); st.State != "running" || st.Error != "" {
+		t.Fatalf("status = %+v", st)
+	}
+}
+
+// One that dies before taking anything isn't started over and over for the message it never took, and one that can't
+// start says so to the sender.
+func TestServiceOnDemandBroken(t *testing.T) {
+	dir := t.TempDir()
+	for id, cmd := range map[string]string{"dies": "false", "gone": "no-such-cmd-gerdr"} {
+		_ = os.MkdirAll(filepath.Join(dir, "addons", id), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, "addons", id, "addon.json"), []byte(`{"service":{"command":"`+cmd+`","onDemand":true}}`), 0o644)
+	}
+	s := NewServices(New(dir, slog.Default()), slog.Default())
+	var mu sync.Mutex
+	runs := 0
+	s.OnStatus = func(id string, st ServiceStatus) {
+		mu.Lock()
+		defer mu.Unlock()
+		if st.State == "running" {
+			runs++
+		}
+	}
+	s.Sync()
+	defer s.Close()
+	if err := s.Send("gone", []byte(`{}`)); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Errorf("err = %v", err)
+	}
+	if err := s.Send("dies", []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the reason", func() bool { return s.Status("dies").Error != "" })
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	defer mu.Unlock()
+	if runs != 1 {
+		t.Errorf("runs = %d, want 1", runs)
+	}
+}

@@ -55,6 +55,11 @@ package addons
 // stdin closing means gerdr is going away: the service should clean up (close its device) and exit. gerdr waits a few
 // seconds for that before it kills the process group. stderr goes to <dir>/logs/addons/<id>.log.
 //
+// "onDemand": true: started by the first message from the UI half rather than with Gerdr, and left alone once it exits
+// (by itself, when it has nothing more to do, or by crashing) until the next message. Gerdr never stops it for being
+// quiet: only the service knows whether it is idle or busy with something long (a download, a connection). Why not a
+// condition on the settings in addon.json instead: when a process is needed is the add-on's to say, in its own code.
+//
 // GERDR_ADDON_DATA (<dir>/addon-data/<id>) is where a service keeps its files. Not the add-on's folder: every change
 // there counts as the add-on being edited (Manager.Watch), so a service writing into it would reload the add-ons in
 // every open window once a second — and an update from a store replaces that folder.
@@ -104,11 +109,14 @@ type ServiceSpec struct {
 	// whether it delivered it (posted the message, sent the mail) — so whoever sent the event can wait to know
 	// (events/receipts.go). Without it, nobody waits: an event is delivered and forgotten, as before.
 	Receipts bool `json:"receipts,omitempty"`
+	// OnDemand: not kept running; started by a message from the UI half (g.service.send), and not restarted when it
+	// exits. For work only some of the add-on's users need, so the others don't carry a process for it.
+	OnDemand bool `json:"onDemand,omitempty"`
 }
 
 // ServiceStatus is what Settings → Add-ons and g.service.status() show.
 type ServiceStatus struct {
-	State  string            `json:"state"`            // starting / running / exited (waiting to restart) / stopped
+	State  string            `json:"state"`            // starting / running / exited (waiting to restart) / idle (onDemand, waiting for a message) / stopped
 	PID    int               `json:"pid,omitempty"`    // while running
 	Text   string            `json:"text,omitempty"`   // the service's own one-liner ({"type":"status"})
 	Links  map[string]string `json:"links,omitempty"`  // "link" settings' addresses, by key ({"type":"status","links"})
@@ -169,6 +177,26 @@ type svcProc struct {
 	settings  string // the settings line last sent to the current run (sendSettings)
 	// asks: gets waiting for their answer, by request id (Get); answered with nil when the run ends
 	asks map[string]chan json.RawMessage
+	// queue: an onDemand service's messages not yet written to it, oldest first. They don't go through in: one sent
+	// while the process is on its way out stays here and starts the next. woke (one slot) says there may be some.
+	queue [][]byte
+	woke  chan struct{}
+	took  bool // the current run was given one from the queue
+}
+
+// maxQueue: how many lines may wait for a service (its stdin channel, an onDemand one's queue).
+const maxQueue = 256
+
+// next takes the oldest queued message; nil: none.
+func (s *Services) next(p *svcProc) []byte {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(p.queue) == 0 {
+		return nil
+	}
+	b := p.queue[0]
+	p.queue = p.queue[1:]
+	return b
 }
 
 // NewServices: logs and per-add-on data go under the manager's root (gerdr's data directory).
@@ -203,8 +231,11 @@ func (s *Services) Sync() {
 		if _, ok := s.procs[id]; ok {
 			continue
 		}
-		p := &svcProc{id: id, dir: w.dir, spec: w.spec, states: w.states, installed: w.installed, stop: make(chan struct{}), done: make(chan struct{}),
+		p := &svcProc{id: id, dir: w.dir, spec: w.spec, states: w.states, installed: w.installed, stop: make(chan struct{}), done: make(chan struct{}), woke: make(chan struct{}, 1),
 			st: ServiceStatus{State: "starting", Since: time.Now().UnixMilli()}}
+		if w.spec.OnDemand {
+			p.st.State = "idle"
+		}
 		if old := replaced[id]; old != nil && w.spec.Models {
 			p.providers, p.st.Providers = old.providers, old.st.Providers // an update isn't a sign-out
 		}
@@ -293,7 +324,7 @@ func (s *Services) Status(id string) *ServiceStatus {
 	return nil
 }
 
-// Send writes one line (a JSON object, no newline) to a service's stdin.
+// Send writes one line (a JSON object, no newline) to a service's stdin, starting an onDemand one that isn't running.
 func (s *Services) Send(id string, line []byte) error {
 	s.mu.Lock()
 	p := s.procs[id]
@@ -304,6 +335,28 @@ func (s *Services) Send(id string, line []byte) error {
 	s.mu.Unlock()
 	if p == nil {
 		return fmt.Errorf("add-on %q has no service", id)
+	}
+	if p.spec.OnDemand {
+		if in == nil {
+			// Said to the sender now: it would otherwise wait for an answer from a process that can't start
+			if _, _, err := s.resolve(p); err != nil {
+				return fmt.Errorf("add-on %q: %w", id, err)
+			}
+		}
+		s.mu.Lock()
+		full := len(p.queue) >= maxQueue
+		if !full {
+			p.queue = append(p.queue, line)
+		}
+		s.mu.Unlock()
+		if full {
+			return fmt.Errorf("add-on %q: service is not reading its stdin", id)
+		}
+		select {
+		case p.woke <- struct{}{}:
+		default:
+		}
+		return nil
 	}
 	if in == nil {
 		return fmt.Errorf("add-on %q: service is not running", id)
@@ -485,6 +538,10 @@ func (s *Services) emit(id string, st ServiceStatus) {
 // a run lasted a minute (a service that crashes at once shouldn't spin; one that crashed after an hour should be back fast).
 func (s *Services) run(p *svcProc) {
 	defer close(p.done)
+	if p.spec.OnDemand {
+		s.runOnDemand(p)
+		return
+	}
 	backoff := time.Second
 	for {
 		started := time.Now()
@@ -512,6 +569,48 @@ func (s *Services) run(p *svcProc) {
 		case <-time.After(backoff):
 		}
 		backoff = min(backoff*2, time.Minute)
+	}
+}
+
+// runOnDemand runs a service each time there is a message for it, until p.stop.
+func (s *Services) runOnDemand(p *svcProc) {
+	for {
+		s.mu.Lock()
+		empty := len(p.queue) == 0
+		p.took = false
+		s.mu.Unlock()
+		if empty {
+			select {
+			case <-p.stop:
+				return
+			case <-p.woke:
+			}
+			continue
+		}
+		err := s.runOnce(p)
+		select {
+		case <-p.stop:
+			return
+		default:
+		}
+		// What came while it was exiting starts it again at once, but only after a run that ended well and took a
+		// message: one that dies on the spot would be started over and over.
+		s.mu.Lock()
+		dropped := 0
+		if err != nil || !p.took {
+			dropped, p.queue = len(p.queue), nil
+		}
+		s.mu.Unlock()
+		msg := ""
+		if err != nil {
+			msg = err.Error()
+			s.log.Warn("addon service stopped, waiting for the next message", "addon", p.id, "err", msg, "dropped", dropped)
+		} else {
+			s.log.Info("addon service done, waiting for the next message", "addon", p.id, "dropped", dropped)
+		}
+		s.setStatus(p, func(st *ServiceStatus) {
+			st.State, st.PID, st.Text, st.Links, st.Error, st.Since = "idle", 0, "", nil, msg, time.Now().UnixMilli()
+		})
 	}
 }
 
@@ -582,7 +681,7 @@ func (s *Services) runOnce(p *svcProc) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	in := make(chan []byte, 256)
+	in := make(chan []byte, maxQueue)
 	s.mu.Lock()
 	p.in = in
 	s.mu.Unlock()
@@ -593,14 +692,16 @@ func (s *Services) runOnce(p *svcProc) error {
 
 	// stdin: greeting first, then whatever arrives. Closing stdin is the "please exit" signal.
 	stopWriting := make(chan struct{})
+	written := make(chan struct{})
 	go func() {
+		defer close(written)
 		defer stdin.Close()
 		w := bufio.NewWriter(stdin)
 		write := func(b []byte) bool {
-			if _, err := w.Write(append(b, '\n')); err != nil {
-				return false
-			}
-			return w.Flush() == nil
+			// Not append(b, '\n'): a broadcast gives every service the same slice, and they would write into it at once
+			_, _ = w.Write(b)
+			_ = w.WriteByte('\n')
+			return w.Flush() == nil // reports an earlier error too
 		}
 		if s.Greeting != nil {
 			for _, l := range s.Greeting(p.id) {
@@ -623,9 +724,22 @@ func (s *Services) runOnce(p *svcProc) error {
 			}
 		}
 		for {
+			// Only an onDemand service has any
+			for b := s.next(p); b != nil; b = s.next(p) {
+				if !write(b) {
+					s.mu.Lock()
+					p.queue = append([][]byte{b}, p.queue...) // it never got it
+					s.mu.Unlock()
+					return
+				}
+				s.mu.Lock()
+				p.took = true
+				s.mu.Unlock()
+			}
 			select {
 			case <-stopWriting:
 				return
+			case <-p.woke:
 			case b := <-in:
 				if !write(b) {
 					return
@@ -681,6 +795,7 @@ func (s *Services) runOnce(p *svcProc) error {
 	default:
 		close(stopWriting)
 	}
+	<-written // or it could take a message meant for the next run; Wait closed the pipe, so it isn't stuck in a write
 	if werr == nil {
 		return nil
 	}

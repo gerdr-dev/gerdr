@@ -93,6 +93,17 @@ func CheckManifest(b []byte, dir string) []Problem {
 	if m.Service != nil && strings.TrimSpace(m.Service.Command) == "" {
 		add("service.command", "is empty: the service can't start")
 	}
+	if sv := m.Service; sv != nil && sv.OnDemand {
+		// Only g.service.send starts it; these are for a process that is there all along
+		for _, x := range []struct {
+			name string
+			set  bool
+		}{{"service.events", len(sv.Events) > 0}, {"service.pending", sv.Pending}, {"service.routes", sv.Routes}, {"service.models", sv.Models}, {"states", len(m.States) > 0}} {
+			if x.set {
+				add("service.onDemand", "doesn't go with %s: that needs a process that keeps running, and only a message from the UI half starts this one", x.name)
+			}
+		}
+	}
 	seen := map[string]bool{"claude": true, "codex": true, "native": true}
 	for i, a := range m.Agents {
 		at := fmt.Sprintf("agents[%d]", i)

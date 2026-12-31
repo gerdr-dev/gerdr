@@ -116,3 +116,15 @@ func TestCheckFolders(t *testing.T) {
 		t.Fatalf("a folder with addon.json is itself: %v", got)
 	}
 }
+
+// An onDemand service is started by its UI half only, so nothing that needs it running all along goes with it.
+func TestCheckOnDemand(t *testing.T) {
+	dir := t.TempDir()
+	if got := CheckManifest([]byte(`{"service":{"command":"node","onDemand":true}}`), dir); len(got) != 0 {
+		t.Errorf("clean one: %+v", got)
+	}
+	got := CheckManifest([]byte(`{"service":{"command":"node","onDemand":true,"events":["ci/*"],"pending":true}}`), dir)
+	if len(got) != 2 || got[0].Path != "service.onDemand" || !strings.Contains(got[0].Problem, "service.events") || !strings.Contains(got[1].Problem, "service.pending") {
+		t.Errorf("got %+v", got)
+	}
+}

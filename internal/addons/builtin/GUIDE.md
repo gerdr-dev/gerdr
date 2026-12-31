@@ -558,6 +558,21 @@ The process talks JSON lines:
   `~/.gerdr/logs/addons/<id>.log`.
 - stdin closing means stop: let go of what you hold and exit within 3 seconds.
 
+#### A service only some people need
+
+When the process serves one feature, or one choice in the settings, don't make everyone else carry it: with
+`"service": { …, "onDemand": true }` it isn't started with Gerdr but by the first `g.service.send(data)`, which it gets
+after the greeting and its settings like any other message. When it has nothing more to do it exits by itself
+(`process.exit(0)`) and stays down until the next message. If it crashes it also waits for the next message instead of
+being restarted.
+
+- Gerdr never stops it for being quiet, as it can't tell idle from busy. Leave when a settings line says you aren't
+  needed any more, or after a time of your own without messages; answer what you were asked first.
+- Nothing else starts it, so it doesn't go with `events`, `pending`, `routes`, `models` or `states`.
+- To have it ready before it's needed (a model to load), send it something from `setup(g)` when the settings call for it.
+- Gerdr up to 0.2.112 ignores the field: it keeps the process running and starts it again each time it exits. Set
+  `minGerdr` to a newer version.
+
 An add-on that delivers events (posts a reply to a chat, sends a mail) should say how it went: with
 `"service": { …, "receipts": true }`, answer **every** event you get with `{"type":"handled","event":"<its id>"}` once
 it went out — `"data":{…}` may say where (a message link) — or `{"type":"handled","event":"<id>","error":"why"}` when

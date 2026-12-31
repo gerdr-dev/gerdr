@@ -247,6 +247,18 @@ set is lost, and services, which have no project, get only shared values.
   answer / refused / offline as unreachable but not a timeout (URLSession can't tell a connect timeout from a slow
   answer), so there a host that drops packets fails after 30s instead of falling back.
 
+## Services started when needed (`"onDemand": true`)
+
+A service is otherwise kept running for everyone who has the add-on, also for those who never use what it is for (the
+voice add-on's offline recognizer). `runOnDemand` starts it on `g.service.send` and leaves it down once it exits.
+
+- Not a condition on the settings in addon.json (`"when": {"asrProvider": "local"}`), which was the first idea: it
+  only covers needs that are a setting's value, and would grow with each new kind.
+- Gerdr has no idle timeout: it can't tell a quiet service from one downloading or holding a connection. The service
+  exits by itself.
+- Messages wait in the process's own queue, not its stdin channel: one that arrives while the process is exiting starts
+  the next run. After a crash, or a run that took none, the queue is dropped, or a broken service would spin.
+
 ## Bringing models and agents (services with "models": true, addon.json "agents")
 
 A product whose account has model credit needs its models in Gerdr without the person copying a key. Two halves, for

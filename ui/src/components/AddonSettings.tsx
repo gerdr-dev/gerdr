@@ -980,7 +980,12 @@ function ServiceLine({ s }: { s: AddonService }) {
           three lines and the status was cut off (reported) */}
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
         <span className="flex size-3.5 shrink-0 items-center justify-center">
-          <span className={cn("size-1.5 rounded-full", s.state === "running" ? "bg-ok" : s.state === "exited" ? "bg-bad" : "bg-warn")} />
+          <span
+            className={cn(
+              "size-1.5 rounded-full",
+              s.state === "running" ? "bg-ok" : s.state === "exited" || s.error ? "bg-bad" : s.state === "idle" ? "bg-muted-foreground/40" : "bg-warn",
+            )}
+          />
         </span>
         <span className="whitespace-nowrap text-muted-foreground">
           {label}

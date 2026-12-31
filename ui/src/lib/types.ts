@@ -277,7 +277,8 @@ export type AddonStore = {
 export type StoreCategory = { id: string; name: string; i18n?: Record<string, { name?: string }>; addons: string[] };
 /** An add-on's backend process (addon.json "service"; internal/addons/service.go). */
 export type AddonService = {
-  state: "starting" | "running" | "exited" | "stopped";
+  /** idle: an "onDemand" service, not running until the add-on sends it something. */
+  state: "starting" | "running" | "exited" | "idle" | "stopped";
   pid?: number;
   text?: string;
   /** "link" settings' addresses by key ({"type":"status","links"}): pages on a port only the service knows. */
