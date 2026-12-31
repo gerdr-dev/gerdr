@@ -8,7 +8,7 @@ import {
   activeTab,
   activeWs,
   allLeaves,
-  attach,
+  place,
   rid,
   setPane,
   updateTab,
@@ -17,7 +17,7 @@ import {
   type PaneLeaf,
   type PanelView,
   type SlotState,
-  type Side,
+  type DropSide,
 } from "../layout";
 import { openedFromShown, shownNow } from "../shownPieces";
 import { get, setLayout } from "../store";
@@ -26,8 +26,8 @@ import { mergeTab, movePane } from "./tabs";
 import { selectTabIn } from "./shared";
 import { showCode } from "./views";
 
-/** Where a dragged thing lands on the main area: beside pane `paneId` (TabDrag paneTarget). */
-export type PaneSpot = { tabId: string; paneId: string; side: Side };
+/** Where a dragged thing lands on the main area: beside pane `paneId`, or in its place ("center"; TabDrag paneTarget). */
+export type PaneSpot = { tabId: string; paneId: string; side: DropSide };
 
 /** The pane showing panel page `v` (same panel, same page), if one is open. */
 export function panelViewPane(l: Layout, v: PanelView) {
@@ -40,12 +40,7 @@ export function placeLeaf(content: Omit<PaneLeaf, "type" | "id">, to?: PaneSpot)
   setLayout((l) => {
     if (to) {
       const ws = l.workspaces.find((w) => w.tabs.some((t) => t.id === to.tabId));
-      if (ws)
-        return selectTabIn(
-          updateTab(l, to.tabId, (tab) => ({ ...attach(tab, to.paneId, to.side, fresh), focus: fresh.id })),
-          ws.id,
-          to.tabId,
-        );
+      if (ws) return selectTabIn(place(l, to, fresh, fresh.id), ws.id, to.tabId);
     }
     const ws = activeWs(l);
     const tab = { id: rid("t"), root: fresh, focus: fresh.id };

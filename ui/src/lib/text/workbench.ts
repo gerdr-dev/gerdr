@@ -101,6 +101,8 @@ export const zh = {
   "tabDrag.right": "放到右边",
   "tabDrag.up": "放到上面",
   "tabDrag.down": "放到下面",
+  "tabDrag.replace": "替换",
+  "tabDrag.swap": "交换位置",
   "tabDrag.newTab": "移到新 tab",
   "tabDrag.text": "放进输入框",
 
@@ -341,6 +343,8 @@ export const en: Record<keyof typeof zh, string> = {
   "tabDrag.right": "Drop on the right",
   "tabDrag.up": "Drop above",
   "tabDrag.down": "Drop below",
+  "tabDrag.replace": "Replace",
+  "tabDrag.swap": "Swap places",
   "tabDrag.newTab": "Move to a new tab",
   "tabDrag.text": "Put in the message box",
 

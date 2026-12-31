@@ -698,6 +698,45 @@ export function attach(tab: Tab, paneId: string | undefined, side: Side, node: P
   return { ...tab, root, zoom: undefined };
 }
 
+/** Where something dropped on a pane goes: split on one side of it, or in its place. */
+export type DropSide = Side | "center";
+
+/**
+ * Put `node` where it was dropped in tab `tabId` (a pane, or the whole tab without one), focused. "center" takes pane
+ * `paneId`'s place, and what was there becomes the next tab: only out of sight, still running and still in the list,
+ * as merging loses nothing either. A blank one (the new-conversation page) just goes.
+ */
+export function place(l: Layout, to: { tabId: string; paneId?: string; side: DropSide }, node: PaneNode, focus: string): Layout {
+  const { side } = to;
+  if (side !== "center") return updateTab(l, to.tabId, (t) => ({ ...attach(t, to.paneId, side, node), focus }));
+  return {
+    ...l,
+    workspaces: l.workspaces.map((w) => {
+      const tab = w.tabs.find((t) => t.id === to.tabId);
+      const old = tab && to.paneId ? findLeaf(tab.root, to.paneId) : undefined;
+      if (!tab || !old) return w;
+      const root = mapNode(tab.root, (n) => (n.type === "pane" && n.id === old.id ? node : n));
+      const next: Tab = { ...tab, root, focus, zoom: undefined, float: keptFloat(tab.float, leaves(root), old.id) };
+      const out: Tab[] = blankLeaf(old) ? [] : [{ id: rid("t"), root: old, focus: old.id }];
+      return { ...w, tabs: w.tabs.flatMap((t) => (t.id === tab.id ? [next, ...out] : [t])) };
+    }),
+  };
+}
+
+/** Two panes of one tab trade places; the first keeps the focus. The splits keep their shape. */
+export function swapPanes(tab: Tab, a: string, b: string): Tab {
+  const pa = findLeaf(tab.root, a);
+  const pb = findLeaf(tab.root, b);
+  if (!pa || !pb || a === b) return tab;
+  const root = mapNode(tab.root, (n) => (n.type !== "pane" ? n : n.id === a ? pb : n.id === b ? pa : n));
+  let float = tab.float;
+  if (float?.[a] || float?.[b]) {
+    const { [a]: fa, [b]: fb, ...rest } = float;
+    float = { ...rest, ...(fb ? { [a]: fb } : {}), ...(fa ? { [b]: fa } : {}) };
+  }
+  return { ...tab, root, focus: a, zoom: undefined, float };
+}
+
 // ---- 几何（方向键找邻居）----
 
 export type Rect = { x: number; y: number; w: number; h: number };

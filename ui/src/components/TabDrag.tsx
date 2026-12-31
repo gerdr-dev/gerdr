@@ -2,7 +2,7 @@ import { SquareTerminal } from "lucide-react";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { mergeTab, movePane, moveTab, moveTabToWorkspace, moveWorkspace, placeRow, splitWithSession, type PaneSpot } from "@/lib/actions";
-import { activeWs, allLeaves, locateSession, type Side, type Workspace } from "@/lib/layout";
+import { activeWs, allLeaves, locateSession, type DropSide, type Side, type Workspace } from "@/lib/layout";
 import { activeIds, addActive } from "@/lib/overview";
 import { get, setLayout } from "@/lib/store";
 import { typeInComposer } from "@/lib/composerText";
@@ -18,6 +18,8 @@ import type { MessageKey } from "@/lib/messages";
  * - 落在别的 tab 正中间那一半 → 整个并进那个 tab（放右边），那个 tab 圈一圈；停住 0.6 秒它就切出来给你看，
  *   接着往下拖进它的某个 pane，就能挑贴在哪一边；
  * - 拖到下面的 pane 上 → 贴到这个 pane 离指针最近的那一边，那半边铺一层预览（和 VS Code 拖编辑器一样）；
+ * - onto a pane's title bar, or the middle of the pane → takes its place, what was there becoming the next tab, still
+ *   running (layout.place); two panes of one tab trade places. The whole pane is covered by the preview;
  * - 拖到侧栏的别的工作空间上 → 挪过去。
  * - A sidebar row (UnifiedSidebar) dropped among a group's pinned rows, or just under them, is pinned there
  *   (layout.sideRows; a line lights up in that gap). Lower down there is no drop: the rest sorts by activity, so a
@@ -53,7 +55,7 @@ type Target =
   /** A sidebar row listed in group wsId before its `to`-th row (counted without it): the list only (actions.placeRow). */
   | { kind: "row"; wsId: string; pane: string; to: number; line: Box }
   | { kind: "tab"; tabId: string; rect: Box }
-  | { kind: "pane"; tabId: string; paneId: string; side: Side; rect: Box }
+  | { kind: "pane"; tabId: string; paneId: string; side: DropSide; swap?: boolean; rect: Box }
   | { kind: "ws"; wsId: string; rect: Box }
   /** The sidebar's "active" section (UnifiedSidebar, data-active-drop): the dragged agent joins it, nothing moves. */
   | { kind: "active"; session: string; rect: Box }
@@ -198,7 +200,7 @@ export function continueOpenDrag(start: { el: HTMLElement; pointerId: number; x:
   startDrag(e as unknown as React.PointerEvent<HTMLElement>, undefined, -1, undefined, ghost, undefined, undefined, what);
 }
 
-function paneTarget(hit: Element | null, x: number, y: number): Extract<Target, { kind: "pane" }> | null {
+function paneTarget(hit: Element | null, x: number, y: number, fromTab?: string): Extract<Target, { kind: "pane" }> | null {
   const paneEl = hit?.closest<HTMLElement>("[data-pane-id]");
   if (!paneEl) return null;
   const paneId = paneEl.dataset.paneId!;
@@ -207,6 +209,10 @@ function paneTarget(hit: Element | null, x: number, y: number): Extract<Target, 
   const pr = paneEl.getBoundingClientRect();
   const fx = (x - pr.left) / pr.width;
   const fy = (y - pr.top) / pr.height;
+  // The title names what is there, so dropping on it means that one (the person, 2026-12-31), as the middle does
+  const mid = (f: number) => f > 0.25 && f < 0.75;
+  if (hit!.closest("[data-pane-bar]") || (mid(fx) && mid(fy)))
+    return { kind: "pane", tabId: owner.tab.id, paneId, side: "center", swap: owner.tab.id === fromTab, rect: box(pr) };
   const side = (
     [
       ["left", fx],
@@ -247,6 +253,8 @@ function startDrag(
   const pid = e.pointerId;
   const origActive = ws.activeTab;
   const splitSource = splitSession ? locateSession(get().layout, splitSession)?.pane.id : splitOpen?.from;
+  // The tab it is already in, as a pane of a split: dropped on another pane of it, the two trade places
+  const splitTab = paneId ? tabId : allLeaves(get().layout).find((x) => x.pane.id === splitSource)?.tab.id;
   let d: Drag | null = null;
   let springTimer: ReturnType<typeof setTimeout> | undefined;
   let shown = origActive; // 现在显示着的 tab（停住切过去之后就变了）
@@ -281,7 +289,7 @@ function startDrag(
       if (area && words) return { kind: "text", box: words, rect: box(area.getBoundingClientRect()) };
       const dropEl = carry ? hit?.closest<HTMLElement>("[data-row-drop]") : null;
       if (dropEl) return { kind: "drop", el: dropEl, pane: "", session: splitSession, carry, rect: box(dropEl.getBoundingClientRect()) };
-      const target = splitSession || splitOpen ? paneTarget(hit, x, y) : null;
+      const target = splitSession || splitOpen ? paneTarget(hit, x, y, splitTab) : null;
       return target && target.paneId !== splitSource ? target : null;
     }
     // The window's edges: a pane of a split leaves as a new tab (a tab of one pane already is one)
@@ -368,7 +376,7 @@ function startDrag(
     // A sidebar row onto a group's title: listed at its end (any group, its own included); a tab moves to another workspace
     if (wsEl)
       return wsEl.dataset.wsId === srcWs && !sideRow && !detach ? null : { kind: "ws", wsId: wsEl.dataset.wsId!, rect: box(wsEl.getBoundingClientRect()) };
-    const target = paneTarget(hit, x, y);
+    const target = paneTarget(hit, x, y, splitTab);
     return target && !self(target.tabId, target.paneId) ? target : null;
   };
 
@@ -565,7 +573,13 @@ export function startWsDrag(e: React.PointerEvent<HTMLElement>, wsId: string, la
   window.addEventListener("keydown", key, true);
 }
 
-const SIDE_TEXT: Record<Side, MessageKey> = { left: "tabDrag.left", right: "tabDrag.right", up: "tabDrag.up", down: "tabDrag.down" };
+const SIDE_TEXT: Record<DropSide, MessageKey> = {
+  center: "tabDrag.replace",
+  left: "tabDrag.left",
+  right: "tabDrag.right",
+  up: "tabDrag.up",
+  down: "tabDrag.down",
+};
 
 /** 拖动中画在最上层的东西：跟着指针的 tab、排序的竖线、合并 / 分屏的预览。全都不接指针事件。 */
 export function TabDragLayer() {
@@ -593,7 +607,7 @@ export function TabDragLayer() {
           className="fixed flex items-center justify-center rounded-md border-2 border-brand bg-brand/15 transition-all duration-150 ease-out"
           style={fixed(t.rect)}
         >
-          <span className="rounded-md bg-background/90 px-2 py-1 text-[12px] text-foreground shadow-sm">{tr(SIDE_TEXT[t.side])}</span>
+          <span className="rounded-md bg-background/90 px-2 py-1 text-[12px] text-foreground shadow-sm">{tr(t.swap ? "tabDrag.swap" : SIDE_TEXT[t.side])}</span>
         </div>
       )}
       {t?.kind === "text" && (

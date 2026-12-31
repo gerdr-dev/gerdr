@@ -1,7 +1,6 @@
 import {
   activeWs,
   allLeaves,
-  attach,
   closePane,
   currentSpace,
   findLeaf,
@@ -10,13 +9,15 @@ import {
   newPane,
   newTab,
   newWorkspace,
+  place,
   rid,
   sideRows,
   spaceOf,
   spaceWorkspaces,
+  swapPanes,
   updateTab,
   updateWs,
-  type Side,
+  type DropSide,
   type Tab,
   type Workspace,
 } from "../layout";
@@ -139,16 +140,16 @@ export function moveTab(wsId: string, from: number, to: number) {
 /**
  * 把 fromId 这个 tab 整个并进 toId（拖 tab 到别的 tab 上 / 别的 pane 的某一边）：它的分屏原样搬过去，
  * 贴在 paneId 那个 pane（不给 = 整个 tab）的 side 那边，焦点跟过去。会话、终端都不动，只是换个地方显示。
- * 反过来拆开用 paneToTab。
+ * 反过来拆开用 paneToTab。side 是 "center" 时顶替那个 pane（layout.place）。
  */
-export function mergeTab(fromId: string, toId: string, paneId: string | undefined, side: Side) {
+export function mergeTab(fromId: string, toId: string, paneId: string | undefined, side: DropSide) {
   if (fromId === toId) return;
   setLayout((l) => {
     const fw = l.workspaces.find((w) => w.tabs.some((t) => t.id === fromId));
     const from = fw?.tabs.find((t) => t.id === fromId);
     const tw = l.workspaces.find((w) => w.tabs.some((t) => t.id === toId));
     if (!fw || !from || !tw) return l;
-    let out = updateTab(l, toId, (t) => ({ ...attach(t, paneId, side, from.root), focus: from.focus }));
+    let out = place(l, { tabId: toId, paneId, side }, from.root, from.focus);
     out = removeTab(
       out,
       out.workspaces.find((w) => w.id === fw.id)!,
@@ -181,20 +182,22 @@ export function paneToTab(paneId: string) {
 /**
  * 拖 pane 标题栏把一个 pane 挪走：贴到 tabId 那个 tab 里 paneId 那个 pane（不给 = 整个 tab）的 side 那边（同一个 tab 里换位置也走这里），
  * 或者单独成一个新 tab，插在 wsId 那个工作空间的第 index 个（不给 = 最后）。焦点跟过去。
+ * side "center" takes that pane's place (layout.place); within one tab the two trade places instead.
  * tab 里只有它一个时不动 —— 那种情况拖的是整个 tab（mergeTab / moveTab / moveTabToWorkspace）。
  */
-export function movePane(paneId: string, to: { tabId: string; paneId?: string; side: Side } | { wsId: string; index?: number }) {
+export function movePane(paneId: string, to: { tabId: string; paneId?: string; side: DropSide } | { wsId: string; index?: number }) {
   setLayout((l) => {
     const src = allLeaves(l).find((x) => x.pane.id === paneId);
     const rest = src && closePane(src.tab, paneId);
     if (!src || !rest) return l;
+    if ("tabId" in to && to.side === "center" && to.tabId === src.tab.id) return updateTab(l, to.tabId, (t) => swapPanes(t, paneId, to.paneId!));
     let out = updateTab(l, src.tab.id, () => rest);
     let wsId: string;
     if ("tabId" in to) {
       const tw = out.workspaces.find((w) => w.tabs.some((t) => t.id === to.tabId));
       if (!tw || (to.paneId && to.paneId === paneId)) return l;
       wsId = tw.id;
-      out = updateTab(out, to.tabId, (t) => ({ ...attach(t, to.paneId, to.side, src.pane), focus: paneId }));
+      out = place(out, to, src.pane, paneId);
       out = updateWs(out, wsId, (w) => (w.activeTab === to.tabId ? w : { ...w, activeTab: to.tabId, lastTab: w.activeTab }));
     } else {
       if (!out.workspaces.some((w) => w.id === to.wsId)) return l;
@@ -211,7 +214,7 @@ export function movePane(paneId: string, to: { tabId: string; paneId?: string; s
 }
 
 /** Bring a sidebar session into the chosen split. Sessions without a pane open directly at the drop point. */
-export function splitWithSession(session: string, to: { tabId: string; paneId: string; side: Side }) {
+export function splitWithSession(session: string, to: { tabId: string; paneId: string; side: DropSide }) {
   const { layout, sessions } = get();
   const target = allLeaves(layout).find(({ tab, pane }) => tab.id === to.tabId && pane.id === to.paneId);
   if (!target || !sessions[session]) return;
@@ -220,7 +223,7 @@ export function splitWithSession(session: string, to: { tabId: string; paneId: s
   if (!source) {
     const fresh = newPane(undefined, session);
     setLayout((l) => {
-      const next = updateTab(l, to.tabId, (tab) => ({ ...attach(tab, to.paneId, to.side, fresh), focus: fresh.id }));
+      const next = place(l, to, fresh, fresh.id);
       return selectTabIn(next, target.ws.id, to.tabId);
     });
   } else if (source.tab.root.type === "pane") {
