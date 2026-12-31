@@ -281,6 +281,13 @@ func editConfig(path string, v any, del, force bool) error {
 	if !del && len(p) >= 3 && p[0] == "agents" && notMine(p[1]) {
 		root = ensureBuiltinAgent(root, p[1])
 	}
+	// With no providers yet setPath would make providers an object, which nothing reads, and an API key in it would stay in
+	// config.json as text: only a provider's own is moved to secrets.json.
+	if !del && len(p) >= 3 && p[0] == "llm" && p[1] == "providers" {
+		if cur, _ := getPath(root, p[:2]); cur == nil {
+			return fmt.Errorf("%s: there is no provider %q yet; add it first: gerdr config add llm.providers '{\"id\": …}'", path, p[2])
+		}
+	}
 	root, err := setPath(root, p, v, del)
 	if err != nil {
 		return fmt.Errorf("%s: %w", path, err)

@@ -15,8 +15,11 @@ export type CardSecrets = {
   session: string;
   /** Where they may go: hosts, "cmd:<program>". Shown to the person: it is what they agree to. */
   for: string[];
-  fields: { name: string; label: string; optional?: boolean }[];
+  /** `held`: Gerdr has it already, the person only agrees to `for` as well (`gerdr secret allow`): all fields or none. */
+  fields: { name: string; label: string; optional?: boolean; held?: boolean }[];
 };
+
+const isAllow = (s: CardSecrets) => s.fields.every((f) => f.held);
 
 export type SecretAnswer = { saved: string[]; empty: string[] };
 
@@ -50,6 +53,7 @@ export function useSecretAnswer(card: Card): [SecretAnswer | undefined, (a: Secr
 /** "Saved: a, b; left empty: c", in the fields' own words. */
 export function secretSummary(s: CardSecrets, a: SecretAnswer) {
   const names = (l: string[]) => l.map((n) => s.fields.find((f) => f.name === n)?.label ?? n).join(t("secretCard.comma"));
+  if (isAllow(s)) return t("secretCard.allowed", { names: names(a.saved), where: where(s.for) });
   return t("secretCard.saved", { names: names(a.saved) }) + (a.empty.length ? t("secretCard.empty", { names: names(a.empty) }) : "");
 }
 
@@ -71,7 +75,8 @@ export function SecretFields({
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const ready = s.fields.every((f) => f.optional || values[f.name]?.trim()) && s.fields.some((f) => values[f.name]?.trim());
+  const allow = isAllow(s);
+  const ready = allow || (s.fields.every((f) => f.optional || values[f.name]?.trim()) && s.fields.some((f) => values[f.name]?.trim()));
   const save = async () => {
     if (!ready || busy || !open) return;
     setBusy(true);
@@ -80,7 +85,8 @@ export function SecretFields({
       const a = await api.saveSecrets(session, {
         ref: card.ref ?? "",
         for: s.for,
-        values: s.fields.map((f) => ({ name: f.name, value: values[f.name] ?? "" })),
+        values: allow ? [] : s.fields.map((f) => ({ name: f.name, value: values[f.name] ?? "" })),
+        allow: allow ? s.fields.map((f) => f.name) : undefined,
         tell: !card.choose,
       });
       await onSaved(a);
@@ -101,7 +107,7 @@ export function SecretFields({
       }}
     >
       {/* settled: the line below says what was saved, empty boxes would look like nothing was */}
-      {(open ? s.fields : []).map((f) => (
+      {(open && !allow ? s.fields : []).map((f) => (
         <label key={f.name} className="flex min-w-0 flex-col gap-1">
           <span className="text-[12px] text-muted-foreground">
             {f.label}
@@ -122,11 +128,13 @@ export function SecretFields({
         </label>
       ))}
       <div className="flex min-h-7 items-center justify-between gap-3">
-        <span className="min-w-0 flex-1 text-[12px] text-muted-foreground">{open ? t("secretCard.where", { where: where(s.for) }) : note}</span>
+        <span className="min-w-0 flex-1 text-[12px] text-muted-foreground">
+          {open ? t(allow ? "secretCard.also" : "secretCard.where", { where: where(s.for) }) : note}
+        </span>
         {open && (
           <Button type="submit" size="sm" className="h-7 shrink-0 gap-1 px-2.5 text-[12px] has-[>svg]:px-2.5" disabled={!ready || busy}>
             <KeyRound className="size-3" />
-            {t("secretCard.save")}
+            {t(allow ? "secretCard.agree" : "secretCard.save")}
           </Button>
         )}
       </div>

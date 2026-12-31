@@ -19,7 +19,8 @@ import (
 //
 //	GET  /api/sessions/{id}/secrets?ref=   → {answer?: {saved, empty}}: whether a card was filled in
 //	POST /api/sessions/{id}/secrets {ref, for, values: [{name, value}], tell} → {saved, empty}: the card's save. Under
-//	     the session's path, so a conversation on another computer keeps them there
+//	     the session's path, so a conversation on another computer keeps them there. {allow: [name]} in place of values:
+//	     ones already held may go to for as well (`gerdr secret allow`)
 //	GET  /api/secrets?from=…               → {list}: names, never values
 //	POST /api/secrets/use {names, command} → {values}: for `gerdr secret run`, which starts the command
 //	POST /api/secrets/remove {name}
@@ -52,6 +53,7 @@ func (s *Server) secretRoutes(mux *http.ServeMux) {
 				Name  string `json:"name"`
 				Value string `json:"value"`
 			} `json:"values"`
+			Allow []string `json:"allow"`
 			// Tell the conversation (a card of `gerdr secret ask`); a panel's card tells its own worker
 			Tell bool `json:"tell"`
 		}
@@ -67,6 +69,12 @@ func (s *Server) secretRoutes(mux *http.ServeMux) {
 			if err := secretbox.CheckName(v.Name); err != nil {
 				return nil, err
 			}
+		}
+		if len(b.Allow) > 0 {
+			if err := box.Allow(sess.ID(), b.Allow, uses); err != nil {
+				return nil, err
+			}
+			ans.Saved = append(ans.Saved, b.Allow...)
 		}
 		for _, v := range b.Values {
 			val := strings.TrimSpace(v.Value)
@@ -87,11 +95,15 @@ func (s *Server) secretRoutes(mux *http.ServeMux) {
 			if len(ans.Empty) > 0 {
 				text += " Left empty: " + strings.Join(ans.Empty, ", ") + "."
 			}
+			fold := i18n.S("密钥已保存：", "Secrets saved: ") + strings.Join(ans.Saved, ", ")
+			if len(b.Allow) > 0 {
+				text = fmt.Sprintf("The user agreed to what you asked for with gerdr secret allow: %s may now also go to %s.", strings.Join(b.Allow, ", "), strings.Join(uses, ", "))
+				fold = i18n.S("同意了密钥的新用途：", "Agreed to a secret's new use: ") + strings.Join(b.Allow, ", ")
+			}
 			text += " You can't see the values; use them by name (gerdr secret run, or {{secret:name}} in gerdr browser fill). Carry on."
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 2*time.Minute)
 			defer cancel()
-			if _, err := sess.SendWith(ctx, []acp.ContentBlock{acp.TextBlock(text)}, hub.SendOpts{
-				Fold: i18n.S("密钥已保存：", "Secrets saved: ") + strings.Join(ans.Saved, ", ")}); err != nil {
+			if _, err := sess.SendWith(ctx, []acp.ContentBlock{acp.TextBlock(text)}, hub.SendOpts{Fold: fold}); err != nil {
 				return nil, err
 			}
 		}

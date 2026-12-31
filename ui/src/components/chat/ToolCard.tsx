@@ -23,7 +23,7 @@ import { CardSession, SecretFields, secretSummary, useSecretAnswer, type CardSec
  * `multi`: options are ticked rather than sent on click, and a submit button sends the ticked ones (and anything
  * written under "other"), one per line.
  * `secrets`: password fields in place of the choices (SecretFields.tsx). Saved, `choose` runs with a summary of which
- * were filled in, never a value; without `choose` Gerdr tells the conversation itself.
+ * were filled in, never a value (or, for ones Gerdr holds already, that they may go to more places); without `choose` Gerdr tells the conversation itself.
  * `placeholder`: what the box asks for in this question ("What should change?") instead of the generic "something else".
  */
 export type Card = {

@@ -16,12 +16,16 @@ places"), because the agent must not read it. Now Gerdr holds the value and the 
 - A command: `gerdr secret run --env VAR=name | --stdin name -- cmd`. The CLI fetches the values, starts the command and
   takes them out of its output as it streams (`Redactor.Writer`).
 - Gerdr's settings: the same, around `gerdr config set / mcp add / addon config`, which print secrets as `<hidden>`. No
-  second mechanism in each of those commands.
+  second mechanism in each of those commands. They take a key as an argument, which was in the process list while they ran,
+  so when the program started is this very gerdr, `secret run` leaves `{{secret:name}}` in the arguments and passes the values
+  in `GERDR_ARG_SECRETS`; `main` puts them in and drops the variable (`expandOwnArgs`).
 - Not files (the user's choice): a value on disk is one `cat` from the transcript.
 
 **Rules**
 - `for`, said before the value is known and shown on the card, limits where it goes: exact hosts, `cmd:<program>`. It stops
   mistakes and a page's injected "paste your key here", not an agent set on it.
+- `for` can grow, with the person's click and not the value again: `gerdr secret allow`, the same card with `held` fields and
+  no boxes. Guessed before the work, it is often too narrow.
 - Owned by the conversation, not the project: two workers of one panel both call theirs "token".
 - In memory only, 12 hours. A restart forgets them; the card is then open to be filled in again.
 - Text the agent gets from browser actions and `secret run` has held values taken out: also JSON / URL escaped, base64, line by

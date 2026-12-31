@@ -97,6 +97,25 @@ func TestOnlyWhereSaid(t *testing.T) {
 			t.Errorf("%v: %q %v", c, v, err)
 		}
 	}
+	// One more place, for this one only: k2 came with the same card. All of the names or none
+	b.Keep("s", "k2", testKey, uses)
+	if err := b.Allow("s", []string{"k", "gone"}, []string{"cmd:sh"}); err == nil {
+		t.Error("a secret that isn't held was allowed")
+	}
+	if _, err := b.Get("s", "k", "cmd:sh"); err == nil {
+		t.Error("allowed though the call failed")
+	}
+	if err := b.Allow("s", []string{"k"}, []string{"cmd:sh", "cmd:gh"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, use := range []string{"cmd:sh", "cmd:gh", "b.test"} {
+		if _, err := b.Get("s", "k", use); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := b.Get("s", "k2", "cmd:sh"); err == nil {
+		t.Error("the other secret got it too")
+	}
 	for _, bad := range [][]string{nil, {""}, {"cmd:"}, {"cmd:a b"}} {
 		if _, err := Uses(bad); err == nil {
 			t.Errorf("%q taken", bad)

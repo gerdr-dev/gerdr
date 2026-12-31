@@ -23,7 +23,14 @@ You never see a value, and never need the user to carry one around: Gerdr holds 
   which were filled in. In a Superagent task use `ask_human` with `secrets` instead, so the task shows as waiting for them.
 
 `--for` says where they may go: hosts (for `gerdr browser fill`) and `cmd:<program>`, the program `secret run` starts. The
-user sees it on the card and it is enforced, so name what you'll really use, and only that.
+user sees it on the card and it is enforced, so name what you'll really use, and only that. A pipe, a redirection or an
+ordinary variable for the command needs `cmd:sh`.
+
+**It has to go to one more place**: don't have them fill it in again, ask them to agree (then end your turn, as with `ask`):
+
+```bash
+gerdr secret allow openai --for cmd:sh --note "to run tools/try.sh, which calls the API once"
+```
 
 ## Using one
 
@@ -38,7 +45,8 @@ gerdr browser fill e40 '{{secret:slack}}'                      # on a web page
 gerdr secret list                                             # names and where they may go; `rm <name>` forgets one
 ```
 
-- Prefer `--env` or `--stdin`: an argument shows in the computer's process list while the command runs. Quote `{{…}}`.
+- Prefer `--env` or `--stdin`: an argument shows in the computer's process list while the command runs (not for `gerdr`'s
+  own commands, as above). Quote `{{…}}`.
 - What the command prints has the values replaced with `[secret:name]`; its exit code is passed on. For a pipe or redirection
   use a script, or `sh -c` with `--for cmd:sh`.
 - Don't print one, encode it, or write it to a file: that is reading it. A program that can only read a file: ask the

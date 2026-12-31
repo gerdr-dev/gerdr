@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/google/uuid"
@@ -29,6 +30,7 @@ func secretCmd() *cobra.Command {
   gerdr secret run --env GH_TOKEN=slack -- gh api user
   gerdr secret run --stdin slack -- gh auth login --with-token
   gerdr secret run -- gerdr config set llm.providers.x.apiKey '{{secret:slack}}'   # Gerdr 自己的设置，要 --for cmd:gerdr
+  gerdr secret allow slack --for cmd:sh   # 已有的密钥要多用一处：用户点一下同意，不用重填
 
 只属于这个对话，保存 12 小时，Gerdr 重启就清掉，只能用在 --for 写的网站和程序上。`,
 			`Secrets are used by name, their values never in the conversation. They come from a web page (gerdr browser copy-secret) or
@@ -39,11 +41,12 @@ fill, in a command with gerdr secret run.
   gerdr secret run --env GH_TOKEN=slack -- gh api user
   gerdr secret run --stdin slack -- gh auth login --with-token
   gerdr secret run -- gerdr config set llm.providers.x.apiKey '{{secret:slack}}'   # Gerdr's own settings; needs --for cmd:gerdr
+  gerdr secret allow slack --for cmd:sh   # one more place for a secret you have: the user agrees with a click, no refilling
 
 They belong to this conversation, are kept for 12 hours and not across a Gerdr restart, and only go to the sites and
 programs in --for.`),
 	}
-	cmd.AddCommand(secretAskCmd(), secretRunCmd())
+	cmd.AddCommand(secretAskCmd(), secretAllowCmd(), secretRunCmd())
 	cmd.AddCommand(&cobra.Command{
 		Use: "list", Short: i18n.S("这个对话有哪些密钥（名字、能用在哪，不含值）", "This conversation's secrets (names and where they may go, no values)"), Args: cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
@@ -51,14 +54,11 @@ programs in --for.`),
 			if err != nil {
 				return err
 			}
-			cl := c.caller()
-			var out struct {
-				List []secretbox.Info `json:"list"`
-			}
-			if err := c.do("GET", "/api/secrets?"+url.Values{"project": {cl.Project}, "from": {cl.Session}, "term": {cl.Term}}.Encode(), nil, &out); err != nil {
+			list, err := heldSecrets(c)
+			if err != nil {
 				return err
 			}
-			printJSON(out.List)
+			printJSON(list)
 			return nil
 		},
 	}, &cobra.Command{
@@ -79,6 +79,8 @@ type secretField struct {
 	Name     string `json:"name"`
 	Label    string `json:"label"`
 	Optional bool   `json:"optional,omitempty"`
+	// Held: Gerdr has it already; the card asks only whether it may go to for as well
+	Held bool `json:"held,omitempty"`
 }
 
 // secretFields reads name=label arguments; a ? at the end: may be left empty.
@@ -143,12 +145,7 @@ Run it as a command of its own (no | or &&), or the card can't be drawn.`),
 			if title == "" {
 				title = i18n.S("需要你填密钥", "Secrets needed from you")
 			}
-			b, _ := json.Marshal(map[string]any{
-				"note": "Shown to the user as a card with a password field for each. End your turn; a message tells you when they saved.",
-				"gerdrCard": map[string]any{"title": title, "body": note, "tone": "warn", "ref": "secret-" + uuid.NewString(), "kicker": i18n.S("等你", "Needs you"),
-					"secrets": map[string]any{"session": self, "for": u, "fields": fields}},
-			})
-			fmt.Println(string(b))
+			printSecretCard("Shown to the user as a card with a password field for each. End your turn; a message tells you when they saved.", title, note, self, u, fields)
 			return nil
 		},
 	}
@@ -159,6 +156,78 @@ Run it as a command of its own (no | or &&), or the card can't be drawn.`),
 	return cmd
 }
 
+func printSecretCard(tell, title, body, session string, uses []string, fields []secretField) {
+	b, _ := json.Marshal(map[string]any{
+		"note": tell,
+		"gerdrCard": map[string]any{"title": title, "body": body, "tone": "warn", "ref": "secret-" + uuid.NewString(), "kicker": i18n.S("等你", "Needs you"),
+			"secrets": map[string]any{"session": session, "for": uses, "fields": fields}},
+	})
+	fmt.Println(string(b))
+}
+
+// secretAllowCmd: --for is guessed before the work is done, and one too narrow used to mean the person finding and
+// pasting the key again (2026-12-31).
+func secretAllowCmd() *cobra.Command {
+	var title, note string
+	var uses []string
+	cmd := &cobra.Command{
+		Use:   "allow <name>...",
+		Short: i18n.S("已有的密钥要多用一处：请用户在卡片上点同意，不用重填", "One more place for secrets you have: the user agrees on a card, without filling them in again"),
+		Long: i18n.S(`在对话里放一张卡片，写明这些密钥还要用在哪，用户点「同意」就行。命令马上返回：说一句为什么要，然后结束这一轮，
+用户同意后你会收到消息。单独运行这条命令（不要接 | && 等），否则卡片画不出来。
+cmd:sh 这类能运行任何程序：在 --note 里写清楚要跑什么。`,
+			`Puts a card in the chat saying where else these secrets are to go; the user agrees with a click. It returns at once: say why
+and end your turn, a message tells you once they agreed. Run it as a command of its own (no | or &&), or the card can't be drawn.
+cmd:sh and the like can run anything: say in --note what you will run.`),
+		Example: `  gerdr secret allow openai --for cmd:sh --note "to run the test script tools/try.sh"`,
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(_ *cobra.Command, names []string) error {
+			u, err := secretbox.Uses(uses)
+			if err != nil {
+				return err
+			}
+			c, err := newAPIClient()
+			if err != nil {
+				return err
+			}
+			self := c.selfID()
+			if self == "" {
+				return errors.New(i18n.S("只能在 Gerdr 的对话里用：卡片画在对话里", "Only inside a Gerdr conversation: the card is drawn in it"))
+			}
+			held, err := heldSecrets(c)
+			if err != nil {
+				return err
+			}
+			var fields []secretField
+			for _, n := range names {
+				if !slices.ContainsFunc(held, func(i secretbox.Info) bool { return i.Name == n }) {
+					return fmt.Errorf(i18n.S("这个对话没有叫 %q 的密钥：用 gerdr secret ask 请用户填", "This conversation has no secret called %q: ask for it with gerdr secret ask"), n)
+				}
+				fields = append(fields, secretField{Name: n, Label: n, Held: true})
+			}
+			if title == "" {
+				title = fmt.Sprintf(i18n.S("密钥 %s 还要用在别处，同意吗？", "May the secret %s be used in one more place?"), strings.Join(names, ", "))
+			}
+			printSecretCard("Shown to the user as a card to agree to. End your turn; a message tells you when they did.", title, note, self, u, fields)
+			return nil
+		},
+	}
+	cmd.Flags().StringSliceVar(&uses, "for", nil, i18n.S("还要用在哪：主机名，或 cmd:<程序>（可以几个），用户在卡片上看得到", "where else they will go: hosts, or cmd:<program> (several allowed); the user sees it on the card"))
+	cmd.Flags().StringVar(&title, "title", "", i18n.S("卡片标题", "the card's title"))
+	cmd.Flags().StringVar(&note, "note", "", i18n.S("卡片正文（Markdown）：拿来做什么", "the card's text (Markdown): what it is for"))
+	_ = cmd.MarkFlagRequired("for")
+	return cmd
+}
+
+func heldSecrets(c *apiClient) ([]secretbox.Info, error) {
+	cl := c.caller()
+	var out struct {
+		List []secretbox.Info `json:"list"`
+	}
+	err := c.do("GET", "/api/secrets?"+url.Values{"project": {cl.Project}, "from": {cl.Session}, "term": {cl.Term}}.Encode(), nil, &out)
+	return out.List, err
+}
+
 func secretRunCmd() *cobra.Command {
 	var envs []string
 	var stdin string
@@ -166,11 +235,12 @@ func secretRunCmd() *cobra.Command {
 		Use:   "run [--env VAR=name]... [--stdin name] -- <command> [args]",
 		Short: i18n.S("运行一条命令，把密钥交给它；输出里的密钥会换成 [secret:名字]", "Run a command and give it secrets; where its output has one, [secret:name] is printed"),
 		Long: i18n.S(`运行一条命令，把密钥交给它。优先用环境变量（--env，可以几个）或标准输入（--stdin）；参数里也能写 '{{secret:名字}}'，
-但运行期间本机的进程列表里看得到，只在命令没有别的方式时用。
+但运行期间本机的进程列表里看得到，只在命令没有别的方式时用（gerdr 自己的命令除外，它的参数不会露出来）。
 要管道、重定向时写成脚本或 sh -c（那样 --for 要写 cmd:sh）。退出码照传。
 别用它把密钥写进文件或打印出来：那就等于自己看了。`,
 			`Run a command and give it secrets. Prefer the environment (--env, several allowed) or stdin (--stdin); '{{secret:name}}'
-in an argument works too, but shows in this computer's process list while it runs: only for a command with no other way.
+in an argument works too, but shows in this computer's process list while it runs: only for a command with no other way
+(gerdr's own commands are safe: their arguments don't show it).
 For pipes and redirections use a script or sh -c (--for must then say cmd:sh). The exit code is passed on.
 Don't use it to write a secret to a file or print it: that is reading it.`),
 		Args: cobra.MinimumNArgs(1),
@@ -228,6 +298,54 @@ func runWithSecrets(args, envs []string, stdin string) (int, error) {
 	return execWithSecrets(args, env, stdin, got.Values, os.Stdout, os.Stderr)
 }
 
+// argSecretsEnv carries the values for the {{secret:name}} in the arguments of a gerdr started by `gerdr secret run`:
+// Gerdr's settings take a key as an argument (config set, mcp add, addon config), and put in there it was in the
+// process list while the command ran.
+const argSecretsEnv = "GERDR_ARG_SECRETS"
+
+// isSelf: this program is the one started. By file, not by name: another version may not know argSecretsEnv, and would
+// save the text {{secret:name}} as the key.
+func isSelf(program string) bool {
+	p, err := exec.LookPath(program)
+	if err != nil {
+		return false
+	}
+	me, err := os.Executable()
+	if err != nil {
+		return false
+	}
+	a, err1 := os.Stat(p)
+	b, err2 := os.Stat(me)
+	return err1 == nil && err2 == nil && os.SameFile(a, b)
+}
+
+// expandOwnArgs is the other end. The variable goes at once, so nothing this process starts gets it.
+func expandOwnArgs(args []string) ([]string, error) {
+	raw, ok := os.LookupEnv(argSecretsEnv)
+	if !ok {
+		return args, nil
+	}
+	_ = os.Unsetenv(argSecretsEnv)
+	var values map[string]string
+	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+		return nil, errors.New(argSecretsEnv + " is not readable") // not the error itself: it could quote the value
+	}
+	out := make([]string, len(args))
+	for i, a := range args {
+		v, err := secretbox.Expand(a, func(n string) (string, error) {
+			if v, ok := values[n]; ok {
+				return v, nil
+			}
+			return "", fmt.Errorf("no secret %q", n)
+		})
+		if err != nil {
+			return nil, err
+		}
+		out[i] = v
+	}
+	return out, nil
+}
+
 // execWithSecrets runs args with the values in place and their traces taken out of what it prints.
 func execWithSecrets(args []string, env map[string]string, stdin string, values map[string]string, stdout, stderr io.Writer) (int, error) {
 	get := func(n string) (string, error) {
@@ -236,8 +354,12 @@ func execWithSecrets(args []string, env map[string]string, stdin string, values 
 		}
 		return "", fmt.Errorf("no secret %q", n)
 	}
-	full := make([]string, len(args))
+	full := slices.Clone(args)
+	self := isSelf(args[0]) // then expandOwnArgs does it over there
 	for i, a := range args {
+		if self {
+			break
+		}
 		v, err := secretbox.Expand(a, get)
 		if err != nil {
 			return 0, err
@@ -246,6 +368,10 @@ func execWithSecrets(args []string, env map[string]string, stdin string, values 
 	}
 	cmd := exec.Command(full[0], full[1:]...)
 	cmd.Env = os.Environ()
+	if self {
+		b, _ := json.Marshal(values)
+		cmd.Env = append(cmd.Env, argSecretsEnv+"="+string(b))
+	}
 	for k, t := range env {
 		v, err := secretbox.Expand(t, get)
 		if err != nil {

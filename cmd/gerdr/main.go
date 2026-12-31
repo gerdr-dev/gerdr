@@ -64,6 +64,12 @@ func main() {
 		desktop.Main(os.Args[2:])
 		return
 	}
+	if args, err := expandOwnArgs(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	} else {
+		os.Args = append(os.Args[:1:1], args...)
+	}
 	// Carrying on as Gerdr would open Gerdr's own data
 	if err := edition.Err(); err != nil {
 		fmt.Fprintln(os.Stderr, err)

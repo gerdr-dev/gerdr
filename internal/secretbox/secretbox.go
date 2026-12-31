@@ -138,6 +138,35 @@ func (b *Box) Keep(owner, name, value string, uses []string) error {
 	return nil
 }
 
+// Allow lets held secrets go to more places (from Uses), once the person agreed to them: all of the names, or none when
+// one isn't there. They still expire when they would have.
+func (b *Box) Allow(owner string, names, uses []string) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.dropExpired()
+	for _, n := range names {
+		if _, ok := b.held[key{owner, n}]; !ok {
+			return notHeld(n)
+		}
+	}
+	for _, n := range names {
+		e := b.held[key{owner, n}]
+		all := slices.Clone(e.uses) // the slice is shared by the secrets of one card
+		for _, u := range uses {
+			if !slices.Contains(all, u) {
+				all = append(all, u)
+			}
+		}
+		e.uses = all
+		b.held[key{owner, n}] = e
+	}
+	return nil
+}
+
+func notHeld(name string) error {
+	return fmt.Errorf(i18n.S("这个对话没有叫 %q 的密钥（保存 12 小时，Gerdr 重启后也会清掉）：重新取一次", "This conversation has no secret called %q (kept 12 hours, and not across a Gerdr restart): get it again"), name)
+}
+
 func (b *Box) dropExpired() {
 	for k, e := range b.held {
 		if time.Since(e.at) > TTL {
@@ -153,10 +182,10 @@ func (b *Box) Get(owner, name, use string) (string, error) {
 	b.dropExpired()
 	e, ok := b.held[key{owner, name}]
 	if !ok {
-		return "", fmt.Errorf(i18n.S("这个对话没有叫 %q 的密钥（保存 12 小时，Gerdr 重启后也会清掉）：重新取一次", "This conversation has no secret called %q (kept 12 hours, and not across a Gerdr restart): get it again"), name)
+		return "", notHeld(name)
 	}
 	if !slices.Contains(e.uses, use) {
-		return "", fmt.Errorf(i18n.S("密钥 %q 只能用在 %s，这里是 %s", "The secret %q may only go to %s; this is %s"), name, strings.Join(e.uses, ", "), use)
+		return "", fmt.Errorf(i18n.S("密钥 %q 只能用在 %s，这里是 %s。要多用一处，请用户同意：gerdr secret allow %s --for %s", "The secret %q may only go to %s; this is %s. For one more place, ask the user: gerdr secret allow %s --for %s"), name, strings.Join(e.uses, ", "), use, name, use)
 	}
 	return e.value, nil
 }
