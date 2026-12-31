@@ -1,6 +1,6 @@
 // bun test tools/layouttest/start.test.ts
 import { expect, mock, test } from "bun:test";
-import { activeTab, defaultLayout, locateSession, newTab, type Layout } from "../../ui/src/lib/layout";
+import { activeTab, defaultLayout, leaves, locateSession, newPane, newTab, place, setPane, updateTab, type Layout } from "../../ui/src/lib/layout";
 
 const owner = "default/panel";
 let state: any;
@@ -71,6 +71,42 @@ test("editing another tab leaves the phone's new page alone, switching away loca
   choose(fresh.id);
   choose(old.id);
   expect(state.layout.workspaces[0].tabs).toEqual([old]);
+  await flushLayout();
+});
+
+test("a conversation dropped beside the new page leaves it there until the tab is left", async () => {
+  const l = defaultLayout();
+  const ws = l.workspaces[0];
+  const other = newTab(undefined, "other");
+  const fresh = newTab();
+  ws.tabs = [other, fresh];
+  ws.activeTab = fresh.id;
+  state = { layoutOwner: owner, layout: l, stashed: {}, starting: {}, drafts: {}, draftImgs: {}, device: {}, config: {} };
+  const dropped = newPane(undefined, "dropped");
+  setLayout((l) => place(l, { tabId: fresh.id, paneId: fresh.focus, side: "left" }, dropped, dropped.id));
+  const panes = () => leaves(activeTab(state.layout).root).map((p) => p.id);
+  expect(panes()).toEqual([dropped.id, fresh.focus]);
+  // Going back and forth between the two keeps both
+  setLayout((l) => updateTab(l, fresh.id, (t) => ({ ...t, focus: fresh.focus })));
+  setLayout((l) => updateTab(l, fresh.id, (t) => ({ ...t, focus: dropped.id })));
+  expect(panes()).toEqual([dropped.id, fresh.focus]);
+  const choose = (id: string) => setLayout((l) => ({ ...l, workspaces: [{ ...l.workspaces[0], activeTab: id }] }));
+  choose(other.id);
+  choose(fresh.id);
+  expect(panes()).toEqual([dropped.id]);
+  await flushLayout();
+});
+
+test("a conversation closed in a pane without the focus takes the pane along", async () => {
+  const l = defaultLayout();
+  const tab = newTab(undefined, "kept");
+  const closed = newPane(undefined, "closed");
+  l.workspaces[0].tabs = [tab];
+  l.workspaces[0].activeTab = tab.id;
+  const both = place(l, { tabId: tab.id, paneId: tab.focus, side: "right" }, closed, tab.focus);
+  state = { layoutOwner: owner, layout: both, stashed: {}, starting: {}, drafts: {}, draftImgs: {}, device: {}, config: {} };
+  setLayout((l) => setPane(l, closed.id, { sessionId: undefined }));
+  expect(leaves(activeTab(state.layout).root).map((p) => p.sessionId)).toEqual(["kept"]);
   await flushLayout();
 });
 

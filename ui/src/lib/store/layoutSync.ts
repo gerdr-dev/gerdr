@@ -6,6 +6,7 @@ import {
   DEFAULT_SPACE,
   dockFloatsUnderBrowsers,
   dropIdleBlanks,
+  leaves,
   newWorkspace,
   setPane,
   updateWs,
@@ -207,20 +208,22 @@ export function setLayoutOf(owner: string, fn: (l: Layout) => Layout) {
   // no new-conversation page left behind once it isn't looked at (layout.dropIdleBlanks)
   // Only dismiss a blank we just left or made here. A background blank received
   // from a phone may still be its foreground page, even during an unrelated edit.
-  const front = activeTab(prev).focus;
-  let background: Set<string> | undefined;
-  const requested = dockFloatsUnderBrowsers(fn(prev));
-  const next = dropIdleBlanks(requested, (id, looked) => {
-    // The start page, written in and still on screen: clicking the pane beside it, to copy a path from there, mustn't
-    // take the words away
-    if (held(id) || (looked && startPageOn() && written(id))) return true;
-    if (id === front) return false;
-    background ??= new Set(
+  const seen = new Set(leaves(activeTab(prev).root).map((p) => p.id));
+  let before: Set<string> | undefined;
+  const wasBlank = (id: string) =>
+    (before ??= new Set(
       allLeaves(prev)
         .filter(({ pane }) => blankLeaf(pane))
         .map(({ pane }) => pane.id),
-    );
-    return background.has(id);
+    )).has(id);
+  const requested = dockFloatsUnderBrowsers(fn(prev));
+  const next = dropIdleBlanks(requested, (id, looked) => {
+    if (held(id)) return true;
+    // Beside the pane that has the focus it is still on screen. Going by the focus alone, a conversation dropped beside
+    // the start page took the focus and the page went, as if replaced (the person, 2026-12-31: 新任务不能和其他面板并排吗).
+    // Only one that was there: a conversation closed in a pane without the focus (closeSession) still takes its pane along
+    if (looked) return wasBlank(id) || (startPageOn() && written(id));
+    return !seen.has(id) && wasBlank(id);
   });
   if (next === prev) return;
   moves++;
