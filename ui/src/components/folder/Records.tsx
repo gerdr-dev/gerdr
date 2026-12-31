@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { isNative, nativeOpenPath, nativeOpenURL } from "@/lib/native";
 import { cn } from "@/lib/utils";
-import { when as whenOf } from "@/lib/when";
+import { when } from "@/lib/when";
 
 /**
  * The records of an artifacts folder (docs/dev/ARTIFACTS.md): what the work left that isn't a file here — a PR, a
@@ -120,7 +120,8 @@ const OPEN_KEY = "gerdr.folder.records.open";
 /** How many records show before the rest fold away. */
 const FEW = 8;
 
-const dayOf = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? t("folder.today") : whenOf(at));
+// By the day's start: just past midnight, last night's records would each be "20 minutes ago" instead of yesterday
+const dayOf = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? t("folder.today") : when(new Date(at).setHours(0, 0, 0, 0)));
 
 const openURL = (url: string) => void (isNative() ? nativeOpenURL(url) : window.open(url, "_blank", "noopener"));
 
@@ -207,8 +208,8 @@ export function RecordDetail({
           under its "+" and reveal */}
       <div className="sticky top-0 z-20 flex h-[35px] shrink-0 items-center gap-0.5 border-b bg-background pr-3 pl-4 text-[12px] text-muted-foreground">
         <Icon className="mr-1.5 size-3.5 shrink-0" />
-        <span>{t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}</span>
-        <span className="ml-1.5 tabular-nums">· {when(it.at)}</span>
+        <span className="shrink-0">{t(`folder.kind.${it.kind === "file" ? "path" : it.kind}`)}</span>
+        <span className="ml-1.5 min-w-0 truncate tabular-nums">· {stamp(it.at)}</span>
         <div className="flex-1" />
         {it.kind === "link" && (
           <Button size="sm" variant="ghost" className={btn} onClick={() => openURL(it.url!)}>
@@ -376,9 +377,11 @@ function shortURL(u: string) {
   }
 }
 
-function when(at: number) {
+/** To the second, the date always there: the one place a record's exact time is read (the list only has its day). */
+function stamp(at: number) {
   const d = new Date(at);
-  const now = new Date();
   const p = (n: number) => String(n).padStart(2, "0");
-  return d.toDateString() === now.toDateString() ? `${p(d.getHours())}:${p(d.getMinutes())}` : `${d.getMonth() + 1}/${d.getDate()}`;
+  const day = `${d.getMonth() + 1}/${d.getDate()}`;
+  const year = d.getFullYear() === new Date().getFullYear() ? "" : `${d.getFullYear()}/`;
+  return `${year}${day} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
