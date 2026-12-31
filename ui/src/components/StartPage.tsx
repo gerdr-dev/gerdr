@@ -335,7 +335,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
           host: host || undefined,
           ...chosenOptions(shownOptions, !host && !!hostStart()),
         },
-        { quiet: true, first: inUse ? undefined : ensureDir(cwd, host || undefined), ready: (id) => applyOptions(id, shownOptions) },
+        { quiet: true, said: title || undefined, first: inUse ? undefined : ensureDir(cwd, host || undefined), ready: (id) => applyOptions(id, shownOptions) },
       ),
     );
     try {

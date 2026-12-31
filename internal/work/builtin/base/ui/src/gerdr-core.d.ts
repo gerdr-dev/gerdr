@@ -764,6 +764,8 @@ declare module "@gerdr/core" {
    * `continueFrom` when given), send nothing (the person types the first message), and resolve to its id; Code shows
    * it. Throw to fail (an error toast, nothing opens). Not routed: importing an agent's old conversation, /resume,
    * moving one to another folder or computer, and anything on another computer.
+   * `title`: what the person said to start it (its title until it is named; Gerdr sends the message itself, once this
+   * is done: seconds later on a phone). Write your record of it under this name. Older Gerdr: not given.
    */
   /**
    * With CodeView: the conversations your list shows, in its order (every row that has a conversation, opened in Code
@@ -789,7 +791,7 @@ declare module "@gerdr/core" {
   export function useCodeCloseFallback(fn: (row: { pane: string; session?: string }) => void | boolean, tasks?: string[]): void;
   /** With useCodeOrder: the number (1–9) to show on this conversation's row while ⌘ is held, else undefined. */
   export function useCodeNumber(session?: string): number | undefined;
-  export function useCodeStart(fn: (o: { agent: string; cwd: string; mode?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>): void;
+  export function useCodeStart(fn: (o: { agent: string; cwd: string; mode?: string; title?: string; continueFrom?: string; fork?: boolean; forkText?: boolean; forkBefore?: string }) => Promise<string>): void;
   /**
    * With CodeView: what your Code opens with when there is nothing in it. Each time your panes come on screen, a
    * layout holding only the blank new-conversation pane gets your page `fn` answers there instead (null: keep it).

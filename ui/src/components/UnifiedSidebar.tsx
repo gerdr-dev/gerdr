@@ -115,6 +115,7 @@ import {
   onScreen,
   set,
   showCodePanel,
+  titleNow,
   useStore,
   type State,
 } from "@/lib/store";
@@ -225,7 +226,7 @@ function hostOf(u: string) {
 
 /** What a row shows for a pane: an agent, a terminal, a file, a subagent, a browser, or a new conversation not started yet. */
 export function paneLabel(p: PaneLeaf, s: SessionSummary | undefined): { title: string; sub: string } {
-  if (s) return { title: s.title || basename(s.cwd), sub: basename(s.cwd) };
+  if (s) return { title: titleNow(s) || basename(s.cwd), sub: basename(s.cwd) };
   if (p.term) return { title: t("unifiedSidebar.terminal"), sub: basename(p.term.cwd) };
   if (p.file?.folder) return { title: p.file.session ? t("folder.open") : basename(p.file.path), sub: basename(p.file.path) };
   if (p.file) return { title: basename(p.file.path), sub: t("unifiedSidebar.file") };
@@ -1293,8 +1294,8 @@ const Row = memo(function Row({
   const noActive = useListStore((st) => codeHost(st)?.list === "replace");
   // Read so the × follows a panel taking close (hostedClosable below)
   useListStore((st) => hostTasks(st));
-  const label = pane ? paneLabel(pane, s) : { title: s ? s.title || basename(s.cwd) : (ownLabel ?? ""), sub: s ? basename(s.cwd) : "" };
-  const title = s && !s.title && untitled ? untitled : label.title;
+  const label = pane ? paneLabel(pane, s) : { title: s ? titleNow(s) || basename(s.cwd) : (ownLabel ?? ""), sub: s ? basename(s.cwd) : "" };
+  const title = s && !titleNow(s) && untitled ? untitled : label.title;
   const sub = label.sub === groupDir ? "" : label.sub;
   // A row is named by what is in its pane, the conversation's title. Tabs had names of their own too, shown before
   // the title and renamed from this row (double click, 重命名 Tab right above 重命名会话): two names for one row, and

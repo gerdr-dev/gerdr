@@ -33,7 +33,7 @@ import {
   type Tab,
   type Workspace,
 } from "../layout";
-import { codeShown, get, hostNoun, hostStart, layoutOf, set, setLayout, setLayoutOf } from "../store";
+import { codeShown, get, hostNoun, hostStart, layoutOf, set, setLayout, setLayoutOf, titleNow } from "../store";
 import type { SessionSummary } from "../types";
 import { addActive, focusTile, joinActiveOnStart, MAX_TILES, overviewFocus, overviewIds, placeTilesAfter, toggleOverview } from "../overview";
 import { spaceOfKey, workProjectOf } from "../work";
@@ -58,10 +58,12 @@ export function tabName(tab: Tab): string {
   const { sessions } = get();
   for (const p of leaves(tab.root)) {
     const s = p.sessionId ? sessions[p.sessionId] : undefined;
-    if (s) return s.title || basename(s.cwd);
+    if (s) return titleNow(s) || basename(s.cwd);
     if (p.term?.cwd) return basename(p.term.cwd);
     if (p.file) return basename(p.file.path);
-    if (p.draft?.cwd) return basename(p.draft.cwd);
+    // A hosting panel's page goes by its word for one (新任务), as its own bar does: by its folder, a phone's top bar
+    // read "gerdr" and then the words said (the person, 2026-12-31)
+    if (p.draft?.cwd) return hostNoun() || basename(p.draft.cwd);
     // Named "new" before: on a phone, where the top bar is the tab's name, a panel's page opened from a composed
     // panel's chip was headed "new" (the person, 2026-12-09)
     if (p.panel) return panelViewTitle(p.panel.key, p.panel.path, undefined, p.panel.title);
