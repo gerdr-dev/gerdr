@@ -30,7 +30,7 @@ artifacts folder instead (gerdr-events skill).
 - **Prompt**: be specific — subject, composition, style, lighting, colours, and any text to render (quoted). To
   change an image, give it with `-i` and say what to change and what to keep; iterate on the result the same way.
 - `--aspect` 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16, 21:9…; `--size` 1K / 2K / 4K on Gemini Pro image models, WxH
-  (1536x1024) on OpenAI, either on qwen-image (up to 2K, which costs twice as much as the default); `-n` 1-4; `--model provider/model` only when the person asks for a particular model.
+  (1536x1024) on OpenAI, either on qwen-image (up to 2K, which costs twice as much; with `--aspect` alone it stays in the cheaper tier, and an edit keeps the size of the image); `-n` 1-4; `--model provider/model` only when the person asks for a particular model.
 - **Show the result** in your reply as a Markdown image with the absolute path: `![the cat at night](/abs/cat-night.png)`.
   Look at it yourself first (read the file) when you can see images, and redo it if it misses.
 - Takes from seconds to a minute or two per image, and each image costs the person money: don't generate many

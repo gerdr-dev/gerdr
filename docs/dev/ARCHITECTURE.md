@@ -377,7 +377,7 @@ session's model would lose every tool.
   Completions but no Images API: their 404 is reported as that.
 - Qwen-Image (`llm/image_qwen.go`, told by the id): also `/images/generations`, but editing is the same JSON request
   with data URLs in `image` (no `/images/edits`), it answers with links (b64_json only with n = 1), takes any size up
-  to 2048x2048 in area (above 2.25M pixels costs double, so an aspect ratio alone stays below), and transparency is
+  to 2048x2048 in area (above 2.25M pixels costs double, so an aspect ratio alone stays below, and an edit asks for its image's own size: left out, the model enlarged it), and transparency is
   `force_rgba`. `consistent_edit` (keeps what the prompt doesn't mention, excludes `force_rgba`) isn't sent.
 - Image MIME types come from the bytes, not the label (gateways mislabel).
 - The settings page's Test on an image model makes one small image (it can't "reply OK").

@@ -5,7 +5,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"image"
-	_ "image/gif" // the formats imageRatio reads a reference image's size from
+	_ "image/gif" // the formats imageSize reads a reference image's size from
 	_ "image/jpeg"
 	_ "image/png"
 	"math"
@@ -56,13 +56,16 @@ func qwenImageBody(model string, req ImageRequest) (map[string]any, error) {
 // Areas for qwenSize. Up to 2,250,000 pixels is billed as 1K, above that as 2K at twice the price: an aspect ratio
 // alone gets the largest common size still in the cheap tier (1920x1080's area).
 const (
-	qwenArea   = 1920 * 1080
-	qwenArea1K = 1024 * 1024
-	qwenArea2K = 2048 * 2048
+	qwenArea    = 1920 * 1080
+	qwenArea1K  = 1024 * 1024
+	qwenArea2K  = 2048 * 2048
+	qwenAreaMin = 528 * 528 // the API's 512x512 with room for rounding down
 )
 
-// qwenSize: an explicit WxH as is; else the aspect ratio at the area asked for. Neither = "", and the model picks a
-// size from the prompt. 1K / 2K without a ratio keep the first reference image's shape, so an edit isn't squeezed.
+// qwenSize: an explicit WxH as is; else the aspect ratio at the area asked for. 1K / 2K
+// without a ratio keep the first reference image's shape, so an edit isn't squeezed. Neither: an edit keeps that
+// image's size (left to itself the model enlarged a 1232x1648 one to 1722x2304, twice the price: measured
+// 2026-12-31); without images "", and the model picks a size from the prompt.
 func qwenSize(req ImageRequest) (string, error) {
 	size := strings.ToLower(strings.TrimSpace(req.Size))
 	if wxh.MatchString(size) {
@@ -80,12 +83,23 @@ func qwenSize(req ImageRequest) (string, error) {
 	}
 	r, ok := ratio(req.Aspect)
 	if !ok {
-		if size == "" {
-			return "", nil
-		}
-		r = 1
+		var w, h int
 		if len(req.Images) > 0 {
-			r = imageRatio(req.Images[0])
+			w, h = imageSize(req.Images[0])
+		}
+		switch {
+		case w > 0:
+			r = float64(w) / float64(h)
+			if size == "" {
+				area = min(max(w*h, qwenAreaMin), qwenArea2K)
+				if area == w*h && r >= 1.0/8 && r <= 8 {
+					return fmt.Sprintf("%dx%d", w, h), nil
+				}
+			}
+		case size == "":
+			return "", nil
+		default:
+			r = 1
 		}
 	}
 	r = min(max(r, 1.0/8), 8) // the API's limits
@@ -97,15 +111,15 @@ func qwenSize(req ImageRequest) (string, error) {
 	return fmt.Sprintf("%dx%d", w, h), nil
 }
 
-// imageRatio is an image's width / height, 1 when it can't be read (webp).
-func imageRatio(p Part) float64 {
+// imageSize is an image's width and height, 0 when it can't be read (webp).
+func imageSize(p Part) (int, int) {
 	b, err := base64.StdEncoding.DecodeString(p.Data)
 	if err != nil {
-		return 1
+		return 0, 0
 	}
 	c, _, err := image.DecodeConfig(bytes.NewReader(b))
-	if err != nil || c.Width == 0 || c.Height == 0 {
-		return 1
+	if err != nil || c.Width <= 0 || c.Height <= 0 {
+		return 0, 0
 	}
-	return float64(c.Width) / float64(c.Height)
+	return c.Width, c.Height
 }

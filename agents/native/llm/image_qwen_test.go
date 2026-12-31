@@ -6,6 +6,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -65,19 +67,29 @@ func TestQwenImage(t *testing.T) {
 	if len(imgs) != 2 || imgs[0] != "data:image/png;base64,"+b64 {
 		t.Errorf("image %v", imgs)
 	}
-	if got["force_rgba"] != true || got["size"] != nil {
+	if got["force_rgba"] != true || got["size"] != "528x528" { // the reference's shape, brought up to the minimum
 		t.Errorf("body %v", got)
 	}
 }
 
 func TestQwenSize(t *testing.T) {
-	ref := []Part{{Type: "image", MIME: "image/png", Data: base64.StdEncoding.EncodeToString(tinyPNG(t))}}
+	sized := func(w, h int) []Part {
+		var buf bytes.Buffer
+		if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, w, h))); err != nil {
+			t.Fatal(err)
+		}
+		return []Part{{Type: "image", MIME: "image/png", Data: base64.StdEncoding.EncodeToString(buf.Bytes())}}
+	}
+	ref := sized(1000, 1000)
 	for _, tc := range []struct {
 		aspect, size, want string
 		images             []Part
 	}{
 		{"", "", "", nil},
-		{"", "", "", ref},
+		{"", "", "1000x1000", ref},
+		{"", "", "1231x1649", sized(1231, 1649)},
+		{"", "", "2896x1440", sized(4000, 2000)},
+		{"", "", "", []Part{{Type: "image", MIME: "image/webp", Data: "AAAA"}}},
 		{"1:1", "", "1440x1440", nil},
 		{"9:16", "", "1072x1920", nil},
 		{"1:1", "2K", "2048x2048", nil},
