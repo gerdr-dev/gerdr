@@ -33,6 +33,7 @@ import {
   useState,
   type CSSProperties,
   type DragEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
@@ -49,6 +50,7 @@ import { IS_MAC } from "@/lib/keys";
 import { canNativeDragOut, isNative, nativeFilePath, nativeOpenPath, nativeStartDrag } from "@/lib/native";
 import { cn } from "@/lib/utils";
 import { FileContent } from "../FileViewer";
+import { COL_EDGE, startColResize } from "../SidebarChrome";
 import { openLightbox } from "@gerdr/chat";
 import { forgetScroll, KeptScroll } from "./KeptScroll";
 import { RecordDetail, Records } from "./Records";
@@ -56,6 +58,10 @@ import { useScreenFile } from "@/core/screen";
 import { when } from "@/lib/when";
 
 const MdEditor = lazy(() => import("@/components/editor/MarkdownEditor"));
+
+/** The left column's width once the person dragged it (px, every folder's); without one it is LIST_AUTO. */
+const LIST_W = "gerdr.folder.listW";
+const LIST_AUTO = "minmax(180px,30%)";
 
 /** Re-listed this often while shown: an agent writes into the folder while the person looks at it. */
 const POLL_MS = 3000;
@@ -166,6 +172,8 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
   const showRef = useRef(show);
   showRef.current = show;
   const [width, setWidth] = useState(1000);
+  const [listW, setListW] = useState(() => Number(localStorage.getItem(LIST_W)) || 0);
+  const list = useRef<HTMLDivElement>(null);
   const [creating, setCreating] = useState<{ kind: "file" | "folder"; dir: string } | null>(null);
   const recShown = recSel ? info?.items.find((it) => it.id === recSel) : undefined;
   const recCrumb = recShown ? recShown.label || (recShown.url ?? recShown.path ?? recShown.text ?? "").split("\n")[0] : undefined;
@@ -302,6 +310,17 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
     return () => ro.disconnect();
   }, []);
   const narrow = width < 640;
+  // The width asked for is kept as it is; what fits is worked out per box, so a small pane doesn't shrink it for good
+  const fitList = (w: number) => Math.round(Math.max(160, Math.min(w, width * 0.6)));
+  const dragList = (e: ReactPointerEvent) => {
+    const w0 = list.current?.offsetWidth ?? 0;
+    startColResize(
+      e,
+      (dx) => setListW(fitList(w0 + dx)),
+      "x",
+      (dx) => dx && localStorage.setItem(LIST_W, String(fitList(w0 + dx))),
+    );
+  };
 
   const toggle = (p: string) =>
     setExpanded((s) => {
@@ -532,7 +551,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
   const mdLead = fileOpenNarrow && !recItem && selEntry && isMd(selEntry.name);
 
   const records = info && !fileOpenNarrow && (
-    <Records selected={recItem?.id} onSelect={(id) => show({ rec: id })} items={info.items} by={by} host={host} onChanged={() => void reload()} />
+    <Records key={byKey} selected={recItem?.id} onSelect={(id) => show({ rec: id })} items={info.items} by={by} host={host} onChanged={() => void reload()} />
   );
 
   let right: ReactNode = null;
@@ -608,14 +627,26 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
             )}
           </div>
         ) : (
-          <div className="grid min-h-0 flex-1 grid-cols-[minmax(180px,30%)_1fr]">
+          <div className="relative grid min-h-0 flex-1" style={{ gridTemplateColumns: `${listW ? `${fitList(listW)}px` : LIST_AUTO} minmax(0,1fr)` }}>
             {/* The records head the left column, scrolling with the tree: across the top they grew with every record and
                 squeezed the open file into a strip (user report) */}
-            <div className="min-h-0 overflow-y-auto border-r">
+            <div ref={list} className="min-h-0 overflow-y-auto border-r">
               {records}
               {tree}
             </div>
-            <KeptScroll key={scrollId({ sel, rec: recSel })} at={scrollId({ sel, rec: recSel })} className="min-h-0 overflow-auto">
+            {/* On the line between the two, outside the list's scroller; the same cell as the file, so it follows the line */}
+            <div className="pointer-events-none relative z-30 col-start-2 row-start-1">
+              <div
+                className={cn(
+                  "pointer-events-auto absolute inset-y-0 -left-1 w-2 px-[3px] pointer-coarse:-left-3 pointer-coarse:w-6 pointer-coarse:px-[11px]",
+                  COL_EDGE,
+                )}
+                title={t("nav.dragResize")}
+                onPointerDown={dragList}
+                onDoubleClick={() => (localStorage.removeItem(LIST_W), setListW(0))}
+              />
+            </div>
+            <KeptScroll key={scrollId({ sel, rec: recSel })} at={scrollId({ sel, rec: recSel })} className="col-start-2 row-start-1 min-h-0 overflow-auto">
               {right}
             </KeptScroll>
           </div>

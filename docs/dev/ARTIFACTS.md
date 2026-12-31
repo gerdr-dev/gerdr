@@ -101,6 +101,8 @@ artifacts folder unless there is such output.
 
 `<Folder path>` in `@gerdr/core` (panels) and in the app (Code):
 
+- **A long record list folds** (2026-12-31): the newest 8 show and the rest behind "N more", by day once unfolded;
+  34 records in one task had pushed its files out of sight. Not grouped by kind (nearly all are links).
 - **Records** (2026-12-18: a collapsible group heading the tree's column, one line per record to pick it, shown in full
   on the right where a file would be (label and value edited in place through `POST /api/artifacts/edit`, when, open / copy / delete); as a strip across the top it grew with every record and squeezed the open file into a strip): links as cards (an MR / PR shows its state through the existing waits / MR add-on), paths
   as rows (browse beside, reveal, open a session there), text as copyable blocks, recorded files as rows that open the file. One list, newest first: an earlier separate

@@ -1,5 +1,5 @@
 import { Check, ChevronDown, Plus, ChevronRight, Copy, ExternalLink, FileText, FolderOpen, Link2, Trash2, Type } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -9,12 +9,16 @@ import { t } from "@/lib/i18n";
 import { IS_MAC } from "@/lib/keys";
 import { isNative, nativeOpenPath, nativeOpenURL } from "@/lib/native";
 import { cn } from "@/lib/utils";
+import { when as whenOf } from "@/lib/when";
 
 /**
  * The records of an artifacts folder (docs/dev/ARTIFACTS.md): what the work left that isn't a file here — a PR, a
  * place on this computer, a line of text, the PRD / designs a task is based on, a file in the folder worth finding
  * first. One list, newest first, every kind drawn the same way (a separate "pinned" strip of chips was one concept too
- * many). An outdated one is deleted (or replaced in place by its newer version): the list shows only what holds now.
+ * many). An outdated one is deleted (or replaced by its newer version): the list shows only what holds now.
+ *
+ * A long task keeps dozens that all still hold, and all of them in the list pushed the files out of sight (34 in one
+ * task, 2026-12-31): the newest FEW show, the rest behind a row, by day once unfolded. Not by kind: nearly all are links.
  */
 export function Records({
   items,
@@ -34,12 +38,17 @@ export function Records({
 }) {
   const [open, setOpen] = useState(() => localStorage.getItem(OPEN_KEY) !== "0");
   const [adding, setAdding] = useState(false);
-  const live = [...items].reverse(); // newest first
+  const [all, setAll] = useState(false);
+  // Newest first by time, not by place in the file: a newer version takes its old one's place there
+  const live = [...items].reverse().sort((a, b) => b.at - a.at);
+  const long = live.length > FEW;
+  // The one shown on the right keeps its row, however old
+  const rows = long && !all ? live.filter((it, i) => i < FEW || it.id === selected) : live;
   const shown = open && items.length > 0;
   return (
-    // A group at the top of the tree, drawn like one of its folders: the chevron on the tree's 16px line, each record a
-    // one-line row one level in, its icon on the tree's icon column for that depth. One line each so the group stays
-    // short; the whole value is in its tooltip and the copy button.
+    // A group at the top of the tree, its chevron on the tree's 16px line. A record's icon stands under that chevron and
+    // its title under the group's, not one level in as a file in a folder: the column is narrow and the titles need the
+    // width (the person, 2026-12-31). One line each; the whole title and value are in its tooltip.
     <div className="border-b py-1">
       {/* Always there (even with no records), so its "+" is: a new record is written in a bubble off it, not a form
           that pushed the list down */}
@@ -82,27 +91,65 @@ export function Records({
           </PopoverContent>
         </Popover>
       </div>
-      {shown && live.map((it) => <Row key={it.id} it={it} on={it.id === selected} onPick={() => onSelect(it.id)} />)}
+      {shown &&
+        rows.map((it, i) => {
+          const day = long && all ? dayOf(it.at) : "";
+          return (
+            <div key={it.id}>
+              {day && (i === 0 || day !== dayOf(rows[i - 1].at)) && (
+                <div className="pt-1.5 pb-0.5 pl-8 text-[11px] text-muted-foreground tabular-nums">{day}</div>
+              )}
+              <Row it={it} on={it.id === selected} onPick={() => onSelect(it.id)} />
+            </div>
+          );
+        })}
+      {shown && long && (
+        <button
+          type="button"
+          onClick={() => setAll(!all)}
+          className="flex w-full cursor-default py-[3px] pr-3 pl-8 text-left text-[12px] text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+        >
+          {all ? t("folder.fewerRecords") : t("folder.moreRecords", { n: live.length - rows.length })}
+        </button>
+      )}
     </div>
   );
 }
 
 const OPEN_KEY = "gerdr.folder.records.open";
+/** How many records show before the rest fold away. */
+const FEW = 8;
 
-/** One line of the group: what it is, to pick it; everything else (the whole value, copy, open, delete) is RecordDetail's. */
+const dayOf = (at: number) => (new Date(at).toDateString() === new Date().toDateString() ? t("folder.today") : whenOf(at));
+
+const openURL = (url: string) => void (isNative() ? nativeOpenURL(url) : window.open(url, "_blank", "noopener"));
+
+/** One line of the group: what it is, to pick it, and a link's way out; everything else (the value, copy, delete) is RecordDetail's. */
 function Row({ it, on, onPick }: { it: ArtifactItem; on: boolean; onPick: () => void }) {
   const Icon = iconOf(it);
   const value = it.url ?? it.path ?? it.text ?? "";
+  const title = it.label || (it.kind === "link" ? shortURL(value) : it.kind === "text" ? value : value.replace(/^\/(?:Users|home)\/[^/]+/, "~"));
+  const open = (e: MouseEvent) => (e.stopPropagation(), openURL(it.url!));
   return (
     <div
       onClick={onPick}
-      className={cn("flex cursor-default items-center gap-1.5 py-[3px] pr-3 text-[13px] hover:bg-accent/60", on && "bg-accent text-foreground")}
-      style={{ paddingLeft: 12 + 14 + 14 + 6 }} // one level in, as a file in an open folder of the tree
+      title={it.label && value ? `${it.label}\n${value}` : value || title}
+      className={cn("group/row flex cursor-default items-center gap-1.5 py-[3px] pr-3 pl-3 text-[13px] hover:bg-accent/60", on && "bg-accent text-foreground")}
     >
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">
-        {it.label || (it.kind === "link" ? shortURL(value) : it.kind === "text" ? value : value.replace(/^\/(?:Users|home)\/[^/]+/, "~"))}
-      </span>
+      <Icon className="size-3.5 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate">{title}</span>
+      {/* Takes no width until the row is hovered (always there where nothing hovers); no taller than the text's line */}
+      {it.kind === "link" && (
+        <button
+          type="button"
+          title={t("folder.openLink")}
+          aria-label={t("folder.openLink")}
+          onClick={open}
+          className="-my-0.5 hidden size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground group-hover/row:flex hover:bg-accent hover:text-foreground [@media(hover:none)]:flex"
+        >
+          <ExternalLink className="size-3.5" />
+        </button>
+      )}
     </div>
   );
 }
@@ -146,7 +193,6 @@ export function RecordDetail({
       },
       () => toast.error(t("common.copyFailed")),
     );
-  const openLink = () => (isNative() ? nativeOpenURL(it.url!) : window.open(it.url, "_blank", "noopener"));
   const btn = "mr-1 h-6 gap-1 px-2 text-[12px] [&_svg]:size-3.5!";
   // Folder.tsx's Tool. The "!" because the Button's own `[&_svg:not([class*='size-'])]:size-4` outranks a plain
   // `[&_svg]:size-3.5`, and the icons came out 16px beside the pane bar's 14px ones (user report)
@@ -165,7 +211,7 @@ export function RecordDetail({
         <span className="ml-1.5 tabular-nums">· {when(it.at)}</span>
         <div className="flex-1" />
         {it.kind === "link" && (
-          <Button size="sm" variant="ghost" className={btn} onClick={openLink}>
+          <Button size="sm" variant="ghost" className={btn} onClick={() => openURL(it.url!)}>
             <ExternalLink /> {t("folder.openLink")}
           </Button>
         )}
