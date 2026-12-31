@@ -716,7 +716,8 @@ func pickWorkspace(c *layoutCall, space, cwd, real, wsID string) (node, error) {
 const maxInlineImage = 10 << 20
 
 // withAttachments is a message the way the composer builds one (packages/chat Composer.send): the attachments first,
-// an image as the image itself, anything else as a file:// link, then the text.
+// an image as the image itself, anything else as a file:// link, then the text. A folder too: the composer takes one
+// (ChatHost.localPath), and a panel hands on what its composer took.
 func withAttachments(text string, paths []string) ([]acp.ContentBlock, error) {
 	var out []acp.ContentBlock
 	for _, p := range paths {
@@ -729,8 +730,12 @@ func withAttachments(text string, paths []string) ([]acp.ContentBlock, error) {
 			return nil, fmt.Errorf("attachment %q: an absolute path on this machine (POST /api/fs/upload gives one)", p)
 		}
 		st, err := os.Stat(p)
-		if err != nil || st.IsDir() {
-			return nil, fmt.Errorf("attachment %q: no such file", p)
+		if err != nil {
+			return nil, fmt.Errorf("attachment %q: %w", p, err)
+		}
+		if st.IsDir() { // before its name is looked at: "photos.png" can be a folder
+			out = append(out, acp.ResourceLinkBlock(filepath.Base(p), "file://"+filepath.Clean(p)))
+			continue
 		}
 		mt := mime.TypeByExtension(strings.ToLower(filepath.Ext(p)))
 		if i := strings.IndexByte(mt, ';'); i >= 0 {

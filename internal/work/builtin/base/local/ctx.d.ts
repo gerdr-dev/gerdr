@@ -228,8 +228,8 @@ interface Ctx {
        */
       reportTo?: string;
       /**
-       * Files on this machine sent with the first message, as Gerdr's own input box sends them: an image as the image,
-       * anything else as a file link the agent opens with its tools. A page gets a path for a file the user pasted,
+       * Files and folders on this machine sent with the first message, as Gerdr's own input box sends them: an image as the image,
+       * anything else as a link to its path that the agent opens with its tools. A page gets a path for a file the user pasted,
        * dropped or picked by POSTing it to `/api/fs/upload?name=<file name>` (body = the file; returns { path }).
        */
       attachments?: string[];

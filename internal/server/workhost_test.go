@@ -294,11 +294,23 @@ func TestWithAttachments(t *testing.T) {
 	if len(b) != 3 || b[0].Image == nil || b[0].Image.MimeType != "image/png" || b[1].ResourceLink == nil || b[1].ResourceLink.Uri != "file://"+log || b[2].Text == nil {
 		t.Fatalf("blocks %+v", b)
 	}
+	// A folder, even one named like an image, as the composer sends it
+	folder := filepath.Join(dir, "产品 资料.png")
+	if err := os.Mkdir(folder, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	b, err = withAttachments("build a site from this", []string{folder + "/", log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) != 3 || b[0].ResourceLink == nil || b[0].ResourceLink.Uri != "file://"+folder || b[0].ResourceLink.Name != "产品 资料.png" || b[2].Text == nil {
+		t.Fatalf("blocks %+v", b)
+	}
 	if _, err := withAttachments("x", []string{"relative.png"}); err == nil {
 		t.Error("a relative path must be refused")
 	}
 	if _, err := withAttachments("x", []string{filepath.Join(dir, "gone.png")}); err == nil {
-		t.Error("a missing file must be refused")
+		t.Error("a missing path must be refused")
 	}
 }
 

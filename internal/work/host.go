@@ -120,8 +120,8 @@ type StartOptions struct {
 	// ReportTo: a session told each time this one stops (done, waiting for a person, error); "work" = this project's
 	// Work agent conversation.
 	ReportTo string `json:"reportTo,omitempty"`
-	// Attachments: files on this machine sent with the first message, the way the composer sends them: an image as
-	// the image itself, anything else as a file link the agent opens with its tools. A page gets a path for a pasted
+	// Attachments: files and folders on this machine sent with the first message, the way the composer sends them: an image as
+	// the image itself, anything else as a link to its path that the agent opens with its tools. A page gets a path for a pasted
 	// / dropped / picked file from POST /api/fs/upload.
 	Attachments []string `json:"attachments,omitempty"`
 	// ArtifactsDir: the folder the agent puts what it makes that isn't committed (a task's folder from
