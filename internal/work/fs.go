@@ -83,10 +83,16 @@ func (r *runner) abs(p string, exist bool) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	for check := full; ; {
+	check := full
+	// Looked at where it is rather than through the link: Go doesn't resolve a Windows junction, and says there is
+	// nothing behind it
+	if to, ok := linked(r.dir, rel); ok {
+		check = to
+	}
+	for {
 		real, err := filepath.EvalSymlinks(check)
 		if err == nil {
-			if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) && !r.r.inFolder(r.project, real) {
+			if real != realRoot && !strings.HasPrefix(real, realRoot+string(filepath.Separator)) && !r.inHome(real) {
 				return "", "", fmt.Errorf("%s is outside the panel's directory", p)
 			}
 			break
@@ -177,7 +183,7 @@ func (r *runner) fsObject() map[string]any {
 				return nil
 			}
 			m := entryOf(rel, st)
-			if real, err := r.r.RealPath(r.project, rel); err == nil && real != filepath.Join(r.dir, filepath.FromSlash(rel)) {
+			if real, ok := linked(r.dir, rel); ok && r.inHome(real) {
 				m["real"] = real
 			}
 			return m

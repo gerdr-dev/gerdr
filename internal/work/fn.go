@@ -213,7 +213,8 @@ type runner struct {
 	rt      *moejs.Runtime
 	r       *Runner
 	project string
-	dir     string // the project's Work directory
+	dir     string  // the project's Work directory
+	home    *string // the project's folder under ~/Gerdr, once asked for (fslink.go)
 	emit    func(Event)
 	depth   int               // events this run emits: one deeper than the event that triggered it (trigger.go depthOf)
 	bodies  []*fetchBody      // fetch response bodies, closed at the end if still open

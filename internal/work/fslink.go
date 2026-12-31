@@ -43,16 +43,28 @@ func (r *Runner) Links(key string) map[string]string {
 	return out
 }
 
-// Where a path of the panel's is, through its links.
+// linked: where rel is when it is in a linked folder of the panel at dir, by reading that one link.
+func linked(dir, rel string) (string, bool) {
+	in, ok := strings.CutPrefix(rel, "user/")
+	if !ok {
+		return "", false
+	}
+	name, in, _ := strings.Cut(in, "/")
+	to, err := os.Readlink(filepath.Join(dir, "user", name))
+	if err != nil || !filepath.IsAbs(to) {
+		return "", false
+	}
+	return filepath.Join(to, filepath.FromSlash(in)), true
+}
+
+// RealPath is where a path of the panel's is, through its links.
 func (r *Runner) RealPath(key, rel string) (string, error) {
 	dir, err := r.Dir(key)
 	if err != nil {
 		return "", err
 	}
-	for from, to := range r.Links(key) {
-		if in, ok := strings.CutPrefix(rel+"/", from+"/"); ok {
-			return filepath.Join(to, filepath.FromSlash(in)), nil
-		}
+	if to, ok := linked(dir, rel); ok && r.inFolder(key, to) {
+		return to, nil
 	}
 	return filepath.Join(dir, filepath.FromSlash(rel)), nil
 }
@@ -76,17 +88,32 @@ func (r *Runner) PanelPath(key, full string) (string, bool) {
 
 // inFolder: p (absolute, there or not) is inside the project's folder under ~/Gerdr.
 func (r *Runner) inFolder(key, p string) bool {
+	return within(r.folder(key), p)
+}
+
+// folder is the project's folder with links resolved, "" when there is none.
+func (r *Runner) folder(key string) string {
 	if r == nil || r.Folder == nil {
-		return false
+		return ""
 	}
 	home := r.Folder(key)
 	if home == "" {
-		return false
+		return ""
 	}
-	if real, err := filepath.EvalSymlinks(home); err == nil {
-		home = real
+	return realOf(home)
+}
+
+func within(home, p string) bool {
+	return home != "" && strings.HasPrefix(realOf(p), home+string(filepath.Separator))
+}
+
+// inHome is inFolder for a run, which asks for every file it reads: the folder is looked up once.
+func (r *runner) inHome(p string) bool {
+	if r.home == nil {
+		home := r.r.folder(r.project)
+		r.home = &home
 	}
-	return strings.HasPrefix(realOf(p), home+string(filepath.Separator))
+	return within(*r.home, p)
 }
 
 // realOf resolves the links in p as far as it exists.
@@ -114,7 +141,7 @@ func (r *runner) link(p, to string) error {
 	if name, ok := strings.CutPrefix(rel, "user/"); !ok || name == "" || strings.Contains(name, "/") {
 		return fmt.Errorf("%s: only a folder right under user/ can be linked", p)
 	}
-	if !filepath.IsAbs(to) || !r.r.inFolder(r.project, to) {
+	if !filepath.IsAbs(to) || !r.inHome(to) {
 		return fmt.Errorf("%s: a panel's folder can only be linked into its project's folder (ctx.artifacts)", to)
 	}
 	to = filepath.Clean(to)
