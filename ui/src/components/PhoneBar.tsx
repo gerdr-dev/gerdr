@@ -8,7 +8,7 @@ import { addTab, closeAt, focusPane, panelBack, panelHome, tabName } from "@/lib
 import { setPaneChat } from "@/lib/hostView";
 import { activeWs, allLeaves, currentSpace, findLeaf, leaves, phoneRoot, spaceOf } from "@/lib/layout";
 import { applyTabLabel } from "@/lib/addons";
-import { set, useStore } from "@/lib/store";
+import { set, titleNow, useStore } from "@/lib/store";
 import { useSwipePages } from "@/lib/phoneSwipe";
 import { basename } from "@/lib/actions/shared";
 import type { Layout } from "@/lib/layout";
@@ -71,7 +71,9 @@ export function PhoneBar() {
       : panelBack(view, viewInfo)
         ? () => panelHome(lonePane!.id)
         : undefined;
-  const cur = pageTitle(layout, sessions, unread, swipe.shown ?? tab.id, viewInfo) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
+  const begun = useStore((s) => (shown && !shown.sessionId ? s.begun[shown.id]?.title : undefined));
+  const cur = (begun ? { title: begun, status: "running", unread: false } : undefined) ??
+    pageTitle(layout, sessions, unread, swipe.shown ?? tab.id, viewInfo) ?? { title: tabName(tab), ...tabStatus(tab, sessions, unread) };
   const side = ([-1, 1] as const).map((at) => ({ at, p: pageTitle(layout, sessions, unread, at < 0 ? swipe.prev : swipe.next) }));
   // Waiting in this project (the drawer lists this project's panes); other projects' show on the drawer's project switcher
   const space = currentSpace(layout);
@@ -167,7 +169,7 @@ function pageTitle(
   if (!key) return undefined;
   if (key.startsWith("s:")) {
     const ss = sessions[key.slice(2)];
-    return ss && { title: ss.title || basename(ss.cwd), status: ss.status as string | undefined, unread: !!unread[ss.id] };
+    return ss && { title: titleNow(ss) || basename(ss.cwd), status: ss.status as string | undefined, unread: !!unread[ss.id] };
   }
   for (const ws of layout.workspaces) {
     const i = ws.tabs.findIndex((t) => t.id === key);
@@ -178,7 +180,7 @@ function pageTitle(
     const view = lonePane?.panel;
     if (view?.session) {
       const chat = sessions[view.session];
-      return { title: chat ? chat.title || basename(chat.cwd) : "", status: chat?.status as string | undefined, unread: !!unread[view.session] };
+      return { title: chat ? titleNow(chat) || basename(chat.cwd) : "", status: chat?.status as string | undefined, unread: !!unread[view.session] };
     }
     if (view) return { title: panelViewTitle(view.key, view.path, panelInfo, view.title), status: undefined, unread: false };
     // With several panes in the tab the title is the one on screen's, not the tab's: the tab is named after one of them

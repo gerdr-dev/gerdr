@@ -123,7 +123,7 @@ import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
 import { noticeSeen } from "@/lib/android";
-import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, panelKeyOn, setLayout, startPageOn, useStore } from "@/lib/store";
+import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, panelKeyOn, setLayout, startPageOn, titleNow, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPaneBody } from "./PanelPane";
@@ -1861,7 +1861,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   }, [front, focused, pane.sessionId]);
 
   const noun = useStore((s) => hostNoun(s)); // a hosting panel's word for a new one (core useCodeNoun)
-  const base = chat ? chat.title || basename(chat.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");
+  const base = chat ? titleNow(chat) || basename(chat.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");
   const title = applyPaneTitle(pane, tab, base);
   const pickAgent = async (agent: string) => {
     if (!session || switchingAgent) return;
@@ -1991,7 +1991,8 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             )}
             {/* The 60% cap leaves room for the path, which a phone hides: there it only left a gap before the ⋯ */}
             <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
-            <StatusDot status={dotStatus(session)} unread={unread} />
+            {/* Said to already, there or not: at work, as it is a moment later */}
+            <StatusDot status={begun?.title ? "running" : dotStatus(session)} unread={unread} />
           </>
         )}
         <HostTag session={chat} />

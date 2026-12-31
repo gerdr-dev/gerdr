@@ -50,6 +50,8 @@ type NewIn = {
 type How = {
   /** A failure is only thrown, for a caller that says it itself (the new-conversation page's box). */
   quiet?: boolean;
+  /** What the person said to start it, as its title until it is named: a hosting panel lists it by this at once. */
+  said?: string;
   /** What has to be there before it can be started (its folder). */
   first?: Promise<unknown>;
   /**
@@ -69,7 +71,7 @@ export function createInPane(paneId: string, o: NewIn, how: How = {}): Promise<s
   return holdPane(paneId, createIn(paneId, o, how));
 }
 
-async function createIn(paneId: string, o: NewIn, { quiet, first, ready }: How): Promise<string> {
+async function createIn(paneId: string, o: NewIn, { quiet, said, first, ready }: How): Promise<string> {
   // All read before the first wait: by the end of it the person may be looking at another panel
   const owner = get().layoutOwner;
   // A panel hosting Code starts it as its own (core useCodeStart): a task's worker, not a Code conversation. Every
@@ -85,7 +87,14 @@ async function createIn(paneId: string, o: NewIn, { quiet, first, ready }: How):
     // The person started it here, so Settings' default mode is theirs to have, permissive ones included: the panel
     // starts sessions as code an agent may have written (workHost FromCLI), which skips a permissive default on
     // its own, and a Native agent set to full access came up asking. Settings win over the panel's own choice.
-    if (viaPanel) return viaPanel({ agentPlugins: o.tags?.agentPlugins, agent: o.agent, cwd: o.cwd, mode: o.mode || defaultsOf(o.agent)[MODE] });
+    if (viaPanel)
+      return viaPanel({
+        agentPlugins: o.tags?.agentPlugins,
+        agent: o.agent,
+        cwd: o.cwd,
+        mode: o.mode || defaultsOf(o.agent)[MODE],
+        ...(said ? { title: said } : {}),
+      });
     // 没给模式时后端按设置里的默认模式 / 模型开（hub.Create），这里不用管
     const s = await api.createSession({ ...o, project });
     set((st) => ({ sessions: { ...st.sessions, [s.id]: s } }));

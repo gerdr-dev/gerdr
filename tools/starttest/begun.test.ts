@@ -16,7 +16,7 @@ mock.module("../../ui/src/lib/store", () => ({
   set,
   useStore: { subscribe: (f: (s: any) => void) => (watching.add(f), () => watching.delete(f)) },
 }));
-const { begin, giveUp, takeOver } = await import("../../ui/src/lib/store/begun");
+const { begin, giveUp, takeOver, titleNow, titleOfWords } = await import("../../ui/src/lib/store/begun");
 const { applyEvents, sendShown, showSaid, transcript, transcripts } = await import("../../ui/src/lib/store/transcripts");
 const { idNow, isStandIn, keyOf } = await import("../../ui/src/lib/begun");
 const { api } = await import("../../ui/src/lib/api");
@@ -180,4 +180,17 @@ test("the same when its log is here before it takes over, with something typed m
   expect(shown("real11")).toEqual(["first", "second"]);
   await sent;
   expect(asked).toEqual(["/api/sessions/real11/send second"]);
+});
+
+test("it is called by what was said, before it is there and until its message is logged", async () => {
+  const title = titleOfWords([...words("[Image #1]"), ...words("[Image #1] fix  the\nbutton")]);
+  expect(title).toBe("fix the button");
+  expect(titleOfWords(words("/clear"))).toBe("");
+  expect(titleOfWords(words("字".repeat(61)))).toBe("字".repeat(60) + "…");
+  begin("p", { ...look, title }, Promise.resolve("named"));
+  takeOver("p", "named");
+  expect(titleNow({ id: "named", lastSeq: 0 })).toBe("fix the button");
+  // Named, or its title dropped later (/clear): its own word counts
+  expect(titleNow({ id: "named", title: "Button", lastSeq: 0 })).toBe("Button");
+  expect(titleNow({ id: "named", lastSeq: 9 })).toBe("");
 });

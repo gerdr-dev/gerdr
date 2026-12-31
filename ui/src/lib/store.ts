@@ -652,6 +652,8 @@ export type CodeStartFn = (o: {
   agent: string;
   cwd: string;
   mode?: string;
+  /** What the person said to start it, as its title until it is named; not given when nothing was said yet. */
+  title?: string;
   continueFrom?: string;
   fork?: boolean;
   forkText?: boolean;

@@ -25,7 +25,22 @@ import { activeTab, allLeaves, blankLeaf, leaves, locateSession, paneSpace, spac
 import { dialogOver, hasHwKeyboard, isCoarse, isPhone, keyboardUp } from "@/lib/phone";
 import { applyOptions, chosenOptions, optionsShown, useStartOptions } from "@/lib/startOptions";
 import { startWordsOf, stepOver, useStartSteps, type StartStep } from "@/lib/startPages";
-import { begin, CODE, codeShown, get, giveUp, holdPane, hostDirs, hostStart, refreshAgents, sendShown, set, useStore, type AgentDef } from "@/lib/store";
+import {
+  begin,
+  CODE,
+  codeShown,
+  get,
+  giveUp,
+  holdPane,
+  hostDirs,
+  hostStart,
+  refreshAgents,
+  sendShown,
+  set,
+  useStore,
+  type AgentDef,
+  titleOfWords,
+} from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { panelFolder, workProjectOf } from "@/lib/work";
 import { AgentIcon, StatusDot } from "./AgentIcon";
@@ -294,12 +309,14 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
     // through the relay, before the one that starts the session
     const inUse = Object.values(get().sessions).some((x) => !!x.cwd && trimSlash(x.cwd) === cwd && (x.host?.id ?? "") === host);
     const at = Date.now();
+    const title = titleOfWords(content);
     const id = begin(
       pane.id,
       {
         agent,
         base: baseOf(agent),
         cwd,
+        title: title || undefined,
         host: host ? { id: host, name: hosts.find((h) => h.id === host)?.name ?? host } : undefined,
         ...optionsShown(agent, shownOptions),
         agentSessionId: "",
@@ -318,7 +335,7 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
           host: host || undefined,
           ...chosenOptions(shownOptions, !host && !!hostStart()),
         },
-        { quiet: true, first: inUse ? undefined : ensureDir(cwd, host || undefined), ready: (id) => applyOptions(id, shownOptions) },
+        { quiet: true, said: title || undefined, first: inUse ? undefined : ensureDir(cwd, host || undefined), ready: (id) => applyOptions(id, shownOptions) },
       ),
     );
     try {
