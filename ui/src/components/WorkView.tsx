@@ -120,7 +120,8 @@ export function ModeSwitch() {
           cn(
             "flex h-6 w-7 items-center justify-center rounded-md",
             "data-menu-open:ring-1 data-menu-open:ring-brand/60 data-menu-open:ring-inset", // whose the open long-press menu is
-            on ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+            // [&_svg]: a panel's line icon is muted on itself (AgentGlyph), the button's colour doesn't reach it (as in Rail.tsx SEG_ON)
+            on ? "bg-background text-foreground shadow-sm [&_svg]:text-foreground" : "text-muted-foreground hover:text-foreground",
           )
         }
       />
