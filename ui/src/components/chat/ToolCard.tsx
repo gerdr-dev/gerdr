@@ -2,6 +2,7 @@ import { Component, useEffect, useState, type ReactNode } from "react";
 import { Check, CircleHelp, ClipboardList, Info, Send, Undo2 } from "lucide-react";
 import { ChoiceCard, ChoiceKicker, ChoiceList, ChoiceOther, ChoiceRow, ChoiceTitle, Markdown, type GPart, type ToolPart } from "@gerdr/chat";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { api } from "@/lib/api";
 import { useCardType } from "@/lib/cards";
 import { cn } from "@/lib/utils";
@@ -281,6 +282,27 @@ function ChoicesCard({ card, done, undoMs, corner, onSent, sentNote, openCorner,
   const given = answer ? (multi ? answer.split("\n") : [answer]) : [];
   // What was answered beyond the options (written under "other"), shown in the status line
   const extra = given.filter((x) => !ch?.options.includes(x)).join("\n");
+  // A multiple choice has a checkbox where a single one has its number, as the chat's own question card does: with
+  // numbers on both, nothing told them apart until a click either ticked or sent (the user, 2026-12-31). Kept once
+  // answered, so the card still says which kind it was.
+  const box = (on: boolean) =>
+    multi
+      ? {
+          badge: false,
+          lead: (
+            <Checkbox
+              checked={on}
+              className={cn(
+                "pointer-events-none border-muted-foreground/60",
+                ok
+                  ? "data-[state=checked]:border-ok data-[state=checked]:bg-ok dark:data-[state=checked]:bg-ok"
+                  : "data-[state=checked]:border-warn data-[state=checked]:bg-warn dark:data-[state=checked]:bg-warn",
+              )}
+              tabIndex={-1}
+            />
+          ),
+        }
+      : {};
   const undo = () => {
     if (p?.timer) clearTimeout(p.timer);
     picks.delete(key);
@@ -340,7 +362,12 @@ function ChoicesCard({ card, done, undoMs, corner, onSent, sentNote, openCorner,
         }
       >
         <Kicker
-          text={card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))}
+          text={
+            <>
+              {card.kicker ?? (ch ? t("toolCard.decide") : t("toolCard.todo"))}
+              {multi && ` · ${t("toolCard.multi")}`}
+            </>
+          }
           corner={
             (ch ? open : !settled) ? (
               openCorner ? (
@@ -381,6 +408,7 @@ function ChoicesCard({ card, done, undoMs, corner, onSent, sentNote, openCorner,
                 n={n}
                 on={on}
                 tone={ok ? "ok" : "warn"}
+                {...box(on)}
                 dim={!open && !on}
                 disabled={!open}
                 onClick={() => (multi ? tick(o) : choose(o))}
@@ -421,7 +449,16 @@ function ChoicesCard({ card, done, undoMs, corner, onSent, sentNote, openCorner,
               {/* An answer written under "other" gets a row of its own, drawn like a picked option, where the box was;
                   the status row under it then holds only the note and its action. It shared the status row once, and
                   a long note (a held answer's questions left) squeezed it to one character per line (2026-12-04). */}
-              {extra && <ChoiceRow label={<span className="whitespace-pre-wrap">{extra}</span>} n={ch.options.length} on tone={ok ? "ok" : "warn"} disabled />}
+              {extra && (
+                <ChoiceRow
+                  label={<span className="whitespace-pre-wrap">{extra}</span>}
+                  n={ch.options.length}
+                  on
+                  tone={ok ? "ok" : "warn"}
+                  {...box(true)}
+                  disabled
+                />
+              )}
               {/* Over an invisible copy of the "other" box, so the row is at least that box's height to the pixel: the
                   row's own padding matched it, but its 12px status text made a shorter line than the box's 1em one, and
                   the card shrank a few pixels when answered or ignored (2026-11-26) */}
