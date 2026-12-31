@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -21,6 +22,7 @@ import (
 	"github.com/gerdr-dev/gerdr/internal/config"
 	"github.com/gerdr-dev/gerdr/internal/hub"
 	"github.com/gerdr-dev/gerdr/internal/remote"
+	"github.com/gerdr-dev/gerdr/internal/work"
 )
 
 // 带一把（假的）passkey 的远程服务端：device flow 在一把都没有时直接拒。
@@ -173,7 +175,8 @@ func TestAppNotices(t *testing.T) {
 	s.onSession(sum(hub.StRunning))
 	s.onSession(sum(hub.StRunning)) // 状态没变：不算
 	s.onSession(sum(hub.StIdle))
-	if len(w.notices) != 2 || w.notices[0].Status != "waiting" || w.notices[1].Status != "done" || w.notices[1].Title != "proj" {
+	// Answered, so the first notice is gone (seq 1 made, 2 taken back); the turn's end is the third
+	if len(w.notices) != 1 || w.notices[0].Status != "done" || w.notices[0].Title != "proj" {
 		t.Fatalf("提示不对：%+v", w.notices)
 	}
 	if w.ver != 4 {
@@ -188,7 +191,7 @@ func TestAppNotices(t *testing.T) {
 		_ = json.Unmarshal(rw.Body.Bytes(), &m)
 		return m
 	}
-	if m := get(""); m["seq"] != float64(2) || len(m["notices"].([]any)) != 0 {
+	if m := get(""); m["seq"] != float64(3) || len(m["notices"].([]any)) != 0 || fmt.Sprint(m["open"]) != "[s1]" {
 		t.Fatalf("第一拍只对底：%v", m)
 	}
 	if m := get("?since=1&wait=0"); len(m["notices"].([]any)) != 1 {
@@ -196,13 +199,13 @@ func TestAppNotices(t *testing.T) {
 	}
 	// 挂着等：来了新提示当场回
 	done := make(chan map[string]any)
-	go func() { done <- get("?since=2&wait=5") }()
+	go func() { done <- get("?since=3&wait=5") }()
 	time.Sleep(50 * time.Millisecond)
 	s.onSession(sum(hub.StWaiting))
 	select {
 	case m := <-done:
-		if m["seq"] != float64(3) {
-			t.Fatalf("醒来该拿到第 3 条：%v", m)
+		if m["seq"] != float64(4) || len(m["notices"].([]any)) != 1 {
+			t.Fatalf("醒来该拿到新的那条：%v", m)
 		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("新提示来了长轮询没醒")
@@ -219,12 +222,86 @@ func TestAppNoticesDoneOff(t *testing.T) {
 	sum := func(st string) hub.Summary {
 		return hub.Summary{Record: hub.Record{ID: "s1", Agent: "claude", Cwd: "/x/proj"}, Status: st}
 	}
+	var got []string
 	for _, st := range []string{hub.StRunning, hub.StIdle, hub.StRunning, hub.StWaiting, hub.StRunning, hub.StError} {
 		s.onSession(sum(st))
+		for _, n := range w.notices {
+			got = append(got, n.Status)
+		}
 	}
-	if len(w.notices) != 2 || w.notices[0].Status != "waiting" || w.notices[1].Status != "error" {
-		t.Fatalf("got %+v", w.notices)
+	if fmt.Sprint(got) != "[waiting error]" {
+		t.Fatalf("got %v", got)
 	}
+}
+
+// A notice leaves the phone once it is dealt with anywhere: the conversation read or carried on, the panel's item
+// answered. What nobody has looked at stays, over a restart too.
+func TestAppNoticesTakenBack(t *testing.T) {
+	dir := t.TempDir()
+	start := func(ids ...string) *Server {
+		s := &Server{Dir: dir, Hub: reportHub(t), Unread: config.NewStore(filepath.Join(dir, "unread.json"), "{}")}
+		w := &s.appWatch
+		w.last = map[string]watchState{}
+		for _, id := range ids {
+			w.last[id] = watchState{status: hub.StIdle}
+		}
+		w.bell = make(chan struct{})
+		w.path = filepath.Join(dir, "app-notices.json")
+		w.once.Do(w.load)
+		return s
+	}
+	s := start("a", "b", "c")
+	state := func(id, st string) {
+		s.onSession(hub.Summary{Record: hub.Record{ID: id, Cwd: "/x/" + id}, Status: st})
+	}
+	open := func(want string) {
+		t.Helper()
+		rw := httptest.NewRecorder()
+		s.appNotices(rw, httptest.NewRequest("GET", "/api/app/notices", nil))
+		var m struct{ Open []string }
+		_ = json.Unmarshal(rw.Body.Bytes(), &m)
+		if got := strings.Join(m.Open, " "); got != want {
+			t.Fatalf("open %q, want %q", got, want)
+		}
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		state(id, hub.StRunning)
+		state(id, hub.StIdle)
+	}
+	open("a b c")
+
+	// Read on another device: never marked unread, as it was in front of someone there
+	seq := s.appWatch.seq
+	s.postUnread(httptest.NewRecorder(), httptest.NewRequest("POST", "/api/unread", strings.NewReader(`{"id":"a","unread":false}`)))
+	open("b c")
+	if s.appWatch.seq == seq {
+		t.Fatal("a phone hanging on the poll doesn't wake")
+	}
+	state("b", hub.StRunning) // carried on
+	open("c")
+
+	// A panel's card: the worker working on doesn't settle it, the panel taking it out does
+	if err := s.SetInbox("p/x", []work.InboxItem{{ID: "t1", Title: "t1", Session: "b"}, {ID: "t2", Title: "t2"}}); err != nil {
+		t.Fatal(err)
+	}
+	state("b", hub.StWaiting)
+	state("b", hub.StRunning)
+	open("c pan:p/x:t2")
+	_ = s.SetInbox("p/x", []work.InboxItem{{ID: "t2", Title: "t2"}, {ID: "t3", Title: "t3", Session: "b"}})
+	state("b", hub.StStarting)
+	state("b", hub.StRunning)
+	open("c pan:p/x:t2 b")
+
+	seq = s.appWatch.seq
+	s = start("b", "c")
+	open("c pan:p/x:t2 b")
+	if s.appWatch.seq < seq {
+		t.Fatal("seq started over")
+	}
+	_ = s.SetInbox("p/x", nil)
+	open("c")
+	s = start() // its conversation was deleted meanwhile
+	open("")
 }
 
 func TestLastAgentText(t *testing.T) {

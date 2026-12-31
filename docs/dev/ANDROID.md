@@ -212,6 +212,11 @@ App 关着 / 锁屏时，一个前台服务（`NoticeService`）挂在两个长�
 - The switch is in the App's Settings → Notifications (`AndroidNotify`), where a browser has "System notifications".
 - `GET /api/app/notices?since=&wait=50`：「等你」「跑完了」「出错了」，口径和界面上的系统通知（App.tsx 的 useAttention）一样，
   但在服务端算（`appwatch.go` 订阅 hub）。不带 since 的第一拍只对底不回提示 —— 不然重启手机、App 被杀后拉起都会把旧提示全弹一遍。
+- **An alert is taken back once it is dealt with on any device**: its conversation was looked at (a page says so,
+  `ui/src/lib/noticeSeen.ts` → `POST /api/unread`), carried on or answered, or the panel took its inbox item out. The
+  server keeps only the notices that still hold (`app-notices.json`, over a restart too) and every answer lists them as
+  `open`; the App cancels what it shows beyond that (`NoticeService.settle`). The whole list rather than what went, so
+  a phone that was offline ends up right. An older App doesn't read `open` and keeps them until swiped.
 - `GET /api/app/agents?ver=&wait=50`：所有会话的状态一览，常驻通知和桌面小部件照它画。
 - 为什么不用 /ws：/ws 推的东西多（一帧几 KB），后台走中继一直收白费流量和电；而且 /ws 算「远程界面开着」，会让 Mac 不休眠。
 - 凭据就是 WebView 里那份 `gerdr_dev` cookie，后台请求自己带 `Cookie:` 头（远程那条路不认 Bearer）。

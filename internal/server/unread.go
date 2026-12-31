@@ -31,7 +31,9 @@ func (s *Server) unreadSet() map[string]bool {
 	return out
 }
 
-// POST /api/unread {id, unread, client}: mark one session unread or read, then tell every client the whole set.
+// POST /api/unread {id, unread, client}: mark one session unread or read, then tell every client the whole set. Read
+// also takes the session's notification off the phone, marked unread or not: a page says so for a conversation someone
+// has in front of them (ui lib/noticeSeen.ts), which never turned unread.
 func (s *Server) postUnread(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		ID     string `json:"id"`
@@ -45,6 +47,9 @@ func (s *Server) postUnread(w http.ResponseWriter, r *http.Request) {
 	if s.Unread == nil {
 		httpError(w, 503, "no unread store")
 		return
+	}
+	if !b.Unread {
+		s.dropNotices(func(n appNotice) bool { return n.Session == b.ID })
 	}
 	unreadMu.Lock()
 	set := s.unreadSet()

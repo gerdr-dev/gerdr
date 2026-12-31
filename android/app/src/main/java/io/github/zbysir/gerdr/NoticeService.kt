@@ -156,6 +156,11 @@ class NoticeService : Service() {
                     val notices = (0 until list.length()).map { list.getJSONObject(it) }
                     run.publish { if (!MainActivity.visible) notices.forEach { show(origin, it) } }
                 }
+                // After showing, on the same thread. Missing from a Gerdr older than this: then nothing is taken back
+                j.optJSONArray("open")?.let { a ->
+                    val open = (0 until a.length()).map { noticeId(a.getString(it)) }.toSet()
+                    run.publish { settle(origin, open) }
+                }
                 // 服务端重启过：seq 从头数了，比我们手上的还小。不改回去的话要等它数过旧值才有新的
                 since = seq
                 backoff = 2_000
@@ -266,7 +271,21 @@ class NoticeService : Service() {
                     setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 }
             }
-        ring(this, origin, ID_AGENT_BASE + (session.hashCode() and 0xffff), note)
+        ring(this, origin, noticeId(session.ifEmpty { n.optString("item") }), note)
+    }
+
+    /**
+     * Takes this computer's alerts out of the shade that no longer hold: read, answered or carried on, on any device
+     * ([open]: the ones that do, server/appwatch.go). The group's summary goes with the last one. The list is read once
+     * up front: cancelling is asynchronous, so asked again it would still have what was just cancelled.
+     */
+    private fun settle(origin: String, open: Set<Int>) {
+        val nm = nm()
+        val shown = nm.activeNotifications.filter { it.id != ID_GROUP && it.notification.group == GROUP_AGENT }
+        val over = shown.filter { it.tag == origin && it.id >= ID_AGENT_BASE && it.id !in open }
+        if (over.isEmpty()) return
+        over.forEach { nm.cancel(it.tag, it.id) }
+        if (over.size == shown.size) nm.cancel(ID_GROUP)
     }
 
     private fun authNote(origin: String, passkey: Boolean) {
@@ -366,6 +385,9 @@ class NoticeService : Service() {
         private const val ID_GROUP = 4
         private const val ID_AGENT_BASE = 1000
         private const val PREFS = "notify"
+
+        /** [key]: the conversation, or the panel's item when it has none; the server's appNotice.key */
+        private fun noticeId(key: String) = ID_AGENT_BASE + (key.hashCode() and 0xffff)
         /** 点通知带进 MainActivity 的会话 id */
         const val EXTRA_SESSION = "session"
         const val EXTRA_SERVER = "noticeServer"

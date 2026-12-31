@@ -122,7 +122,7 @@ import {
 import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
-import { noticeSeen } from "@/lib/android";
+import { useNoticeSeen } from "@/lib/noticeSeen";
 import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, panelKeyOn, setLayout, startPageOn, titleNow, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
@@ -1856,9 +1856,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   useEffect(() => {
     if (front && focused && pane.sessionId && unread) markRead(pane.sessionId);
   }, [front, focused, pane.sessionId, unread]);
-  useEffect(() => {
-    if (front && focused && pane.sessionId) noticeSeen(pane.sessionId);
-  }, [front, focused, pane.sessionId]);
+  useNoticeSeen(pane.sessionId, front && focused);
 
   const noun = useStore((s) => hostNoun(s)); // a hosting panel's word for a new one (core useCodeNoun)
   const base = chat ? titleNow(chat) || basename(chat.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");

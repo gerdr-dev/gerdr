@@ -118,11 +118,20 @@ func (s *Server) SetInbox(panel string, items []work.InboxItem) error {
 	} else {
 		s.inbox.items[panel] = next
 	}
+	left := map[string]bool{} // answered or moot: the phone takes its notification back
+	for id := range old {
+		if !slices.ContainsFunc(next, func(it work.InboxItem) bool { return it.ID == id }) {
+			left[inboxItemID(panel, id)] = true
+		}
+	}
 	err := s.inboxSaveLocked()
 	all := s.inboxAllLocked()
 	s.inbox.mu.Unlock()
 	if s.Hub != nil {
 		s.Hub.Broadcast("inbox", all)
+	}
+	if len(left) > 0 {
+		s.dropNotices(func(n appNotice) bool { return left[n.Item] })
 	}
 	for _, it := range fresh {
 		s.noticePanelItem(it)
@@ -142,10 +151,5 @@ func (s *Server) noticePanelItem(it work.InboxItem) {
 	w := s.watch()
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	w.seq++
-	w.notices = append(w.notices, appNotice{Seq: w.seq, Session: it.Session, Status: "waiting", Title: it.Title, Text: it.Body, At: it.At})
-	if len(w.notices) > noticeKeep {
-		w.notices = w.notices[len(w.notices)-noticeKeep:]
-	}
-	w.ringLocked()
+	w.addLocked(appNotice{Session: it.Session, Item: inboxItemID(it.Panel, it.ID), Status: "waiting", Title: it.Title, Text: it.Body, At: it.At})
 }

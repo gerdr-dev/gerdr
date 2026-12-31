@@ -8,7 +8,7 @@ import { TabActive } from "@/components/Panes";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { markRead, set, useStore } from "@/lib/store";
 import { useWindowInFront } from "@/lib/front";
-import { noticeSeen } from "@/lib/android";
+import { useNoticeSeen } from "@/lib/noticeSeen";
 import type { SessionSummary } from "@/lib/types";
 import { syncWatch } from "@/lib/sync";
 import { holdSendNow } from "@/lib/chatHost";
@@ -87,9 +87,7 @@ export function SessionChat({
   useEffect(() => {
     if ((focused || (inHand && inSight(box.current))) && front && unread && !shownSub) markRead(id);
   }, [focused, inHand, front, unread, id, shownSub]);
-  useEffect(() => {
-    if (focused && front && !shownSub) noticeSeen(id);
-  }, [focused, front, id, shownSub]);
+  useNoticeSeen(id, !!focused && front && !shownSub);
   // A jump is done once: the main chat remounts when coming back from a subagent's conversation, and ChatView keeps
   // which jump it handled per mount, so the same one scrolled to its card again and the chat lost its place
   const jumped = useRef<number | undefined>(undefined);

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { basename, focusSession } from "@/lib/actions";
 import { removeActive, toggleMain, toggleOverview } from "@/lib/overview";
 import { useWindowInFront } from "@/lib/front";
+import { useNoticeSeen } from "@/lib/noticeSeen";
 import { markRead, useStore } from "@/lib/store";
 import { panelTiles } from "@/lib/overviewState";
 import { cn } from "@/lib/utils";
@@ -100,6 +101,7 @@ export function Tile({
   useEffect(() => {
     if (front && focused && unread) markRead(id);
   }, [front, focused, unread, id]);
+  useNoticeSeen(id, front && focused);
   if (!session) return null;
   const title = session.title || basename(session.cwd);
   const jump = () => {

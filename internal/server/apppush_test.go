@@ -202,14 +202,16 @@ func TestPushVerifyFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Remote.Auth.RequireReverify(id)
-	for range 3 {
-		state(hub.StWaiting, "a secret")
-		state(hub.StRunning, "")
-	}
+	state(hub.StWaiting, "a secret")
 	if n := nextPush(t, got).open(t); n != (pushNotice{Status: "verify"}) {
 		t.Errorf("%+v", n)
 	}
-	noPush(t, got)
+	for range 2 {
+		state(hub.StRunning, "")
+		state(hub.StWaiting, "a secret") // left waiting while looked for: one answered at once isn't sent at all
+		noPush(t, got)
+	}
+	state(hub.StRunning, "")
 	s.Remote.Auth.MarkVerified(id)
 	state(hub.StWaiting, "go on?")
 	if n := nextPush(t, got).open(t); n.Text != "go on?" {

@@ -344,6 +344,8 @@ computer (server/apppush.go) ──POST /connect/push──▶ push relay (dialh
   conversation in front of someone, the shell removes what it said. Not by the unread marks, which look like the same
   thing: those are set by an open page, so with the App closed there are none, and going by them wiped every notice the
   moment the App opened.
+  Looked at on another device, it stays: the server knows (`open`, ANDROID.md), but nothing tells the phone yet. It
+  would take a silent push, which Apple holds back at will.
 - **Quiet in front**: while the page of a computer is on show and signed in, its notices make no banner; the page has
   its own card. Another computer's still do.
 - **A tap** opens the notice's computer and conversation (`openNotice`), switching computers if needed. `focus` waits for

@@ -206,6 +206,7 @@ func (s *Server) postInboxState(w http.ResponseWriter, r *http.Request) {
 		st.d.Events = slices.DeleteFunc(st.d.Events, func(e inboxEvent) bool { return drop[e.ID] })
 		st.d.Quiet = slices.DeleteFunc(st.d.Quiet, func(id string) bool { return drop[id] })
 		st.d.Gone = addIDs(st.d.Gone, gone)
+		s.dropNotices(func(n appNotice) bool { return drop[n.Item] }) // a panel's item ×'d: off the phone too
 	case "quiet":
 		st.d.Quiet = addIDs(st.d.Quiet, b.IDs)
 	case "seen":

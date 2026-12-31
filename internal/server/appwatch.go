@@ -3,8 +3,10 @@ package server
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -39,7 +41,19 @@ type appNotice struct {
 	Title   string `json:"title"`
 	Text    string `json:"text"`
 	At      int64  `json:"at"` // unix 毫秒
+	// Item: the panel's inbox item it is about (inboxItemID), empty when it comes from the session's own state
+	Item string `json:"item,omitempty"`
 }
+
+// key: what the phone shows one notification of, the newest. A panel's item without a conversation has its own.
+func (n appNotice) key() string {
+	if n.Session != "" {
+		return n.Session
+	}
+	return n.Item
+}
+
+func inboxItemID(panel, id string) string { return "pan:" + panel + ":" + id } // as pages name it (lib/inbox.ts)
 
 type appAgent struct {
 	Session   string `json:"session"`
@@ -53,8 +67,12 @@ type appAgent struct {
 type appWatch struct {
 	once sync.Once
 
-	mu      sync.Mutex
-	seq     int64 // 最新一条提示的序号
+	mu   sync.Mutex
+	seq  int64  // goes up with every notice added or taken back, so a phone hanging on it wakes for both
+	path string // where seq and notices are kept across restarts; empty (tests): nowhere
+	// Only the notices that still hold, one per key, oldest first. One goes once it is dealt with on any device: its
+	// conversation was looked at, answered or carried on, its panel item left. A phone used to keep them until swiped
+	// away, so an evening's worth handled at the computer was still in its shade.
 	notices []appNotice
 	ver     int64 // 一览的版本：任何会话的状态 / 标题变了、新建、删了都加一
 	last    map[string]watchState
@@ -73,6 +91,10 @@ func (s *Server) watch() *appWatch {
 		w.bell = make(chan struct{})
 		for _, sum := range s.Hub.List() {
 			w.last[sum.ID] = watchState{sum.Status, sum.Title, time.Now().UnixMilli()}
+		}
+		if s.Dir != "" {
+			w.path = filepath.Join(s.Dir, "app-notices.json")
+			w.load()
 		}
 		go s.watchLoop()
 		go s.pushLoop() // the iPhone App's, which can't poll (apppush.go)
@@ -96,6 +118,7 @@ func (s *Server) watchLoop() {
 			case "session_removed":
 				w.mu.Lock()
 				delete(w.last, m.ID)
+				w.dropLocked(w.overLocked)
 				w.ver++
 				w.ringLocked()
 				w.mu.Unlock()
@@ -125,9 +148,93 @@ func (w *appWatch) resync(list []hub.Summary) {
 			changed = true
 		}
 	}
+	w.dropLocked(w.overLocked)
 	if changed {
 		w.ver++
 		w.ringLocked()
+	}
+}
+
+// overLocked: the session's own state has moved past what the notice says. A panel's item is over when the panel
+// takes it out (SetInbox), whatever its session does: a worker asks with a card and works on.
+func (w *appWatch) overLocked(n appNotice) bool {
+	if n.Item != "" {
+		return false
+	}
+	st, ok := w.last[n.Session]
+	if !ok {
+		return true // deleted
+	}
+	if n.Status == "waiting" {
+		return st.status != hub.StWaiting
+	}
+	return st.status == hub.StRunning || st.status == hub.StWaiting
+}
+
+// addLocked puts a notice in, instead of the one its key had.
+func (w *appWatch) addLocked(n appNotice) {
+	w.seq++
+	n.Seq = w.seq
+	w.notices = slices.DeleteFunc(w.notices, func(o appNotice) bool { return o.key() == n.key() })
+	w.notices = append(w.notices, n)
+	if len(w.notices) > noticeKeep {
+		w.notices = slices.Delete(w.notices, 0, len(w.notices)-noticeKeep)
+	}
+	w.saveLocked()
+	w.ringLocked()
+}
+
+// dropLocked takes back the notices that no longer hold.
+func (w *appWatch) dropLocked(over func(appNotice) bool) {
+	if !slices.ContainsFunc(w.notices, over) {
+		return
+	}
+	w.notices = slices.DeleteFunc(w.notices, over)
+	w.seq++
+	w.saveLocked()
+	w.ringLocked()
+}
+
+// dropNotices: the same, from outside the watch (a conversation read, a panel's item gone).
+func (s *Server) dropNotices(over func(appNotice) bool) {
+	if s.Hub == nil {
+		return // as noticePanelItem
+	}
+	w := s.watch()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.dropLocked(over)
+}
+
+type savedNotices struct {
+	Seq     int64       `json:"seq"`
+	Notices []appNotice `json:"notices"`
+}
+
+// load: kept over a restart, as the phone goes by this list for what to leave in its shade: started empty, every
+// update of Gerdr would have wiped what nobody had looked at yet. seq goes on from where it was, or a notice made
+// before the phone's next poll could get a number it already had.
+func (w *appWatch) load() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	var d savedNotices
+	if data, err := os.ReadFile(w.path); err != nil || json.Unmarshal(data, &d) != nil {
+		return
+	}
+	w.seq, w.notices = d.Seq, d.Notices
+	w.dropLocked(w.overLocked)
+}
+
+func (w *appWatch) saveLocked() {
+	if w.path == "" {
+		return
+	}
+	data, err := json.Marshal(savedNotices{w.seq, w.notices})
+	if err != nil {
+		return
+	}
+	if tmp := w.path + ".tmp"; os.WriteFile(tmp, data, 0o600) == nil {
+		_ = os.Rename(tmp, w.path)
 	}
 }
 
@@ -195,12 +302,10 @@ func (s *Server) onSession(sum hub.Summary) {
 	w.last[sum.ID] = st
 	w.ver++
 	if n != nil {
-		w.seq++
-		n.Seq, n.Session, n.Agent, n.Title, n.At = w.seq, sum.ID, sum.Agent, sessionName(sum), now
-		w.notices = append(w.notices, *n)
-		if len(w.notices) > noticeKeep {
-			w.notices = w.notices[len(w.notices)-noticeKeep:]
-		}
+		n.Session, n.Agent, n.Title, n.At = sum.ID, sum.Agent, sessionName(sum), now
+		w.addLocked(*n)
+	} else {
+		w.dropLocked(w.overLocked)
 	}
 	w.ringLocked()
 	w.mu.Unlock()
@@ -244,14 +349,17 @@ func waitParam(r *http.Request) time.Duration {
 
 // appNotices：since 之后的提示。不带 since（App 的第一拍）只回当前序号、不回提示 —— 不然服务启动、手机重启、
 // App 被杀后拉起，都会把环里的旧提示全弹一遍。seq 比 since 小 = gerdr 重启过（序号从头数），也当场回，让 App 对上新的底。
+//
+// open: the keys of every notice that still holds, in each answer (the first one too): the App takes the rest of what
+// it shows out of the shade. The whole list, not what went since: a phone that was offline or restarted ends up right.
 func (s *Server) appNotices(rw http.ResponseWriter, r *http.Request) {
 	w := s.watch()
 	since, err := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 	if err != nil || since < 0 {
 		w.mu.Lock()
-		seq := w.seq
+		seq, open := w.seq, w.openLocked()
 		w.mu.Unlock()
-		writeJSON(rw, map[string]any{"seq": seq, "notices": []appNotice{}})
+		writeJSON(rw, map[string]any{"seq": seq, "notices": []appNotice{}, "open": open})
 		return
 	}
 	w.wait(r, waitParam(r), func() bool { return w.seq != since })
@@ -262,9 +370,17 @@ func (s *Server) appNotices(rw http.ResponseWriter, r *http.Request) {
 			out = append(out, n)
 		}
 	}
-	seq := w.seq
+	seq, open := w.seq, w.openLocked()
 	w.mu.Unlock()
-	writeJSON(rw, map[string]any{"seq": seq, "notices": out})
+	writeJSON(rw, map[string]any{"seq": seq, "notices": out, "open": open})
+}
+
+func (w *appWatch) openLocked() []string {
+	out := []string{}
+	for _, n := range w.notices {
+		out = append(out, n.key())
+	}
+	return out
 }
 
 // appAgents：一览。ver 和手上的一样就挂着等，变了当场回。
