@@ -5,6 +5,7 @@ import { get, setLayout } from "../store";
 import { focusPane } from "./panes";
 import { focusedLeaf, inheritDraft, selectTabIn } from "./shared";
 import { t } from "../i18n";
+import { codePageInfo } from "../codeMenu";
 
 // ---- 终端 ----
 
@@ -21,7 +22,8 @@ export async function openTerminal(where: "right" | "down" | "tab" | { pane: str
   const p = focusedLeaf(l);
   const here = typeof where === "object" ? where : undefined;
   // Next to a session: where its agent works now (a worktree it moved into), like a split follows a shell's cd.
-  const beside = p?.sessionId ? get().sessions[p.sessionId]?.workdir : undefined;
+  // Next to a panel's page that stands for work somewhere (a to-do): there.
+  const beside = p?.sessionId ? get().sessions[p.sessionId]?.workdir : p?.panel ? codePageInfo({ key: p.panel.key, path: p.panel.path ?? "/" }).dir : undefined;
   // Next to a session or terminal on another computer: on that computer, in its directory there
   const host = here ? here.host : (hostOfId(p?.sessionId) ?? hostOfId(p?.term?.id));
   const besideCwd = p?.sessionId ? (beside ?? get().sessions[p.sessionId]?.cwd) : undefined;

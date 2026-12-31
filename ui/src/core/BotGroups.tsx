@@ -340,7 +340,7 @@ export function BotGroup(props: BotGroupProps) {
 }
 
 // A bot's conversation's own items, in its row's menu and its pane's ⋯ (Gerdr's, before the panel's): which agent
-// carries it on, and closing it. The secretary's chats have the same two (更换 agent..., 关闭这条聊天).
+// carries it on, and closing it. The secretary's chats have the same two (更换 agent, 关闭这条聊天).
 const switching = new Set<string>();
 function botChatMenu(session: string): CodeMenuItem[] {
   const st = get();
@@ -374,6 +374,7 @@ function botChatMenu(session: string): CodeMenuItem[] {
     id: "bot-close",
     label: t("bots.chat.close"),
     icon: <X />,
+    place: "end",
     // On screen: closed as its × would (the pane goes, hosted.ts closes it for the bot); else just for the bot
     onSelect: () => {
       const at = locateSession(get().layout, session);

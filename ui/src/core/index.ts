@@ -29,6 +29,7 @@ export {
   startInPane,
   jumpInCode,
   closeCodeDrawer,
+  useCodePage,
   useCodePaneTag,
   type CodePaneTag,
   useCodeDirs,
@@ -62,6 +63,8 @@ export { BuiltinCard as DefaultCard, cardCorner, cardOpenCorner, cardSecrets, ty
 export { toast } from "sonner";
 export { usePortalContainer } from "./portal";
 export { usePanelVisible, usePanelPane, usePaneFocused } from "./visible";
+/** useCodeRowMenu / useCodePaneTag are asked about a panel's own pages too (`page`): such a page draws no title bar of its own. */
+export const codePageRows = true;
 export { useClosePane, useDragPage, useOpenPage, usePageTitle } from "./openPage";
 export { PanelPart } from "./parts";
 export { BotChats, BotGroup, BotGroups, openBotChat, useBotChats } from "./BotGroups";

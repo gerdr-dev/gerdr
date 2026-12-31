@@ -47,6 +47,9 @@ or a way of opening a conversation.
    close answer come from the panel that owns the conversation (`lib/codeMenu.ts` `keyFor`), wherever it is shown.
    Only a pane with nothing of anyone's in it (a blank new tab) falls back to the panel the person started it from,
    then the panel shown.
+   A panel's page in a pane is its panel's the same way (`page` in those functions): a page that stands for an item
+   with no conversation yet (a to-do) gets its tags and menu in the pane's title bar, and draws no second bar.
+   Its directory is there too, and as a task alone on its panel's screen it has no × (`useCodePage`).
 5. **One primary copy of a panel's registrations.** A panel's list can be drawn twice (its own screen and a split).
    What only the screen's host uses (start / noun / dirs / order / overview, which conversations show no ×) and the
    panel-wide handlers (⌘K items, inbox and open-task handlers, `onShowSession`) are registered by its own screen

@@ -31,12 +31,14 @@ import { ownerHost, setPaneChat, showOwner, whenKnown } from "@/lib/hostView";
 import {
   type CodeCloseFn,
   type CodeMenuFn,
+  type CodePageFn,
   type CodePaneTagFn,
   confirmCodeCloses,
   setCodeCloseFallback,
   setCodeTasks,
   setCodeJump,
   setCodeMenu,
+  setCodePage,
   setCodePaneTag,
 } from "@/lib/codeMenu";
 import { toggleOverview } from "@/lib/overview";
@@ -732,6 +734,21 @@ export function useCodePaneTag(fn: CodePaneTagFn) {
     if (key) setCodePaneTag(key, (row) => f.current(row), spare);
   });
   useEffect(() => () => void (key && setCodePaneTag(key, null, spare)), [key, spare]);
+}
+
+/**
+ * What a page of the panel's stands for when a pane shows it (an item with no conversation yet, a to-do): where it will
+ * work, and whether it is a task. As useCodePaneTag, asked again whenever this component renders.
+ */
+export function useCodePage(fn: CodePageFn) {
+  const key = useContext(PanelKeyContext);
+  const spare = useSpare();
+  const f = useRef(fn);
+  f.current = fn;
+  useEffect(() => {
+    if (key) setCodePage(key, (page) => f.current(page), spare);
+  });
+  useEffect(() => () => void (key && setCodePage(key, null, spare)), [key, spare]);
 }
 
 export type { CodePaneTag } from "@/lib/codeMenu";

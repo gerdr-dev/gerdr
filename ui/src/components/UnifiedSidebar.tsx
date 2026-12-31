@@ -120,7 +120,7 @@ import {
 } from "@/lib/store";
 import { activeIds as activeIdsOf, panelOwned } from "@/lib/overviewState";
 import { showInCodeView } from "@/core/CodeView";
-import { ConfirmMenuItem } from "@/components/ConfirmMenuItem";
+import { ConfirmMenuItem, MenuCount } from "@/components/ConfirmMenuItem";
 import { type CodeMenuItem, codeCloseFallback, codeMenuItems } from "@/lib/codeMenu";
 import { whenCaughtUp } from "@/lib/catchup";
 import { frozenOrder, useModFrozen, useModShown } from "@/lib/modHeld";
@@ -1539,11 +1539,15 @@ function RowPanelItems({ pane, session, menu }: { pane: string; session?: string
   // the rows under the pointer by folding another above it
   const [folds, setFolds] = useState<Record<string, boolean>>({});
   const isOpen = (it: CodeMenuItem) => folds[it.id] ?? !!it.open;
-  return (menu ? menu() : codeMenuItems(pane, session)).map((it) =>
+  const items = menu ? menu() : codeMenuItems(pane, session);
+  // What gives it up is last, apart from the rest, as in the pane's ⋯
+  const end = items.filter((it) => it.place === "end");
+  const draw = (it: CodeMenuItem) =>
     it.children?.length ? (
       <Fragment key={it.id}>
         <ContextMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setFolds((v) => ({ ...v, [it.id]: !isOpen(it) })))}>
           {it.icon} {it.label}
+          <MenuCount n={it.count} />
           <ChevronRight className={cn("ml-auto transition-transform", isOpen(it) && "rotate-90")} />
         </ContextMenuItem>
         {isOpen(it) && (
@@ -1556,7 +1560,13 @@ function RowPanelItems({ pane, session, menu }: { pane: string; session?: string
       </Fragment>
     ) : (
       <ConfirmMenuItem key={it.id} as={ContextMenuItem} item={it} />
-    ),
+    );
+  return (
+    <>
+      {items.filter((it) => it.place !== "end").map(draw)}
+      {end.length > 0 && end.length < items.length && <ContextMenuSeparator />}
+      {end.map(draw)}
+    </>
   );
 }
 

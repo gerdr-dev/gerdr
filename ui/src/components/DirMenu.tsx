@@ -53,9 +53,21 @@ function useInstalledEditors(enabled: boolean): Editor[] {
 
 /**
  * Menu items for a pane's working directory: Gerdr's own file/terminal panes, Finder/Explorer, any IDEs installed on
- * this computer, and copying the path. Shared by the clickable path in PanePath and the fallback sub-item in ⋯.
+ * this computer, and copying the path. `noTerminal`: the menu around it has that item already. Shared by the clickable path in PanePath and the fallback sub-item in ⋯.
  */
-export function DirMenuItems({ dir, host, paneId, active }: { dir: string; host?: string; paneId?: string; active: boolean }) {
+export function DirMenuItems({
+  dir,
+  host,
+  paneId,
+  active,
+  noTerminal,
+}: {
+  dir: string;
+  host?: string;
+  paneId?: string;
+  active: boolean;
+  noTerminal?: boolean;
+}) {
   const local = !host;
   const editors = useInstalledEditors(active && local);
 
@@ -78,7 +90,7 @@ export function DirMenuItems({ dir, host, paneId, active }: { dir: string; host?
       >
         <FolderOpen /> {t("panes.browseFiles")}
       </DropdownMenuItem>
-      {paneId && (
+      {paneId && !noTerminal && (
         <DropdownMenuItem
           onClick={() => {
             focusPane(paneId);
@@ -129,7 +141,8 @@ export function DirMenuSub({ dir, host, paneId }: { dir: string; host?: string; 
       </DropdownMenuItem>
       {open && (
         <div className="ml-3 border-l pl-1">
-          <DirMenuItems dir={dir} host={host} paneId={paneId} active={open} />
+          {/* The ⋯ menu has the terminal under 更多窗口操作, beside the browser */}
+          <DirMenuItems dir={dir} host={host} paneId={paneId} active={open} noTerminal />
         </div>
       )}
     </>

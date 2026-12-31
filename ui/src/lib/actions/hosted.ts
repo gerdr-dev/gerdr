@@ -107,6 +107,12 @@ export function hostedClosable(paneId: string) {
   return tasks !== true && !tasks.includes(id!);
 }
 
+/** The same for a panel's page that is one of its tasks (codeMenu.ts CodePageInfo), on that panel's own screen. */
+export function hostedPageAlone(paneId: string) {
+  const at = allLeaves(get().layout).find((x) => x.pane.id === paneId);
+  return !!at && itemsIn(at.tab) < 2;
+}
+
 const close =
   (whole: boolean): Run =>
   () =>

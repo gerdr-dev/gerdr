@@ -74,7 +74,7 @@ export const zh = {
   "codeView.noWorkspace": "Code 里还没有工作空间",
   "unifiedSidebar.splitToTab": "拆成单独的 Tab",
   "unifiedSidebar.renameTab": "重命名 Tab",
-  "unifiedSidebar.renameSession": "重命名对话",
+  "unifiedSidebar.renameSession": "重命名对话…",
 
   "spaceSwitcher.closeTitle": "关闭项目「{name}」？",
   "spaceSwitcher.closeDesc":
@@ -338,7 +338,7 @@ export const en: Record<keyof typeof zh, string> = {
   "codeView.noWorkspace": "No workspaces in Code yet",
   "unifiedSidebar.splitToTab": "Move to its own tab",
   "unifiedSidebar.renameTab": "Rename tab",
-  "unifiedSidebar.renameSession": "Rename session",
+  "unifiedSidebar.renameSession": "Rename session…",
 
   "spaceSwitcher.closeTitle": "Close project “{name}”?",
   "spaceSwitcher.closeDesc":

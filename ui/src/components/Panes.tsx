@@ -21,6 +21,7 @@ import {
   MoreHorizontal,
   PanelRightOpen,
   PanelTopOpen,
+  PanelsTopLeft,
   PanelRight,
   PictureInPicture2,
   Plus,
@@ -47,6 +48,7 @@ import {
   codeJump,
   codeJumpVersion,
   codeMenuItems,
+  codePageInfo,
   codePaneTags,
   paneTagVersion,
   subscribeCodeJumps,
@@ -55,10 +57,10 @@ import {
 } from "@/lib/codeMenu";
 import { cardOf } from "@/components/chat/ToolCard";
 import type { GPart } from "@gerdr/chat";
-import type { CodePaneTag } from "@/lib/codeMenu";
-import { ConfirmMenuItem } from "@/components/ConfirmMenuItem";
+import type { CodePaneTag, PanePage } from "@/lib/codeMenu";
+import { ConfirmMenuItem, MenuCount } from "@/components/ConfirmMenuItem";
 import { setPaneChat } from "@/lib/hostView";
-import { hostedClosable } from "@/lib/actions/hosted";
+import { hostedClosable, hostedPageAlone } from "@/lib/actions/hosted";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import {
   basename,
@@ -121,7 +123,7 @@ import { applyPaneTitle, paneSnapshot, tabSnapshot } from "@/lib/addons";
 import { AddonSlot } from "./AddonSlot";
 import { useWindowInFront } from "@/lib/front";
 import { noticeSeen } from "@/lib/android";
-import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, setLayout, startPageOn, useStore } from "@/lib/store";
+import { asCode, codeHost, codeShown, get, hostNoun, hostTasks, inCode, markRead, panelKeyOn, setLayout, startPageOn, useStore } from "@/lib/store";
 import { panelViewTitle, usePanelInfo } from "@/lib/panels";
 import { PanelIcon } from "./PanelIcon";
 import { PanelPaneBody } from "./PanelPane";
@@ -136,6 +138,7 @@ import { FRAME_MOVE, PAST_LIMIT, useChipPull, type PullMode } from "@/lib/chipPu
 import { FadeText } from "./FadeText";
 import { DirPathTrigger } from "./DirMenu";
 import { ActionKeys, keyText } from "./KeyCaps";
+import { MenuFold } from "./MenuFold";
 import { SessionMenuItems } from "./SessionMenuItems";
 import { AgentIcon, StatusDot, dotStatus } from "./AgentIcon";
 import { HostTag } from "./HostTag";
@@ -1158,9 +1161,13 @@ function ZoomRestore() {
   );
 }
 
-/** The ⋯ of a pane with no menu of its own: its `items` above the moves every pane has. */
-function PaneMore({ items }: { items?: React.ReactNode }) {
+/**
+ * The ⋯ of a pane with no menu of its own: its `items` above the moves every pane has. `page`: a panel's page, whose
+ * panel may have items for it (a to-do), placed as in a conversation's menu.
+ */
+function PaneMore({ items, page, noClose }: { items?: React.ReactNode; page?: PanePage; noClose?: boolean }) {
   const { pane, tab, zoomed, count } = useContext(PaneFrameContext)!;
+  const moves = { pane, tab, zoomed, count };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -1175,7 +1182,19 @@ function PaneMore({ items }: { items?: React.ReactNode }) {
             <DropdownMenuSeparator />
           </>
         )}
-        <PaneMoveItems pane={pane} tab={tab} zoomed={zoomed} count={count} />
+        {page ? (
+          <PanelMenu pane={pane.id} page={page}>
+            {(own) => (
+              <>
+                {own.main}
+                {own.main && <DropdownMenuSeparator />}
+                <PaneMoveItems {...moves} low={own.low} end={own.end} noClose={noClose} />
+              </>
+            )}
+          </PanelMenu>
+        ) : (
+          <PaneMoveItems {...moves} />
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1462,10 +1481,27 @@ function FloatButton({ pane, tab }: { pane: PaneLeaf; tab: Tab }) {
 }
 
 /**
- * The ⋯ menu's part every pane has, in the session pane's order and words: split, new tab, zoom, to its own tab, close.
- * A pane's own items go above it (the Browser pane's pages).
+ * The ⋯ menu's part every pane has, in the session pane's order and words: split, terminal, new tab, zoom, to its own tab, close.
+ * A pane's own items go above it (the Browser pane's pages). `low`, `end`: a panel's, before the close's line and after
+ * it (codeMenu.ts `place`).
  */
-function PaneMoveItems({ pane, tab, zoomed, count }: { pane: PaneLeaf; tab: Tab; zoomed?: boolean; count?: Count }) {
+function PaneMoveItems({
+  pane,
+  tab,
+  zoomed,
+  count,
+  low,
+  end,
+  noClose,
+}: {
+  pane: PaneLeaf;
+  tab: Tab;
+  zoomed?: boolean;
+  count?: Count;
+  low?: React.ReactNode;
+  end?: React.ReactNode;
+  noClose?: boolean;
+}) {
   // A floating pane isn't in the split: splitting it or opening a tab from it means nothing there (asked to drop them)
   // the layout's own: a floated pane isn't in the split on any device, a phone included
   const floating = !!tab.float?.[pane.id];
@@ -1480,6 +1516,10 @@ function PaneMoveItems({ pane, tab, zoomed, count }: { pane: PaneLeaf; tab: Tab;
           <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
             <Rows2 /> {t("panes.splitDown")}
             <ActionKeys action="splitDown" />
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => (focusPane(pane.id), openTerminal("right"))}>
+            <SquareTerminal /> {t("keys.splitTerminal")}
+            <ActionKeys action="splitTerminal" />
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => runAction("newTab")}>
             <Plus /> {t("panes.newTab")}
@@ -1501,11 +1541,15 @@ function PaneMoveItems({ pane, tab, zoomed, count }: { pane: PaneLeaf; tab: Tab;
           <ExternalLink /> {t("panes.toNewTab")}
         </DropdownMenuItem>
       )}
-      <DropdownMenuSeparator />
-      <DropdownMenuItem onClick={() => closeAt(pane.id)}>
-        <X /> {t("panes.closePane")}
-        <ActionKeys action="closePane" />
-      </DropdownMenuItem>
+      {low}
+      {(end || !noClose) && <DropdownMenuSeparator />}
+      {end}
+      {!noClose && (
+        <DropdownMenuItem onClick={() => closeAt(pane.id)}>
+          <X /> {t("panes.closePane")}
+          <ActionKeys action="closePane" />
+        </DropdownMenuItem>
+      )}
     </>
   );
 }
@@ -1551,6 +1595,16 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   const chatActive = useStore((s) => (chatId ? activeIds(asCode(s)).includes(chatId) : false));
   const [chatSwitching, setChatSwitching] = useState(false);
   const home = useStore((s) => s.home);
+  // What the panel says of the page it shows (core useCodePaneTag / useCodeRowMenu with `page`): an item that isn't a
+  // conversation yet has the title bar it will have as one, instead of drawing a second bar under this one (the person,
+  // 2026-12-31: 待办的头，和 task 的头不一致)
+  const page = useMemo(() => ({ key: v.key, path: v.path ?? "/" }), [v.key, v.path]);
+  const tagged = usePaneTags(pane.id, undefined, page).length > 0;
+  // Drawn again with the tags (one version for both)
+  const { dir, task } = codePageInfo(page);
+  // A task alone on its panel's own screen has no ×, whether it is a conversation yet or not (the person, 2026-12-31)
+  const ownScreen = useStore((s) => codeHost(s)?.list === "replace" && panelKeyOn(s) === v.key);
+  const noClose = !!task && ownScreen && hostedPageAlone(pane.id);
   if (chatId) {
     // Named as the list names it: its title, else its folder (a new one has no title yet)
     const chatTitle = chat ? chat.title || basename(chat.cwd) : "";
@@ -1580,22 +1634,23 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
           <DropdownMenuItem onClick={() => setPaneChat(pane.id, undefined)}>
             <ChevronLeft /> {t("codeView.back")}
           </DropdownMenuItem>
-          <PanelMenuItems pane={pane.id} session={chat} switching={chatSwitching} pickAgent={(a) => void pickChatAgent(a)} />
-          {chat && (
-            <>
-              <DropdownMenuSeparator />
-              {chatActive ? (
-                <DropdownMenuItem onClick={() => removeActive(chat.id)}>
-                  <ListX /> {t("panes.removeActive")}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem onClick={() => addToActive(chat.id)}>
-                  <ListPlus /> {t("panes.addActive")}
-                </DropdownMenuItem>
-              )}
-              <SessionMenuItems session={chat} />
-            </>
-          )}
+          <DropdownMenuSeparator />
+          <PanelMenu key={chat?.id} pane={pane.id} session={chat} switching={chatSwitching} pickAgent={(a) => void pickChatAgent(a)}>
+            {(own) => (
+              <>
+                {own.main}
+                {own.main && chat && <DropdownMenuSeparator />}
+                {chat && (
+                  <>
+                    <ActiveItem session={chat.id} on={chatActive} />
+                    <SessionMenuItems session={chat} agent={own.agent} low={own.low} />
+                  </>
+                )}
+                {own.end && <DropdownMenuSeparator />}
+                {own.end}
+              </>
+            )}
+          </PanelMenu>
         </DropdownMenuContent>
       </DropdownMenu>
     );
@@ -1634,10 +1689,11 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   }
   return (
     <PaneFrame pane={pane} tab={tab} framed={framed} zoomed={zoomed} count={count} ghost={{ label: title }} data-panel-pane={pane.id}>
-      <PaneBar hidden={alone}>
+      {/* With tags the bar stays on a phone, as a conversation's does, for them and the ⋯; the title is the top bar's */}
+      <PaneBar hidden={alone && !tagged} more={<PaneMore page={page} noClose={noClose} />} noClose={noClose}>
         {/* Its page moved on from where it was opened (an article from a list): the way back, as the list beside it on
             its own screen would be */}
-        {away ? (
+        {alone ? null : away ? (
           <Button
             variant="ghost"
             size="icon"
@@ -1651,8 +1707,14 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
         ) : (
           <PanelIcon icon={info?.icon} color={info?.color} className="size-4 shrink-0" />
         )}
-        <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>
-        <PaneGap />
+        {!alone && <FadeText className="min-w-[3em] max-w-[60%] shrink font-medium max-md:max-w-none">{title}</FadeText>}
+        <PaneTag pane={pane.id} page={page} />
+        {dir && (
+          <PanePath>
+            <DirPathTrigger dir={dir} paneId={pane.id} />
+          </PanePath>
+        )}
+        <PaneGap className={dir ? "md:hidden" : undefined} />
       </PaneBar>
       <PaneBody>
         <PanelPaneBody pane={pane} onScreen={onScreen} focused={onScreen && tab.focus === pane.id} />
@@ -1813,22 +1875,23 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
     }
   };
 
-  const menu = (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-6" title={switchingAgent ? t("panes.switchingAgent") : undefined}>
-          {switchingAgent ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
-        <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("right"))}>
-          <Columns2 /> {t("panes.splitRight")}
-          <ActionKeys action="splitRight" />
-        </DropdownMenuItem>
-        <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
-          <Rows2 /> {t("panes.splitDown")}
-          <ActionKeys action="splitDown" />
-        </DropdownMenuItem>
+  // The two splits at hand, the rest folded: all of it has a shortcut, or is there by dragging
+  const windowItems = (
+    <>
+      <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("right"))}>
+        <Columns2 /> {t("panes.splitRight")}
+        <ActionKeys action="splitRight" />
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => (focusPane(pane.id), splitFocused("down"))}>
+        <Rows2 /> {t("panes.splitDown")}
+        <ActionKeys action="splitDown" />
+      </DropdownMenuItem>
+      {/* Through runAction like ⌘T itself: with the overview up that opens a new agent there instead of a tab */}
+      <DropdownMenuItem onClick={() => runAction("newTab")}>
+        <Plus /> {t("panes.newTab")}
+        <ActionKeys action="newTab" />
+      </DropdownMenuItem>
+      <MenuFold icon={<PanelsTopLeft />} label={t("panes.moreWindow")}>
         {session && (
           // ⌘D / ⌘⇧D: a new session like this one (same agent, directory, mode) beside it, the way iTerm duplicates
           <>
@@ -1847,10 +1910,9 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
           <Globe /> {t("keys.splitBrowser")}
           <ActionKeys action="splitBrowser" />
         </DropdownMenuItem>
-        {/* Through runAction like ⌘T itself: with the overview up that opens a new agent there instead of a tab */}
-        <DropdownMenuItem onClick={() => runAction("newTab")}>
-          <Plus /> {t("panes.newTab")}
-          <ActionKeys action="newTab" />
+        <DropdownMenuItem onClick={() => (focusPane(pane.id), openTerminal("right"))}>
+          <SquareTerminal /> {t("keys.splitTerminal")}
+          <ActionKeys action="splitTerminal" />
         </DropdownMenuItem>
         {!zoomed && !count && !tab.float?.[pane.id] && leaves(dockedRoot(tab) ?? tab.root).length > 1 && (
           <DropdownMenuItem onClick={() => (focusPane(pane.id), toggleZoom())}>
@@ -1864,40 +1926,54 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
             <ExternalLink /> {t("panes.toNewTab")}
           </DropdownMenuItem>
         )}
-        {/* The hosting panel's own items for this pane (lib/codeMenu.ts): a task's status and the like */}
-        <PanelMenuItems key={session?.id} pane={pane.id} session={session} switching={switchingAgent} pickAgent={pickAgent} />
-        {session && (
-          <>
-            <DropdownMenuSeparator />
-            {/* Not where a panel draws the whole list: Code's "active" section isn't there (UnifiedSidebar Row) */}
-            {noActive ? null : inTodo ? (
-              <DropdownMenuItem onClick={() => removeActive(session.id)}>
-                <ListX /> {t("panes.removeActive")}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem onClick={() => addToActive(session.id)}>
-                <ListPlus /> {t("panes.addActive")}
-              </DropdownMenuItem>
-            )}
-            <SessionMenuItems session={session} paneId={pane.id} />
-            {!taskOnly && (
-              <DropdownMenuItem onClick={() => closeSession(session.id)}>
-                <CircleX /> {t("panes.closeSession")}
-              </DropdownMenuItem>
-            )}
-          </>
-        )}
-        {/* A panel's list of tasks (list="replace") has no tabs to close: a task alone on screen has no close here, as
-                ⌘W does nothing on it (actions/hosted.ts), also beside a Browser pane or a terminal; a task beside another task still closes */}
-        {!taskOnly && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => closeAt(pane.id)}>
-              <X /> {t("panes.closePane")}
-              <ActionKeys action="closePane" />
-            </DropdownMenuItem>
-          </>
-        )}
+      </MenuFold>
+    </>
+  );
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size="icon" className="size-6" title={switchingAgent ? t("panes.switchingAgent") : undefined}>
+          {switchingAgent ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
+        {/* In parts (the person, 2026-12-31: the one long list was a mess): the panel's own (a task's status and the
+            like, lib/codeMenu.ts), the conversation, the window, and last what ends it */}
+        <PanelMenu key={session?.id} pane={pane.id} session={session} switching={switchingAgent} pickAgent={pickAgent}>
+          {(own) => (
+            <>
+              {own.main}
+              {own.main && <DropdownMenuSeparator />}
+              {session ? (
+                <>
+                  {/* Not where a panel draws the whole list: Code's "active" section isn't there (UnifiedSidebar Row) */}
+                  {!noActive && <ActiveItem session={session.id} on={inTodo} />}
+                  <SessionMenuItems session={session} paneId={pane.id} agent={own.agent} window={windowItems} low={own.low} />
+                </>
+              ) : (
+                <>
+                  {windowItems}
+                  {own.low}
+                </>
+              )}
+              {(own.end || !taskOnly) && <DropdownMenuSeparator />}
+              {own.end}
+              {session && !taskOnly && (
+                <DropdownMenuItem onClick={() => closeSession(session.id)}>
+                  <CircleX /> {t("panes.closeSession")}
+                </DropdownMenuItem>
+              )}
+              {/* A panel's list of tasks (list="replace") has no tabs to close: a task alone on screen has no close here, as
+                  ⌘W does nothing on it (actions/hosted.ts), also beside a Browser pane or a terminal; a task beside another task still closes */}
+              {!taskOnly && (
+                <DropdownMenuItem onClick={() => closeAt(pane.id)}>
+                  <X /> {t("panes.closePane")}
+                  <ActionKeys action="closePane" />
+                </DropdownMenuItem>
+              )}
+            </>
+          )}
+        </PanelMenu>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -1967,23 +2043,39 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   );
 }
 
+/** Into Code's "active" list, or out of it. */
+function ActiveItem({ session, on }: { session: string; on: boolean }) {
+  return (
+    <DropdownMenuItem onClick={() => (on ? removeActive(session) : addToActive(session))}>
+      {on ? <ListX /> : <ListPlus />} {t(on ? "panes.removeActive" : "panes.addActive")}
+    </DropdownMenuItem>
+  );
+}
+
+type PanelMenuParts = { main: React.ReactNode; agent: React.ReactNode; low: React.ReactNode; end: React.ReactNode };
+
 /**
- * The hosting panel's items in a pane's ⋯ menu. A component of its own so the panel is asked when the menu opens (its
- * content mounts then): asked as the title bar draws, the answer was from before the panel had registered, and went
- * stale as the panel's own data moved (a task already in 待验收 still offered 移到待验收).
+ * The hosting panel's items for a pane's ⋯ menu, by where they go in it (codeMenu.ts `place`; null: none there), with
+ * the conversation's agent switch, the panel's or Gerdr's. A component of its own so the panel is asked when the menu
+ * opens (its content mounts then): asked as the title bar draws, the answer was from before the panel had registered,
+ * and went stale as the panel's own data moved (a task already in 待验收 still offered 移到待验收).
  */
-function PanelMenuItems({
+function PanelMenu({
   pane,
   session,
-  switching,
+  page,
+  switching = false,
   pickAgent,
+  children,
 }: {
   pane: string;
   session?: SessionSummary;
-  switching: boolean;
-  pickAgent: (agent: string) => void;
+  page?: PanePage;
+  switching?: boolean;
+  pickAgent?: (agent: string) => void;
+  children: (own: PanelMenuParts) => React.ReactNode;
 }) {
-  const panelItems = codeMenuItems(pane, session?.id);
+  const panelItems = codeMenuItems(pane, session?.id, page);
   // The panel switches its own secretary so its settings and tracked session move together.
   const panelSwitch = panelItems.find((it) => it.id === "agent" && it.children?.length);
   // A panel's conversation switches too: the new one keeps its tags and instructions, so it stays in the panel (hub
@@ -2025,7 +2117,7 @@ function PanelMenuItems({
         label: t("panes.switchToAgent", { agent: a.name }),
         icon: <AgentIcon agent={a.id} info={host ? a : undefined} className="size-4 shrink-0" />,
         disabled: !a.available,
-        onSelect: () => pickAgent(a.id),
+        onSelect: () => pickAgent?.(a.id),
       }));
     items.push({
       id: "changeAgent",
@@ -2041,31 +2133,34 @@ function PanelMenuItems({
   // with the menu)
   const [folds, setFolds] = useState<Record<string, boolean>>({});
   const isOpen = (it: CodeMenuItem) => folds[it.id] ?? !!it.open;
-  if (!items.length) return null;
-  return (
-    <>
-      <DropdownMenuSeparator />
-      {items.map((it) =>
-        it.children?.length ? (
-          <Fragment key={it.id}>
-            <DropdownMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setFolds((v) => ({ ...v, [it.id]: !isOpen(it) })))}>
-              {it.icon} {it.label}
-              <ChevronDown className={cn("ml-auto transition-transform", isOpen(it) && "rotate-180")} />
-            </DropdownMenuItem>
-            {isOpen(it) && (
-              <div className="ml-3 border-l pl-1">
-                {it.children.map((c) => (
-                  <ConfirmMenuItem key={c.id} as={DropdownMenuItem} item={c} />
-                ))}
-              </div>
-            )}
-          </Fragment>
-        ) : (
-          <ConfirmMenuItem key={it.id} as={DropdownMenuItem} item={it} />
-        ),
-      )}
-    </>
-  );
+  const draw = (list: CodeMenuItem[]) =>
+    list.length ? (
+      <>
+        {list.map((it) =>
+          it.children?.length ? (
+            <Fragment key={it.id}>
+              <DropdownMenuItem disabled={it.disabled} onSelect={(e) => (e.preventDefault(), setFolds((v) => ({ ...v, [it.id]: !isOpen(it) })))}>
+                {it.icon} {it.label}
+                <MenuCount n={it.count} />
+                <ChevronDown className={cn("ml-auto transition-transform", isOpen(it) && "rotate-180")} />
+              </DropdownMenuItem>
+              {isOpen(it) && (
+                <div className="ml-3 border-l pl-1">
+                  {it.children.map((c) => (
+                    <ConfirmMenuItem key={c.id} as={DropdownMenuItem} item={c} />
+                  ))}
+                </div>
+              )}
+            </Fragment>
+          ) : (
+            <ConfirmMenuItem key={it.id} as={DropdownMenuItem} item={it} />
+          ),
+        )}
+      </>
+    ) : null;
+  const isAgent = (it: CodeMenuItem) => ["agent", "bot-agent", "changeAgent"].includes(it.id);
+  const at = (place?: CodeMenuItem["place"]) => items.filter((it) => !isAgent(it) && it.place === place);
+  return children({ main: draw(at()), agent: draw(items.filter(isAgent)), low: draw(at("low")), end: draw(at("end")) });
 }
 
 /**
@@ -2073,17 +2168,21 @@ function PanelMenuItems({
  * and the menu to move it. Two tasks side by side looked the same in their title bars, and on a phone, with the list
  * in the drawer, an open conversation said nothing of its status at all.
  */
-function PaneTag({ pane, session }: { pane: string; session?: string }) {
-  useSyncExternalStore(subscribePaneTags, paneTagVersion);
-  // The panel showing or not, and which one, decides whether there is a tag at all
-  useStore((s) => `${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
+function PaneTag({ pane, session, page }: { pane: string; session?: string; page?: PanePage }) {
   return (
     <>
-      {codePaneTags(pane, session).map((tag, i) => (
+      {usePaneTags(pane, session, page).map((tag, i) => (
         <OnePaneTag key={i} tag={tag} />
       ))}
     </>
   );
+}
+
+function usePaneTags(pane: string, session?: string, page?: PanePage): CodePaneTag[] {
+  useSyncExternalStore(subscribePaneTags, paneTagVersion);
+  // The panel showing or not, and which one, decides whether there is a tag at all
+  useStore((s) => `${Object.keys(s.codeHosts).join()}/${JSON.stringify(s.workPanels)}`);
+  return codePaneTags(pane, session, page);
 }
 
 function OnePaneTag({ tag }: { tag: CodePaneTag }) {

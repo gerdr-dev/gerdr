@@ -907,9 +907,11 @@ function WindowMenu({ w, className }: { w: LayoutWindow; className: string }) {
         </DropdownMenuItem>
         {session && (
           <>
-            <AgentSwitchItems session={session} switching={busy} onPick={(a) => run(switchAgentOf(session.id, a).then((s) => s?.id))} />
             <DropdownMenuSeparator />
-            <SessionMenuItems session={session} />
+            <SessionMenuItems
+              session={session}
+              agent={<AgentSwitchItems session={session} switching={busy} onPick={(a) => run(switchAgentOf(session.id, a).then((s) => s?.id))} />}
+            />
           </>
         )}
       </DropdownMenuContent>

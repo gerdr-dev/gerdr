@@ -707,11 +707,27 @@ declare module "@gerdr/core" {
     disabled?: boolean;
     /** For what can't be undone: the first pick turns the item into this text, in red, with the menu still open; the second runs onSelect. */
     confirm?: string;
+    /** With `children`: a small number after the label, how many there are. Older Gerdr: ignored. */
+    count?: number;
+    /** In red: it gives something up. */
+    danger?: boolean;
+    /**
+     * Where in a pane's ⋯ menu, which reads: your items, the conversation, the window, the end. "low": under the
+     * window's part, with the conversation's id (an id to copy); "end": last, by the close (give it up); left out: at the top. An item with id "agent" and
+     * `children` is the conversation's agent switch, in its part. Older Gerdr: ignored, all in one block.
+     */
+    place?: "low" | "end";
     onSelect?: () => void;
     /** A second level, unfolded under the item when it's picked: for a list of choices that would make the menu long. */
     children?: CodeMenuItem[];
   };
-  export function useCodeRowMenu(fn: (row: { pane: string; session?: string }) => CodeMenuItem[]): void;
+  /**
+   * `page`: the pane shows a page of yours instead of a conversation (an item with none yet, a to-do): answer by its
+   * path, and that page needs no title bar of its own. Only your own pages. Older Gerdr (no `codePageRows`): never asked.
+   */
+  export function useCodeRowMenu(fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodeMenuItem[]): void;
+  /** Whether useCodeRowMenu and useCodePaneTag are asked about your pages too. Reach it through the namespace. */
+  export const codePageRows: true;
   /**
    * With CodeView: Gerdr's own menu items for one of your conversations that has no pane (its tab was closed): what
    * a CodeRow's menu has besides yours (mark read, open beside, rename). For your own row drawn in its place, so it
@@ -798,7 +814,15 @@ declare module "@gerdr/core" {
   /** `short`: what it reads on a phone instead of `label` ("": the icon alone). A Gerdr before 2026-12-01 shows `label`. */
   export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
   /** Several tags come out as several chips, each with its own menu (where a task stands; what in it waits on the person). */
-  export function useCodePaneTag(fn: (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null | undefined): void;
+  /** Asked about your own pages in panes too, with `page` (see useCodeRowMenu). */
+  export function useCodePaneTag(fn: (row: { pane: string; session?: string; page?: { key: string; path: string } }) => CodePaneTag | CodePaneTag[] | null | undefined): void;
+  /**
+   * What a page of yours in a pane stands for (an item with no conversation yet, a to-do), so its title bar is the one
+   * it will have as a conversation: `dir`, where it will work (the path; a terminal beside it opens there); `task`:
+   * alone on your screen it shows no ×, as your tasks (useCodeCloseFallback). Null: a page like any other. Older
+   * Gerdr: absent, reach it through the namespace.
+   */
+  export function useCodePage(fn: (page: { key: string; path: string }) => { dir?: string; task?: boolean } | null | undefined): void;
   /**
    * With CodeView: a new tab in Code (the "new conversation" page), in `cwd` when given. From a list of yours that
    * can be drawn on another panel's screen (a part, a split), give `panel` (your panel's key, "<project>/<name>"): the

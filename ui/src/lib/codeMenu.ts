@@ -21,11 +21,20 @@ class Reg<T> {
 }
 
 /**
+ * A panel's page in a pane, given to that panel's own functions: an item with no conversation yet (a to-do) is a page,
+ * and had a bare title bar where the same item as a conversation has its status and menu, so its page drew a second one.
+ */
+export type PanePage = { key: string; path: string };
+type PaneRow = { pane: string; session?: string; page?: PanePage };
+
+/**
  * Whose items a pane gets: the panel the conversation belongs to when that panel registered some (a Superagent task
  * opened beside its list in the 内容 panel's split is still a task: 移到…, its status tag, 2026-12-16), else the
  * hosting panel shown.
  */
-function keyFor(s: ReturnType<typeof get>, has: (key: string) => boolean, session?: string): string | undefined {
+function keyFor(s: ReturnType<typeof get>, has: (key: string) => boolean, session?: string, page?: PanePage): string | undefined {
+  // A page is its own panel's, wherever its pane is: nobody else knows what it shows
+  if (page) return has(page.key) ? page.key : undefined;
   const owner = session ? ownerHost(session, s) : "";
   if (owner && has(owner)) return owner;
   if (codeOn(s)) return;
@@ -45,6 +54,15 @@ export type CodeMenuItem = {
   disabled?: boolean;
   /** Asks first: the first pick turns the item into this text, in red, with the menu still open; the second runs onSelect. */
   confirm?: string;
+  /** A small number after the label: how many are under it. */
+  count?: number;
+  /** Drawn in red: it gives something up (放弃任务). */
+  danger?: boolean;
+  /**
+   * Where in a pane's ⋯ menu: "low" under the window's part, with 复制对话 ID (an id to copy), "end" at the very end by
+   * the close. Without it, at the top, in your order. A row's right-click menu only sets "end" apart.
+   */
+  place?: "low" | "end";
   onSelect?: () => void;
   /**
    * A second level: picking the item unfolds these under it, in place (as the pane menu's own 更多 does: on a phone a
@@ -55,7 +73,7 @@ export type CodeMenuItem = {
   /** With `children`: unfolded when the menu opens, for a short list used often. Picking the item folds it. */
   open?: boolean;
 };
-export type CodeMenuFn = (row: { pane: string; session?: string }) => CodeMenuItem[];
+export type CodeMenuFn = (row: PaneRow) => CodeMenuItem[];
 
 const byPanel = new Reg<CodeMenuFn>();
 
@@ -72,19 +90,19 @@ export function setGerdrCodeMenu(fn: CodeMenuFn | null) {
 }
 
 /** The hosting panel's items for a pane, while that panel is the one shown; none otherwise (Code, another panel). */
-export function codeMenuItems(pane: string, session?: string): CodeMenuItem[] {
+export function codeMenuItems(pane: string, session?: string, page?: PanePage): CodeMenuItem[] {
   const s = get();
-  if (codeOn(s) && !keyFor(s, byPanel.has, session)) return [];
+  if (codeOn(s) && !keyFor(s, byPanel.has, session, page)) return [];
   const own = gerdrItems?.({ pane, session }) ?? [];
-  if (own.length) return [...own, ...panelItems(s, pane, session)];
-  return panelItems(s, pane, session);
+  if (own.length) return [...own, ...panelItems(s, pane, session, page)];
+  return panelItems(s, pane, session, page);
 }
 
-function panelItems(s: ReturnType<typeof get>, pane: string, session?: string): CodeMenuItem[] {
-  const key = keyFor(s, byPanel.has, session);
+function panelItems(s: ReturnType<typeof get>, pane: string, session?: string, page?: PanePage): CodeMenuItem[] {
+  const key = keyFor(s, byPanel.has, session, page);
   if (!key) return [];
   try {
-    return byPanel.get(key)?.({ pane, session }) ?? [];
+    return byPanel.get(key)?.({ pane, session, page }) ?? [];
   } catch {
     // A panel's function throwing mustn't take the pane's menu down with it
     return [];
@@ -142,7 +160,7 @@ export function codeCloseFallback(pane: string, session?: string): boolean {
 /** `short`: what it reads on a phone instead of `label`, whose title bar has little room ("": the icon alone). */
 export type CodePaneTag = { label: string; short?: string; icon?: ReactNode; tone?: "warn" | "ok" | "brand"; title?: string; items?: CodeMenuItem[] };
 // Several for one pane when the panel tells apart what it knows: where a task stands and what in it waits on the person
-export type CodePaneTagFn = (row: { pane: string; session?: string }) => CodePaneTag | CodePaneTag[] | null | undefined;
+export type CodePaneTagFn = (row: PaneRow) => CodePaneTag | CodePaneTag[] | null | undefined;
 
 const tagByPanel = new Reg<CodePaneTagFn>();
 let tagVersion = 0;
@@ -169,18 +187,42 @@ export function setGerdrPaneTag(fn: CodePaneTagFn | null) {
 const tagList = (got: ReturnType<CodePaneTagFn>) => (Array.isArray(got) ? got : got ? [got] : []).filter(Boolean);
 
 /** Gerdr's tags for a pane, then the hosting panel's while that panel is the one shown. */
-export function codePaneTags(pane: string, session?: string): CodePaneTag[] {
+export function codePaneTags(pane: string, session?: string, page?: PanePage): CodePaneTag[] {
   let own: CodePaneTag[] = [];
   try {
     own = tagList(gerdrTag?.({ pane, session }));
   } catch {}
   const s = get();
-  const key = keyFor(s, tagByPanel.has, session);
+  const key = keyFor(s, tagByPanel.has, session, page);
   if (!key) return own;
   try {
-    return [...own, ...tagList(tagByPanel.get(key)?.({ pane, session }))];
+    return [...own, ...tagList(tagByPanel.get(key)?.({ pane, session, page }))];
   } catch {
     return own;
+  }
+}
+
+/**
+ * What a panel's page in a pane stands for, so its title bar is the one it will have as a conversation: `dir`, where it
+ * will work (the path, a terminal beside it); `task`: alone on the panel's own screen it shows no × (as its
+ * conversations that are tasks, setCodeTasks).
+ */
+export type CodePageInfo = { dir?: string; task?: boolean };
+export type CodePageFn = (page: PanePage) => CodePageInfo | null | undefined;
+const pageByPanel = new Reg<CodePageFn>();
+
+/** core useCodePage: panel `key`'s answer; null takes it away. The bars are drawn again as for the tags. */
+export function setCodePage(key: string, fn: CodePageFn | null, spare = false) {
+  pageByPanel.set(key, fn, spare);
+  tagVersion++;
+  for (const f of tagSubs) f();
+}
+
+export function codePageInfo(page: PanePage): CodePageInfo {
+  try {
+    return pageByPanel.get(page.key)?.(page) ?? {};
+  } catch {
+    return {};
   }
 }
 

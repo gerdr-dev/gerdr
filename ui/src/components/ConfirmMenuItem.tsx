@@ -28,7 +28,7 @@ export function ConfirmMenuItem({ as: Item, item, truncate }: { as: ComponentTyp
   return (
     <Item
       disabled={item.disabled}
-      variant={armed ? "destructive" : "default"}
+      variant={armed || item.danger ? "destructive" : "default"}
       onSelect={(e) => {
         if (item.confirm && !armed) {
           e.preventDefault();
@@ -39,4 +39,10 @@ export function ConfirmMenuItem({ as: Item, item, truncate }: { as: ComponentTyp
       {item.icon} {truncate ? <span className="truncate">{label}</span> : label}
     </Item>
   );
+}
+
+/** A menu item's `count` after its label, telling what is folded under it without unfolding. */
+export function MenuCount({ n }: { n?: number }) {
+  if (!n) return null;
+  return <span className="min-w-4 rounded-full bg-foreground/10 px-1 text-center text-[10px] leading-4 text-muted-foreground tabular-nums">{n}</span>;
 }
