@@ -26,6 +26,7 @@ import (
 //     editing works there. No n parameter: n requests, in parallel.
 //   - OpenAI-compatible: /images/generations, or /images/edits (multipart) when there are reference images
 //     (gpt-image-1, dall-e-3). Plenty of gateways speak Chat Completions but not these: their 404 says so.
+//     Qwen-Image is on the same endpoint with its own fields (image_qwen.go).
 //
 // Imagen (imagen-4…) is neither: it is Google's :predict API, not supported.
 
@@ -36,7 +37,8 @@ type ImageRequest struct {
 	Images []Part
 	// Aspect: "16:9", "1:1", "9:16"… Gemini takes it as is; OpenAI gets the closest size it has.
 	Aspect string
-	// Size: Gemini's imageSize (1K / 2K / 4K, Pro models only), or an OpenAI size as WxH ("1536x1024"). Empty = default.
+	// Size: Gemini's imageSize (1K / 2K / 4K, Pro models only), or an OpenAI size as WxH ("1536x1024"). Qwen-Image
+	// takes either (1K / 2K). Empty = default.
 	Size string
 	N    int // how many images; 0 = 1
 	// Background: "transparent" / "opaque" / "auto" ("" = the model's default). Transparent comes back as an RGBA PNG.
@@ -230,7 +232,13 @@ func OpenAIImage(ctx context.Context, ep Endpoint, model string, req ImageReques
 	dalle := strings.HasPrefix(strings.ToLower(model), "dall-e")
 	var rc io.ReadCloser
 	var err error
-	if len(req.Images) == 0 {
+	if qwenImage(model) {
+		body, berr := qwenImageBody(model, req)
+		if berr != nil {
+			return ImageResult{}, berr
+		}
+		rc, err = postURL(ctx, base+"/images/generations", auth, ep.Headers, body)
+	} else if len(req.Images) == 0 {
 		body := map[string]any{"model": model, "prompt": req.Prompt, "n": n}
 		if size != "" {
 			body["size"] = size
@@ -318,7 +326,7 @@ func parseOpenAIImage(ctx context.Context, raw []byte) (ImageResult, error) {
 			if b, err = base64.StdEncoding.DecodeString(d.B64); err != nil {
 				return out, fmt.Errorf("bad image data: %w", err)
 			}
-		case d.URL != "": // a gateway that answers with links despite b64_json
+		case d.URL != "": // Qwen-Image, or a gateway that answers with links despite b64_json
 			var err error
 			if b, err = download(ctx, d.URL); err != nil {
 				return out, err

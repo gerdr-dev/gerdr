@@ -273,7 +273,8 @@ export const zh = {
   "llmSettings.imageModel": "生图模型",
   "llmSettings.imageHint":
     "所有 Agent（Claude Code、Codex、Gerdr Agent）都通过 {cmd} 用它生图、改图；Gerdr Agent 是它的生图工具。生图模型放在上面的模型服务商里，不会出现在对话的模型列表里。",
-  "llmSettings.imageNone": "还没有生图模型。Gemini 可以用 {gemini}（Nano Banana），OpenAI 可以用 {openai}。",
+  "llmSettings.imageNone": "还没有生图模型。Gemini 可以用 {gemini}（Nano Banana），OpenAI 可以用 {openai}，千问可以用 {qwen}。",
+  "llmSettings.imageQwen": "千问",
   "llmSettings.imageTag": "生图",
   "llmSettings.imageFrom": "来自 {provider}",
   "llmSettings.imageDefault": "默认",
@@ -786,7 +787,8 @@ export const en: Record<keyof typeof zh, string> = {
   "llmSettings.imageModel": "Image models",
   "llmSettings.imageHint":
     "Every agent (Claude Code, Codex, Gerdr Agent) makes and edits images with these through {cmd}; for Gerdr Agent it is its image tool. Image models live on the model providers above and never show up as a session's model.",
-  "llmSettings.imageNone": "No image model yet. On Gemini use {gemini} (Nano Banana), on OpenAI {openai}.",
+  "llmSettings.imageNone": "No image model yet. On Gemini use {gemini} (Nano Banana), on OpenAI {openai}, on Qwen {qwen}.",
+  "llmSettings.imageQwen": "Qwen",
   "llmSettings.imageTag": "image",
   "llmSettings.imageFrom": "from {provider}",
   "llmSettings.imageDefault": "Default",

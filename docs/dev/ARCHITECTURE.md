@@ -375,6 +375,10 @@ session's model would lose every tool.
 - OpenAI: `/images/generations`, or multipart `/images/edits` (`image[]`) with reference images. gpt-image refuses
   `response_format` (it always answers base64); DALL·E needs `response_format: b64_json`. Many gateways have Chat
   Completions but no Images API: their 404 is reported as that.
+- Qwen-Image (`llm/image_qwen.go`, told by the id): also `/images/generations`, but editing is the same JSON request
+  with data URLs in `image` (no `/images/edits`), it answers with links (b64_json only with n = 1), takes any size up
+  to 2048x2048 in area (above 2.25M pixels costs double, so an aspect ratio alone stays below), and transparency is
+  `force_rgba`. `consistent_edit` (keeps what the prompt doesn't mention, excludes `force_rgba`) isn't sent.
 - Image MIME types come from the bytes, not the label (gateways mislabel).
 - The settings page's Test on an image model makes one small image (it can't "reply OK").
 

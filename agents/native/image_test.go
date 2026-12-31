@@ -20,6 +20,7 @@ func TestImageModelID(t *testing.T) {
 		"models/gemini-3-pro-image-preview": true,
 		"gpt-image-1":                       true,
 		"dall-e-3":                          true,
+		"qwen-image-3.5":                    true,
 		"google/nano-banana-pro":            true,
 		"imagen-4.0-generate-001":           false,
 		"gemini-3-pro":                      false,

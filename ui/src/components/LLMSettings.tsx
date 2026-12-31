@@ -89,7 +89,7 @@ function fromDraft(d: Draft): LLMProvider {
 }
 
 // Image generation models, guessed from the id like the backend does (native/image.go imageModelID): Nano Banana
-// (gemini-…-image), gpt-image, dall-e. Not Imagen (Google's :predict API, unsupported). A model's kind overrides it.
+// (gemini-…-image), gpt-image, qwen-image, dall-e. Not Imagen (Google's :predict API, unsupported). A model's kind overrides it.
 function imageId(id: string) {
   const s = id.toLowerCase().split("/").pop() ?? "";
   if (s.includes("imagen")) return false;
@@ -549,8 +549,31 @@ function imageRows(llm: LLMConfig): { rows: ImageRow[]; current?: string } {
 }
 
 // The protocols an image model can be on, with the model a new one starts from
-const IMAGE_PROTOCOLS = { gemini: "gemini-2.5-flash-image", openai: "gpt-image-1" } as const;
+const IMAGE_PROTOCOLS = { gemini: "gemini-2.5-flash-image", openai: "gpt-image-1", qwen: "qwen-image-3.5" } as const;
 type ImageProtocol = keyof typeof IMAGE_PROTOCOLS;
+// Qwen is saved as an OpenAI-compatible provider (the backend tells Qwen-Image by its id); it is a choice of its own
+// here for the address, which nobody knows by heart: the Qwen AI Platform's Beijing region, the one its docs use.
+const IMAGE_PROVIDERS: Record<ImageProtocol, { name: string; readonly label: string; readonly baseUrl: string; key: string }> = {
+  gemini: { name: "Gemini", label: "Gemini", baseUrl: PROTOCOLS.gemini.baseUrl, key: PROTOCOLS.gemini.key },
+  openai: {
+    name: "OpenAI",
+    get label() {
+      return PROTOCOLS.openai.label;
+    },
+    get baseUrl() {
+      return PROTOCOLS.openai.baseUrl;
+    },
+    key: PROTOCOLS.openai.key,
+  },
+  qwen: {
+    name: "Qwen",
+    get label() {
+      return t("llmSettings.imageQwen");
+    },
+    baseUrl: "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1",
+    key: "sk-…",
+  },
+};
 const NEW = "__new";
 
 /**
@@ -639,7 +662,7 @@ export function ImageModels() {
       )}
       {!rows.length && !adding && (
         <div className="text-[12px] text-muted-foreground">
-          {rich(t("llmSettings.imageNone"), { gemini: code(IMAGE_PROTOCOLS.gemini), openai: code(IMAGE_PROTOCOLS.openai) })}
+          {rich(t("llmSettings.imageNone"), { gemini: code(IMAGE_PROTOCOLS.gemini), openai: code(IMAGE_PROTOCOLS.openai), qwen: code(IMAGE_PROTOCOLS.qwen) })}
         </div>
       )}
       {adding ? (
@@ -966,12 +989,12 @@ function ImageAdder({ providers, llm, edit, onDone }: { providers: LLMProvider[]
   };
   const newProvider = (): LLMProvider => {
     const taken = new Set((llm.providers ?? []).map((p) => p.id));
-    const label = name.trim() || (proto === "gemini" ? "Gemini" : "OpenAI");
+    const label = name.trim() || IMAGE_PROVIDERS[proto].name;
     return {
       id: slug(label, taken),
       name: label,
       api: proto === "gemini" ? "gemini" : undefined,
-      baseUrl: (baseUrl.trim() || PROTOCOLS[proto].baseUrl).replace(/\/+$/, ""),
+      baseUrl: (baseUrl.trim() || IMAGE_PROVIDERS[proto].baseUrl).replace(/\/+$/, ""),
       apiKey: key.trim() || undefined,
       models: [],
     };
@@ -1060,25 +1083,22 @@ function ImageAdder({ providers, llm, edit, onDone }: { providers: LLMProvider[]
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="gemini">Gemini</SelectItem>
-                <SelectItem value="openai">{PROTOCOLS.openai.label}</SelectItem>
+                {(Object.keys(IMAGE_PROVIDERS) as ImageProtocol[]).map((k) => (
+                  <SelectItem key={k} value={k}>
+                    {IMAGE_PROVIDERS[k].label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <span className="text-muted-foreground">{t("llmSettings.name")}</span>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={stop}
-              className="h-8"
-              placeholder={proto === "gemini" ? "Gemini" : "OpenAI"}
-            />
+            <Input value={name} onChange={(e) => setName(e.target.value)} onKeyDown={stop} className="h-8" placeholder={IMAGE_PROVIDERS[proto].name} />
             <span className="text-muted-foreground">{t("llmSettings.baseUrl")}</span>
             <Input
               value={baseUrl}
               onChange={(e) => setBaseUrl(e.target.value)}
               onKeyDown={stop}
               className="h-8 font-mono text-[12px]"
-              placeholder={PROTOCOLS[proto].baseUrl}
+              placeholder={IMAGE_PROVIDERS[proto].baseUrl}
             />
             <span className="text-muted-foreground">API key</span>
             <Input
@@ -1088,7 +1108,7 @@ function ImageAdder({ providers, llm, edit, onDone }: { providers: LLMProvider[]
               onChange={(e) => setKey(e.target.value)}
               onKeyDown={stop}
               className="h-8 font-mono text-[12px]"
-              placeholder={t("llmSettings.keyPlaceholder", { example: PROTOCOLS[proto].key })}
+              placeholder={t("llmSettings.keyPlaceholder", { example: IMAGE_PROVIDERS[proto].key })}
             />
           </>
         )}

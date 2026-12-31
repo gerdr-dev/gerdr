@@ -23,7 +23,7 @@ import (
 func imageCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "image",
-		Short: i18n.S("生图 / 改图（用设置里配的生图模型：Nano Banana、gpt-image…）", "generate / edit images (with the image model set up in Gerdr: Nano Banana, gpt-image…)"),
+		Short: i18n.S("生图 / 改图（用设置里配的生图模型：Nano Banana、gpt-image、qwen-image…）", "generate / edit images (with the image model set up in Gerdr: Nano Banana, gpt-image, qwen-image…)"),
 	}
 
 	var refs []string
@@ -43,8 +43,8 @@ func imageCmd() *cobra.Command {
   gerdr image gen "海报：Gerdr 1.0 发布，深色背景" --model openai/gpt-image-1
   gerdr image gen "一个红苹果，透明背景上的单独物体" --background transparent -o apple.png
 
-透明背景（--background transparent）出 RGBA PNG，Nano Banana 3 和 gpt-image 支持。
-分层：没有专门的参数，在描述里按从后到前列出每一层（第 0 层是补全的不透明背景，其余各层是同尺寸的透明图），
+透明背景（--background transparent）出 RGBA PNG，Nano Banana 3、gpt-image 和 qwen-image-3.5 支持。
+分层（Nano Banana 3）：没有专门的参数，在描述里按从后到前列出每一层（第 0 层是补全的不透明背景，其余各层是同尺寸的透明图），
 不要加 --background transparent（否则背景层也成了透明的）；一次返回几张，存成 -1、-2…，要几分钟。`,
 			`Generate an image from a prompt; with -i images it edits them (say what to change) or builds on them (subject,
 style). Several -i are fine.
@@ -58,8 +58,8 @@ render. Which model is used: gerdr image models. To show an image to the person 
   gerdr image gen "poster: Gerdr 1.0 is out, dark background" --model openai/gpt-image-1
   gerdr image gen "a red apple, isolated on a transparent background" --background transparent -o apple.png
 
---background transparent gives an RGBA PNG (Nano Banana 3, gpt-image).
-Layers: no flag of their own; list each layer back to front in the prompt (layer 0 the filled-in opaque
+--background transparent gives an RGBA PNG (Nano Banana 3, gpt-image, qwen-image-3.5).
+Layers (Nano Banana 3): no flag of their own; list each layer back to front in the prompt (layer 0 the filled-in opaque
 background, the others full-canvas transparent images) and leave --background unset (transparent would make the
 background layer transparent too). Several files come back, saved as -1, -2…; it takes minutes.`),
 		Args: cobra.MinimumNArgs(1),
@@ -123,8 +123,8 @@ background layer transparent too). Several files come back, saved as -1, -2…; 
 	gen.Flags().StringArrayVarP(&refs, "image", "i", nil, i18n.S("参考图 / 要改的图（可以给多次）", "an image to edit or build on (repeatable)"))
 	gen.Flags().StringVarP(&out, "out", "o", "", i18n.S("存到哪：文件，或目录（以 / 结尾或已存在）；几张时文件名后加 -1、-2", "where to save: a file, or a directory (ending in / or existing); several images get -1, -2… in the name"))
 	gen.Flags().StringVar(&aspect, "aspect", "", i18n.S("宽高比：1:1、3:2、2:3、4:3、3:4、16:9、9:16、21:9…", "aspect ratio: 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16, 21:9…"))
-	gen.Flags().StringVar(&size, "size", "", i18n.S("尺寸：Gemini Pro 生图模型 1K / 2K / 4K；OpenAI 写 1536x1024 这样", "size: 1K / 2K / 4K on Gemini Pro image models; WxH such as 1536x1024 on OpenAI"))
-	gen.Flags().StringVar(&background, "background", "", i18n.S("背景：transparent（透明 PNG）/ opaque / auto；Nano Banana 3、gpt-image 支持", "background: transparent (an RGBA PNG) / opaque / auto; Nano Banana 3, gpt-image"))
+	gen.Flags().StringVar(&size, "size", "", i18n.S("尺寸：Gemini Pro 生图模型 1K / 2K / 4K；OpenAI 写 1536x1024 这样；qwen-image 两种都行，最大 2K", "size: 1K / 2K / 4K on Gemini Pro image models; WxH such as 1536x1024 on OpenAI; either on qwen-image, up to 2K"))
+	gen.Flags().StringVar(&background, "background", "", i18n.S("背景：transparent（透明 PNG）/ opaque / auto；Nano Banana 3、gpt-image、qwen-image-3.5 支持", "background: transparent (an RGBA PNG) / opaque / auto; Nano Banana 3, gpt-image, qwen-image-3.5"))
 	gen.Flags().IntVarP(&n, "n", "n", 1, i18n.S("几张（1-4）", "how many (1-4)"))
 	gen.Flags().StringVar(&model, "model", "", i18n.S("这次用别的生图模型（provider/model，见 gerdr image models）", "use another image model this time (provider/model, see gerdr image models)"))
 

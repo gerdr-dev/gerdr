@@ -22,7 +22,7 @@ import (
 // the request goes out from Gerdr, so agents never see the keys.
 
 // imageModelID: ids that are image generation models — Nano Banana (gemini-2.5-flash-image,
-// gemini-3-pro-image-preview), gpt-image-1, dall-e-3. Not Imagen: that's Google's :predict API, which isn't
+// gemini-3-pro-image-preview), gpt-image-1, qwen-image-3.5, dall-e-3. Not Imagen: that's Google's :predict API, which isn't
 // supported, so guessing it as an image model would only produce errors.
 func imageModelID(id string) bool {
 	id = strings.ToLower(id)
@@ -96,8 +96,8 @@ func (c Config) resolveImage(model string) (resolved, error) {
 		}
 	}
 	return resolved{}, errors.New(i18n.S(
-		"没有生图模型：在设置 → Agent 的「生图模型」里添加一个（比如 Gemini 的 gemini-2.5-flash-image 或 OpenAI 的 gpt-image-1）",
-		"No image model: add one in Settings → Agent, under Image models (e.g. gemini-2.5-flash-image on Gemini, or gpt-image-1 on OpenAI)"))
+		"没有生图模型：在设置 → Agent 的「生图模型」里添加一个（比如 Gemini 的 gemini-2.5-flash-image、OpenAI 的 gpt-image-1 或千问的 qwen-image-3.5）",
+		"No image model: add one in Settings → Agent, under Image models (e.g. gemini-2.5-flash-image on Gemini, gpt-image-1 on OpenAI, qwen-image-3.5 on Qwen)"))
 }
 
 // GenerateImage makes images with model ("" = the configured / picked one). It returns the provider/model used.
@@ -195,10 +195,10 @@ var generateImageTool = &tool{
 		"images": map[string]any{"type": "array", "items": map[string]any{"type": "string"},
 			"description": "Paths of reference images: to edit, or to take a subject / style from (optional)"},
 		"aspect_ratio": prop("string", "1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16, 21:9… (optional)"),
-		"size":         prop("string", "Gemini Pro image models: 1K, 2K or 4K; OpenAI: WxH such as 1536x1024 (optional)"),
+		"size":         prop("string", "Gemini Pro image models: 1K, 2K or 4K; OpenAI: WxH such as 1536x1024; Qwen-Image: 1K, 2K or WxH (optional)"),
 		"n":            prop("integer", "How many images, 1-4 (optional, default 1)"),
-		"background": prop("string", "transparent (an RGBA PNG: say \"isolated on a transparent background\" in the prompt), opaque or auto; Nano Banana 3 and gpt-image (optional). "+
-			"For layers, leave it unset and list the layers back to front in the prompt (layer 0 the filled-in background, the others full-canvas transparent images): one file per layer comes back"),
+		"background": prop("string", "transparent (an RGBA PNG: say \"isolated on a transparent background\" in the prompt), opaque or auto; Nano Banana 3, gpt-image and qwen-image-3.5 (optional). "+
+			"For layers (Nano Banana 3), leave it unset and list the layers back to front in the prompt (layer 0 the filled-in background, the others full-canvas transparent images): one file per layer comes back"),
 		"path":  prop("string", "File or directory to save to (optional; default: the working directory, named image-<time>.png)"),
 		"model": prop("string", "provider/model of another image model, only when the user asks for one (optional)"),
 	}, "prompt"),

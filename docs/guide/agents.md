@@ -37,13 +37,15 @@ instead when it gives them, as `"reasoning": {"efforts": […], "default": "…"
 `window`, `compactAt` (tokens at which the context is auto-compacted; default 90% of `window`), `images`,
 `maxOutput`, and on Claude `thinking` (`updates`: the model's short progress notes, the default on Opus/Sonnet 5.5 and Fable 5+; `adaptive`: a summary of its reasoning). The bottom of Settings → Agent → Roles can do this too (fetch the model list, test a model, and the brain button on a model shows its thinking levels, where they come from, and sets your own).
 
-**Images**: models such as `gemini-2.5-flash-image` / `gemini-3-pro-image-preview` (Nano Banana) or `gpt-image-1`
+**Images**: models such as `gemini-2.5-flash-image` / `gemini-3-pro-image-preview` (Nano Banana), `gpt-image-1` or `qwen-image-3.5`
 are image models: they don't show up as a session's model; they make images. Add one in the *Image models* section of
 Settings → Agent → Roles (under the engines: pick a provider you have, or make a new one there), and star the default, or set
 `"imageModel": "provider/model"` in `llm`; left on automatic it takes the first, Gemini first. Gerdr Agent then has a `generate_image` tool, and every agent (Claude Code and Codex too) can run
 `gerdr image gen "prompt" [-i image-to-edit.png] [-o out.png] [--aspect 16:9]`; `gerdr image models` lists them.
-`--background transparent` gives a PNG with a transparent background (Nano Banana 3, gpt-image); Nano Banana 3 also
+`--background transparent` gives a PNG with a transparent background (Nano Banana 3, gpt-image, qwen-image-3.5); Nano Banana 3 also
 splits an image into layers: list them back to front in the prompt, and each comes back as its own file.
+For Qwen-Image choose the Qwen protocol there: the address is filled in for the Beijing region of the Qwen AI Platform
+(platform.qianwenai.com), and the key has to be from the same region.
 The request goes out from Gerdr with your key, so agents never see it. A model whose id doesn't give it away can be
 marked `"kind": "image"`.
 

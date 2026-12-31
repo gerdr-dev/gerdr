@@ -1,6 +1,6 @@
 ---
 name: gerdr-image
-description: "Making images from inside Gerdr: generate a picture from a description, or edit / restyle / combine existing images (`gerdr image gen`, with -i for the images to change), using the image model the person set up in Gerdr (Nano Banana / Gemini image models, gpt-image). Use when asked to draw, generate, design or edit an image, illustration, icon, poster, mockup or photo, including a cutout / sticker / asset on a transparent background (`--background transparent`) or an image split into separate layers (back to front, for compositing or animation). Also which image models there are (`gerdr image models`) and how to set one up. Requires GERDR_ENV=1."
+description: "Making images from inside Gerdr: generate a picture from a description, or edit / restyle / combine existing images (`gerdr image gen`, with -i for the images to change), using the image model the person set up in Gerdr (Nano Banana / Gemini image models, gpt-image, qwen-image). Use when asked to draw, generate, design or edit an image, illustration, icon, poster, mockup or photo, including a cutout / sticker / asset on a transparent background (`--background transparent`) or an image split into separate layers (back to front, for compositing or animation). Also which image models there are (`gerdr image models`) and how to set one up. Requires GERDR_ENV=1."
 ---
 
 # Gerdr: making images
@@ -30,7 +30,7 @@ artifacts folder instead (gerdr-events skill).
 - **Prompt**: be specific — subject, composition, style, lighting, colours, and any text to render (quoted). To
   change an image, give it with `-i` and say what to change and what to keep; iterate on the result the same way.
 - `--aspect` 1:1, 3:2, 2:3, 4:3, 3:4, 16:9, 9:16, 21:9…; `--size` 1K / 2K / 4K on Gemini Pro image models, WxH
-  (1536x1024) on OpenAI; `-n` 1-4; `--model provider/model` only when the person asks for a particular model.
+  (1536x1024) on OpenAI, either on qwen-image (up to 2K, which costs twice as much as the default); `-n` 1-4; `--model provider/model` only when the person asks for a particular model.
 - **Show the result** in your reply as a Markdown image with the absolute path: `![the cat at night](/abs/cat-night.png)`.
   Look at it yourself first (read the file) when you can see images, and redo it if it misses.
 - Takes from seconds to a minute or two per image, and each image costs the person money: don't generate many
@@ -38,7 +38,7 @@ artifacts folder instead (gerdr-events skill).
 
 ## Transparent backgrounds and layers
 
-Nano Banana 3 (`gemini-nano-banana-3`) and gpt-image (transparency only) can do these; older Nano Banana models
+Nano Banana 3 (`gemini-nano-banana-3`) does both; gpt-image and `qwen-image-3.5` only transparency; older Nano Banana models
 don't have them, so check `gerdr image models` and say so if none of these is set up.
 
 ```bash
@@ -61,13 +61,22 @@ Layer 3: falling leaves. Each foreground layer on a transparent background, alig
 ## Setting it up
 
 "No image model" means none is configured. An image model is a model on a provider whose id says so
-(`gemini-2.5-flash-image`, `gemini-3-pro-image-preview`, `gpt-image-1`) or that is marked `"kind": "image"`.
+(`gemini-2.5-flash-image`, `gemini-3-pro-image-preview`, `gpt-image-1`, `qwen-image-3.5`) or that is marked `"kind": "image"`.
 Add one to a provider the person already has (Gemini or OpenAI-compatible; Anthropic can't make images):
 
 ```bash
 gerdr config get llm.providers                                   # which providers there are (keys show as <hidden>)
 gerdr config add llm.providers.<gemini provider id>.models '{"id": "gemini-2.5-flash-image"}'
 gerdr config set llm.imageModel <provider id>/gemini-2.5-flash-image  # optional: unset = the first one, Gemini first
+```
+
+Qwen-Image (千问) is an OpenAI-compatible provider; its key comes from platform.qianwenai.com and only works in the
+region it was made in, with that region's base URL (this one is Beijing's; a key from Alibaba Cloud Model Studio has
+its own, `https://<WorkspaceId>.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`; a Token Plan key, `sk-sp-…`,
+`https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1`). The key: gerdr-secrets skill.
+
+```bash
+gerdr config add llm.providers '{"id": "qwen", "name": "千问", "baseUrl": "https://cn-beijing.maas.qianwenaiapi.com/compatible-mode/v1", "models": [{"id": "qwen-image-3.5"}]}'
 ```
 
 Image models never show up as a session's model. A gateway that speaks Chat Completions may still not have
