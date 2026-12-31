@@ -1,4 +1,4 @@
-// Dropping on a pane's title bar or its middle takes its place; two panes of one tab trade places; the edges split.
+// Dropping on a pane's title bar takes its place; two panes of one tab trade places; anywhere else splits.
 //   SCROLLTEST_DIR=… SCROLLTEST_PORT=… node dropreplace.mjs [--shots=dir]
 // Needs a layout of three tabs in one workspace: [p1 | p2], [p3], [p4] (pane ids as named), each with its conversation.
 import { args, launch, open, useStore } from "./lib.mjs";
@@ -43,9 +43,9 @@ const pane = (id) => page.locator(`[data-pane-id="${id}"]`).first();
 console.log("start", await tabs());
 const title = async (id) => { const b = await bar(id).boundingBox(); return [b.x + 60, b.y + b.height / 2]; };
 await drag("row-to-title", await at(rowOf("p3"), 0.4, 0.5), await title("p1"), "替换", "*[p3 | p2] p1 p4");
-await drag("row-to-middle", await at(rowOf("p4"), 0.4, 0.5), await at(pane("p2"), 0.5, 0.5), "替换", "*[p3 | p4] p2 p1");
-await drag("pane-to-pane", await title("p3"), await at(pane("p4"), 0.5, 0.5), "交换位置", "*[p4 | p3] p2 p1");
-await drag("row-to-edge", await at(rowOf("p1"), 0.4, 0.5), await at(pane("p4"), 0.5, 0.85), "放到下面", "*[[p4 / p1] | p3] p2");
+await drag("row-to-title-2", await at(rowOf("p4"), 0.4, 0.5), await title("p2"), "替换", "*[p3 | p4] p2 p1");
+await drag("pane-to-pane", await title("p3"), await title("p4"), "交换位置", "*[p4 | p3] p2 p1");
+await drag("row-to-middle", await at(rowOf("p1"), 0.4, 0.5), await at(pane("p4"), 0.5, 0.55), "放到下面", "*[[p4 / p1] | p3] p2");
 // A conversation with no pane (a panel's row, startSessionSplitDrag), over one that is running: that one isn't stopped
 const stops = [];
 page.on("request", (r) => /shutdown/.test(r.url()) && stops.push(r.url()));

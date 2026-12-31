@@ -387,7 +387,7 @@ declare module "@gerdr/core" {
 
   /**
    * Rows that stand for your pages (an article in a list): dragged onto a pane, page `path` opens split on the side it is
-   * dropped, or in that pane's place on its title bar or middle, as everything dragged in Gerdr does. Null outside a panel; a Gerdr from before it has none: call it through
+   * dropped, or in that pane's place on its title bar, as everything dragged in Gerdr does. Null outside a panel; a Gerdr from before it has none: call it through
    * the namespace and check it's there. Fingers don't drag (a press there is a scroll or a menu).
    *   const drag = useDragPage(); onPointerDown={(e) => drag?.(e, { path: `/a/${id}`, title })}
    * text: put in a conversation's message box when dropped on it (a file's absolute path, a link: what its agent can

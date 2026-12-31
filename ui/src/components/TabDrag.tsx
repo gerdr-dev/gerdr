@@ -18,7 +18,7 @@ import type { MessageKey } from "@/lib/messages";
  * - 落在别的 tab 正中间那一半 → 整个并进那个 tab（放右边），那个 tab 圈一圈；停住 0.6 秒它就切出来给你看，
  *   接着往下拖进它的某个 pane，就能挑贴在哪一边；
  * - 拖到下面的 pane 上 → 贴到这个 pane 离指针最近的那一边，那半边铺一层预览（和 VS Code 拖编辑器一样）；
- * - onto a pane's title bar, or the middle of the pane → takes its place, what was there becoming the next tab, still
+ * - onto a pane's title bar → takes its place, what was there becoming the next tab, still
  *   running (layout.place); two panes of one tab trade places. The whole pane is covered by the preview;
  * - 拖到侧栏的别的工作空间上 → 挪过去。
  * - A sidebar row (UnifiedSidebar) dropped among a group's pinned rows, or just under them, is pinned there
@@ -209,10 +209,9 @@ function paneTarget(hit: Element | null, x: number, y: number, fromTab?: string)
   const pr = paneEl.getBoundingClientRect();
   const fx = (x - pr.left) / pr.width;
   const fy = (y - pr.top) / pr.height;
-  // The title names what is there, so dropping on it means that one (the person, 2026-12-31), as the middle does
-  const mid = (f: number) => f > 0.25 && f < 0.75;
-  if (hit!.closest("[data-pane-bar]") || (mid(fx) && mid(fy)))
-    return { kind: "pane", tabId: owner.tab.id, paneId, side: "center", swap: owner.tab.id === fromTab, rect: box(pr) };
+  // The title names what is there, so dropping on it means that one. Only the title: the middle of the pane did it too at
+  // first, and the person took it out (2026-12-31: 不要中间，就标题)
+  if (hit!.closest("[data-pane-bar]")) return { kind: "pane", tabId: owner.tab.id, paneId, side: "center", swap: owner.tab.id === fromTab, rect: box(pr) };
   const side = (
     [
       ["left", fx],

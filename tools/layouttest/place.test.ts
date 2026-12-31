@@ -7,7 +7,7 @@ const split = (a: PaneNode, b: PaneNode): PaneNode => ({ type: "split", id: "s",
 const layout = (...tabs: Tab[]): Layout => ({ version: 1, active: "w", workspaces: [{ id: "w", name: "w", activeTab: tabs[0].id, tabs }] }) as Layout;
 const ids = (t: Tab) => leaves(t.root).map((p) => p.id);
 
-test("dropped in the middle takes the pane's place; what was there becomes the next tab", () => {
+test("dropped on the title takes the pane's place; what was there becomes the next tab", () => {
   const l = layout({ id: "t1", root: split(pane("a", "A"), pane("b", "B")), focus: "b" }, { id: "t2", root: pane("z", "Z"), focus: "z" });
   const [t1, out, t2] = place(l, { tabId: "t1", paneId: "a", side: "center" }, pane("n", "N"), "n").workspaces[0].tabs;
   expect(ids(t1)).toEqual(["n", "b"]);
