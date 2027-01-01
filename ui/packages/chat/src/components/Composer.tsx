@@ -1,4 +1,4 @@
-import { ArrowUp, File as FileIcon, ImagePlus, Loader2, Paperclip, Square, X, CornerDownRight, Zap, Pin, PinOff } from "lucide-react";
+import { ArrowUp, File as FileIcon, ImagePlus, Loader2, Paperclip, Square, X, CornerDownRight, Pin, PinOff } from "lucide-react";
 import { flushSync } from "react-dom";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -1754,8 +1754,8 @@ const ComposerImpl = forwardRef<
           {!draft && <TasksChip session={session} short={compact && tight > 0} />}
           {!draft && session.context && <ContextMeter c={session.context} session={session} active={active} />}
           {draft?.actions}
-          {/* 手机上底栏放不下「打断 / 立即发 / 发送」三个圆钮（再挤下拉就又被截了）：照 ChatGPT 共用一个位置 ——
-              在跑、没打字时是打断；打了字是立即发 + 插进去。电脑上地方够，三个都摆着 */}
+          {/* A phone has room for one round button: stop while it runs and nothing is typed, send once there is text.
+              No "send now" button here: the queued message has one under it (MessageView), and Ctrl+Enter does it too. */}
           {running && (!compact || !hasText) && (
             <Tooltip>
               <TooltipTrigger asChild>
@@ -1771,23 +1771,6 @@ const ComposerImpl = forwardRef<
                 </Button>
               </TooltipTrigger>
               <TooltipContent>{stopping ? tr("composer.stopping") : busy ? tr("composer.cancelSend") : tr("composer.stop")}</TooltipContent>
-            </Tooltip>
-          )}
-          {running && (!compact || hasText) && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 rounded-full"
-                  disabled={!hasText || busy}
-                  onMouseDown={keepFocus}
-                  onClick={() => send(true)}
-                >
-                  <Zap className="size-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{sendKey === "enter" ? tr("composer.sendNowKey") : tr("composer.sendNow")}</TooltipContent>
             </Tooltip>
           )}
           {busy && !running && !draft ? (
