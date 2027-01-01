@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { switchSpace } from "@/lib/actions";
 import { api, type PanelCatalog, type PanelOffer } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { loadPanels } from "@/lib/panels";
+import { loadPanels, usePanels } from "@/lib/panels";
 import { set, setWorkPanel, useDialogOf } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
@@ -23,8 +23,66 @@ import { cn } from "@/lib/utils";
 /** Panels published on GitHub carry this topic (README of gerdr-panel-superagent says so too). */
 const PANEL_TOPIC = "https://github.com/topics/gerdr-panel";
 
-/** Panels we made and stand behind, offered above the topic link so a first install is one tap, not a search. */
-const RECOMMENDED = [{ name: "Superagent", url: "https://github.com/gerdr-dev/gerdr-panel-superagent", desc: "workSource.recSuperagent" }] as const;
+/**
+ * Panels we made and stand behind, offered above the topic link so a first install is one tap, not a search.
+ * was: earlier names of the repository, still what older installs were cloned from (as in internal/work/defaults.go).
+ */
+const RECOMMENDED = [
+  {
+    name: "workSource.nameSuperagent",
+    url: "https://github.com/gerdr-dev/gerdr-panel-superagent",
+    was: ["gerdr-panel-taskboard"],
+    desc: "workSource.recSuperagent",
+  },
+  { name: "workSource.nameContent", url: "https://github.com/gerdr-dev/gerdr-panel-content", was: [], desc: "workSource.recContent" },
+] as const;
+
+const repoName = (url: string) =>
+  url
+    .replace(/\/+$/, "")
+    .replace(/\.git$/, "")
+    .split(/[/:]/)
+    .pop()!;
+
+/**
+ * The recommended panels this project doesn't have yet; nothing at all once it has them (the person, 2027-01-01:
+ * "已经安装了的就不要再推荐了"). Told by the repository's name, not its address: a fork or a local clone is the same
+ * panel. One still being installed (Gerdr's default panel on a first start) counts too, or it would be added twice.
+ */
+function Recommended({ project, url, disabled, onPick }: { project: string; url: string; disabled: boolean; onPick: (url: string) => void }) {
+  const { panels, installing, loaded } = usePanels(project);
+  if (!loaded) return null;
+  const list = RECOMMENDED.filter((r) => {
+    const repo = repoName(r.url);
+    const names = [repo, ...r.was];
+    return (
+      !panels.some((p) => p.source.remote && names.includes(repoName(p.source.remote))) &&
+      !installing?.some((p) => repo === `gerdr-panel-${p.key.split("/")[1]}`)
+    );
+  });
+  if (!list.length) return null;
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[12px] text-muted-foreground">{t("workSource.recommended")}</div>
+      {list.map((r) => (
+        <button
+          key={r.url}
+          type="button"
+          disabled={disabled}
+          onClick={() => onPick(r.url)}
+          className={cn(
+            "w-full rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted/60",
+            url === r.url ? "border-brand bg-brand/5" : "border-border",
+          )}
+        >
+          <div className="text-[13px] font-medium">{t(r.name)}</div>
+          <div className="mt-0.5 text-[12px] text-muted-foreground">{t(r.desc)}</div>
+          <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground/70">{r.url.replace("https://", "")}</div>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function WorkSourceDialog() {
   const { open, d: ask } = useDialogOf("workSource");
@@ -185,26 +243,8 @@ export function WorkSourceDialog() {
           </form>
         )}
         {/* Picking one only fills the form: installing still goes through the button, under the trust note */}
-        {install && !choice && (
-          <div className="space-y-1.5">
-            <div className="text-[12px] text-muted-foreground">{t("workSource.recommended")}</div>
-            {RECOMMENDED.map((r) => (
-              <button
-                key={r.url}
-                type="button"
-                disabled={busy}
-                onClick={() => (setUrl(r.url), setName(""), setErr(""))}
-                className={cn(
-                  "w-full rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted/60",
-                  url.trim() === r.url ? "border-brand bg-brand/5" : "border-border",
-                )}
-              >
-                <div className="text-[13px] font-medium">{r.name}</div>
-                <div className="mt-0.5 text-[12px] text-muted-foreground">{t(r.desc)}</div>
-                <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground/70">{r.url.replace("https://", "")}</div>
-              </button>
-            ))}
-          </div>
+        {install && !choice && ask && (
+          <Recommended project={ask.project} url={url.trim()} disabled={busy} onPick={(u) => (setUrl(u), setName(""), setErr(""))} />
         )}
         {/* Where to find one: published panels carry the GitHub topic gerdr-panel */}
         {install && !choice && (

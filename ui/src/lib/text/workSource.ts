@@ -22,6 +22,9 @@ export const zh = {
   "workSource.recommended": "推荐",
   "workSource.recSuperagent":
     "替你接活、派活的 agent，加一块跟进它们的看板：看板上的任务、Slack / 飞书来的消息，它判断派给哪个仓库的 agent，结果回到消息来的地方。",
+  "workSource.nameSuperagent": "Superagent",
+  "workSource.nameContent": "内容",
+  "workSource.recContent": "放笔记、稿子和收藏的页面树，像 Notion：每一页都能带文件夹、能和 AI 聊，让它写稿、配图、拆解你收藏的链接。",
   "workSource.findAfter": "。自己做的面板发布时也打上这个标签，别人就能找到。",
   "installingPanel.busy": "正在安装 {name}…",
   "installingPanel.busyHint": "装好后会出现在这里，不用等它",
@@ -110,6 +113,10 @@ export const en: Record<keyof typeof zh, string> = {
   "workSource.recommended": "Recommended",
   "workSource.recSuperagent":
     "An agent that takes work in and hands it out, plus a board to follow it: tasks on the board and messages from Slack / Lark, it decides which repository's agent gets each, and results go back where they came from.",
+  "workSource.nameSuperagent": "Superagent",
+  "workSource.nameContent": "Content",
+  "workSource.recContent":
+    "A tree of pages for notes, drafts and things you saved, like Notion: any page can have a folder and a chat with the AI, which writes, makes the pictures and takes apart the links you collect. Its interface is in Chinese for now.",
   "workSource.findAfter": ". Give yours the same topic when you publish it, so others find it.",
   "installingPanel.busy": "Installing {name}…",
   "installingPanel.busyHint": "It shows up here when it's ready; no need to wait",

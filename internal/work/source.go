@@ -2,6 +2,7 @@ package work
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -43,7 +44,14 @@ func (r *Runner) Source(project string) (Source, error) {
 		return Source{}, err
 	}
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
-		return Source{Zip: readZipOf(dir).Name}, nil
+		s := Source{Zip: readZipOf(dir).Name}
+		// Downloaded as an archive (no git here yet, defaults.go): still that repository's panel, and the Add panel
+		// dialog must not recommend it again
+		var a archiveOf
+		if b, err := os.ReadFile(filepath.Join(dir, archiveFile)); err == nil && json.Unmarshal(b, &a) == nil {
+			s.Remote, s.Web = a.URL, webURL(a.URL)
+		}
+		return s, nil
 	}
 	s := Source{Git: true, Zip: readZipOf(dir).Name}
 	s.Remote, _ = git(dir, "remote", "get-url", "origin")

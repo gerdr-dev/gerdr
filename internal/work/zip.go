@@ -250,7 +250,7 @@ func (r *Runner) UpdateZip(key, file, version string, force bool) (ZipUpdate, er
 	}
 	if src, err := r.Source(key); err != nil {
 		return res, err
-	} else if src.Remote != "" {
+	} else if src.Git && src.Remote != "" {
 		return res, fmt.Errorf(i18n.S("这个面板跟着仓库 %s 更新，请用 gerdr panel update；要用 zip 就另装一份：gerdr panel install <zip>", "this panel follows the repository %s: use gerdr panel update, or install the zip as another panel (gerdr panel install <zip>)"), src.Remote)
 	}
 	if _, err := os.Stat(filepath.Join(dir, archiveFile)); err == nil {

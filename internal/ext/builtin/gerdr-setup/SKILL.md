@@ -353,6 +353,9 @@ project is the current directory's (or `--project`). A panel is named by its nam
 The Superagent panel comes with Gerdr: the first start installs it into the default project in the background (a spinning
 button on the rail). One the user removed isn't brought back; to have it (again), or in another project:
 `gerdr panel install gerdr-dev/gerdr-panel-superagent --name superagent [--project <id>]`.
+The Content panel (内容) is the other one we recommend, not installed by itself: a tree of pages for notes, drafts and
+saved links, each page with its own folder and chat if wanted (its interface is in Chinese). When the user wants it:
+`gerdr panel install gerdr-dev/gerdr-panel-content --name content [--project <id>]`.
 
 ```bash
 gerdr panel list                                   # key, name, config (title, icon, color), where it came from

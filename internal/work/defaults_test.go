@@ -79,6 +79,10 @@ func TestAdoptArchive(t *testing.T) {
 	put(src, "a.txt", "v2")
 	run(src, "commit", "-qam", "v2")
 
+	// Known as that repository's before git takes it over, too: the Add panel dialog goes by it
+	if s, err := r.Source("default/superagent"); err != nil || s.Git || s.Remote != "file://"+src {
+		t.Fatalf("source of an archive %+v %v", s, err)
+	}
 	r.adoptArchives(context.Background())
 	if _, err := os.Stat(filepath.Join(dir, archiveFile)); err == nil {
 		t.Fatal("not turned into a clone")
