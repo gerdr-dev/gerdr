@@ -20,8 +20,7 @@ export const zh = {
   "workSource.add": "添加面板",
   "workSource.findBefore": "更多面板：别人发布的面板在 GitHub 上都带 gerdr-panel 标签，看 ",
   "workSource.recommended": "推荐",
-  "workSource.recSuperagent":
-    "替你接活、派活的 agent，加一块跟进它们的看板：看板上的任务、Slack / 飞书来的消息，它判断派给哪个仓库的 agent，结果回到消息来的地方。",
+  "workSource.recSuperagent": "帮你接外面的活：Slack / 飞书来的消息、你一句话交代的事，秘书排成任务，挑好仓库和 agent 派出去；要你拍板的排最前。",
   "workSource.nameSuperagent": "Superagent",
   "workSource.nameContent": "内容",
   "workSource.recContent": "放笔记、稿子和收藏的页面树，像 Notion：每一页都能带文件夹、能和 AI 聊，让它写稿、配图、拆解你收藏的链接。",
@@ -112,7 +111,7 @@ export const en: Record<keyof typeof zh, string> = {
   "workSource.findBefore": "More panels: published ones carry the gerdr-panel topic on GitHub, see ",
   "workSource.recommended": "Recommended",
   "workSource.recSuperagent":
-    "An agent that takes work in and hands it out, plus a board to follow it: tasks on the board and messages from Slack / Lark, it decides which repository's agent gets each, and results go back where they came from.",
+    "Takes in the work from outside: the secretary turns messages from Slack / Lark and what you ask for into tasks, picks the repository and agent for each, and puts those that need your decision first.",
   "workSource.nameSuperagent": "Superagent",
   "workSource.nameContent": "Content",
   "workSource.recContent":
