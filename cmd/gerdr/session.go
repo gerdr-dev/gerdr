@@ -264,14 +264,18 @@ func (c *apiClient) lookupSelf() string {
 // Closed sessions (no pane anywhere) belong to no session and stay visible; opening one puts it next to the caller, in the caller's.
 func (c *apiClient) list() ([]sessInfo, error) {
 	var h struct {
-		Sessions []sessInfo      `json:"sessions"`
-		Layout   json.RawMessage `json:"layout"`
+		Sessions     []sessInfo                 `json:"sessions"`
+		Layout       json.RawMessage            `json:"layout"`
+		PanelLayouts map[string]json.RawMessage `json:"panelLayouts"`
 	}
 	// Only what this needs; a Gerdr from before ?only sends everything, which decodes the same
-	if err := c.do("GET", "/api/hello?only=sessions,layout", nil, &h); err != nil {
+	if err := c.do("GET", "/api/hello?only=sessions,layout,panelLayouts", nil, &h); err != nil {
 		return nil, err
 	}
-	spaces := server.SessionSpaces(h.Layout)
+	// Every pane there is, a panel's own too, as `gerdr pane list` sees them: with Code's layout alone, every
+	// conversation open in a panel (the Superagent's tasks) was taken for closed, and left out.
+	layout := server.MergeLayouts(h.Layout, h.PanelLayouts)
+	spaces := server.SessionSpaces(layout)
 	wp := workProject()
 	who := c.caller()
 	for _, s := range h.Sessions {
@@ -279,7 +283,7 @@ func (c *apiClient) list() ([]sessInfo, error) {
 			who.SessionCwd = s.Cwd
 		}
 	}
-	mine := server.ResolveSpace(h.Layout, who, wp)
+	mine := server.ResolveSpace(layout, who, wp)
 	out := h.Sessions[:0]
 	for _, s := range h.Sessions {
 		sp, open := spaces[s.ID]

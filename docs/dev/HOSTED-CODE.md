@@ -48,6 +48,8 @@ doesn't move the original. Nothing moves panes between the sides.
   workspaces, marked, for what asks "which panes are there" (a session's project, do-not-disturb, Browser panes still
   shown, `gerdr pane …`, whose result `setLayoutAll` writes back to the file each workspace came from). A conversation a
   panel starts with `workspace` set goes into the panel's own layout (`placeSessionWith`).
+  The `gerdr session` CLI works out what is open from /api/hello and merges the same way (`MergeLayouts`): reading
+  only `layout` there, it listed every conversation open in a panel as closed (2027-01-01).
 - **Old data**: `MigrateHostWorkspaces`, at start-up and on every save of layout.json while a device still runs an old
   UI: workspaces marked for a panel move to its file, and a panel's conversations sitting as tabs in Code's workspaces
   (the first design) move to the panel's layout or go if it already shows them.

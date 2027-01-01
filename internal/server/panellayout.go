@@ -58,8 +58,12 @@ func (s *Server) LayoutAll() json.RawMessage {
 	if s.Layout == nil {
 		return json.RawMessage(`null`)
 	}
-	raw := s.Layout.Get()
-	panels := s.PanelLayouts()
+	return MergeLayouts(s.Layout.Get(), s.PanelLayouts())
+}
+
+// MergeLayouts is LayoutAll for who holds the parts rather than the server: the `gerdr session` CLI gets both from
+// /api/hello. raw is Code's layout.json, panels each panel's own by key.
+func MergeLayouts(raw json.RawMessage, panels map[string]json.RawMessage) json.RawMessage {
 	if len(panels) == 0 {
 		return raw
 	}
