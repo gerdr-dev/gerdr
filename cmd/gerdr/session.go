@@ -538,7 +538,7 @@ and hand it a task, wait for it to finish, read its reply. Refer to a session by
 	var listTags []string
 	listCmd := &cobra.Command{
 		Use:   "list",
-		Short: i18n.S("列出开着的会话（界面上看得见的；self: true 是你自己），最近有动静的在前（updatedAt）。--all 连关掉的一起", "List open sessions (the ones visible in the UI; self: true is you), most recently active first (updatedAt). --all includes closed ones"),
+		Short: i18n.S("列出开着的会话（界面上看得见的；self: true 是你自己），最近有动静的在前（updatedAt）。--all 连关掉的一起。不含位置：找你旁边的会话用 gerdr pane layout", "List open sessions (the ones visible in the UI; self: true is you), most recently active first (updatedAt). --all includes closed ones. Says nothing about places: for the one beside you, gerdr pane layout"),
 		RunE: func(_ *cobra.Command, _ []string) error {
 			c := client()
 			self := c.selfID()

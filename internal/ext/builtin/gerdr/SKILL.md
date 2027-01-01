@@ -46,7 +46,14 @@ person, Voice = the voice assistant talking with them); the message after it is 
 ```bash
 gerdr session current   # 你自己
 gerdr session list      # 全部；"self": true 是你自己
+gerdr pane layout       # what is beside you: your own tab's splits only, where each is (rect) and what it shows
 ```
+
+"The agent beside me", "the one above", "in this split" means your own tab: use `gerdr pane layout`. `self: true` is you,
+each pane's `rect` (x, y, width, height as fractions of the tab) says which side it is on, and `session.id` is what
+`gerdr session read / send` take. Don't look for it in `session list` (it says nothing about places) or `pane list`
+(every pane of the project, often over a hundred: cut short, it looks as if nothing were beside you). Nothing else in
+your tab: say so and ask which one is meant, rather than guess by folder or activity.
 
 每个会话的 `status`：
 

@@ -281,7 +281,7 @@ func paneCmd() *cobra.Command {
 	var lp server.LayoutParams
 	list := &cobra.Command{
 		Use:   "list",
-		Short: i18n.S("列出分屏的位置和内容，包括面板的当前页面", "List panes, their locations and what they show, including the current page of each panel"),
+		Short: i18n.S("列出项目里所有分屏的位置和内容，包括面板的当前页面（可能上百个）。只看你旁边的用 gerdr pane layout", "List every pane of the project, its location and what it shows, including the current page of each panel (can be over a hundred). For what is beside you, gerdr pane layout"),
 		RunE:  func(_ *cobra.Command, _ []string) error { return layoutCall("pane.list", lp) },
 	}
 	list.Flags().StringVar(&lp.Workspace, "workspace", "", "only this workspace's")
@@ -349,7 +349,7 @@ func paneCmd() *cobra.Command {
 	var yp server.LayoutParams
 	layout := &cobra.Command{
 		Use:   "layout [pane]",
-		Short: i18n.S("查看标签页分屏、各自的位置和内容。self 标记当前会话，panel 给出面板标识、当前路径和可选标题", "Show splits, pane contents and rects (fractions of the tab). self marks your conversation. panel gives the key, current path and optional title"),
+		Short: i18n.S("查看你所在标签页的分屏（默认）、各自的位置和内容。self 标记当前会话，panel 给出面板标识、当前路径和可选标题", "Show your own tab (the default): its splits, pane contents and rects (fractions of the tab). self marks your conversation. panel gives the key, current path and optional title"),
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(_ *cobra.Command, a []string) error {
 			if len(a) == 1 {
