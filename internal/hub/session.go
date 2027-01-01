@@ -167,11 +167,11 @@ type Session struct {
 	loaded        bool
 	titlePush     sync.Mutex // one pushTitle at a time
 	pushedTitle   string     // the name pushTitle gave the agent, until the agent's word of it came
-	lastSeq       int64     // Seq of the log's last event, kept while unloaded (Summary.LastSeq)
-	stopReason    string    // last turn_end's StopReason, kept while unloaded (Summary.StopReason)
-	stopError     string    // last turn_end's Error, kept while unloaded (Summary.StopError)
-	lastText      string    // newest non-empty main-agent text stretch (tail), kept while unloaded (Summary.LastText)
-	lastChunk     string    // current unbroken agent_message_chunk stretch while streaming
+	lastSeq       int64      // Seq of the log's last event, kept while unloaded (Summary.LastSeq)
+	stopReason    string     // last turn_end's StopReason, kept while unloaded (Summary.StopReason)
+	stopError     string     // last turn_end's Error, kept while unloaded (Summary.StopError)
+	lastText      string     // newest non-empty main-agent text stretch (tail), kept while unloaded (Summary.LastText)
+	lastChunk     string     // current unbroken agent_message_chunk stretch while streaming
 	replyCache    ReplySummary
 	replyValid    bool
 	replyLocale   i18n.Locale

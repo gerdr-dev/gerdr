@@ -43,8 +43,8 @@ type mountInfo struct {
 	// User: the code files in its panel's user/ui/ (the person's own, e.g. views/tree.tsx) → module URL, loaded only
 	// when a page asks for one (core useUserFiles / UserModule).
 	User   map[string]string `json:"user,omitempty"`
-	Error  string         `json:"error,omitempty"`
-	Config map[string]any `json:"config,omitempty"` // its ui.json
+	Error  string            `json:"error,omitempty"`
+	Config map[string]any    `json:"config,omitempty"` // its ui.json
 }
 
 // Mount compiles dir's UI into this page as name (a project id); dir "" takes it out. The page gets the change as a

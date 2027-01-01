@@ -70,8 +70,8 @@ type Info struct {
 	Name    string `json:"name"`
 	URL     string `json:"url"`
 	AddedAt int64  `json:"addedAt"`
-	Direct  bool   `json:"direct,omitempty"` // paired through its peer port (URL is then its address)
-	Relay   bool   `json:"relay,omitempty"`  // ... and reached through a dialhome relay right now (URL is its name there)
+	Direct  bool   `json:"direct,omitempty"`  // paired through its peer port (URL is then its address)
+	Relay   bool   `json:"relay,omitempty"`   // ... and reached through a dialhome relay right now (URL is its name there)
 	Connect bool   `json:"connect,omitempty"` // ... and reached through Gerdr Connect right now (URL is its name)
 	Online  bool   `json:"online"`
 	Error   string `json:"error,omitempty"`

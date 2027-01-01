@@ -158,13 +158,13 @@ func (c *moduleCache) prune(now time.Time) (removed int, freed int64) {
 // "@m/<name>/", so the page has one import map, one React and one hot reload stream for both.
 type site struct {
 	dir    string
-	prefix string            // "" for the host, "@m/<name>/" for a mount
+	prefix string // "" for the host, "@m/<name>/" for a mount
 	// user: a mounted panel's user/ui/, the person's own code (never the panel's git: user/ ignores itself). Its files
 	// are the mount's graph paths "user/…" (userRoot), so a panel's page can load what the person's agent wrote there
 	// (core useUserFiles / UserModule) and an update of the panel never touches it.
-	user   string
-	local  map[string]string // the host's workspace packages (workspace.go): name → directory under host
-	host   string            // the host's directory: where workspace packages and @gerdr/core resolve, from any site
+	user  string
+	local map[string]string // the host's workspace packages (workspace.go): name → directory under host
+	host  string            // the host's directory: where workspace packages and @gerdr/core resolve, from any site
 }
 
 // userRoot: where a mount's user/ui/ files sit among its graph paths.

@@ -49,10 +49,10 @@ func (s *Session) LastReply() ReplySummary {
 }
 
 type replyAcc struct {
-	parts        []string
-	cur          strings.Builder
-	endedAbnorm  bool
-	stopReason   string
+	parts       []string
+	cur         strings.Builder
+	endedAbnorm bool
+	stopReason  string
 }
 
 func (a *replyAcc) reset() {

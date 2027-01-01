@@ -227,7 +227,7 @@ type pairCode struct {
 	exp  time.Time
 	peer bool
 	ttl  time.Duration // MintCodeFor: the paired device lapses after this, fixed (0 = Config.PairTTL)
-	key  []byte // PeerProofKey(code, fp), for RedeemPeerProof; nil = the code is only redeemed as is
+	key  []byte        // PeerProofKey(code, fp), for RedeemPeerProof; nil = the code is only redeemed as is
 }
 
 func (s *Store) mint(peer bool, fp string) (string, time.Time) {
