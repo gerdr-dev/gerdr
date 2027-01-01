@@ -64,22 +64,22 @@ function Recommended({ project, url, disabled, onPick }: { project: string; url:
   return (
     <div className="space-y-1.5">
       <div className="text-[12px] text-muted-foreground">{t("workSource.recommended")}</div>
-      {list.map((r) => (
-        <button
-          key={r.url}
-          type="button"
-          disabled={disabled}
-          onClick={() => onPick(r.url)}
-          className={cn(
-            "w-full rounded-md border px-3 py-2 text-left transition-colors hover:bg-muted/60",
-            url === r.url ? "border-brand bg-brand/5" : "border-border",
-          )}
-        >
-          <div className="text-[13px] font-medium">{t(r.name)}</div>
-          <div className="mt-0.5 text-[12px] text-muted-foreground">{t(r.desc)}</div>
-          <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground/70">{r.url.replace("https://", "")}</div>
-        </button>
-      ))}
+      {/* One card, a line between them (the person: not a card each) */}
+      <div className="divide-y overflow-hidden rounded-md border">
+        {list.map((r) => (
+          <button
+            key={r.url}
+            type="button"
+            disabled={disabled}
+            onClick={() => onPick(r.url)}
+            className={cn("block w-full px-3 py-2 text-left transition-colors", url === r.url ? "bg-brand/10" : "hover:bg-muted/60")}
+          >
+            <div className="text-[13px] font-medium">{t(r.name)}</div>
+            <div className="mt-0.5 text-[12px] text-muted-foreground">{t(r.desc)}</div>
+            <div className="mt-0.5 truncate font-mono text-[11px] text-muted-foreground/70">{r.url.replace("https://", "")}</div>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
