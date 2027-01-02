@@ -32,7 +32,7 @@ export function Meter({
   return (
     <div title={title}>
       <div className="flex items-baseline gap-3 text-[12px] leading-4">
-        <span className="min-w-0 flex-1 truncate text-muted-foreground">{label}</span>
+        <span className="min-w-0 flex-1 truncate">{label}</span>
         {note && <span className="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">{note}</span>}
         <span className="min-w-8 shrink-0 text-right tabular-nums">{Math.round(pct)}%</span>
       </div>
