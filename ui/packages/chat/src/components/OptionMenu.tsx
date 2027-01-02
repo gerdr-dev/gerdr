@@ -399,7 +399,7 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
             {at >= 0 && (
               <span
                 className={cn(
-                  "absolute top-1/2 flex -translate-1/2 items-center justify-center rounded-full text-[12px] font-medium transition-[left,width] duration-150",
+                  "absolute top-1/2 flex -translate-1/2 items-center justify-center overflow-hidden rounded-full whitespace-nowrap text-[12px] font-medium transition-[left,width] duration-150",
                   PICKED,
                 )}
                 style={{ left: mid, width: thumb, height: height - 4 }}
