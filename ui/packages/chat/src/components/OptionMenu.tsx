@@ -316,6 +316,9 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
   const track = useRef<HTMLDivElement>(null);
   // Where the finger is: set on release, or each level passed on the way would be one sent to the agent
   const [drag, setDrag] = useState<number>();
+  // Where it was pressed, and whether it has moved since: a tap on a level isn't a drag
+  const from = useRef(0);
+  const [moved, setMoved] = useState(false);
   const at = drag ?? levels.findIndex((o) => o.value === value);
   const name = levels[at]?.name ?? g.options.find((o) => o.value === value)?.name;
   const last = levels.length - 1;
@@ -349,29 +352,33 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
         <div className="flex justify-between gap-3">
           <span>{g.label}</span>
           {/* Under the finger the thumb can't be read */}
-          {drag !== undefined && <span className="text-muted-foreground">{name}</span>}
+          {drag !== undefined && moved && <span className="text-muted-foreground">{name}</span>}
         </div>
         <div className="flex items-center gap-2">
           <div
             ref={track}
-            // touch-none: a drag along it isn't a scroll of the panel. Nor a swipe of what is under it (React sends it there)
+            // touch-none: a drag along it isn't a scroll of the panel. Its events go on to the document: with the press
+            // stopped here, the menu took the next tap outside for one inside, and closed only on the second (user report)
             className="relative min-w-0 flex-1 touch-none rounded-full bg-muted ring-ring/50 group-focus-visible/level:ring-2"
             style={{ height }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
-              e.stopPropagation();
               e.currentTarget.setPointerCapture(e.pointerId);
+              from.current = e.clientX;
+              setMoved(false);
               setDrag(stop(e.clientX));
             }}
-            onPointerMove={(e) => drag !== undefined && setDrag(stop(e.clientX))}
+            onPointerMove={(e) => {
+              if (drag === undefined) return;
+              if (Math.abs(e.clientX - from.current) > 6) setMoved(true);
+              setDrag(stop(e.clientX));
+            }}
             onPointerUp={(e) => {
               if (drag === undefined) return;
               onPick(levels[stop(e.clientX)].value);
               setDrag(undefined);
             }}
             onPointerCancel={() => setDrag(undefined)}
-            onTouchStart={(e) => e.stopPropagation()}
-            onTouchMove={(e) => e.stopPropagation()}
           >
             {at >= 0 && (
               <div
