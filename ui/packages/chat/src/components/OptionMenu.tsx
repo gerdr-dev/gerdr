@@ -221,14 +221,27 @@ function ListRow({ g, strip, value, onPick }: { g: OptGroup; strip?: { o: Opt; n
           aria-expanded={choice ? open : undefined}
           // Keeps the panel open: this row only opens the list
           onSelect={(e) => (e.preventDefault(), setOpen(!open))}
-          className={cn(ROW, "data-[disabled]:opacity-100", open && "bg-accent")}
+          className={cn(
+            ROW,
+            "data-[disabled]:opacity-100",
+            // Over the strip only 更多 lights up: the whole line lit ran into the white capsule under it
+            strip ? "group/more pb-2 focus:bg-transparent" : open && "bg-accent",
+          )}
         >
           <span className="shrink-0">{g.label}</span>
-          <span className={cn("flex min-w-0 flex-1 items-center justify-end gap-1.5", now ? "text-warn" : "text-muted-foreground")}>
+          <span
+            className={cn(
+              "flex min-w-0 items-center justify-end gap-1.5",
+              now ? "text-warn" : "text-muted-foreground",
+              strip ? "-my-0.5 -mr-2 ml-auto rounded-full py-0.5 pr-1.5 pl-2.5 group-focus/more:bg-accent" : "flex-1",
+              strip && open && "bg-accent",
+            )}
+          >
             {g.busy ? <Loader2 className="size-3.5 animate-spin" /> : cur?.icon}
             <span className="truncate">{now ? `${now.name} → ${cur?.name ?? value}` : strip ? choice && t("options.more") : (cur?.name ?? value)}</span>
+            {choice && strip && <ChevronRight className="-ml-0.5 size-3.5 opacity-60" />}
           </span>
-          {choice && <ChevronRight className="-mr-0.5 -ml-1.5 size-3.5 opacity-60" />}
+          {choice && !strip && <ChevronRight className="-mr-0.5 -ml-1.5 size-3.5 opacity-60" />}
         </DropdownMenuItem>
       </PopoverAnchor>
       <OptList
@@ -248,7 +261,7 @@ function ListRow({ g, strip, value, onPick }: { g: OptGroup; strip?: { o: Opt; n
     <>
       {list}
       <div
-        className="mx-2.5 mb-2 flex rounded-full bg-muted p-0.5"
+        className="mx-2.5 mb-1.5 flex rounded-full bg-muted p-0.5"
         onKeyDown={(e) => {
           const next = e.key === "ArrowRight" ? "nextElementSibling" : e.key === "ArrowLeft" ? "previousElementSibling" : undefined;
           if (!next) return;
@@ -295,8 +308,9 @@ function levelsOf(options: Opt[], value: string): Levels | undefined {
   return stops.length > 2 && others.length < 2 ? { stops, off: others[0] } : undefined;
 }
 
-// px: the slider's height, which its thumb fills but for the gap around it
-const TRACK = 26;
+// px: the slider is as tall as the models' strip (h-6.5 / max-md:h-7.5 and its padding), its thumb a white capsule with the
+// level's name, like the picked model's: thinner, with a round knob, the two looked like parts of different panels (user report)
+const trackHeight = () => (window.innerWidth < 768 ? 34 : 30);
 
 function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: OptGroup; levels: Levels; value: string; onPick: (v: string) => void }) {
   const track = useRef<HTMLDivElement>(null);
@@ -305,11 +319,14 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
   const at = drag ?? levels.findIndex((o) => o.value === value);
   const name = levels[at]?.name ?? g.options.find((o) => o.value === value)?.name;
   const last = levels.length - 1;
+  const height = trackHeight();
+  const thumb = Math.max(...levels.map((o) => textWidth(o.name))) + 20;
+  const inset = thumb / 2 + 2; // its middle at either end
   const stop = (x: number) => {
     const r = track.current!.getBoundingClientRect();
-    return Math.max(0, Math.min(last, Math.round(((x - r.left - TRACK / 2) / (r.width - TRACK)) * last)));
+    return Math.max(0, Math.min(last, Math.round(((x - r.left - inset) / (r.width - inset * 2)) * last)));
   };
-  const pos = (i: number) => `calc(${TRACK / 2}px + (100% - ${TRACK}px) * ${i / last})`;
+  const pos = (i: number) => `calc(${inset}px + (100% - ${inset * 2}px) * ${i / last})`;
   return (
     <>
       <DropdownMenuItem
@@ -331,14 +348,15 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
       >
         <div className="flex justify-between gap-3">
           <span>{g.label}</span>
-          <span className="text-muted-foreground">{name}</span>
+          {/* Under the finger the thumb can't be read */}
+          {drag !== undefined && <span className="text-muted-foreground">{name}</span>}
         </div>
         <div className="flex items-center gap-2">
           <div
             ref={track}
             // touch-none: a drag along it isn't a scroll of the panel. Nor a swipe of what is under it (React sends it there)
             className="relative min-w-0 flex-1 touch-none rounded-full bg-muted ring-ring/50 group-focus-visible/level:ring-2"
-            style={{ height: TRACK }}
+            style={{ height }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
               e.stopPropagation();
@@ -357,8 +375,8 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
           >
             {at >= 0 && (
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-foreground/25 transition-[width] duration-150"
-                style={{ width: `calc(${pos(at)} + ${TRACK / 2}px)` }}
+                className="absolute inset-y-0 left-0 rounded-full bg-foreground/10 transition-[width] duration-150"
+                style={{ width: `calc(${pos(at)} + ${inset}px)` }}
               />
             )}
             {levels.map((o, i) => (
@@ -370,9 +388,14 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
             ))}
             {at >= 0 && (
               <span
-                className="absolute top-1/2 -translate-1/2 rounded-full bg-background shadow-md transition-[left] duration-150 dark:bg-foreground"
-                style={{ left: pos(at), width: TRACK - 4, height: TRACK - 4 }}
-              />
+                className={cn(
+                  "absolute top-1/2 flex -translate-1/2 items-center justify-center rounded-full text-[12px] font-medium transition-[left] duration-150",
+                  PICKED,
+                )}
+                style={{ left: pos(at), width: thumb, height: height - 4 }}
+              >
+                {name}
+              </span>
             )}
           </div>
           {off && (
@@ -381,7 +404,10 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
               tabIndex={-1}
               title={off.description}
               onClick={() => onPick(off.value)}
-              className={cn("h-6.5 max-w-24 shrink-0 truncate rounded-full px-2.5 text-[11px]", at < 0 ? PICKED : "bg-muted text-muted-foreground")}
+              className={cn(
+                "h-7.5 max-w-24 shrink-0 truncate rounded-full px-2.5 text-[12px] max-md:h-8.5",
+                at < 0 ? PICKED : "bg-muted text-muted-foreground",
+              )}
             >
               {off.name}
             </button>
@@ -500,7 +526,7 @@ function ActualTag({ value, actual, chosen }: { value: string; actual: string; c
 function SetDefaultItem({ agent, values, same, onClick, all }: { agent: string; values: string; same: boolean; onClick: () => void; all?: boolean }) {
   return (
     <>
-      <DropdownMenuSeparator className="-mx-1.5 mt-0" />
+      <DropdownMenuSeparator className="-mx-1.5 mt-0 mb-1.5" />
       <DropdownMenuItem
         disabled={same}
         onClick={() => {
