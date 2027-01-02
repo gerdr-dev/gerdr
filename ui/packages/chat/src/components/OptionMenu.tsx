@@ -323,13 +323,16 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
   const name = levels[at]?.name ?? g.options.find((o) => o.value === value)?.name;
   const last = levels.length - 1;
   const height = trackHeight();
-  const thumb = Math.max(...levels.map((o) => textWidth(o.name))) + 20;
-  const inset = thumb / 2 + 2; // its middle at either end
+  // As wide as its level's name, not the longest one's: "High" had half the capsule empty (user report)
+  const thumb = Math.max(textWidth(name ?? "") + 24, height);
+  const inset = height / 2; // the first and last level's dot
   const stop = (x: number) => {
     const r = track.current!.getBoundingClientRect();
     return Math.max(0, Math.min(last, Math.round(((x - r.left - inset) / (r.width - inset * 2)) * last)));
   };
   const pos = (i: number) => `calc(${inset}px + (100% - ${inset * 2}px) * ${i / last})`;
+  // Over its dot, but inside the track at either end
+  const mid = `clamp(${thumb / 2 + 2}px, ${pos(Math.max(at, 0))}, 100% - ${thumb / 2 + 2}px)`;
   return (
     <>
       <DropdownMenuItem
@@ -359,7 +362,7 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
             ref={track}
             // touch-none: a drag along it isn't a scroll of the panel. Its events go on to the document: with the press
             // stopped here, the menu took the next tap outside for one inside, and closed only on the second (user report)
-            className="relative min-w-0 flex-1 touch-none rounded-full bg-muted ring-ring/50 group-focus-visible/level:ring-2"
+            className="relative min-w-0 flex-1 touch-none rounded-full bg-muted ring-foreground/25 group-focus-visible/level:ring-1"
             style={{ height }}
             onPointerDown={(e) => {
               if (e.button !== 0) return;
@@ -383,7 +386,7 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
             {at >= 0 && (
               <div
                 className="absolute inset-y-0 left-0 rounded-full bg-foreground/10 transition-[width] duration-150"
-                style={{ width: `calc(${pos(at)} + ${inset}px)` }}
+                style={{ width: `calc(${mid} + ${thumb / 2 + 2}px)` }}
               />
             )}
             {levels.map((o, i) => (
@@ -396,10 +399,10 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
             {at >= 0 && (
               <span
                 className={cn(
-                  "absolute top-1/2 flex -translate-1/2 items-center justify-center rounded-full text-[12px] font-medium transition-[left] duration-150",
+                  "absolute top-1/2 flex -translate-1/2 items-center justify-center rounded-full text-[12px] font-medium transition-[left,width] duration-150",
                   PICKED,
                 )}
-                style={{ left: pos(at), width: thumb, height: height - 4 }}
+                style={{ left: mid, width: thumb, height: height - 4 }}
               >
                 {name}
               </span>
