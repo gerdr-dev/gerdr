@@ -1921,7 +1921,7 @@ function ContextStats({ c, running }: { c: NonNullable<ChatSession["context"]>; 
       {items.map((x) => (
         <span key={x.label} className="whitespace-nowrap" title={running && x.turn ? `${x.hint} · ${tr("composer.contextThisTurn")}` : x.hint}>
           {/* While a turn runs, a figure this turn already measured stands out; one still from the last turn doesn't */}
-          {x.label} <span className={cn("font-medium", x.low ? "text-warn" : running && !x.turn ? undefined : "text-foreground/80")}>{x.value}</span>
+          {x.label} <span className={cn(x.low ? "text-warn" : running && !x.turn ? undefined : "text-foreground/80")}>{x.value}</span>
           {x.unit}
         </span>
       ))}
