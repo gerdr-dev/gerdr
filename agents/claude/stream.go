@@ -106,6 +106,9 @@ func (s *session) onLine(pr *proc, m map[string]json.RawMessage, raw []byte) {
 				break
 			}
 		}
+		if pr != nil && pr.alive() { // nil: a test feeding lines
+			go s.askCompactAt(ctx, pr) // again each turn: the model or the setting may have changed
+		}
 		var r struct {
 			Subtype    string   `json:"subtype"`
 			IsError    bool     `json:"is_error"`
@@ -468,7 +471,12 @@ func (s *session) onStreamEvent(ctx context.Context, raw json.RawMessage, apiID 
 			s.mu.Lock()
 			s.ctxTokens = n
 			w := s.ctxWindow
+			pr := s.live()
+			ask := pr != nil && s.compactOf != pr
 			s.mu.Unlock()
+			if ask {
+				go s.askCompactAt(ctx, pr) // not only at the turn's end: the first one may take an hour
+			}
 			s.update(ctx, acp.SessionUpdate{SessionInfoUpdate: &acp.SessionSessionInfoUpdate{Meta: acpx.RequestContext(n, ev.Message.Usage.CacheRead, w)}})
 		}
 	}

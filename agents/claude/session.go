@@ -63,6 +63,7 @@ type session struct {
 	auto                 bool                  // CLI 自己开的一轮正在跑（没有 session/prompt 对应）
 	lastWake             string                // uuid of the last <task-notification> an auto turn was put down to (wakeOf)
 	tok                  acpx.TokenMeter       // 这一轮输出了多少 token（状态行）
+	compactOf            *proc                 // the process askCompactAt has asked
 	ctxTokens, ctxWindow int                   // 上下文用量（最近一次请求的输入、模型窗口）
 	// The "Compacting context" card of the compaction in progress (stream.go): Claude repeats status=compacting
 	// while it works, and each repeat used to add another line. compactOpen: the card still spins.

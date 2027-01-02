@@ -78,6 +78,9 @@ type Record struct {
 	// CtxCached: how much of the last request's input came from the prompt cache (part of CtxTokens). nil = the agent
 	// didn't say (an external ACP engine, or nothing since a compaction), which is not the same as a 0% hit.
 	CtxCached *int `json:"ctxCached,omitempty"`
+	// CtxCompactAt / CtxCompactSet: acpx.CompactAt's (0 = not known, or it doesn't compact by itself).
+	CtxCompactAt  int `json:"ctxCompactAt,omitempty"`
+	CtxCompactSet int `json:"ctxCompactSet,omitempty"`
 	// Handoff: this session carries on another agent's conversation (handoff.go).
 	Handoff *Handoff `json:"handoff,omitempty"`
 	// Tags: key → value labels set by whoever runs the session (`gerdr session tag`, ctx.sessions.tag), e.g.
@@ -430,6 +433,9 @@ type ContextInfo struct {
 	Window int `json:"window"`
 	// Cached: of Tokens, how much the last request read from the prompt cache (absent = unknown).
 	Cached *int `json:"cached,omitempty"`
+	// CompactAt: compacted by itself at this many tokens; CompactSet: the size set for that, when another number.
+	CompactAt  int `json:"compactAt,omitempty"`
+	CompactSet int `json:"compactSet,omitempty"`
 	// Tps / TtftMs: the model's last measured output speed and first-token time (speed.go; absent = not yet).
 	Tps    float64 `json:"tps,omitempty"`
 	TtftMs int64   `json:"ttftMs,omitempty"`
@@ -451,7 +457,7 @@ func (s *Session) contextLocked() *ContextInfo {
 	if s.rec.CtxTokens == 0 || s.rec.CtxWindow == 0 {
 		return nil
 	}
-	c := &ContextInfo{Tokens: s.rec.CtxTokens, Window: s.rec.CtxWindow, Cached: s.rec.CtxCached, TtftMs: s.speed.ttftMs}
+	c := &ContextInfo{Tokens: s.rec.CtxTokens, Window: s.rec.CtxWindow, Cached: s.rec.CtxCached, CompactAt: s.rec.CtxCompactAt, CompactSet: s.rec.CtxCompactSet, TtftMs: s.speed.ttftMs}
 	if s.speed.tps > 0 {
 		c.Tps = math.Round(s.speed.tps*10) / 10
 	}

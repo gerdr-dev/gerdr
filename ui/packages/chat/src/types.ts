@@ -155,5 +155,15 @@ export type ChatSession = {
    * first token of the last turn took; absent until measured. tpsTurn / ttftTurn: while a turn runs, that value was
    * measured in it (else it is still the previous turn's).
    */
-  context?: { tokens: number; window: number; cached?: number; tps?: number; ttftMs?: number; tpsTurn?: boolean; ttftTurn?: boolean };
+  context?: {
+    tokens: number;
+    window: number;
+    cached?: number;
+    compactAt?: number;
+    compactSet?: number;
+    tps?: number;
+    ttftMs?: number;
+    tpsTurn?: boolean;
+    ttftTurn?: boolean;
+  };
 };

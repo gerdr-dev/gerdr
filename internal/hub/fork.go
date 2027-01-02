@@ -76,7 +76,7 @@ func (h *Hub) forkSame(ctx context.Context, o CreateOptions, src Record, evs []*
 		Mode: mode, Config: config, SkillDirs: src.SkillDirs, SystemFile: src.SystemFile,
 		Project: o.Project, ArtifactsDir: o.ArtifactsDir, SkillUpdates: o.SkillUpdates,
 		Tags: tags, ReportTo: o.ReportTo, Parent: o.Parent, Muted: o.Muted,
-		CtxTokens: src.CtxTokens, CtxWindow: src.CtxWindow, CtxCached: src.CtxCached,
+		CtxTokens: src.CtxTokens, CtxWindow: src.CtxWindow, CtxCached: src.CtxCached, CtxCompactAt: src.CtxCompactAt, CtxCompactSet: src.CtxCompactSet,
 		GerdrOnly: true, // the copy is only Gerdr's
 	}
 	if h.skillUpdatesOn(rec) {

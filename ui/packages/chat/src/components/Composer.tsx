@@ -17,6 +17,7 @@ import { t as tr } from "../i18n";
 import { memoryDrafts, type DraftImage } from "../drafts";
 import { PlayBadge } from "./PlayBadge";
 import { VideoThumb } from "./VideoThumb";
+import { Meter } from "./Meter";
 import { OptionMenu, OptionsMenu, type OptGroup } from "./OptionMenu";
 import { openLightbox } from "./Lightbox";
 import { TasksChip } from "./TasksBar";
@@ -1824,7 +1825,7 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
     return () => document.removeEventListener("touchstart", dismiss, true);
   }, [open, active]);
   const pct = Math.min(100, Math.round((c.tokens / c.window) * 100));
-  const tone = pct >= 90 ? "text-bad" : pct >= 75 ? "text-warn" : "text-muted-foreground";
+  const tone = pct >= 90 ? "text-bad" : pct >= 75 ? "text-warn" : "text-foreground/80";
   const keepEditing = (e: Event) => {
     if (document.activeElement instanceof HTMLTextAreaElement) e.preventDefault();
   };
@@ -1844,14 +1845,14 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
           title={`${tr("composer.context")} ${pct}%`}
           onTouchStartCapture={blurComposerIfKeyboardHidden}
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[12px] tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
+            "flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[12px] tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
             tone,
           )}
           onMouseDown={(e) => e.preventDefault()}
         >
           {/* A ring, not "Context 12%": the words sat among the dropdowns' text and took their width. The number
               comes back once it matters (75%: the popup's warning tone) */}
-          <UploadRing pct={pct} className={cn("size-4", pct < 75 && "text-brand")} />
+          <UploadRing pct={pct} className="size-4" />
           {pct >= 75 && `${pct}%`}
         </button>
       </PopoverTrigger>
@@ -1862,7 +1863,7 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="w-64 max-w-[calc(100vw-1rem)] space-y-2 border-border/60 px-3 py-2.5 shadow-lg dark:bg-muted"
+          className="w-85 max-w-[calc(100vw-1rem)] rounded-xl px-4 pt-3 pb-0"
           aria-label={tr("composer.contextUsage", { used: c.tokens.toLocaleString(), window: c.window.toLocaleString() })}
           onOpenAutoFocus={keepEditing}
           onCloseAutoFocus={(e) => {
@@ -1870,73 +1871,69 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
             else keepEditing(e);
           }}
         >
-          <div className="space-y-1.5" aria-hidden="true">
-            <div className="flex items-baseline gap-2 text-[11px] leading-none text-muted-foreground">
-              <span className="flex-1">{tr("composer.context")}</span>
-              <span className="whitespace-nowrap text-[13px] tabular-nums">
-                <span className="font-medium text-popover-foreground">{contextCount.format(c.tokens).toLowerCase()}</span> /{" "}
-                {contextCount.format(c.window).toLowerCase()}
-              </span>
-            </div>
-            <div className="h-1 overflow-hidden rounded-full bg-border/70">
-              <div className={cn("h-full rounded-full", pct >= 90 ? "bg-bad" : pct >= 75 ? "bg-warn" : "bg-brand/70")} style={{ width: `${pct}%` }} />
-            </div>
-            <div className={cn("text-[11px] leading-none tabular-nums", tone)}>{tr("composer.contextLeft", { left: 100 - pct })}</div>
+          <div className="pb-3">
+            <Meter
+              label={tr("composer.context")}
+              note={`${contextCount.format(c.tokens).toLowerCase()} / ${contextCount.format(c.window).toLowerCase()}`}
+              pct={pct}
+              warn={75}
+              mark={c.compactAt ? (c.compactAt / c.window) * 100 : undefined}
+              below={
+                c.compactAt &&
+                tr(c.compactSet ? "composer.contextCompactSet" : "composer.contextCompact", {
+                  at: contextCount.format(c.compactAt).toLowerCase(),
+                  set: contextCount.format(c.compactSet ?? 0).toLowerCase(),
+                })
+              }
+            />
           </div>
-          <ContextStats c={c} running={!!session.turn} />
           {host.contextDetails?.(session)}
+          <ContextStats c={c} running={!!session.turn} />
         </PopoverContent>
       )}
     </Popover>
   );
 }
 
-/** The context details' measured rows: cache hit rate, output speed, first-token time; those not known yet are left out. */
+/**
+ * The context details' last line, small: cache hit rate, output speed, first-token time; those not known yet are left
+ * out. They were a row each, as loud as the quota, for figures seldom looked at.
+ */
 function ContextStats({ c, running }: { c: NonNullable<ChatSession["context"]>; running: boolean }) {
-  const rows: { label: string; hint: string; value: ReactNode; turn?: boolean }[] = [];
+  const items: { label: string; hint: string; value: string; unit?: string; turn?: boolean; low?: boolean }[] = [];
   if (c.cached != null && c.tokens > 0) {
     const hit = Math.min(100, (c.cached / c.tokens) * 100);
-    rows.push({
+    items.push({
       label: tr("composer.contextCache"),
       hint: tr("composer.contextCacheHint", { cached: c.cached.toLocaleString(), tokens: c.tokens.toLocaleString() }),
-      value: <span className={cn("font-medium", hit < 50 ? "text-warn" : "text-popover-foreground")}>{hit.toFixed(1)}%</span>,
+      value: `${hit.toFixed(1)}%`,
+      low: hit < 50,
     });
   }
-  if (c.tps) {
-    rows.push({
+  if (c.tps)
+    items.push({
       label: tr("composer.contextSpeed"),
       hint: tr("composer.contextSpeedHint"),
+      value: c.tps < 10 ? c.tps.toFixed(1) : String(Math.round(c.tps)),
+      unit: " tok/s",
       turn: !!c.tpsTurn,
-      value: (
-        <>
-          <span className="font-medium text-popover-foreground">{c.tps.toFixed(1)}</span>
-          <span className="text-muted-foreground"> tok/s</span>
-        </>
-      ),
     });
-  }
-  if (c.ttftMs) {
-    rows.push({
+  if (c.ttftMs)
+    items.push({
       label: tr("composer.contextTtft"),
       hint: tr("composer.contextTtftHint"),
+      value: c.ttftMs < 10_000 ? `${(c.ttftMs / 1000).toFixed(1)}s` : `${Math.round(c.ttftMs / 1000)}s`,
       turn: !!c.ttftTurn,
-      value: (
-        <span className="font-medium text-popover-foreground">
-          {c.ttftMs < 10_000 ? `${(c.ttftMs / 1000).toFixed(1)}s` : `${Math.round(c.ttftMs / 1000)}s`}
-        </span>
-      ),
     });
-  }
-  if (!rows.length) return null;
+  if (!items.length) return null;
   return (
-    <div className="space-y-1 border-t border-border/60 pt-2 text-[12px] leading-4">
-      {rows.map((r) => (
-        <div key={r.label} className="flex items-baseline gap-2" title={r.hint}>
-          <span className="flex-1 text-muted-foreground">{r.label}</span>
-          {/* While a turn runs, mark a figure this turn already measured; one still from the last turn goes unmarked */}
-          {running && r.turn && <span className="rounded bg-brand/15 px-1 text-[10px] leading-4 text-brand">{tr("composer.contextThisTurn")}</span>}
-          <span className="whitespace-nowrap tabular-nums">{r.value}</span>
-        </div>
+    <div className="-mx-4 flex flex-wrap justify-between gap-x-3 border-t px-4 py-2 text-[11px] leading-4 text-muted-foreground tabular-nums">
+      {items.map((x) => (
+        <span key={x.label} className="whitespace-nowrap" title={running && x.turn ? `${x.hint} · ${tr("composer.contextThisTurn")}` : x.hint}>
+          {/* While a turn runs, a figure this turn already measured stands out; one still from the last turn doesn't */}
+          {x.label} <span className={cn("font-medium", x.low ? "text-warn" : running && !x.turn ? undefined : "text-foreground/80")}>{x.value}</span>
+          {x.unit}
+        </span>
       ))}
     </div>
   );

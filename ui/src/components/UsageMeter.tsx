@@ -1,3 +1,4 @@
+import { Meter } from "@gerdr/chat/components/Meter";
 import { RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type UsageInfo } from "@/lib/api";
@@ -152,12 +153,22 @@ export function UsagePanel({ agent, onClose }: { agent: string; onClose: () => v
 // The last /api/usage reading, so the context details show the quota at once when they open again (then refresh it)
 let lastUsage: UsageInfo[] | null = null;
 
-function leftShort(ms: number, now: number) {
+/** How long until a limit starts over, in words: "1h36m" alone didn't say what it was (user report). */
+function resetsIn(ms: number, now: number) {
   const mins = Math.round((ms - now) / 60_000);
   if (mins <= 0) return "";
-  if (mins < 60) return `${mins}m`;
-  if (mins < 48 * 60) return `${Math.floor(mins / 60)}h${mins % 60 ? `${mins % 60}m` : ""}`;
-  return t("usageMeter.days", { n: Math.round(mins / 1440) });
+  const h = Math.floor(mins / 60);
+  const left =
+    mins >= 48 * 60
+      ? t("usageMeter.days", { n: Math.round(mins / 1440) })
+      : [h && t("usageMeter.hours", { n: h }), mins % 60 && t("usageMeter.minutes", { n: mins % 60 })].filter(Boolean).join(" ");
+  return t("usageMeter.resetsIn", { left });
+}
+
+/** "5 小时" → "5 小时额度", "本周 · Fable" → "本周额度 · Fable": under the context's line, the period alone isn't a name. */
+function quotaName(label: string) {
+  const [period, ...rest] = label.split(" · ");
+  return [t("usageMeter.quotaOf", { period }), ...rest].join(" · ");
 }
 
 /*
@@ -187,29 +198,18 @@ export function ContextQuota({ sessionId, agent }: { sessionId: string; agent: s
   if (!limits.length) return null;
   const now = Date.now();
   return (
-    <div className="space-y-1.5 border-t border-border/60 pt-2 text-[12px] leading-4">
-      <div className="flex items-baseline gap-1.5 text-[11px] leading-none text-muted-foreground">
-        <span>{t("usageMeter.quota")}</span>
-        {u?.data?.plan && <span className="truncate">{u.data.plan}</span>}
-        {u?.error && <span className="ml-auto text-warn">{t("usageMeter.staleShort")}</span>}
-      </div>
-      {limits.map((l) => {
-        const left = l.resetsAt ? leftShort(l.resetsAt, now) : "";
-        return (
-          <div key={l.kind + l.label} title={l.resetsAt ? fmtReset(l.resetsAt, now) : undefined}>
-            <div className="mb-1 flex items-baseline gap-2">
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{l.label}</span>
-              <span className="shrink-0 whitespace-nowrap tabular-nums">
-                <span className={cn("font-medium", l.percent >= 90 ? "text-bad" : l.percent >= 70 ? "text-warn" : "text-popover-foreground")}>
-                  {Math.round(l.percent)}%
-                </span>
-                {left && <span className="text-muted-foreground"> · {left}</span>}
-              </span>
-            </div>
-            <Bar pct={l.percent} className="bg-border/70" />
-          </div>
-        );
-      })}
+    <div className="-mx-4 space-y-2.5 border-t px-4 pt-2.5 pb-3.5">
+      {u?.error && <div className="text-[11px] leading-4 text-warn">{t("usageMeter.stale")}</div>}
+      {limits.map((l) => (
+        <Meter
+          key={l.kind + l.label}
+          label={quotaName(l.label)}
+          note={l.resetsAt ? resetsIn(l.resetsAt, now) : undefined}
+          title={l.resetsAt ? fmtReset(l.resetsAt, now) : undefined}
+          pct={l.percent}
+          warn={70}
+        />
+      ))}
     </div>
   );
 }

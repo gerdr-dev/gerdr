@@ -150,6 +150,12 @@ func ContextProgress(tokens, window int) map[string]any {
 	return Meta(map[string]any{ProgressKey: m})
 }
 
+// CompactAt: the context is compacted by itself once it reaches `at` tokens (0 = it isn't). set: the size the person
+// set for that when it isn't the same number (claude keeps a margin: set to 800k, it compacts at 767k), else 0.
+func CompactAt(at, set int) map[string]any {
+	return Meta(map[string]any{ProgressKey: map[string]any{"compactAt": at, "compactSet": set}})
+}
+
 // RequestContext: ContextProgress for a model request that reported its usage, with how much of its input came from
 // the prompt cache (cached is part of tokens). Always carries contextCached, 0 included: a request that missed the
 // cache is a fact worth showing (the context details' hit rate), unlike a compaction's estimate, which has no cache

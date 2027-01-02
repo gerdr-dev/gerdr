@@ -178,6 +178,10 @@ func (s *Session) onGerdrInfo(g map[string]any) {
 		if n, ok := p["contextWindow"].(float64); ok && n > 0 {
 			s.rec.CtxWindow = int(n)
 		}
+		if n, ok := p["compactAt"].(float64); ok {
+			set, _ := p["compactSet"].(float64)
+			s.rec.CtxCompactAt, s.rec.CtxCompactSet = int(n), int(set)
+		}
 		s.mu.Unlock()
 		s.h.broadcastSession(s)
 	}
