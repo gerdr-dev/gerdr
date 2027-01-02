@@ -37,7 +37,7 @@ export function Meter({
           {Math.round(pct)}%
         </span>
       </div>
-      <div className="relative mt-1 h-1.5 overflow-hidden rounded-full bg-muted">
+      <div className="relative mt-1.5 h-1 overflow-hidden rounded-full bg-muted">
         <div
           className={cn("h-full rounded-full", low === "bad" ? "bg-bad" : low === "warn" ? "bg-warn" : "bg-foreground/80")}
           // Something used is never an empty bar
