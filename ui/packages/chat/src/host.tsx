@@ -1,3 +1,4 @@
+import type { OptGroup } from "./components/OptionMenu";
 import { createContext, useContext, type ComponentType, type ReactNode, type RefObject } from "react";
 import type { PluginConfig } from "streamdown";
 import type { DraftImage, DraftStore } from "./drafts";
@@ -263,6 +264,11 @@ export type ComposerHooks = {
   onExit?(paneId: string): void;
   /** Defaults for new sessions ("make this the default" in the option menus). Called as a hook. */
   useDefaults?(agent: string): { values: Record<string, string>; set(id: string, value: string): void; setAll(values: Record<string, string>): void };
+  /**
+   * The agents this conversation can go over to, as the first line of its model panel (onChange: the host switches, and
+   * shows the conversation it goes on in). Called as a hook while the panel is open. Without it the panel has no such line.
+   */
+  useAgents?(session: ChatSession, paneId: string): OptGroup | undefined;
 };
 
 /**

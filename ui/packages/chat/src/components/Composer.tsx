@@ -1353,6 +1353,8 @@ const ComposerImpl = forwardRef<
     onChange: (v) => host.setConfig!(session.id, o.id, v).catch((e) => toast.error(e.message)),
   }));
 
+  const agents = hooks.useAgents && (() => hooks.useAgents!(session, paneId));
+
   // The host's marks on the text (ComposerMark), drawn by the layer under the field, see `field`
   const marks = (extras?.marks ?? []).filter((m) => m.start < m.end && m.end <= text.length);
   const painted = marks.length > 0;
@@ -1710,6 +1712,7 @@ const ComposerImpl = forwardRef<
               // drawn as plain text it read as another chat's UI in a narrow column (user report)
               <OptionsMenu
                 agentName={agentName}
+                agents={agents}
                 mode={modeGroup}
                 groups={optGroups}
                 short={tight}
@@ -1721,34 +1724,21 @@ const ComposerImpl = forwardRef<
                 }
               />
             ) : (
-              // The mode keeps its own dropdown; the model and its effort (and any other agent options) share one, so
-              // the row reads "Opus 5.5 · medium" as one thing and choosing both is one menu (user ask)
-              [modeGroup, ...(optGroups.length > 1 ? [] : optGroups)].map(
-                (g) =>
-                  g && (
-                    <OptionMenu
-                      key={g.id}
-                      agentName={agentName}
-                      label={g.label}
-                      value={g.value}
-                      options={g.options}
-                      onChange={g.onChange}
-                      defaultValue={g.defaultValue}
-                      actual={g.actual}
-                      icon={g === modeGroup ? undefined : agentIcon}
-                      onSetDefault={defaults && (() => defaults.set(g.id, g.value))}
-                    />
-                  ),
-              )
-            )}
-            {!draft && !compact && optGroups.length > 1 && (
-              <OptionsMenu
-                agentName={agentName}
-                groups={optGroups}
-                chevron
-                icon={agentIcon}
-                onSetDefault={defaults && (() => defaults.setAll(Object.fromEntries(optGroups.map((g) => [g.id, g.value]))))}
-              />
+              // The mode keeps its own dropdown; the agent, the model and its effort (and any other agent options) share one,
+              // so the row reads "Opus 5.5 · medium" as one thing and choosing them is one menu (user ask)
+              <>
+                {modeGroup && (
+                  <OptionMenu {...modeGroup} agentName={agentName} onSetDefault={defaults && (() => defaults.set(modeGroup.id, modeGroup.value))} />
+                )}
+                <OptionsMenu
+                  agentName={agentName}
+                  agents={agents}
+                  groups={optGroups}
+                  chevron
+                  icon={agentIcon}
+                  onSetDefault={defaults && (() => defaults.setAll(Object.fromEntries(optGroups.map((g) => [g.id, g.value]))))}
+                />
+              </>
             )}
             {host.composerBar?.(session, { paneId })}
           </div>

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { switchAgentOf } from "@/lib/actions/sessions";
+import { AgentSwitchContext, useAgentSwitch, type AgentSwitch } from "@/lib/agentSwitch";
 import { Assistant, EmptyRegion, RightColumn, RightColumnFrame } from "@/core/sections";
 import { SessionChat } from "@/core/SessionChat";
 import { PanelKeyContext, SCREEN_MOUNT } from "@/core/visible";
@@ -791,6 +792,11 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
   useEffect(() => {
     if (shown) focusBox(w.id);
   }, [shown, w.id, w.called]);
+  // The window then shows the new conversation in place of this one (the original stays, as in a pane)
+  const agentSwitch = useAgentSwitch(async (agent) => {
+    const next = await switchAgentOf(w.id, agent);
+    if (next) putLayoutWindow(w.host, { id: next.id, drafted: false, seq: 0 });
+  });
   if (!w.id) return null;
   const hidden = on || screen !== w.host;
   const running = session?.status === "running";
@@ -867,13 +873,15 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
           <span className="min-w-0 truncate text-[13px] font-medium">{title}</span>
           {state}
           <span className="flex-1" />
-          <WindowMenu w={w} className={tool} />
+          <WindowMenu w={w} className={tool} agentSwitch={agentSwitch} />
           <button type="button" className={tool} title={t("layoutEdit.agentFold")} onClick={() => putLayoutWindow(w.host, { folded: true })}>
             <Minus className="size-4" />
           </button>
           {close}
         </div>
-        <SessionChat id={w.id} focused={!hidden && !w.folded} className="flex-1" />
+        <AgentSwitchContext value={agentSwitch}>
+          <SessionChat id={w.id} focused={!hidden && !w.folded} className="flex-1" />
+        </AgentSwitchContext>
       </div>
     </>
   );
@@ -884,9 +892,10 @@ function LayoutWindowView({ w }: { w: LayoutWindow }) {
  * window to a new conversation or to another agent, which the window then shows in place of this one (the original
  * stays, as in a pane). A panel's window is an agent conversation like any other (the person, 2026-12-14).
  */
-function WindowMenu({ w, className }: { w: LayoutWindow; className: string }) {
+function WindowMenu({ w, className, agentSwitch }: { w: LayoutWindow; className: string; agentSwitch: AgentSwitch }) {
   const session = useStore((s) => s.sessions[w.id]);
-  const [busy, setBusy] = useState(false);
+  const [starting, setBusy] = useState(false);
+  const busy = starting || !!agentSwitch.to;
   const run = (p: Promise<string | undefined>) => {
     setBusy(true);
     p.then(
@@ -908,10 +917,7 @@ function WindowMenu({ w, className }: { w: LayoutWindow; className: string }) {
         {session && (
           <>
             <DropdownMenuSeparator />
-            <SessionMenuItems
-              session={session}
-              agent={<AgentSwitchItems session={session} switching={busy} onPick={(a) => run(switchAgentOf(session.id, a).then((s) => s?.id))} />}
-            />
+            <SessionMenuItems session={session} agent={<AgentSwitchItems session={session} switching={busy} onPick={agentSwitch.pick} />} />
           </>
         )}
       </DropdownMenuContent>

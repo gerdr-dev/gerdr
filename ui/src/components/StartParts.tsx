@@ -185,7 +185,10 @@ export function AgentPick({
         onSetDefault={save}
         onClosed={toBox}
         foot={
-          <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })} className="text-[12px] text-muted-foreground">
+          <DropdownMenuItem
+            onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })}
+            className="gap-2 px-2.5 text-[12px] text-muted-foreground max-md:py-2"
+          >
             <Settings2 className="size-3.5" />
             {t("newSession.agentSettings")}
           </DropdownMenuItem>

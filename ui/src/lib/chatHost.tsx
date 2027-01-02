@@ -30,6 +30,7 @@ import {
 } from "./store";
 import { pushDraft, sameDraft } from "./sync";
 import { useFileBox } from "./share";
+import { useAgentGroup } from "./agentSwitch";
 import { AddonCodeBlock, AddonComposerActions, AddonComposerOverlay, AddonLoader, composerCtx } from "@/components/AddonSlot";
 import { useComposerBox, useComposerMarks } from "./composerText";
 import { codeBlockRegs, fail, slashCommands, useAddonTurnStat, useCodeBlockVersion } from "./addons";
@@ -517,6 +518,7 @@ export function GerdrChatProvider({ children }: { children: ReactNode }) {
           },
           localCommands,
           onExit: closeAgentInPane,
+          useAgents: useAgentGroup,
           useDefaults: (agent) => {
             // subscribe to what defaultsOf reads, so "already the default" shows right after setting it
             useStore((s) => s.config.defaultModes);

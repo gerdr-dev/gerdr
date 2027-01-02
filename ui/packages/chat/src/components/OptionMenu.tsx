@@ -1,14 +1,6 @@
-import { Check, ChevronDown, ChevronRight, Pin, SlidersHorizontal } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Loader2, Pin, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "../ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
 import { useTouchMenu } from "../ui/touch-menu";
@@ -86,12 +78,16 @@ export function OptionMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         align="start"
-        className="max-h-80 w-72 overflow-auto"
+        className="max-h-96 w-72 overflow-auto rounded-xl p-1.5"
         onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
       >
-        <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{label}</DropdownMenuLabel>
-        <OptItems options={options} value={value} actual={act?.value} onChange={onChange} />
+        <DropdownMenuLabel className="px-2.5 text-[11px] font-normal text-muted-foreground">{label}</DropdownMenuLabel>
+        {options.map((o) => (
+          <DropdownMenuItem key={o.value || "__"} onClick={() => onChange(o.value)} className="gap-3 px-2.5 max-md:py-2">
+            <OptLine o={o} value={value} actual={act?.value} />
+          </DropdownMenuItem>
+        ))}
         {onSetDefault && <SetDefaultItem agent={agentName} values={cur?.name ?? value} same={value === defaultValue} onClick={onSetDefault} />}
       </DropdownMenuContent>
     </DropdownMenu>
@@ -142,47 +138,19 @@ export function olderOptions(options: Opt[], keep: (string | undefined)[]): Set<
 
 // Effort levels from least to most, by name: agents put their default first ("Extra high, Low, Medium…"), which reads as
 // a mistake once they stand side by side
-const LEVELS = ["none", "minimal", "low", "medium", "high", "extra high", "extra", "xhigh", "max", "ultra"];
-function inOrder(options: Opt[]): Opt[] {
-  const rank = (o: Opt) => LEVELS.indexOf(o.name.toLowerCase());
-  return options.every((o) => rank(o) >= 0) ? [...options].sort((a, b) => rank(a) - rank(b)) : options;
-}
+const LEVELS = ["off", "none", "minimal", "low", "medium", "high", "extra high", "extra", "xhigh", "max", "ultra"];
 
-// The panel's width, in px because what fits side by side is worked out from it (fitting)
-const PANEL = 352;
+// The panel's width; EDGE: what it keeps from the window's sides
+const PANEL = 288;
 const EDGE = 8;
-const panelWidth = () => Math.min(PANEL, window.innerWidth - EDGE * 2);
 
-let ruler: CanvasRenderingContext2D | null | undefined;
-function textWidth(s: string): number {
-  ruler ??= document.createElement("canvas").getContext("2d");
-  if (!ruler) return s.length * 7;
-  ruler.font = `12px ${getComputedStyle(document.body).fontFamily}`;
-  return ruler.measureText(s).width;
-}
+const ROW = "gap-3 px-2.5 py-1.5 text-[13px] max-md:py-2";
 
-// The options that fit in one line, in their own order, the picked one (and the one in effect) always among them; the
-// rest are in the unfolded list. Worked out, not measured after drawing: no frame with too many of them.
-function fitting(options: Opt[], keep: (string | undefined)[]): Opt[] {
-  let room = panelWidth() - 38; // the panel's border and padding, the row's, the strip's own
-  const width = (o: Opt) => textWidth(o.name) + 17 + (o.icon ? 20 : 0); // its px-2, and a pixel for rounding
-  const out = new Set<Opt>();
-  for (const o of options) if (keep.includes(o.value)) (out.add(o), (room -= width(o)));
-  for (const o of options) {
-    if (out.has(o)) continue;
-    room -= width(o);
-    if (room < 0) break;
-    out.add(o);
-  }
-  return options.filter((o) => out.has(o));
-}
-
-// One group of the panel: its name with what the picked option means, and the options side by side under it. The name's
-// line drops down a second list over the panel (OptList), which stays as it is: unfolded in place, the list pushed the
-// other groups away (user ask). Not a submenu: those open sideways, off a phone's screen.
+// One group of the panel: one line, its name and what is picked. The rest is in a second dropdown (OptList), so nothing
+// is changed by a stray tap and the panel stays a few lines however many models there are. Levels (reasoning effort)
+// are a slider instead. Two designs came before: every option in one long list, then side by side in a strip per group,
+// which the person found ugly (2027-01-02).
 function GroupRow({ g }: { g: OptGroup }) {
-  const [open, setOpen] = useState(false);
-  const row = useRef<HTMLDivElement>(null);
   // The pick shows at once, not when the agent has taken it; given up after a while, in case it never does
   const [want, setWant] = useState<{ v: string; from: string }>();
   useEffect(() => {
@@ -191,116 +159,210 @@ function GroupRow({ g }: { g: OptGroup }) {
     return () => clearTimeout(timer);
   }, [want]);
   const value = want?.from === g.value ? want.v : g.value;
-  const actual = actualOf({ ...g, value }) ? g.actual : undefined;
   const pick = (v: string) => {
-    if (v === value) return;
+    if (v === value || g.locked) return;
     setWant({ v, from: g.value });
     g.onChange(v);
   };
+  const levels = levelsOf(g.options, value);
+  return levels ? <LevelRow g={g} levels={levels} value={value} onPick={pick} /> : <ListRow g={g} value={value} onPick={pick} />;
+}
 
-  const options = inOrder(g.options);
-  const older = olderOptions(options, [value, actual]);
-  // Two of one name (the agent's default, and the same level picked by hand): only their descriptions tell them apart,
-  // so the line has one of them, the picked one if it is
-  const named = new Map<string, Opt>();
-  for (const o of options) if (!named.has(o.name) || o.value === value) named.set(o.name, o);
-  const distinct = [...named.values()];
-  const line = fitting(
-    distinct.filter((o) => !older.has(o.value) && (!o.disabled || o.value === value)),
-    [value, actual],
-  );
-  const hidden = distinct.length - line.length;
-  const cur = options.find((o) => o.value === value);
-  const now = actual !== undefined ? options.find((o) => o.value === actual) : undefined;
-  const note = now ? `${t("options.actual")} ${now.name} · ${t("options.next")} ${cur?.name ?? value}` : cur?.description;
-  const unfolds = hidden > 0 || options.some((o) => o.description);
-
+function ListRow({ g, value, onPick }: { g: OptGroup; value: string; onPick: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const actual = actualOf({ ...g, value }) ? g.actual : undefined;
+  const cur = g.options.find((o) => o.value === value);
+  const now = actual !== undefined ? g.options.find((o) => o.value === actual) : undefined;
+  const choice = g.options.length > 1;
   return (
-    <DropdownMenuGroup className="py-0.5">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverAnchor asChild>
-          <DropdownMenuItem
-            ref={row}
-            disabled={!unfolds}
-            aria-haspopup="menu"
-            aria-expanded={unfolds ? open : undefined}
-            // Keeps the panel open: this row only drops the list down
-            onSelect={(e) => (e.preventDefault(), setOpen(!open))}
-            className={cn("gap-2 py-1 text-[12px] data-[disabled]:opacity-100 max-md:py-1.5", open && "bg-accent")}
-          >
-            <span className="shrink-0">{g.label}</span>
-            <span className={cn("min-w-0 flex-1 truncate text-right text-[11px]", now ? "text-warn" : "text-muted-foreground")}>{note}</span>
-            {unfolds && (
-              <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums">
-                {hidden > 0 && `+${hidden}`}
-                <ChevronDown className="size-3.5" />
-              </span>
-            )}
-          </DropdownMenuItem>
-        </PopoverAnchor>
-        <OptList
-          options={options}
-          value={value}
-          actual={actual}
-          row={row}
-          onPick={(v) => {
-            pick(v);
-            setOpen(false);
-          }}
-        />
-      </Popover>
-      <div
-        className="mx-2 mb-1 flex rounded-full bg-muted/60 p-0.5"
-        onKeyDown={(e) => {
-          const next = e.key === "ArrowRight" ? "nextElementSibling" : e.key === "ArrowLeft" ? "previousElementSibling" : undefined;
-          if (!next) return;
-          e.preventDefault();
-          ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverAnchor asChild>
+        <DropdownMenuItem
+          ref={row}
+          disabled={!choice}
+          aria-haspopup="menu"
+          aria-expanded={choice ? open : undefined}
+          // Keeps the panel open: this row only opens the list
+          onSelect={(e) => (e.preventDefault(), setOpen(!open))}
+          className={cn(ROW, "data-[disabled]:opacity-100", open && "bg-accent")}
+        >
+          <span className="shrink-0">{g.label}</span>
+          <span className={cn("flex min-w-0 flex-1 items-center justify-end gap-1.5", now ? "text-warn" : "text-muted-foreground")}>
+            {g.busy ? <Loader2 className="size-3.5 animate-spin" /> : cur?.icon}
+            <span className="truncate">{now ? `${now.name} → ${cur?.name ?? value}` : (cur?.name ?? value)}</span>
+          </span>
+          {choice && <ChevronRight className="-mr-0.5 -ml-1.5 size-3.5 opacity-60" />}
+        </DropdownMenuItem>
+      </PopoverAnchor>
+      <OptList
+        g={g}
+        value={value}
+        actual={actual}
+        row={row}
+        onPick={(v) => {
+          onPick(v);
+          setOpen(false);
         }}
-      >
-        {line.map((o) => (
-          <DropdownMenuItem
-            key={o.value || "__"}
-            role="menuitemradio"
-            aria-checked={o.value === value}
-            title={o.description}
-            // Stays open: the next thing to set is a line away
-            onSelect={(e) => (e.preventDefault(), pick(o.value))}
-            className={cn(
-              "h-7 min-w-0 flex-auto justify-center gap-1.5 rounded-full px-2 py-0 text-[12px] text-muted-foreground max-md:h-8.5",
-              o.value === value && "bg-foreground/12 text-foreground focus:bg-foreground/15",
-              o.value === actual && "text-warn focus:text-warn",
-            )}
-          >
-            {o.icon}
-            <span className="truncate">{o.name}</span>
-          </DropdownMenuItem>
-        ))}
-      </div>
-    </DropdownMenuGroup>
+      />
+    </Popover>
   );
 }
 
-// The second dropdown: every option of a group with its description
+// The levels from least to most, when that is what a group is. By value, its name is in the reader's language; else by
+// name (Claude's default has no value). Two of one name (the agent's default, and the same level picked by hand) are one
+// stop, the picked one if it is. `off`: the one that isn't a level ("默认", Codex's "Persistent"), beside the slider
+type Levels = { stops: Opt[]; off?: Opt };
+const levelRank = (o: Opt) => Math.max(LEVELS.indexOf(o.value.toLowerCase()), LEVELS.indexOf(o.name.toLowerCase()));
+function levelsOf(options: Opt[], value: string): Levels | undefined {
+  const named = new Map<string, Opt>();
+  for (const o of options) if (!named.has(o.name) || o.value === value) named.set(o.name, o);
+  const all = [...named.values()];
+  const stops = all.filter((o) => levelRank(o) >= 0).sort((a, b) => levelRank(a) - levelRank(b));
+  const others = all.filter((o) => levelRank(o) < 0);
+  return stops.length > 2 && others.length < 2 ? { stops, off: others[0] } : undefined;
+}
+
+// px: the slider's height, which its thumb fills but for the gap around it
+const TRACK = 26;
+
+function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: OptGroup; levels: Levels; value: string; onPick: (v: string) => void }) {
+  const track = useRef<HTMLDivElement>(null);
+  // Where the finger is: set on release, or each level passed on the way would be one sent to the agent
+  const [drag, setDrag] = useState<number>();
+  const at = drag ?? levels.findIndex((o) => o.value === value);
+  const name = levels[at]?.name ?? g.options.find((o) => o.value === value)?.name;
+  const last = levels.length - 1;
+  const stop = (x: number) => {
+    const r = track.current!.getBoundingClientRect();
+    return Math.max(0, Math.min(last, Math.round(((x - r.left - TRACK / 2) / (r.width - TRACK)) * last)));
+  };
+  const pos = (i: number) => `calc(${TRACK / 2}px + (100% - ${TRACK}px) * ${i / last})`;
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
+        role="slider"
+        aria-label={g.label}
+        aria-valuemin={0}
+        aria-valuemax={last}
+        aria-valuenow={at}
+        aria-valuetext={name}
+        onSelect={(e) => e.preventDefault()}
+        onKeyDown={(e) => {
+          const by = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+          if (!by) return;
+          e.preventDefault();
+          const to = at + by < 0 ? off : levels[at + by];
+          if (to) onPick(to.value);
+        }}
+        className={cn(ROW, "group/level flex-col items-stretch gap-2 pb-2.5 focus:bg-transparent")}
+      >
+        <div className="flex justify-between gap-3">
+          <span>{g.label}</span>
+          <span className="text-muted-foreground">{name}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <div
+            ref={track}
+            // touch-none: a drag along it isn't a scroll of the panel. Nor a swipe of what is under it (React sends it there)
+            className="relative min-w-0 flex-1 touch-none rounded-full bg-muted ring-ring/50 group-focus-visible/level:ring-2"
+            style={{ height: TRACK }}
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.stopPropagation();
+              e.currentTarget.setPointerCapture(e.pointerId);
+              setDrag(stop(e.clientX));
+            }}
+            onPointerMove={(e) => drag !== undefined && setDrag(stop(e.clientX))}
+            onPointerUp={(e) => {
+              if (drag === undefined) return;
+              onPick(levels[stop(e.clientX)].value);
+              setDrag(undefined);
+            }}
+            onPointerCancel={() => setDrag(undefined)}
+            onTouchStart={(e) => e.stopPropagation()}
+            onTouchMove={(e) => e.stopPropagation()}
+          >
+            {at >= 0 && (
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-brand transition-[width] duration-150"
+                style={{ width: `calc(${pos(at)} + ${TRACK / 2}px)` }}
+              />
+            )}
+            {levels.map((o, i) => (
+              <span
+                key={o.value || "__"}
+                className={cn("absolute top-1/2 size-1 -translate-1/2 rounded-full", i < at ? "bg-background/60" : "bg-muted-foreground/50")}
+                style={{ left: pos(i) }}
+              />
+            ))}
+            {at >= 0 && (
+              <span
+                className="absolute top-1/2 -translate-1/2 rounded-full bg-background shadow-md transition-[left] duration-150 dark:bg-foreground"
+                style={{ left: pos(at), width: TRACK - 4, height: TRACK - 4 }}
+              />
+            )}
+          </div>
+          {off && (
+            <button
+              type="button"
+              tabIndex={-1}
+              title={off.description}
+              onClick={() => onPick(off.value)}
+              className={cn(
+                "h-6.5 max-w-24 shrink-0 truncate rounded-full px-2.5 text-[11px]",
+                at < 0 ? "bg-brand text-background" : "bg-muted text-muted-foreground",
+              )}
+            >
+              {off.name}
+            </button>
+          )}
+        </div>
+      </DropdownMenuItem>
+    </>
+  );
+}
+
+// The second dropdown: every option of a group, older models (olderOptions) under a line. Beside the panel where there is
+// room, over it on a phone.
 function OptList({
-  options,
+  g,
   value,
   actual,
   row,
   onPick,
 }: {
-  options: Opt[];
+  g: OptGroup;
   value: string;
   actual?: string;
   row: RefObject<HTMLDivElement | null>;
   onPick: (v: string) => void;
 }) {
+  const older = olderOptions(g.options, [value, actual]);
+  const item = (o: Opt) => (
+    <button
+      key={o.value || "__"}
+      type="button"
+      role="menuitemradio"
+      aria-checked={o.value === value}
+      disabled={o.disabled || (g.locked && o.value !== value)}
+      onClick={() => onPick(o.value)}
+      className="flex w-full cursor-default items-center gap-3 rounded-md px-2.5 py-1.5 text-left outline-hidden select-none hover:bg-accent focus:bg-accent disabled:pointer-events-none disabled:opacity-50 max-md:py-2"
+    >
+      {/* A model is known by its name: a line under each only made the list twice as long */}
+      <OptLine o={g.id === "model" ? { ...o, description: defaultOf(o) && o.description?.split(" · ")[0] + " · " } : o} value={value} actual={actual} />
+    </button>
+  );
+  const wide = window.innerWidth >= 768;
   return (
     <PopoverContent
       role="menu"
-      align="end"
+      side={wide ? "right" : undefined}
+      align={wide ? "start" : "end"}
+      sideOffset={wide ? 10 : 4}
       collisionPadding={EDGE}
-      className="max-h-[min(50vh,var(--radix-popover-content-available-height))] w-68 overflow-auto rounded-xl p-1 shadow-xl"
+      className="max-h-[min(50vh,var(--radix-popover-content-available-height))] w-60 overflow-auto rounded-xl p-1.5 shadow-xl"
       onOpenAutoFocus={(e) => {
         e.preventDefault();
         (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[aria-checked=true]")?.focus();
@@ -314,71 +376,41 @@ function OptList({
       // The row toggles by itself: closed on the press, it would open again on the click
       onPointerDownOutside={(e) => row.current?.contains(e.detail.originalEvent.target as Node) && e.preventDefault()}
       onKeyDown={(e) => {
-        const next = e.key === "ArrowDown" ? "nextElementSibling" : e.key === "ArrowUp" ? "previousElementSibling" : undefined;
-        if (!next) return;
+        const by = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+        if (!by) return;
         e.preventDefault();
-        ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+        const all = [...e.currentTarget.querySelectorAll<HTMLElement>("button:enabled")];
+        all[all.indexOf(e.target as HTMLElement) + by]?.focus();
       }}
     >
-      {options.map((o) => (
-        <button
-          key={o.value || "__"}
-          type="button"
-          role="menuitemradio"
-          aria-checked={o.value === value}
-          disabled={o.disabled}
-          onClick={() => onPick(o.value)}
-          className="flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-left outline-hidden select-none hover:bg-accent focus:bg-accent disabled:pointer-events-none disabled:opacity-50"
-        >
-          <OptLine o={o} value={value} actual={actual} />
-        </button>
-      ))}
+      {g.note && <div className="px-2.5 pt-1 pb-1.5 text-[11px] text-muted-foreground">{g.note}</div>}
+      {g.options.filter((o) => !older.has(o.value)).map(item)}
+      {older.size > 0 && <div className="-mx-1.5 my-1.5 h-px bg-border" />}
+      {g.options.filter((o) => older.has(o.value)).map(item)}
     </PopoverContent>
   );
 }
 
+// "默认 · For complex work": which one is the default is said by the agent in the description's first words. Shown as a
+// tag after the name
+const defaultOf = (o: Opt) => /^(默认|Default) · /.exec(o.description ?? "")?.[1];
+
 // An option as a line of a list, with its description
 function OptLine({ o, value, actual }: { o: Opt; value: string; actual?: string }) {
+  const def = defaultOf(o);
+  const about = def ? o.description!.slice(def.length + 3) : o.description;
   return (
     <>
-      <Check className={cn("mt-0.5 size-3.5 shrink-0 text-muted-foreground", o.value === value ? "opacity-100" : "opacity-0")} />
-      <div className="min-w-0">
-        <div className={cn("text-[13px]", o.icon && "flex items-center gap-1.5")}>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2 text-[13px]">
           {o.icon}
-          {o.name}
+          <span className="truncate">{o.name}</span>
+          {def && <span className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground">{def}</span>}
           {actual !== undefined && <ActualTag value={o.value} actual={actual} chosen={value} />}
         </div>
-        {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
+        {about && <div className="text-[11px] leading-snug text-muted-foreground">{about}</div>}
       </div>
-    </>
-  );
-}
-
-// A menu of one group: its items, older versions (olderOptions) behind a row that unfolds them in place
-function OptItems({ options, value, actual, onChange }: { options: Opt[]; value: string; actual?: string; onChange: (v: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const older = olderOptions(options, [value, actual]);
-  const shown = open ? options : options.filter((o) => !older.has(o.value));
-  return (
-    <>
-      {shown.map((o) => (
-        <DropdownMenuItem key={o.value || "__"} onClick={() => onChange(o.value)} className="items-start gap-2">
-          <OptLine o={o} value={value} actual={actual} />
-        </DropdownMenuItem>
-      ))}
-      {!open && older.size > 0 && (
-        <DropdownMenuItem
-          // Keeps the menu open: this row only unfolds the list
-          onSelect={(e) => {
-            e.preventDefault();
-            setOpen(true);
-          }}
-          className="gap-2 text-[12px] text-muted-foreground"
-        >
-          <ChevronRight className="size-3.5" />
-          {t("options.older", { n: older.size })}
-        </DropdownMenuItem>
-      )}
+      {o.value === value && <Check className="size-4 shrink-0 text-brand" />}
     </>
   );
 }
@@ -391,7 +423,7 @@ function ActualTag({ value, actual, chosen }: { value: string; actual: string; c
   if (value !== actual && value !== chosen) return null;
   const now = value === actual;
   return (
-    <span className={cn("ml-1.5 rounded px-1 text-[10px]", now ? "bg-warn/15 text-warn" : "bg-muted text-muted-foreground")}>
+    <span className={cn("shrink-0 rounded-full px-1.5 text-[10px] leading-4", now ? "bg-warn/15 text-warn" : "bg-muted text-muted-foreground")}>
       {t(now ? "options.actual" : "options.next")}
     </span>
   );
@@ -407,7 +439,7 @@ function SetDefaultItem({ agent, values, same, onClick, all }: { agent: string; 
           onClick();
           toast.success(t("options.defaultSaved", { agent, values }));
         }}
-        className="gap-2 text-[12px] text-muted-foreground"
+        className="gap-2 px-2.5 text-[12px] text-muted-foreground max-md:py-2"
       >
         <Pin className="size-3.5" />
         {same ? t("options.isDefault") : all ? t("options.setAllDefault") : t("options.setDefault")}
@@ -425,12 +457,22 @@ export type OptGroup = {
   defaultValue?: string;
   /** The value really in effect when it isn't value (ChatSession.turn.mode): the agent takes the choice later */
   actual?: string;
+  /** What a pick does, at the top of the second dropdown */
+  note?: string;
+  /** Nothing else can be picked now; `note` says why. busy: as a pick is being carried out */
+  locked?: boolean;
+  busy?: boolean;
 };
 
 // Modes worth keeping in sight longest: plan / read-only (the agent changes no files while you think it does) and the
 // wide-open ones (acts without asking). The everyday ones (default, auto, accept edits) are the first to go when the row
 // runs out of room
 const LOUD_MODE = /plan|read-?only|bypass|full-access|dontAsk/i;
+
+function HostAgents({ useAgents }: { useAgents: () => OptGroup | undefined }) {
+  const g = useAgents();
+  return g ? <GroupRow g={g} /> : null;
+}
 
 // The model and effort as one button (desktop: the mode stays its own dropdown); on a phone the mode folds in too.
 // 手机上输入框底栏放不下模式 / 模型 / 思考强度三个下拉（挤得要横着滑）：收成一个按钮，
@@ -450,9 +492,8 @@ export function OptionsMenu({
   agents,
   foot,
 }: {
-  /** Who does it, where that can still be picked (a conversation not started yet): the panel's first group. The button
-   *  names the agent only while there is no model to name. */
-  agents?: OptGroup;
+  /** Who does it: the panel's first group, everywhere. A function: called as a hook while the panel is open. */
+  agents?: OptGroup | (() => OptGroup | undefined);
   /** The host's own items at the panel's foot */
   foot?: ReactNode;
   /** The agent's icon: makes the button the model's pill (CHIP) */
@@ -479,7 +520,7 @@ export function OptionsMenu({
   const lvl = short ?? 0;
   const modeName = !mode ? undefined : actualOf(mode) ? `${nameOf(mode)}*` : lvl < 1 || (lvl < 3 && LOUD_MODE.test(mode.value)) ? nameOf(mode) : undefined;
   const shown = lvl >= 2 ? groups.filter((g) => g.id === "model").slice(0, 1) : groups;
-  const summary = (shown.length ? shown : groups.length ? groups.slice(0, 1) : agents ? [agents] : []).map(nameOf).filter(Boolean).join(" · ");
+  const [summary = agents ? agentName : "", ...rest] = (shown.length ? shown : groups.slice(0, 1)).map(nameOf).filter(Boolean);
   if (!all.length && !agents) return null;
   return (
     // Like the slash menu, leave the composer row scrollable while the menu is open.
@@ -497,20 +538,21 @@ export function OptionsMenu({
         {/* The same separator as between the model and its effort: without it "Auto Opus 5.5" reads as one name */}
         {modeName && summary && <span className="-mx-0.5 shrink-0">·</span>}
         {summary && <span className="truncate">{summary}</span>}
+        {rest.length > 0 && <span className="truncate text-muted-foreground">{rest.join(" · ")}</span>}
         {chevron && <ChevronDown className="-ml-0.5 size-3 shrink-0 opacity-60" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        // With agents to pick from, the panel's height changes with the pick: above, it only just fitted over the start
+        // On the start page, the panel's height changes with the agent picked: above, it only just fitted over the start
         // page's box, and jumped from one side of the button to the other
-        side={agents ? "bottom" : "top"}
+        side={typeof agents === "object" ? "bottom" : "top"}
         align="start"
         collisionPadding={EDGE}
-        style={{ width: panelWidth() }}
-        className="max-h-[60vh] overflow-auto rounded-xl"
+        style={{ width: PANEL }}
+        className="max-h-[60vh] overflow-auto rounded-xl p-1.5"
         onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
       >
-        {agents && <GroupRow g={agents} />}
+        {typeof agents === "function" ? <HostAgents useAgents={agents} /> : agents && <GroupRow g={agents} />}
         {/* By agent: a pick still on its way isn't the next agent's */}
         {all.map((g) => (
           <GroupRow key={`${agentName}/${g.id}`} g={g} />

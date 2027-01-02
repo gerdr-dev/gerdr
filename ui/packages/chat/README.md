@@ -68,7 +68,7 @@ A runnable version with a fake agent is in `example/` (`node build.mjs` in the p
   without `upload`…). With `localPath` (a desktop shell that knows a `File`'s path) any file or folder can be attached
   by picking, pasting or dropping it: the agent gets its path as a `resource_link`, nothing is read or uploaded.
 - Slots: `composerTop`, `composerBar`, `composerOverlay`, `contextDetails` (more rows in the context-size popup), `placeholder`; `renderTool`, `codeBlocks`, `codeActions`, `onLink`.
-  Composer hooks (`host.composer`): a draft store, `localCommands`, `onSendError`, `onExit`, `useDefaults`, `useExtras`.
+  Composer hooks (`host.composer`): a draft store, `localCommands`, `onSendError`, `onExit`, `useDefaults`, `useAgents` (switch agents from the model panel), `useExtras`.
 
 ## Text
 

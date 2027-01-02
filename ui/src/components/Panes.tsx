@@ -151,8 +151,8 @@ import { TerminalView } from "./Terminal";
 import { BOX_TRANSITION, useZoomAnim } from "@/lib/zoomAnim";
 import { bareRect, glide, growFrom, onto, play } from "@/lib/morph";
 import { t } from "@/lib/i18n";
-import type { AgentInfo, SessionSummary } from "@/lib/types";
-import { workProjectOf } from "@/lib/work";
+import type { SessionSummary } from "@/lib/types";
+import { AgentSwitchContext, canSwitchAgent, useAgentsOn, useAgentSwitch, type AgentSwitch } from "@/lib/agentSwitch";
 
 /** 这个 tab 是不是正显示着的那个（藏着的 tab 里的 pane 不算有焦点，不抢光标、不标已读）。 */
 export const TabActive = createContext(true);
@@ -1593,7 +1593,13 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   const chatUnread = useStore((s) => (chatId ? !!s.unread[chatId] : false));
   // Code's "active", as Code sees it (store asCode): the conversation's tab is in Code's layout, not the one on screen
   const chatActive = useStore((s) => (chatId ? activeIds(asCode(s)).includes(chatId) : false));
-  const [chatSwitching, setChatSwitching] = useState(false);
+  // Another agent carries it on: the new conversation takes its place in its owner's layout (Code's, inCode) and here
+  const chatSwitch = useAgentSwitch(async (agent) => {
+    const next = chatId && (await switchAgentOf(chatId, agent));
+    if (!next) return;
+    inCode(() => replaceSessionInPane(chatId, next.id));
+    setPaneChat(pane.id, next.id);
+  });
   const home = useStore((s) => s.home);
   // What the panel says of the page it shows (core useCodePaneTag / useCodeRowMenu with `page`): an item that isn't a
   // conversation yet has the title bar it will have as one, instead of drawing a second bar under this one (the person,
@@ -1608,21 +1614,6 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
   if (chatId) {
     // Named as the list names it: its title, else its folder (a new one has no title yet)
     const chatTitle = chat ? chat.title || basename(chat.cwd) : "";
-    // Another agent carries it on: the new conversation takes its place in its owner's layout (Code's, inCode) and here
-    const pickChatAgent = async (agent: string) => {
-      if (chatSwitching) return;
-      setChatSwitching(true);
-      try {
-        const next = await switchAgentOf(chatId, agent);
-        if (!next) return;
-        inCode(() => replaceSessionInPane(chatId, next.id));
-        setPaneChat(pane.id, next.id);
-      } catch {
-        // continueSession reports the error.
-      } finally {
-        setChatSwitching(false);
-      }
-    };
     const more = (
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
@@ -1635,7 +1626,7 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
             <ChevronLeft /> {t("codeView.back")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <PanelMenu key={chat?.id} pane={pane.id} session={chat} switching={chatSwitching} pickAgent={(a) => void pickChatAgent(a)}>
+          <PanelMenu key={chat?.id} pane={pane.id} session={chat} agentSwitch={chatSwitch}>
             {(own) => (
               <>
                 {own.main}
@@ -1682,7 +1673,9 @@ function PanelPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf; t
           <PaneGap />
         </PaneBar>
         <PaneBody>
-          <PanelPaneBody pane={pane} onScreen={onScreen} focused={onScreen && tab.focus === pane.id} />
+          <AgentSwitchContext value={chatSwitch}>
+            <PanelPaneBody pane={pane} onScreen={onScreen} focused={onScreen && tab.focus === pane.id} />
+          </AgentSwitchContext>
         </PaneBody>
       </PaneFrame>
     );
@@ -1846,7 +1839,7 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   // The tab's only pane on a phone: the top bar (PhoneBar) already says its title and status, so this bar says where
   // the agent works instead (asked for: one title per screen, the path the desktop bar has had all along)
   const alone = usePhone() && leaves(tab.root).length === 1;
-  const [switchingAgent, setSwitchingAgent] = useState(false);
+  const agentSwitch = useAgentSwitch(async (agent) => session && switchAgentInPane(pane.id, session.id, agent));
   useStore((s) => s.addonVersion);
   const focused = useContext(TabActive) && tab.focus === pane.id;
   const front = useWindowInFront();
@@ -1861,17 +1854,6 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const noun = useStore((s) => hostNoun(s)); // a hosting panel's word for a new one (core useCodeNoun)
   const base = chat ? titleNow(chat) || basename(chat.cwd) : starting && pane.draft?.cwd ? basename(pane.draft.cwd) : noun || t("panes.newSession");
   const title = applyPaneTitle(pane, tab, base);
-  const pickAgent = async (agent: string) => {
-    if (!session || switchingAgent) return;
-    setSwitchingAgent(true);
-    try {
-      await switchAgentInPane(pane.id, session.id, agent);
-    } catch {
-      // continueSession reports the error.
-    } finally {
-      setSwitchingAgent(false);
-    }
-  };
 
   // The two splits at hand, the rest folded: all of it has a shortcut, or is there by dragging
   const windowItems = (
@@ -1930,14 +1912,14 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="size-6" title={switchingAgent ? t("panes.switchingAgent") : undefined}>
-          {switchingAgent ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
+        <Button variant="ghost" size="icon" className="size-6" title={agentSwitch.to ? t("panes.switchingAgent") : undefined}>
+          {agentSwitch.to ? <PixelLoader className="size-3.5" /> : <MoreHorizontal className="size-3.5" />}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" onCloseAutoFocus={(e) => e.preventDefault()}>
         {/* In parts (the person, 2026-12-31: the one long list was a mess): the panel's own (a task's status and the
             like, lib/codeMenu.ts), the conversation, the window, and last what ends it */}
-        <PanelMenu key={session?.id} pane={pane.id} session={session} switching={switchingAgent} pickAgent={pickAgent}>
+        <PanelMenu key={session?.id} pane={pane.id} session={session} agentSwitch={agentSwitch}>
           {(own) => (
             <>
               {own.main}
@@ -2026,7 +2008,9 @@ function SessionPaneView({ pane, tab, framed, zoomed, count }: { pane: PaneLeaf;
       </PaneBar>
       <PaneBody>
         {chat ? (
-          <PaneChat session={chat} paneId={pane.id} focused={focused} />
+          <AgentSwitchContext value={agentSwitch}>
+            <PaneChat session={chat} paneId={pane.id} focused={focused} />
+          </AgentSwitchContext>
         ) : starting ? (
           <div className="flex h-full items-center justify-center gap-2 text-[12px] text-muted-foreground">
             <PixelLoader className="size-4" />
@@ -2063,41 +2047,23 @@ function PanelMenu({
   pane,
   session,
   page,
-  switching = false,
-  pickAgent,
+  agentSwitch,
   children,
 }: {
   pane: string;
   session?: SessionSummary;
   page?: PanePage;
-  switching?: boolean;
-  pickAgent?: (agent: string) => void;
+  agentSwitch?: AgentSwitch;
   children: (own: PanelMenuParts) => React.ReactNode;
 }) {
   const panelItems = codeMenuItems(pane, session?.id, page);
   // The panel switches its own secretary so its settings and tracked session move together.
   const panelSwitch = panelItems.find((it) => it.id === "agent" && it.children?.length);
-  // A panel's conversation switches too: the new one keeps its tags and instructions, so it stays in the panel (hub
-  // handoff.go). A panel that switches its own (the Superagent's tasks and secretary) gives the "agent" item above,
-  // which takes this one's place. Not a bot's conversation: a chat has its own switch (core BotGroups' botChatMenu),
-  // and its main one runs the agent its panel says, so a switch here would make a second main. Nor a panel's own
-  // agent column (workProjectOf).
-  const canSwitch = session && !session.tags?.bot && !workProjectOf(session.id) && !panelSwitch;
+  // A panel that switches its own (the Superagent's tasks and secretary) gives the "agent" item above, which takes this
+  // one's place
+  const canSwitch = session && !panelSwitch && canSwitchAgent(session);
   const host = canSwitch ? session.host?.id : undefined;
-  const agents = useStore((s) => s.agents);
-  const [remote, setRemote] = useState<AgentInfo[]>();
-  const [remoteError, setRemoteError] = useState("");
-  useEffect(() => {
-    if (!host) return;
-    let active = true;
-    api.agents(host).then(
-      ({ agents }) => active && setRemote(agents),
-      (error) => active && setRemoteError(String(error.message ?? error)),
-    );
-    return () => {
-      active = false;
-    };
-  }, [host]);
+  const { agents, error: agentsError } = useAgentsOn(host);
 
   const items: CodeMenuItem[] = panelItems.flatMap((it) => {
     if (it !== panelSwitch) return [it];
@@ -2108,24 +2074,23 @@ function PanelMenu({
     return children.length ? [{ ...it, label: t("panes.changeAgent"), children }] : [];
   });
   if (canSwitch) {
-    const list = host ? (remote ?? []) : agents;
-    const children = list
+    const children = (agents ?? [])
       .filter((a) => a.id !== session.agent)
       .map((a) => ({
         id: a.id,
         label: t("panes.switchToAgent", { agent: a.name }),
         icon: <AgentIcon agent={a.id} info={host ? a : undefined} className="size-4 shrink-0" />,
         disabled: !a.available,
-        onSelect: () => pickAgent?.(a.id),
+        onSelect: () => agentSwitch?.pick(a.id),
       }));
     items.push({
       id: "changeAgent",
       label: t("panes.changeAgent"),
       icon: <Bot />,
-      disabled: switching,
+      disabled: !!agentSwitch?.to,
       children: children.length
         ? children
-        : [{ id: "unavailable", label: remoteError || t(host && !remote ? "panes.loadingAgents" : "panes.noOtherAgents"), disabled: true }],
+        : [{ id: "unavailable", label: agentsError || t(!agents ? "panes.loadingAgents" : "panes.noOtherAgents"), disabled: true }],
     });
   }
   // Second levels folded or unfolded by hand, over the item's own `open`; as it was with the next opening (this mounts
