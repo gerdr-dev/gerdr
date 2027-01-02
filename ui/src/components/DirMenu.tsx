@@ -119,7 +119,7 @@ export function DirMenuItems({
       <DropdownMenuItem
         onClick={() =>
           copyText(dir).then(
-            () => toast.message(t("panes.pathCopied")),
+            () => toast.success(t("panes.pathCopied")),
             () => toast.error(t("common.copyFailed")),
           )
         }

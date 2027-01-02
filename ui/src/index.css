@@ -860,6 +860,10 @@
   text-align: center;
   pointer-events: none !important;
 }
-[data-sonner-toaster][data-y-position="bottom"] [data-icon] {
+/* Only a success has an icon, its tick; a plain note is just its words */
+[data-sonner-toaster][data-y-position="bottom"] > :not([data-type="success"]) [data-icon] {
   display: none !important;
+}
+[data-sonner-toaster][data-y-position="bottom"] [data-icon] {
+  color: var(--ok);
 }

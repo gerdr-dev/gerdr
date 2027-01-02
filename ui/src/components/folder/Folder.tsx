@@ -442,7 +442,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
 
   const copyLink = (p: string) =>
     copyText(fileLink(p)).then(
-      () => toast.message(t("folder.linkCopied")),
+      () => toast.success(t("folder.linkCopied")),
       () => toast.error(t("common.copyFailed")),
     );
 
@@ -687,7 +687,7 @@ function Crumbs({
   const folded = shown.length > 2 ? [shown[0], null, shown[shown.length - 1]] : shown;
   const copy = () => {
     void navigator.clipboard.writeText(sel ?? dir);
-    toast.message(t("folder.copied"));
+    toast.success(t("folder.copied"));
   };
   const seg = "min-w-0 truncate rounded-sm px-1 py-0.5 hover:bg-accent hover:text-foreground";
   const sep = <ChevronRight className="size-3 shrink-0 text-muted-foreground/50" />;
