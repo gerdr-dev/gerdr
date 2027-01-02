@@ -837,3 +837,29 @@
     z-index: 2;
     position: relative;
 }
+
+/* A phone's short notes ("copied"): a pill above the composer, touches go through it (components/ui/sonner.tsx, the only
+   one to use the bottom position). !important: sonner puts its own sheet and inline styles over these. */
+[data-sonner-toaster][data-y-position="bottom"] {
+  left: 24px !important;
+  right: 24px !important;
+  /* --vvh: the height above the soft keyboard */
+  bottom: calc(100% - var(--vvh, 100%) + 112px) !important;
+  width: auto !important;
+  transform: none !important;
+  pointer-events: none !important;
+}
+[data-sonner-toaster][data-y-position="bottom"] > [data-sonner-toast] {
+  left: 0 !important;
+  right: 0 !important;
+  width: fit-content !important;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 8px 16px !important;
+  border-radius: 20px !important;
+  text-align: center;
+  pointer-events: none !important;
+}
+[data-sonner-toaster][data-y-position="bottom"] [data-icon] {
+  display: none !important;
+}

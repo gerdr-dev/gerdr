@@ -371,7 +371,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
         }
       }
     }
-    if (n) toast(t("folder.uploaded", { n }));
+    if (n) toast.message(t("folder.uploaded", { n }));
     setExpanded((s) => new Set(s).add(dir));
     await reload();
   };
@@ -427,7 +427,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
     try {
       await api.fsTrash(p, host);
       if (sel && (sel === p || sel.startsWith(p + "/"))) show({ sel: null }, "replace");
-      toast(t("folder.deleted"));
+      toast.message(t("folder.deleted"));
       await reload();
     } catch (e) {
       toast.error((e as Error).message);
@@ -442,7 +442,7 @@ export function Folder({ by, host, pane }: { by: { session: string } | { dir: st
 
   const copyLink = (p: string) =>
     copyText(fileLink(p)).then(
-      () => toast(t("folder.linkCopied")),
+      () => toast.message(t("folder.linkCopied")),
       () => toast.error(t("common.copyFailed")),
     );
 
@@ -687,7 +687,7 @@ function Crumbs({
   const folded = shown.length > 2 ? [shown[0], null, shown[shown.length - 1]] : shown;
   const copy = () => {
     void navigator.clipboard.writeText(sel ?? dir);
-    toast(t("folder.copied"));
+    toast.message(t("folder.copied"));
   };
   const seg = "min-w-0 truncate rounded-sm px-1 py-0.5 hover:bg-accent hover:text-foreground";
   const sep = <ChevronRight className="size-3 shrink-0 text-muted-foreground/50" />;
@@ -1190,7 +1190,7 @@ function MdFile({ path, mtime, host, lead }: { path: string; mtime: number; host
           if (gone.current) unsaved.put(file, text.current, sha.current);
           else timer.current = setTimeout(() => void saveRef.current(), SAVE_MS);
         }
-        if (force) toast(t("folder.overwritten"));
+        if (force) toast.message(t("folder.overwritten"));
       } catch (e) {
         unsaved.put(file, text.current, sha.current);
         if (e instanceof ApiError && e.status === 412) return setState("conflict");

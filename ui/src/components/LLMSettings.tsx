@@ -308,7 +308,7 @@ function Editor({
     try {
       const r = await api.llmModels(p);
       setFetched(r.models);
-      if (!r.models.length) toast(t("llmSettings.noModelsFetched"));
+      if (!r.models.length) toast.message(t("llmSettings.noModelsFetched"));
     } catch (e: any) {
       toast.error(t("llmSettings.fetchFailed", { error: e.message }));
     } finally {

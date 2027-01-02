@@ -976,7 +976,7 @@ function useFreshChat(project: string) {
     // Kept the current, still-empty chat (newWorkChat): say so, or the button looks like it did nothing
     fresh: (agent?: string) =>
       newWorkChat(agent, project).then(
-        (id) => id === current && toast(t("workView.alreadyNew")),
+        (id) => id === current && toast.message(t("workView.alreadyNew")),
         (e) => toast.error(e.message),
       ),
   };

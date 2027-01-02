@@ -477,7 +477,8 @@ export default function App() {
         {/* Top centre everywhere: every pane's composer is at the bottom (and the phone's keyboard), so a bottom-corner toast
             covered the rightmost pane's input box (user report). The top is pane title bars, fine to cover for a moment.
             40px from the top, the tab bar's bottom border (h-10, TabBar.tsx): the card hangs right under the bar instead
-            of floating half over the bar and half over the chat (user's pick, after trying 24 / 34 / 44). */}
+            of floating half over the bar and half over the chat (user's pick, after trying 24 / 34 / 44).
+            A phone's short notes are the exception, a pill near the bottom that lets touches through (ui/sonner.tsx). */}
         <Toaster position="top-center" offset={{ top: 40 }} />
         {/* A bad or lost connection: a thin line along the top, a toast only once it is gone for good */}
         <ConnNotice />

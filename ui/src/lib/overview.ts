@@ -228,7 +228,7 @@ export function showInOverview(id: string): boolean {
 /** "Add to active" from a menu: on a phone offer going to it (the sidebar isn't on screen there to show it). */
 export function addToActive(id: string) {
   addActive([id]);
-  if (!activeIds(get()).includes(id)) return void toast(t("overview.addedElsewhere"));
+  if (!activeIds(get()).includes(id)) return void toast.message(t("overview.addedElsewhere"));
   if (isPhone()) toast(t("overview.added"), { action: { label: t("overview.view"), onClick: () => showInOverview(id) } });
   else toast(t("overview.added"));
 }

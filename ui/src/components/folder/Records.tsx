@@ -177,7 +177,7 @@ export function RecordDetail({
 }) {
   const field = it.kind === "link" ? "url" : "path";
   // Said, then the field goes back to what was saved (EditField puts it back when the save fails)
-  const refuse = (why: string) => (toast(why), Promise.reject(new Error(why)));
+  const refuse = (why: string) => (toast.message(why), Promise.reject(new Error(why)));
   const save = (patch: { label?: string; url?: string; path?: string; text?: string }) =>
     api.editArtifact(by, it.id, patch, host).then(onChanged, (e) => {
       toast.error(e.message);

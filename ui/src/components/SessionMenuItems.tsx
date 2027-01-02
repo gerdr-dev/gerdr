@@ -74,7 +74,7 @@ export function SessionMenuItems({
       <DropdownMenuItem
         onClick={() =>
           copyText(session.id).then(
-            () => toast(t("panes.idCopied")),
+            () => toast.message(t("panes.idCopied")),
             () => toast.error(t("common.copyFailed")),
           )
         }
@@ -87,7 +87,7 @@ export function SessionMenuItems({
             <DropdownMenuItem
               onClick={() =>
                 copyText(resumeCommand(base, session.cwd, session.agentSessionId!)).then(
-                  () => toast(t("panes.resumeCopied")),
+                  () => toast.message(t("panes.resumeCopied")),
                   () => toast.error(t("common.copyFailed")),
                 )
               }
