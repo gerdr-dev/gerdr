@@ -166,10 +166,10 @@ func TestAnthropicURL(t *testing.T) {
 	}
 }
 
-// Thinking off: Sonnet 5.x takes only between_tools, Opus 5.5 / Fable neither (adaptive at low effort instead), the
+// Thinking off: Sonnet 5 / 5.5 take only between_tools, Opus 5.5 / Sonnet 5.6 / Fable neither (adaptive at low effort instead), the
 // other adaptive Claude models disabled.
 func TestAnthropicThinkingOff(t *testing.T) {
-	for model, want := range map[string]string{"claude-sonnet-5-5": "between_tools", "claude-sonnet-5": "between_tools", "claude-opus-4-7": "disabled", "claude-opus-5": "disabled", "claude-opus-5-5": "adaptive", "claude-fable-5-1": "adaptive", "claude-fable-5-2": "adaptive"} {
+	for model, want := range map[string]string{"claude-sonnet-5-5": "between_tools", "claude-sonnet-5": "between_tools", "claude-sonnet-5-6": "adaptive", "claude-sonnet-4-6": "disabled", "claude-opus-4-7": "disabled", "claude-opus-5": "disabled", "claude-opus-5-5": "adaptive", "claude-fable-5-1": "adaptive", "claude-fable-5-2": "adaptive"} {
 		var body map[string]any
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			json.NewDecoder(r.Body).Decode(&body)
