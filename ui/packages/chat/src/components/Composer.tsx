@@ -1855,7 +1855,7 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="w-68 max-w-[calc(100vw-1rem)] rounded-xl px-3.5 pt-3 pb-0"
+          className="w-70 max-w-[calc(100vw-1rem)] rounded-xl px-3.5 pt-3 pb-0"
           aria-label={tr("composer.contextUsage", { used: c.tokens.toLocaleString(), window: c.window.toLocaleString() })}
           onOpenAutoFocus={keepEditing}
           // Not back to the button, as the row's other menus: it kept a white focus frame after a tap (user report)
@@ -1917,7 +1917,7 @@ function ContextStats({ c, running }: { c: NonNullable<ChatSession["context"]>; 
     });
   if (!items.length) return null;
   return (
-    <div className="-mx-3.5 flex flex-wrap justify-between gap-x-2 border-t px-3.5 py-2 text-[11px] leading-4 text-muted-foreground tabular-nums">
+    <div className="-mx-3.5 flex flex-wrap justify-between gap-x-2 border-t px-3.5 py-2 text-[12px] leading-4 text-muted-foreground tabular-nums">
       {items.map((x) => (
         <span key={x.label} className="whitespace-nowrap" title={running && x.turn ? `${x.hint} · ${tr("composer.contextThisTurn")}` : x.hint}>
           {/* While a turn runs, a figure this turn already measured stands out; one still from the last turn doesn't */}
