@@ -1807,7 +1807,6 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const outsideTouch = useRef(false);
   useEffect(() => {
     if (!active) setOpen(false);
   }, [active]);
@@ -1818,7 +1817,6 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
     const dismiss = (e: TouchEvent) => {
       const target = e.target;
       if (!(target instanceof Node) || trigger.current?.contains(target) || content.current?.contains(target)) return;
-      outsideTouch.current = true;
       setOpen(false);
     };
     document.addEventListener("touchstart", dismiss, { capture: true, passive: true });
@@ -1830,13 +1828,7 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
     if (document.activeElement instanceof HTMLTextAreaElement) e.preventDefault();
   };
   return (
-    <Popover
-      open={active && open}
-      onOpenChange={(next) => {
-        if (next) outsideTouch.current = false;
-        setOpen(next);
-      }}
-    >
+    <Popover open={active && open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <button
           ref={trigger}
@@ -1845,7 +1837,7 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
           title={`${tr("composer.context")} ${pct}%`}
           onTouchStartCapture={blurComposerIfKeyboardHidden}
           className={cn(
-            "flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[12px] tabular-nums hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
+            "flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[12px] tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:bg-muted",
             tone,
           )}
           onMouseDown={(e) => e.preventDefault()}
@@ -1863,13 +1855,11 @@ function ContextMeter({ c, session, active }: { c: NonNullable<ChatSession["cont
           align="end"
           sideOffset={6}
           collisionPadding={8}
-          className="w-85 max-w-[calc(100vw-1rem)] rounded-xl px-4 pt-3 pb-0"
+          className="w-68 max-w-[calc(100vw-1rem)] rounded-xl px-3.5 pt-3 pb-0"
           aria-label={tr("composer.contextUsage", { used: c.tokens.toLocaleString(), window: c.window.toLocaleString() })}
           onOpenAutoFocus={keepEditing}
-          onCloseAutoFocus={(e) => {
-            if (!active || outsideTouch.current) e.preventDefault();
-            else keepEditing(e);
-          }}
+          // Not back to the button, as the row's other menus: it kept a white focus frame after a tap (user report)
+          onCloseAutoFocus={(e) => e.preventDefault()}
         >
           <div className="pb-3">
             <Meter
@@ -1927,7 +1917,7 @@ function ContextStats({ c, running }: { c: NonNullable<ChatSession["context"]>; 
     });
   if (!items.length) return null;
   return (
-    <div className="-mx-4 flex flex-wrap justify-between gap-x-3 border-t px-4 py-2 text-[11px] leading-4 text-muted-foreground tabular-nums">
+    <div className="-mx-3.5 flex flex-wrap justify-between gap-x-2 border-t px-3.5 py-2 text-[11px] leading-4 text-muted-foreground tabular-nums">
       {items.map((x) => (
         <span key={x.label} className="whitespace-nowrap" title={running && x.turn ? `${x.hint} · ${tr("composer.contextThisTurn")}` : x.hint}>
           {/* While a turn runs, a figure this turn already measured stands out; one still from the last turn doesn't */}

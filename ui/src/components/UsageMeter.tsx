@@ -198,7 +198,7 @@ export function ContextQuota({ sessionId, agent }: { sessionId: string; agent: s
   if (!limits.length) return null;
   const now = Date.now();
   return (
-    <div className="-mx-4 space-y-2.5 border-t px-4 pt-2.5 pb-3.5">
+    <div className="-mx-3.5 space-y-2.5 border-t px-3.5 pt-2.5 pb-3.5">
       {u?.error && <div className="text-[11px] leading-4 text-warn">{t("usageMeter.stale")}</div>}
       {limits.map((l) => (
         <Meter
