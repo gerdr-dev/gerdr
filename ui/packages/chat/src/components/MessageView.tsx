@@ -620,6 +620,23 @@ function TurnStat({
 }
 
 /**
+ * A notice's icon and text with its button. A short text has the button right beside it; one too long for that keeps
+ * the whole width, and the button goes on a line of its own below, at the right. Beside a wrapped text it took a
+ * column of its own and squeezed the error into a narrow strip on a phone (user report).
+ */
+function EndLine({ icon, action, children }: { icon: ReactNode; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-wrap items-start gap-x-1.5 gap-y-1">
+      <div className="flex min-w-0 items-start gap-1.5">
+        {icon}
+        {children}
+      </div>
+      {action && <div className="ml-auto flex shrink-0">{action}</div>}
+    </div>
+  );
+}
+
+/**
  * After a turn that was cut off: one click tells the agent to carry on (continueText, drawn as a notice line, not as
  * the user's bubble), what people otherwise type by hand after every interrupt.
  * Disabled once clicked, so the click shows at once; the row loses the button when the message lands (no longer last).
@@ -736,29 +753,29 @@ export function renderPart(p: GPart, i: number, ctx: PartCtx): ReactNode {
         <div
           key={i}
           className={cn(
-            "flex items-start justify-center gap-1.5 px-6 py-1 text-[12px]",
+            "flex justify-center px-6 py-1 text-[12px]",
             p.data.level === "error" ? "text-bad" : p.data.level === "warn" || p.data.level === "retry" ? "text-warn" : "text-muted-foreground",
           )}
         >
-          <Info className="mt-0.5 size-3.5 shrink-0" />
-          <span className="min-w-0">
-            {p.data.level === "retry" && p.data.until ? <RetryText text={p.data.text} until={p.data.until} /> : p.data.text}
-            {p.data.continued && ` · ${t("notice.continuedShort")}`}
-          </span>
-          {ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}
+          <EndLine icon={<Info className="mt-0.5 size-3.5 shrink-0" />} action={ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}>
+            <span className="min-w-0">
+              {p.data.level === "retry" && p.data.until ? <RetryText text={p.data.text} until={p.data.until} /> : p.data.text}
+              {p.data.continued && ` · ${t("notice.continuedShort")}`}
+            </span>
+          </EndLine>
         </div>
       );
     case "data-turnEnd":
       return (
         // Like a notice: the block is centered, the text left-aligned. Centered text put each wrapped line in the
         // middle on its own, and the icon floated far left of a short first line (a multi-line sign-in error).
-        <div key={i} className={cn("flex items-start justify-center gap-1.5 px-6 py-1 text-[12px]", p.data.error ? "text-bad" : "text-muted-foreground")}>
-          <CircleAlert className="mt-0.5 size-3.5 shrink-0" />
-          <span className="min-w-0 whitespace-pre-wrap break-words">
-            {p.data.error || (STOP_TEXT[p.data.stopReason] ? t(STOP_TEXT[p.data.stopReason]) : p.data.stopReason)}
-            {p.data.continued && ` · ${t("notice.continuedShort")}`}
-          </span>
-          {ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}
+        <div key={i} className={cn("flex justify-center px-6 py-1 text-[12px]", p.data.error ? "text-bad" : "text-muted-foreground")}>
+          <EndLine icon={<CircleAlert className="mt-0.5 size-3.5 shrink-0" />} action={ctx.resume && <ContinueButton onPick={ctx.onQuickReply} />}>
+            <span className="min-w-0 whitespace-pre-wrap break-words">
+              {p.data.error || (STOP_TEXT[p.data.stopReason] ? t(STOP_TEXT[p.data.stopReason]) : p.data.stopReason)}
+              {p.data.continued && ` · ${t("notice.continuedShort")}`}
+            </span>
+          </EndLine>
         </div>
       );
     case "file":
