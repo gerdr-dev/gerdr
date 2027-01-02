@@ -148,7 +148,8 @@ const panelWidth = () => Math.min(PANEL, window.innerWidth - EDGE * 2);
 // What is picked in the model's strip, and the slider's thumb: one white thing on a grey track, no colour (user's choice)
 const PICKED = "bg-background text-foreground shadow-sm dark:bg-foreground dark:text-background";
 
-const ROW = "gap-3 px-2.5 py-1.5 text-[13px] max-md:py-2";
+// 12px throughout, as the context details beside it (user ask)
+const ROW = "gap-3 px-2.5 py-1.5 text-[12px] max-md:py-2";
 
 // One group of the panel: one line, its name and what is picked. The rest is in a second dropdown (OptList), so nothing
 // is changed by a stray tap and the panel stays a few lines however many models there are. Levels (reasoning effort)
@@ -506,7 +507,7 @@ function OptLine({ o, value, actual }: { o: Opt; value: string; actual?: string 
   return (
     <>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 text-[13px]">
+        <div className="flex items-center gap-2 text-[12px] leading-5">
           {o.icon}
           <span className="truncate">{o.name}</span>
           {def && <span className="shrink-0 rounded-full bg-muted px-1.5 text-[10px] leading-4 text-muted-foreground">{def}</span>}
@@ -543,7 +544,7 @@ function SetDefaultItem({ agent, values, same, onClick, all }: { agent: string; 
           onClick();
           toast.success(t("options.defaultSaved", { agent, values }));
         }}
-        className="gap-2 px-2.5 py-1 text-[11px] text-muted-foreground"
+        className="gap-2 px-2.5 py-1 text-[12px] text-muted-foreground"
       >
         <Pin className="size-3" />
         {same ? t("options.isDefault") : all ? t("options.setAllDefault") : t("options.setDefault")}
