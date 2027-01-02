@@ -1345,7 +1345,8 @@ const ComposerImpl = forwardRef<
       : undefined;
   const optGroups: OptGroup[] = (host.setConfig ? opts : []).map((o) => ({
     id: o.id,
-    label: o.name,
+    // The agents name these in English, beside a "mode" of ours in the reader's language
+    label: o.id === "model" ? tr("composer.model") : o.id === "effort" ? tr("composer.effort") : o.name,
     value: o.currentValue,
     defaultValue: defs[o.id],
     options: flatOptions(o),

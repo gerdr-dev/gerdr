@@ -1100,6 +1100,13 @@ func (s *Session) setAgentConfig(ctx context.Context, c *agenthost.Host, id, val
 	if len(res.ConfigOptions) > 0 {
 		s.config = res.ConfigOptions
 		s.h.learnOptions(s.rec.Agent, s.modes, s.config, nil)
+	} else {
+		// Taken, but the agent has no list to answer with yet (claude before its first process since Gerdr started):
+		// what is shown then is the record's value (optionsLocked), which would stay the old one
+		if s.rec.Config == nil {
+			s.rec.Config = map[string]string{}
+		}
+		s.rec.Config[id] = value
 	}
 	s.mu.Unlock()
 	return nil

@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useTouchMenu } from "../ui/touch-menu";
 import { cn } from "../utils";
 import { t } from "../i18n";
@@ -131,8 +131,164 @@ export function olderOptions(options: Opt[], keep: (string | undefined)[]): Set<
   return out;
 }
 
-// One group's items, older versions (olderOptions) behind a row that unfolds them in place — not a submenu, which
-// opens off a phone's screen. Folded again each time the menu opens (the content unmounts on close)
+// Effort levels from least to most, by name: agents put their default first ("Extra high, Low, Medium…"), which reads as
+// a mistake once they stand side by side
+const LEVELS = ["none", "minimal", "low", "medium", "high", "extra high", "extra", "xhigh", "max", "ultra"];
+function inOrder(options: Opt[]): Opt[] {
+  const rank = (o: Opt) => LEVELS.indexOf(o.name.toLowerCase());
+  return options.every((o) => rank(o) >= 0) ? [...options].sort((a, b) => rank(a) - rank(b)) : options;
+}
+
+// The panel's width, in px because what fits side by side is worked out from it (fitting)
+const PANEL = 352;
+const EDGE = 8;
+const panelWidth = () => Math.min(PANEL, window.innerWidth - EDGE * 2);
+
+let ruler: CanvasRenderingContext2D | null | undefined;
+function textWidth(s: string): number {
+  ruler ??= document.createElement("canvas").getContext("2d");
+  if (!ruler) return s.length * 7;
+  ruler.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+  return ruler.measureText(s).width;
+}
+
+// The options that fit in one line, in their own order, the picked one (and the one in effect) always among them; the
+// rest are in the unfolded list. Worked out, not measured after drawing: no frame with too many of them.
+function fitting(options: Opt[], keep: (string | undefined)[]): Opt[] {
+  let room = panelWidth() - 38; // the panel's border and padding, the row's, the strip's own
+  const width = (o: Opt) => textWidth(o.name) + 17; // its px-2, and a pixel for rounding
+  const out = new Set<Opt>();
+  for (const o of options) if (keep.includes(o.value)) (out.add(o), (room -= width(o)));
+  for (const o of options) {
+    if (out.has(o)) continue;
+    room -= width(o);
+    if (room < 0) break;
+    out.add(o);
+  }
+  return options.filter((o) => out.has(o));
+}
+
+// One group of the panel: its name with what the picked option means, and the options side by side under it. The name's
+// line unfolds them into a list, in place (a submenu opens off a phone's screen): every option with its description,
+// older versions and those the line had no room for included. Folded again each time the menu opens.
+function GroupRow({ g }: { g: OptGroup }) {
+  const [open, setOpen] = useState(false);
+  // The pick shows at once, not when the agent has taken it; given up after a while, in case it never does
+  const [want, setWant] = useState<{ v: string; from: string }>();
+  useEffect(() => {
+    if (!want) return;
+    const timer = setTimeout(() => setWant(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [want]);
+  const value = want?.from === g.value ? want.v : g.value;
+  const actual = actualOf({ ...g, value }) ? g.actual : undefined;
+  const pick = (v: string) => {
+    if (v === value) return;
+    setWant({ v, from: g.value });
+    g.onChange(v);
+  };
+
+  const options = inOrder(g.options);
+  const older = olderOptions(options, [value, actual]);
+  // Two of one name (the agent's default, and the same level picked by hand): only their descriptions tell them apart,
+  // so the line has one of them, the picked one if it is
+  const named = new Map<string, Opt>();
+  for (const o of options) if (!named.has(o.name) || o.value === value) named.set(o.name, o);
+  const distinct = [...named.values()];
+  const line = fitting(
+    distinct.filter((o) => !older.has(o.value)),
+    [value, actual],
+  );
+  const hidden = distinct.length - line.length;
+  const cur = options.find((o) => o.value === value);
+  const now = actual !== undefined ? options.find((o) => o.value === actual) : undefined;
+  const note = now ? `${t("options.actual")} ${now.name} · ${t("options.next")} ${cur?.name ?? value}` : cur?.description;
+  const unfolds = hidden > 0 || options.some((o) => o.description);
+
+  return (
+    <DropdownMenuGroup className="py-0.5">
+      <DropdownMenuItem
+        disabled={!unfolds}
+        aria-expanded={unfolds ? open : undefined}
+        // Keeps the menu open: this row only unfolds the list
+        onSelect={(e) => (e.preventDefault(), setOpen(!open))}
+        className="gap-2 py-1 text-[12px] data-[disabled]:opacity-100 max-md:py-1.5"
+      >
+        <span className="shrink-0">{g.label}</span>
+        <span className={cn("min-w-0 flex-1 truncate text-right text-[11px]", now ? "text-warn" : "text-muted-foreground")}>{!open && note}</span>
+        {unfolds && (
+          <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums">
+            {!open && hidden > 0 && `+${hidden}`}
+            <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+          </span>
+        )}
+      </DropdownMenuItem>
+      {open ? (
+        options.map((o) => (
+          <OptItem
+            key={o.value || "__"}
+            o={o}
+            value={value}
+            actual={actual}
+            onSelect={(e) => {
+              e.preventDefault();
+              // The item goes away with the list: the arrow keys go on from the menu itself
+              (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>("[role=menu]")?.focus();
+              pick(o.value);
+              setOpen(false);
+            }}
+          />
+        ))
+      ) : (
+        <div
+          className="mx-2 mb-1 flex rounded-md bg-muted/60 p-0.5"
+          onKeyDown={(e) => {
+            const next = e.key === "ArrowRight" ? "nextElementSibling" : e.key === "ArrowLeft" ? "previousElementSibling" : undefined;
+            if (!next) return;
+            e.preventDefault();
+            ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+          }}
+        >
+          {line.map((o) => (
+            <DropdownMenuItem
+              key={o.value || "__"}
+              role="menuitemradio"
+              aria-checked={o.value === value}
+              title={o.description}
+              // Stays open: the next thing to set is a line away
+              onSelect={(e) => (e.preventDefault(), pick(o.value))}
+              className={cn(
+                "h-7 min-w-0 flex-auto justify-center px-2 py-0 text-[12px] text-muted-foreground max-md:h-8.5",
+                o.value === value && "bg-foreground/12 text-foreground focus:bg-foreground/15",
+                o.value === actual && "text-warn focus:text-warn",
+              )}
+            >
+              <span className="truncate">{o.name}</span>
+            </DropdownMenuItem>
+          ))}
+        </div>
+      )}
+    </DropdownMenuGroup>
+  );
+}
+
+// An option as a line of a list, with its description
+function OptItem({ o, value, actual, onSelect }: { o: Opt; value: string; actual?: string; onSelect: (e: Event) => void }) {
+  return (
+    <DropdownMenuItem role="menuitemradio" aria-checked={o.value === value} onSelect={onSelect} className="items-start gap-2">
+      <Check className={cn("mt-0.5 size-3.5 shrink-0", o.value === value ? "opacity-100" : "opacity-0")} />
+      <div className="min-w-0">
+        <div className="text-[13px]">
+          {o.name}
+          {actual !== undefined && <ActualTag value={o.value} actual={actual} chosen={value} />}
+        </div>
+        {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
+      </div>
+    </DropdownMenuItem>
+  );
+}
+
+// A menu of one group: its items, older versions (olderOptions) behind a row that unfolds them in place
 function OptItems({ options, value, actual, onChange }: { options: Opt[]; value: string; actual?: string; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const older = olderOptions(options, [value, actual]);
@@ -140,16 +296,7 @@ function OptItems({ options, value, actual, onChange }: { options: Opt[]; value:
   return (
     <>
       {shown.map((o) => (
-        <DropdownMenuItem key={o.value || "__"} onClick={() => onChange(o.value)} className="items-start gap-2">
-          <Check className={cn("mt-0.5 size-3.5 shrink-0", o.value === value ? "opacity-100" : "opacity-0")} />
-          <div className="min-w-0">
-            <div className="text-[13px]">
-              {o.name}
-              {actual !== undefined && <ActualTag value={o.value} actual={actual} chosen={value} />}
-            </div>
-            {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
-          </div>
-        </DropdownMenuItem>
+        <OptItem key={o.value || "__"} o={o} value={value} actual={actual} onSelect={() => onChange(o.value)} />
       ))}
       {!open && older.size > 0 && (
         <DropdownMenuItem
@@ -219,7 +366,7 @@ const LOUD_MODE = /plan|read-?only|bypass|full-access|dontAsk/i;
 
 // The model and effort as one button (desktop: the mode stays its own dropdown); on a phone the mode folds in too.
 // 手机上输入框底栏放不下模式 / 模型 / 思考强度三个下拉（挤得要横着滑）：收成一个按钮，
-// 点开是一张按组排的单列菜单 —— 不用子菜单，触屏上子菜单往右弹会出屏幕。
+// 点开是一块小面板，每组一行横着选（GroupRow）。
 // The button names the mode, model and effort ("Auto  Opus 5.5 · medium") while they fit; with no room they drop out
 // one step at a time (`short`), a LOUD_MODE mode staying longer than an everyday one.
 export function OptionsMenu({
@@ -280,16 +427,14 @@ export function OptionsMenu({
       <DropdownMenuContent
         side="top"
         align="start"
-        className="max-h-[60vh] w-72 overflow-auto"
+        collisionPadding={EDGE}
+        style={{ width: panelWidth() }}
+        className="max-h-[60vh] overflow-auto"
         onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
       >
-        {all.map((g, i) => (
-          <DropdownMenuGroup key={g.id}>
-            {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">{g.label}</DropdownMenuLabel>
-            <OptItems options={g.options} value={g.value} actual={actualOf(g) ? g.actual : undefined} onChange={g.onChange} />
-          </DropdownMenuGroup>
+        {all.map((g) => (
+          <GroupRow key={g.id} g={g} />
         ))}
         {onSetDefault && (
           <SetDefaultItem

@@ -614,7 +614,7 @@ function FloatPane({ pane, tab, box: fb, area }: { pane: PaneLeaf; tab: Tab; box
   };
   const onMove = (e: React.PointerEvent<HTMLElement>) => {
     // The title bar's own buttons (⋯, close…) keep their click
-    if ((e.target as Element).closest("button, a, input, [role=menuitem]")) return;
+    if ((e.target as Element).closest("button, a, input, [role=menu]")) return;
     if (!focused) focusPane(pane.id);
     // from where it is drawn (kept inside the tab), with its drawn height stored too (the backend's pane rect reads it)
     if (!size || !geom) return;
@@ -847,7 +847,7 @@ const DIM_HEAD = "opacity-70 [&_svg]:grayscale [&_img]:grayscale";
  * pane's ×, through closeAt, so a panel hosting Code gives it its own meaning too. The bar's buttons keep their click.
  */
 function middleClose(e: React.MouseEvent<HTMLElement>, paneId: string) {
-  if (e.button !== 1 || (e.target as Element).closest("button, a, input, [role=menuitem]")) return;
+  if (e.button !== 1 || (e.target as Element).closest("button, a, input, [role=menu]")) return;
   e.preventDefault();
   closeAt(paneId);
 }
