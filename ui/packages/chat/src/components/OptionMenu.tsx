@@ -141,15 +141,19 @@ export function olderOptions(options: Opt[], keep: (string | undefined)[]): Set<
 const LEVELS = ["off", "none", "minimal", "low", "medium", "high", "extra high", "extra", "xhigh", "max", "ultra"];
 
 // The panel's width; EDGE: what it keeps from the window's sides
-const PANEL = 288;
+const PANEL = 340;
 const EDGE = 8;
+const panelWidth = () => Math.min(PANEL, window.innerWidth - EDGE * 2);
+
+// What is picked in the model's strip, and the slider's thumb: one white thing on a grey track, no colour (user's choice)
+const PICKED = "bg-background text-foreground shadow-sm dark:bg-foreground dark:text-background";
 
 const ROW = "gap-3 px-2.5 py-1.5 text-[13px] max-md:py-2";
 
 // One group of the panel: one line, its name and what is picked. The rest is in a second dropdown (OptList), so nothing
 // is changed by a stray tap and the panel stays a few lines however many models there are. Levels (reasoning effort)
-// are a slider instead. Two designs came before: every option in one long list, then side by side in a strip per group,
-// which the person found ugly (2027-01-02).
+// are a slider, and the newest models stand side by side: those two are what gets changed, each as often as the other
+// (the person's own conversations, 2027-01-02), so both are one tap. A strip for every group was tried and was ugly.
 function GroupRow({ g }: { g: OptGroup }) {
   // The pick shows at once, not when the agent has taken it; given up after a while, in case it never does
   const [want, setWant] = useState<{ v: string; from: string }>();
@@ -165,17 +169,49 @@ function GroupRow({ g }: { g: OptGroup }) {
     g.onChange(v);
   };
   const levels = levelsOf(g.options, value);
-  return levels ? <LevelRow g={g} levels={levels} value={value} onPick={pick} /> : <ListRow g={g} value={value} onPick={pick} />;
+  if (levels) return <LevelRow g={g} levels={levels} value={value} onPick={pick} />;
+  const strip = g.id === "model" ? stripOf(g.options, [value, actualOf({ ...g, value }) ? g.actual : undefined]) : undefined;
+  return <ListRow g={g} strip={strip} value={value} onPick={pick} />;
 }
 
-function ListRow({ g, value, onPick }: { g: OptGroup; value: string; onPick: (v: string) => void }) {
+let ruler: CanvasRenderingContext2D | null | undefined;
+function textWidth(s: string): number {
+  ruler ??= document.createElement("canvas").getContext("2d");
+  if (!ruler) return s.length * 7;
+  ruler.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
+  return ruler.measureText(s).width;
+}
+
+// The models that stand side by side: the newest of each family, four at most and no more than fit, the picked one always
+// among them. Worked out, not measured after drawing: no frame with too many. undefined: names too long for two.
+function stripOf(options: Opt[], keep: (string | undefined)[]): { o: Opt; name: string }[] | undefined {
+  const older = olderOptions(options, keep);
+  const recent = options.filter((o) => !older.has(o.value) && (!o.disabled || keep.includes(o.value)));
+  // "GPT-6.3-Astra", "GPT-6.2-Sol"…: the word they all start with says nothing here, and four wouldn't fit with it
+  const first = /^([^\s-]+)[\s-]./.exec(recent[0]?.name ?? "")?.[1];
+  const shared = !!first && recent.length > 1 && recent.every((o) => /^[\s-]./.test(o.name.slice(first.length)) && o.name.startsWith(first));
+  const all = recent.map((o) => ({ o, name: shared ? o.name.slice(first!.length + 1).replace(/-/g, " ") : o.name }));
+  let room = panelWidth() - 2 - 12 - 20 - 4; // the panel's border and padding, the row's, the strip's
+  const out = new Set<Opt>();
+  const width = (x: { name: string }) => textWidth(x.name) + 17; // its px-2, and a pixel for rounding
+  for (const x of all) if (keep.includes(x.o.value)) (out.add(x.o), (room -= width(x)));
+  for (const x of all) {
+    if (out.has(x.o)) continue;
+    room -= width(x);
+    if (room < 0 || out.size >= 4) break;
+    out.add(x.o);
+  }
+  return out.size > 1 ? all.filter((x) => out.has(x.o)) : undefined;
+}
+
+function ListRow({ g, strip, value, onPick }: { g: OptGroup; strip?: { o: Opt; name: string }[]; value: string; onPick: (v: string) => void }) {
   const [open, setOpen] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const actual = actualOf({ ...g, value }) ? g.actual : undefined;
   const cur = g.options.find((o) => o.value === value);
   const now = actual !== undefined ? g.options.find((o) => o.value === actual) : undefined;
-  const choice = g.options.length > 1;
-  return (
+  const choice = g.options.length > (strip ? strip.length : 1);
+  const list = (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverAnchor asChild>
         <DropdownMenuItem
@@ -190,7 +226,7 @@ function ListRow({ g, value, onPick }: { g: OptGroup; value: string; onPick: (v:
           <span className="shrink-0">{g.label}</span>
           <span className={cn("flex min-w-0 flex-1 items-center justify-end gap-1.5", now ? "text-warn" : "text-muted-foreground")}>
             {g.busy ? <Loader2 className="size-3.5 animate-spin" /> : cur?.icon}
-            <span className="truncate">{now ? `${now.name} → ${cur?.name ?? value}` : (cur?.name ?? value)}</span>
+            <span className="truncate">{now ? `${now.name} → ${cur?.name ?? value}` : strip ? choice && t("options.more") : (cur?.name ?? value)}</span>
           </span>
           {choice && <ChevronRight className="-mr-0.5 -ml-1.5 size-3.5 opacity-60" />}
         </DropdownMenuItem>
@@ -206,6 +242,42 @@ function ListRow({ g, value, onPick }: { g: OptGroup; value: string; onPick: (v:
         }}
       />
     </Popover>
+  );
+  if (!strip) return list;
+  return (
+    <>
+      {list}
+      <div
+        className="mx-2.5 mb-2 flex rounded-full bg-muted p-0.5"
+        onKeyDown={(e) => {
+          const next = e.key === "ArrowRight" ? "nextElementSibling" : e.key === "ArrowLeft" ? "previousElementSibling" : undefined;
+          if (!next) return;
+          e.preventDefault();
+          ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+        }}
+      >
+        {strip.map(({ o, name }) => (
+          <DropdownMenuItem
+            key={o.value || "__"}
+            role="menuitemradio"
+            aria-checked={o.value === value}
+            aria-label={o.name}
+            title={o.description}
+            disabled={g.locked && o.value !== value}
+            // Stays open: the effort is a line away
+            onSelect={(e) => (e.preventDefault(), onPick(o.value))}
+            className={cn(
+              "h-6.5 min-w-0 flex-auto justify-center rounded-full px-2 py-0 text-[12px] max-md:h-7.5",
+              o.value === value
+                ? cn(PICKED, "font-medium focus:bg-background focus:text-foreground dark:focus:bg-foreground dark:focus:text-background")
+                : "text-muted-foreground",
+            )}
+          >
+            <span className="truncate">{name}</span>
+          </DropdownMenuItem>
+        ))}
+      </div>
+    </>
   );
 }
 
@@ -240,7 +312,6 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
   const pos = (i: number) => `calc(${TRACK / 2}px + (100% - ${TRACK}px) * ${i / last})`;
   return (
     <>
-      <DropdownMenuSeparator />
       <DropdownMenuItem
         role="slider"
         aria-label={g.label}
@@ -286,14 +357,14 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
           >
             {at >= 0 && (
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-brand transition-[width] duration-150"
+                className="absolute inset-y-0 left-0 rounded-full bg-foreground/25 transition-[width] duration-150"
                 style={{ width: `calc(${pos(at)} + ${TRACK / 2}px)` }}
               />
             )}
             {levels.map((o, i) => (
               <span
                 key={o.value || "__"}
-                className={cn("absolute top-1/2 size-1 -translate-1/2 rounded-full", i < at ? "bg-background/60" : "bg-muted-foreground/50")}
+                className={cn("absolute top-1/2 size-1 -translate-1/2 rounded-full", "bg-muted-foreground/50")}
                 style={{ left: pos(i) }}
               />
             ))}
@@ -310,10 +381,7 @@ function LevelRow({ g, levels: { stops: levels, off }, value, onPick }: { g: Opt
               tabIndex={-1}
               title={off.description}
               onClick={() => onPick(off.value)}
-              className={cn(
-                "h-6.5 max-w-24 shrink-0 truncate rounded-full px-2.5 text-[11px]",
-                at < 0 ? "bg-brand text-background" : "bg-muted text-muted-foreground",
-              )}
+              className={cn("h-6.5 max-w-24 shrink-0 truncate rounded-full px-2.5 text-[11px]", at < 0 ? PICKED : "bg-muted text-muted-foreground")}
             >
               {off.name}
             </button>
@@ -432,16 +500,16 @@ function ActualTag({ value, actual, chosen }: { value: string; actual: string; c
 function SetDefaultItem({ agent, values, same, onClick, all }: { agent: string; values: string; same: boolean; onClick: () => void; all?: boolean }) {
   return (
     <>
-      <DropdownMenuSeparator />
+      <DropdownMenuSeparator className="-mx-1.5 mt-0" />
       <DropdownMenuItem
         disabled={same}
         onClick={() => {
           onClick();
           toast.success(t("options.defaultSaved", { agent, values }));
         }}
-        className="gap-2 px-2.5 text-[12px] text-muted-foreground max-md:py-2"
+        className="gap-2 px-2.5 py-1 text-[11px] text-muted-foreground"
       >
-        <Pin className="size-3.5" />
+        <Pin className="size-3" />
         {same ? t("options.isDefault") : all ? t("options.setAllDefault") : t("options.setDefault")}
       </DropdownMenuItem>
     </>
@@ -547,7 +615,7 @@ export function OptionsMenu({
         side={typeof agents === "object" ? "bottom" : "top"}
         align="start"
         collisionPadding={EDGE}
-        style={{ width: PANEL }}
+        style={{ width: panelWidth() }}
         className="max-h-[60vh] overflow-auto rounded-xl p-1.5"
         onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
