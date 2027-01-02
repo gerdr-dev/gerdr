@@ -9,7 +9,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover";
 import { useTouchMenu } from "../ui/touch-menu";
 import { cn } from "../utils";
 import { t } from "../i18n";
@@ -169,10 +170,11 @@ function fitting(options: Opt[], keep: (string | undefined)[]): Opt[] {
 }
 
 // One group of the panel: its name with what the picked option means, and the options side by side under it. The name's
-// line unfolds them into a list, in place (a submenu opens off a phone's screen): every option with its description,
-// older versions and those the line had no room for included. Folded again each time the menu opens.
+// line drops down a second list over the panel (OptList), which stays as it is: unfolded in place, the list pushed the
+// other groups away (user ask). Not a submenu: those open sideways, off a phone's screen.
 function GroupRow({ g }: { g: OptGroup }) {
   const [open, setOpen] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
   // The pick shows at once, not when the agent has taken it; given up after a while, in case it never does
   const [want, setWant] = useState<{ v: string; from: string }>();
   useEffect(() => {
@@ -207,76 +209,129 @@ function GroupRow({ g }: { g: OptGroup }) {
 
   return (
     <DropdownMenuGroup className="py-0.5">
-      <DropdownMenuItem
-        disabled={!unfolds}
-        aria-expanded={unfolds ? open : undefined}
-        // Keeps the menu open: this row only unfolds the list
-        onSelect={(e) => (e.preventDefault(), setOpen(!open))}
-        className="gap-2 py-1 text-[12px] data-[disabled]:opacity-100 max-md:py-1.5"
-      >
-        <span className="shrink-0">{g.label}</span>
-        <span className={cn("min-w-0 flex-1 truncate text-right text-[11px]", now ? "text-warn" : "text-muted-foreground")}>{!open && note}</span>
-        {unfolds && (
-          <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums">
-            {!open && hidden > 0 && `+${hidden}`}
-            <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-          </span>
-        )}
-      </DropdownMenuItem>
-      {open ? (
-        options.map((o) => (
-          <OptItem
-            key={o.value || "__"}
-            o={o}
-            value={value}
-            actual={actual}
-            onSelect={(e) => {
-              e.preventDefault();
-              // The item goes away with the list: the arrow keys go on from the menu itself
-              (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>("[role=menu]")?.focus();
-              pick(o.value);
-              setOpen(false);
-            }}
-          />
-        ))
-      ) : (
-        <div
-          className="mx-2 mb-1 flex rounded-md bg-muted/60 p-0.5"
-          onKeyDown={(e) => {
-            const next = e.key === "ArrowRight" ? "nextElementSibling" : e.key === "ArrowLeft" ? "previousElementSibling" : undefined;
-            if (!next) return;
-            e.preventDefault();
-            ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverAnchor asChild>
+          <DropdownMenuItem
+            ref={row}
+            disabled={!unfolds}
+            aria-haspopup="menu"
+            aria-expanded={unfolds ? open : undefined}
+            // Keeps the panel open: this row only drops the list down
+            onSelect={(e) => (e.preventDefault(), setOpen(!open))}
+            className={cn("gap-2 py-1 text-[12px] data-[disabled]:opacity-100 max-md:py-1.5", open && "bg-accent")}
+          >
+            <span className="shrink-0">{g.label}</span>
+            <span className={cn("min-w-0 flex-1 truncate text-right text-[11px]", now ? "text-warn" : "text-muted-foreground")}>{note}</span>
+            {unfolds && (
+              <span className="flex shrink-0 items-center gap-0.5 text-[11px] text-muted-foreground tabular-nums">
+                {hidden > 0 && `+${hidden}`}
+                <ChevronDown className="size-3.5" />
+              </span>
+            )}
+          </DropdownMenuItem>
+        </PopoverAnchor>
+        <OptList
+          options={options}
+          value={value}
+          actual={actual}
+          row={row}
+          onPick={(v) => {
+            pick(v);
+            setOpen(false);
           }}
-        >
-          {line.map((o) => (
-            <DropdownMenuItem
-              key={o.value || "__"}
-              role="menuitemradio"
-              aria-checked={o.value === value}
-              title={o.description}
-              // Stays open: the next thing to set is a line away
-              onSelect={(e) => (e.preventDefault(), pick(o.value))}
-              className={cn(
-                "h-7 min-w-0 flex-auto justify-center px-2 py-0 text-[12px] text-muted-foreground max-md:h-8.5",
-                o.value === value && "bg-foreground/12 text-foreground focus:bg-foreground/15",
-                o.value === actual && "text-warn focus:text-warn",
-              )}
-            >
-              <span className="truncate">{o.name}</span>
-            </DropdownMenuItem>
-          ))}
-        </div>
-      )}
+        />
+      </Popover>
+      <div
+        className="mx-2 mb-1 flex rounded-full bg-muted/60 p-0.5"
+        onKeyDown={(e) => {
+          const next = e.key === "ArrowRight" ? "nextElementSibling" : e.key === "ArrowLeft" ? "previousElementSibling" : undefined;
+          if (!next) return;
+          e.preventDefault();
+          ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+        }}
+      >
+        {line.map((o) => (
+          <DropdownMenuItem
+            key={o.value || "__"}
+            role="menuitemradio"
+            aria-checked={o.value === value}
+            title={o.description}
+            // Stays open: the next thing to set is a line away
+            onSelect={(e) => (e.preventDefault(), pick(o.value))}
+            className={cn(
+              "h-7 min-w-0 flex-auto justify-center rounded-full px-2 py-0 text-[12px] text-muted-foreground max-md:h-8.5",
+              o.value === value && "bg-foreground/12 text-foreground focus:bg-foreground/15",
+              o.value === actual && "text-warn focus:text-warn",
+            )}
+          >
+            <span className="truncate">{o.name}</span>
+          </DropdownMenuItem>
+        ))}
+      </div>
     </DropdownMenuGroup>
   );
 }
 
-// An option as a line of a list, with its description
-function OptItem({ o, value, actual, onSelect }: { o: Opt; value: string; actual?: string; onSelect: (e: Event) => void }) {
+// The second dropdown: every option of a group with its description
+function OptList({
+  options,
+  value,
+  actual,
+  row,
+  onPick,
+}: {
+  options: Opt[];
+  value: string;
+  actual?: string;
+  row: RefObject<HTMLDivElement | null>;
+  onPick: (v: string) => void;
+}) {
   return (
-    <DropdownMenuItem role="menuitemradio" aria-checked={o.value === value} onSelect={onSelect} className="items-start gap-2">
-      <Check className={cn("mt-0.5 size-3.5 shrink-0", o.value === value ? "opacity-100" : "opacity-0")} />
+    <PopoverContent
+      role="menu"
+      align="end"
+      collisionPadding={EDGE}
+      className="max-h-[min(50vh,var(--radix-popover-content-available-height))] w-68 overflow-auto rounded-xl p-1 shadow-xl"
+      onOpenAutoFocus={(e) => {
+        e.preventDefault();
+        (e.currentTarget as HTMLElement).querySelector<HTMLElement>("[aria-checked=true]")?.focus();
+      }}
+      onCloseAutoFocus={(e) => {
+        e.preventDefault();
+        row.current?.focus({ preventScroll: true });
+      }}
+      // The panel's items take the focus as the mouse passes over them
+      onFocusOutside={(e) => e.preventDefault()}
+      // The row toggles by itself: closed on the press, it would open again on the click
+      onPointerDownOutside={(e) => row.current?.contains(e.detail.originalEvent.target as Node) && e.preventDefault()}
+      onKeyDown={(e) => {
+        const next = e.key === "ArrowDown" ? "nextElementSibling" : e.key === "ArrowUp" ? "previousElementSibling" : undefined;
+        if (!next) return;
+        e.preventDefault();
+        ((e.target as HTMLElement)[next] as HTMLElement | null)?.focus();
+      }}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value || "__"}
+          type="button"
+          role="menuitemradio"
+          aria-checked={o.value === value}
+          onClick={() => onPick(o.value)}
+          className="flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-left outline-hidden select-none hover:bg-accent focus:bg-accent"
+        >
+          <OptLine o={o} value={value} actual={actual} />
+        </button>
+      ))}
+    </PopoverContent>
+  );
+}
+
+// An option as a line of a list, with its description
+function OptLine({ o, value, actual }: { o: Opt; value: string; actual?: string }) {
+  return (
+    <>
+      <Check className={cn("mt-0.5 size-3.5 shrink-0 text-muted-foreground", o.value === value ? "opacity-100" : "opacity-0")} />
       <div className="min-w-0">
         <div className="text-[13px]">
           {o.name}
@@ -284,7 +339,7 @@ function OptItem({ o, value, actual, onSelect }: { o: Opt; value: string; actual
         </div>
         {o.description && <div className="text-[11px] leading-snug text-muted-foreground">{o.description}</div>}
       </div>
-    </DropdownMenuItem>
+    </>
   );
 }
 
@@ -296,7 +351,9 @@ function OptItems({ options, value, actual, onChange }: { options: Opt[]; value:
   return (
     <>
       {shown.map((o) => (
-        <OptItem key={o.value || "__"} o={o} value={value} actual={actual} onSelect={() => onChange(o.value)} />
+        <DropdownMenuItem key={o.value || "__"} onClick={() => onChange(o.value)} className="items-start gap-2">
+          <OptLine o={o} value={value} actual={actual} />
+        </DropdownMenuItem>
       ))}
       {!open && older.size > 0 && (
         <DropdownMenuItem
@@ -429,7 +486,7 @@ export function OptionsMenu({
         align="start"
         collisionPadding={EDGE}
         style={{ width: panelWidth() }}
-        className="max-h-[60vh] overflow-auto"
+        className="max-h-[60vh] overflow-auto rounded-xl"
         onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
       >
