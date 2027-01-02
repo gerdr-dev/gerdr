@@ -20,7 +20,15 @@ import { t } from "../i18n";
 // plain text
 const CHIP = "gap-1.5 rounded-full border border-border/60 bg-muted/50 pl-1.5 pr-2 text-foreground/90 hover:bg-muted data-[state=open]:bg-muted";
 
-export type Opt = { value: string; name: string; description?: string };
+export type Opt = {
+  value: string;
+  name: string;
+  description?: string;
+  /** Before the name (an agent's) */
+  icon?: ReactNode;
+  /** Listed, with its description saying why, but can't be picked */
+  disabled?: boolean;
+};
 
 // 输入框底下那几个小下拉（模式 / 模型 / 思考强度）。不用 Select：Select 的触发器会把选项里的
 // 说明文字也一起显示出来，挤成两行；这里触发器只显示名字，说明只在展开的列表里。
@@ -157,7 +165,7 @@ function textWidth(s: string): number {
 // rest are in the unfolded list. Worked out, not measured after drawing: no frame with too many of them.
 function fitting(options: Opt[], keep: (string | undefined)[]): Opt[] {
   let room = panelWidth() - 38; // the panel's border and padding, the row's, the strip's own
-  const width = (o: Opt) => textWidth(o.name) + 17; // its px-2, and a pixel for rounding
+  const width = (o: Opt) => textWidth(o.name) + 17 + (o.icon ? 20 : 0); // its px-2, and a pixel for rounding
   const out = new Set<Opt>();
   for (const o of options) if (keep.includes(o.value)) (out.add(o), (room -= width(o)));
   for (const o of options) {
@@ -198,7 +206,7 @@ function GroupRow({ g }: { g: OptGroup }) {
   for (const o of options) if (!named.has(o.name) || o.value === value) named.set(o.name, o);
   const distinct = [...named.values()];
   const line = fitting(
-    distinct.filter((o) => !older.has(o.value)),
+    distinct.filter((o) => !older.has(o.value) && (!o.disabled || o.value === value)),
     [value, actual],
   );
   const hidden = distinct.length - line.length;
@@ -259,11 +267,12 @@ function GroupRow({ g }: { g: OptGroup }) {
             // Stays open: the next thing to set is a line away
             onSelect={(e) => (e.preventDefault(), pick(o.value))}
             className={cn(
-              "h-7 min-w-0 flex-auto justify-center rounded-full px-2 py-0 text-[12px] text-muted-foreground max-md:h-8.5",
+              "h-7 min-w-0 flex-auto justify-center gap-1.5 rounded-full px-2 py-0 text-[12px] text-muted-foreground max-md:h-8.5",
               o.value === value && "bg-foreground/12 text-foreground focus:bg-foreground/15",
               o.value === actual && "text-warn focus:text-warn",
             )}
           >
+            {o.icon}
             <span className="truncate">{o.name}</span>
           </DropdownMenuItem>
         ))}
@@ -317,8 +326,9 @@ function OptList({
           type="button"
           role="menuitemradio"
           aria-checked={o.value === value}
+          disabled={o.disabled}
           onClick={() => onPick(o.value)}
-          className="flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-left outline-hidden select-none hover:bg-accent focus:bg-accent"
+          className="flex w-full cursor-default items-start gap-2 rounded-sm px-2 py-1.5 text-left outline-hidden select-none hover:bg-accent focus:bg-accent disabled:pointer-events-none disabled:opacity-50"
         >
           <OptLine o={o} value={value} actual={actual} />
         </button>
@@ -333,7 +343,8 @@ function OptLine({ o, value, actual }: { o: Opt; value: string; actual?: string 
     <>
       <Check className={cn("mt-0.5 size-3.5 shrink-0 text-muted-foreground", o.value === value ? "opacity-100" : "opacity-0")} />
       <div className="min-w-0">
-        <div className="text-[13px]">
+        <div className={cn("text-[13px]", o.icon && "flex items-center gap-1.5")}>
+          {o.icon}
           {o.name}
           {actual !== undefined && <ActualTag value={o.value} actual={actual} chosen={value} />}
         </div>
@@ -436,7 +447,14 @@ export function OptionsMenu({
   icon,
   scrollable,
   onClosed,
+  agents,
+  foot,
 }: {
+  /** Who does it, where that can still be picked (a conversation not started yet): the panel's first group. The button
+   *  names the agent only while there is no model to name. */
+  agents?: OptGroup;
+  /** The host's own items at the panel's foot */
+  foot?: ReactNode;
   /** The agent's icon: makes the button the model's pill (CHIP) */
   icon?: ReactNode;
   /** As OptionMenu's */
@@ -461,8 +479,8 @@ export function OptionsMenu({
   const lvl = short ?? 0;
   const modeName = !mode ? undefined : actualOf(mode) ? `${nameOf(mode)}*` : lvl < 1 || (lvl < 3 && LOUD_MODE.test(mode.value)) ? nameOf(mode) : undefined;
   const shown = lvl >= 2 ? groups.filter((g) => g.id === "model").slice(0, 1) : groups;
-  const summary = (shown.length ? shown : groups.slice(0, 1)).map(nameOf).filter(Boolean).join(" · ");
-  if (!all.length) return null;
+  const summary = (shown.length ? shown : groups.length ? groups.slice(0, 1) : agents ? [agents] : []).map(nameOf).filter(Boolean).join(" · ");
+  if (!all.length && !agents) return null;
   return (
     // Like the slash menu, leave the composer row scrollable while the menu is open.
     <DropdownMenu modal={!scrollable} {...menu.rootProps}>
@@ -482,7 +500,9 @@ export function OptionsMenu({
         {chevron && <ChevronDown className="-ml-0.5 size-3 shrink-0 opacity-60" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent
-        side="top"
+        // With agents to pick from, the panel's height changes with the pick: above, it only just fitted over the start
+        // page's box, and jumped from one side of the button to the other
+        side={agents ? "bottom" : "top"}
         align="start"
         collisionPadding={EDGE}
         style={{ width: panelWidth() }}
@@ -490,10 +510,12 @@ export function OptionsMenu({
         onCloseAutoFocus={(e) => (e.preventDefault(), onClosed?.())}
         onInteractOutside={menu.onInteractOutside}
       >
+        {agents && <GroupRow g={agents} />}
+        {/* By agent: a pick still on its way isn't the next agent's */}
         {all.map((g) => (
-          <GroupRow key={g.id} g={g} />
+          <GroupRow key={`${agentName}/${g.id}`} g={g} />
         ))}
-        {onSetDefault && (
+        {onSetDefault && all.length > 0 && (
           <SetDefaultItem
             all
             agent={agentName}
@@ -502,6 +524,7 @@ export function OptionsMenu({
             onClick={onSetDefault}
           />
         )}
+        {foot}
       </DropdownMenuContent>
     </DropdownMenu>
   );

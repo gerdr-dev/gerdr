@@ -2,7 +2,7 @@ import { ArrowUp, Check, ChevronDown, Download, Folder, Laptop, Pin, Server, Set
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { OptionMenu, OptionsMenu, type OptGroup } from "@gerdr/chat/components/OptionMenu";
 import { useTouchMenu } from "@gerdr/chat/ui/touch-menu";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { setDefaults } from "@/lib/defaults";
@@ -17,8 +17,6 @@ import { DirPicker } from "./NewSession";
 
 // The pieces of the start page (StartPage.tsx), around the chat's own box: what the panel is and can be asked
 // (lib/startPages.ts), who does it, where, and with what. The words also stand over an assistant's empty chat.
-
-const PILL = "rounded-full border border-border/60 bg-muted/50 pr-2 text-foreground/90";
 
 /** A picker closed, by a pick or Esc: the caret goes back to the page's box (NewSession listens), ready to type. */
 const toBox = () => void window.dispatchEvent(new Event("gerdr:refocus"));
@@ -141,12 +139,17 @@ export function InstallAgents({ agents, onInstall }: { agents: AgentInfo[]; onIn
   );
 }
 
-export function AgentMenu({
+/**
+ * Who does it and on what, one button: the agent's icon with its model and effort, as in a conversation's box. They were
+ * two buttons side by side (user ask to merge them). The panel stays open on another agent: its models are what to pick next.
+ */
+export function AgentPick({
   agents,
   value,
   missing,
   onChange,
   hint,
+  groups,
 }: {
   agents: { id: string; name: string; available: boolean; error?: string; addon?: string }[];
   value: string;
@@ -154,52 +157,52 @@ export function AgentMenu({
   missing: boolean;
   onChange: (id: string) => void;
   hint: (d?: AgentDef["id"]) => string;
+  /** Its model and effort; none for an agent whose choices aren't known yet. */
+  groups: OptGroup[];
 }) {
-  const cur = agents.find((a) => a.id === value);
-  const menu = useTouchMenu();
+  const name = agents.find((a) => a.id === value)?.name ?? value;
+  const save = () => setDefaults(value, Object.fromEntries(groups.map((g) => [g.id, g.value])));
   return (
-    <DropdownMenu {...menu.rootProps}>
-      <DropdownMenuTrigger asChild {...menu.triggerProps}>
-        <PickButton className={PILL} title={cur?.name ?? value}>
-          <AgentIcon agent={value} className="size-4" />
-          {/* A phone or a narrow split: the icon says it, as in a conversation's box, and the model beside it has room */}
-          <span className="truncate @max-md:hidden">{cur?.name ?? value}</span>
-          {missing && <span className="shrink-0 text-muted-foreground">{t("newSession.notInstalled")}</span>}
-        </PickButton>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-64" onCloseAutoFocus={backToBox} onInteractOutside={menu.onInteractOutside}>
-        {agents.map((a) => (
-          <DropdownMenuItem key={a.id} disabled={!a.available} title={a.error} onClick={() => onChange(a.id)} className="gap-2.5">
-            <AgentIcon agent={a.id} className="size-4" />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[13px]">{a.name}</span>
-              {(!a.available || hint(a.id)) && (
-                <span className="block truncate text-[11px] text-muted-foreground">
-                  {a.available ? hint(a.id) : (a.addon && a.error) || t("newSession.notInstalled")}
-                </span>
-              )}
-            </span>
-            {a.id === value && <Check className="size-3.5 text-brand" />}
+    <>
+      <OptionsMenu
+        agentName={name}
+        icon={<AgentIcon agent={value} className="size-4" />}
+        agents={{
+          id: "agent",
+          label: "Agent",
+          value,
+          onChange,
+          options: agents.map((a) => ({
+            value: a.id,
+            name: a.name,
+            icon: <AgentIcon agent={a.id} className="size-3.5" />,
+            disabled: !a.available,
+            description: (a.available ? hint(a.id) : (a.addon && a.error) || t("newSession.notInstalled")) || undefined,
+          })),
+        }}
+        groups={groups}
+        chevron
+        onSetDefault={save}
+        onClosed={toBox}
+        foot={
+          <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })} className="text-[12px] text-muted-foreground">
+            <Settings2 className="size-3.5" />
+            {t("newSession.agentSettings")}
           </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={() => set({ dialog: { kind: "settings", tab: "agents" } })} className="text-[12px] text-muted-foreground">
-          <Settings2 className="size-3.5" />
-          {t("newSession.agentSettings")}
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+        }
+      />
+      {missing && <span className="shrink-0 text-[12px] text-muted-foreground">{t("newSession.notInstalled")}</span>}
+    </>
   );
 }
 
 /**
- * The model with its effort, or the permission mode, of the conversation about to start: the chat's own menus, so they
- * read and work as they do once it runs (lib/startOptions.ts). Nothing for an agent whose choices aren't known yet.
+ * The permission mode of the conversation about to start: the chat's own menu, so it reads and works as it does once it
+ * runs (lib/startOptions.ts). Nothing for an agent whose choices aren't known yet.
  */
 export function OptionPick({ agent, agentName, groups, lead }: { agent: string; agentName: string; groups: OptGroup[]; lead?: ReactNode }) {
   if (!groups.length) return null;
   const save = () => setDefaults(agent, Object.fromEntries(groups.map((g) => [g.id, g.value])));
-  if (groups.length > 1) return <OptionsMenu agentName={agentName} groups={groups} chevron onSetDefault={save} onClosed={toBox} />;
   const [g] = groups;
   return (
     <OptionMenu

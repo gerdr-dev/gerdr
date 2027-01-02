@@ -47,7 +47,7 @@ import { AgentIcon, StatusDot } from "./AgentIcon";
 import { AgentPluginPicker } from "./AgentPlugins";
 import { keyText } from "./KeyCaps";
 import { ago, ensureDir, expand, onlyPage, roleHint, setStarting, startingPanes, tilde, trimSlash, useStarting, within } from "./NewSession";
-import { AgentMenu, FolderMenu, HostMenu, InstallAgents, OptionPick, StartHead, StartSteps } from "./StartParts";
+import { AgentPick, FolderMenu, HostMenu, InstallAgents, OptionPick, StartHead, StartSteps } from "./StartParts";
 import { NoBash } from "./NoBash";
 
 const NO_DEFS: AgentDef[] = [];
@@ -435,19 +435,17 @@ export function StartPage({ pane, focused }: { pane: PaneLeaf; focused: boolean 
             sendLabel={t("newSession.start")}
             placeholder={words.placeholder}
             bar={
-              <>
-                <AgentMenu
-                  agents={agents}
-                  value={agent}
-                  missing={noAgent}
-                  onChange={(id) => {
-                    if (id !== agent) setPicks({}); // another agent's models
-                    setAgent(id);
-                  }}
-                  hint={(id) => roleHint(defs.find((d) => d.id === id))}
-                />
-                <OptionPick agent={agent} agentName={agentName} groups={shownOptions.filter((g) => g.id !== MODE)} />
-              </>
+              <AgentPick
+                agents={agents}
+                value={agent}
+                missing={noAgent}
+                onChange={(id) => {
+                  if (id !== agent) setPicks({}); // another agent's models
+                  setAgent(id);
+                }}
+                groups={shownOptions.filter((g) => g.id !== MODE)}
+                hint={(id) => roleHint(defs.find((d) => d.id === id))}
+              />
             }
           />
           {/* Who does it is in the box; where, and what it may do, in a tray that comes out from behind it. The box is
