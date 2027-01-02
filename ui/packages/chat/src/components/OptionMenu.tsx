@@ -223,25 +223,25 @@ function ListRow({ g, strip, value, onPick }: { g: OptGroup; strip?: { o: Opt; n
           onSelect={(e) => (e.preventDefault(), setOpen(!open))}
           className={cn(
             ROW,
-            "data-[disabled]:opacity-100",
-            // Over the strip only 更多 lights up: the whole line lit ran into the white capsule under it
-            strip ? "group/more pb-2 focus:bg-transparent" : open && "bg-accent",
+            // Only what opens the list lights up, on every row alike, though the whole row can be tapped: the model's, lit
+            // whole, ran into the white capsule under it (user report)
+            "group/more focus:bg-transparent data-[disabled]:opacity-100",
+            strip && "pb-2",
           )}
         >
           <span className="shrink-0">{g.label}</span>
           <span
             className={cn(
-              "flex min-w-0 items-center justify-end gap-1.5",
+              "ml-auto flex min-w-0 items-center gap-1.5",
               now ? "text-warn" : "text-muted-foreground",
-              strip ? "-my-0.5 -mr-2 ml-auto rounded-full py-0.5 pr-1.5 pl-2.5 group-focus/more:bg-accent" : "flex-1",
-              strip && open && "bg-accent",
+              choice && "-my-0.5 -mr-2 rounded-full py-0.5 pr-1.5 pl-2.5 group-focus/more:bg-accent",
+              open && "bg-accent",
             )}
           >
             {g.busy ? <Loader2 className="size-3.5 animate-spin" /> : cur?.icon}
             <span className="truncate">{now ? `${now.name} → ${cur?.name ?? value}` : strip ? choice && t("options.more") : (cur?.name ?? value)}</span>
-            {choice && strip && <ChevronRight className="-ml-0.5 size-3.5 opacity-60" />}
+            {choice && <ChevronRight className="-ml-0.5 size-3.5 opacity-60" />}
           </span>
-          {choice && !strip && <ChevronRight className="-mr-0.5 -ml-1.5 size-3.5 opacity-60" />}
         </DropdownMenuItem>
       </PopoverAnchor>
       <OptList
